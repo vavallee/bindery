@@ -58,6 +58,22 @@ describe('RenameFilesModal', () => {
     expect(proposed.closest('.truncate')).toBeNull()
   })
 
+  it('lists track renames for an audiobook folder that stays in place', async () => {
+    previewMock.mockResolvedValue({
+      moves: [{
+        bookId: 2, fileId: 20, format: 'audiobook', bookTitle: 'My Book', author: 'Jane Doe',
+        current: '/lib/Jane Doe/My Book (2020)', proposed: '/lib/Jane Doe/My Book (2020)',
+        status: 'move' as const,
+        tracks: [{ from: 'Audiobook.m4b', to: 'My Book (2020) - Jane Doe.m4b' }],
+      }],
+      summary: { total: 1, toMove: 1, noop: 0, collision: 0, missing: 0, errored: 0, moved: 0, failed: 0 },
+    })
+    render(<RenameFilesModal scope="book" id={2} label="My Book" onClose={() => {}} />)
+
+    expect(await screen.findByText(/Audiobook\.m4b → My Book \(2020\) - Jane Doe\.m4b/)).toBeInTheDocument()
+    expect(screen.queryByText(/^to $/)).toBeNull()
+  })
+
   it('applies only movable files and reports the result', async () => {
     previewMock.mockResolvedValue({
       moves: sampleMoves,

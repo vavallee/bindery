@@ -1410,6 +1410,15 @@ above for what it will and will not overwrite). The dialog also lists files that
 are already correct but still need a sidecar, and the result counts how many
 sidecars were written and how many were skipped.
 
+With an audiobook file template set, Rename files also renames the tracks
+inside an audiobook folder to the names an import would give them, in the same
+part order, and the preview lists each one. They are renamed in place, so on
+the same filesystem the folder and its files keep their identity, which is what
+lets Audiobookshelf keep the item, its added date and everyone's progress. A
+folder that is already in place but whose tracks still have their download
+names reads as **Will move**. A folder with its tracks in disc subfolders is
+left as it is.
+
 An audiobook folder moves as a whole, so one that also holds a file another
 book tracks (say a second copy of the same title added from another metadata
 provider, whose ebook ended up in that folder) is shown as **Error** and left

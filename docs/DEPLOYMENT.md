@@ -390,7 +390,9 @@ see [Handing off to another library tool](#handing-off-to-another-library-tool-c
 The per-file audiobook naming template (`naming.audiobook_file_template`)
 renames a single-file audiobook too, whether it arrives as a lone `.m4b` or as
 a folder holding one track, and **Rename files** proposes the same name for one
-already in the library. `{Part}` decides how it reads. In a group with its own
+already in the library. **Rename files** also renames the tracks inside an
+audiobook folder already in the library, in place, to the names an import would
+give them. `{Part}` decides how it reads. In a group with its own
 text, such as `{Title}{ - Pt. Part:3}.{ext}`, the group is left out for a single
 file (`The Shining.m4b`) and numbered for several (`Doctor Sleep - Pt. 001.m4b`).
 Written bare, as in the default `{Title} - Part {Part:3}.{ext}`, the single file

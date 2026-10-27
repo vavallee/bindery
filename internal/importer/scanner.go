@@ -66,6 +66,10 @@ const (
 
 // Scanner checks for completed downloads and imports them into the library.
 type Scanner struct {
+	// reorganizeMu serializes Rename files applies, whose in-place track
+	// renames reuse the same temporary names.
+	reorganizeMu sync.Mutex
+
 	// clientSeen remembers, per download, the attempt (its added_at) whose
 	// first sighting in the client has been written, so later polls do not
 	// touch the row (#4111). In memory: a restart costs one no-op UPDATE.

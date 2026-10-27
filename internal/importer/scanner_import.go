@@ -747,13 +747,7 @@ func (s *Scanner) tryImportInternal(ctx context.Context, dl *models.Download, do
 						flattenMode = "copy"
 					}
 					namer := func(index, count int, ext string) string {
-						// A folder holding one track is a single-file
-						// audiobook too, so it gets the same name a lone
-						// .m4b does on the branch below (#2900).
-						if count == 1 {
-							return s.renamer.AudiobookSingleFileName(tmpl, author, book, seriesTitle, seriesNum, strings.TrimPrefix(ext, "."))
-						}
-						return s.renamer.AudiobookFileName(tmpl, author, book, seriesTitle, seriesNum, strings.TrimPrefix(ext, "."), index+1)
+						return s.audiobookTrackName(tmpl, author, book, seriesTitle, seriesNum, index, count, ext)
 					}
 					slog.Info("renaming audiobook files per template", "src", audiobookSource, "dst", destDir, "mode", flattenMode, "template", tmpl)
 					var placed []string

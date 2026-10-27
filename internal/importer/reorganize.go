@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 
 	"github.com/vavallee/bindery/internal/dirperm"
@@ -48,6 +49,15 @@ type ReorganizeMove struct {
 	// row is not a file already in place.
 	Sidecar        string `json:"sidecar,omitempty"`
 	SidecarMessage string `json:"sidecarMessage,omitempty"`
+	// Tracks lists the audio files inside a tracked audiobook folder that are
+	// renamed in place to naming.audiobook_file_template.
+	Tracks []TrackRename `json:"tracks,omitempty"`
+}
+
+// TrackRename is one in-place rename inside an audiobook folder, by base name.
+type TrackRename struct {
+	From string `json:"from"`
+	To   string `json:"to"`
 }
 
 // Sidecar actions on a ReorganizeMove.
@@ -152,8 +162,7 @@ func (s *Scanner) previewBook(ctx context.Context, book *models.Book) ([]Reorgan
 		}
 		proposed, status, msg := s.reorganizePathFor(ctx, book, author, seriesTitle, seriesNum, f)
 		m.Proposed = proposed
-		m.Status = status
-		m.Message = msg
+		m.Tracks, m.Status, m.Message = s.planTrackRenames(ctx, book, author, seriesTitle, seriesNum, f, status, msg)
 		moves = append(moves, m)
 	}
 	return moves, nil
@@ -288,6 +297,118 @@ func (s *Scanner) reorganizePathFor(ctx context.Context, book *models.Book, auth
 		return proposed, ReorgStatusError, reason
 	}
 	return proposed, status, msg
+}
+
+// A folder already at its templated path whose tracks still need renaming
+// becomes a move, so the normal apply path carries it.
+func (s *Scanner) planTrackRenames(ctx context.Context, book *models.Book, author *models.Author, seriesTitle, seriesNum string, f models.BookFile, status, msg string) ([]TrackRename, string, string) {
+	if f.Format != models.MediaTypeAudiobook || (status != ReorgStatusMove && status != ReorgStatusNoop) {
+		return nil, status, msg
+	}
+	if info, err := os.Stat(f.Path); err != nil || !info.IsDir() {
+		return nil, status, msg
+	}
+	tracks, err := s.trackRenamesFor(ctx, book, author, seriesTitle, seriesNum, f.Path)
+	if err != nil {
+		return nil, ReorgStatusError, err.Error()
+	}
+	if len(tracks) == 0 {
+		return nil, status, msg
+	}
+	if status == ReorgStatusNoop {
+		reason, err := s.heldFolderReason(ctx, f.Path, book.ID, book.OwnerUserID)
+		if err != nil {
+			return nil, ReorgStatusError, err.Error()
+		}
+		if reason != "" {
+			return nil, ReorgStatusError, reason
+		}
+		status = ReorgStatusMove
+	}
+	return tracks, status, msg
+}
+
+// A folder with tracks in subfolders (disc folders) is left alone, since
+// renaming in place cannot flatten it.
+func (s *Scanner) trackRenamesFor(ctx context.Context, book *models.Book, author *models.Author, seriesTitle, seriesNum, folder string) ([]TrackRename, error) {
+	tmpl := s.audiobookFileTemplate(ctx)
+	if tmpl == "" {
+		return nil, nil
+	}
+	if leftover, err := filepath.Glob(filepath.Join(folder, trackRenameTempPrefix+"*")); err != nil || len(leftover) > 0 {
+		return nil, fmt.Errorf("an interrupted rename left %s files in this folder; restore their names by hand before renaming it again", trackRenameTempPrefix)
+	}
+	tracks, err := collectFlattenTracks(folder)
+	if err != nil {
+		return nil, fmt.Errorf("list audiobook tracks: %w", err)
+	}
+	targets := make(map[string]bool, len(tracks))
+	vacated := make(map[string]bool, len(tracks))
+	var renames []TrackRename
+	for i, tr := range tracks {
+		if filepath.Dir(tr.rel) != "." {
+			return nil, nil
+		}
+		to := s.audiobookTrackName(tmpl, author, book, seriesTitle, seriesNum, i, len(tracks), strings.ToLower(filepath.Ext(tr.rel)))
+		if to == "" || to == "." || to == ".." || targets[to] {
+			return nil, errors.New("the audiobook file template does not give every track its own name")
+		}
+		targets[to] = true
+		if to != tr.rel {
+			renames = append(renames, TrackRename{From: tr.rel, To: to})
+			vacated[tr.rel] = true
+		}
+	}
+	for _, r := range renames {
+		existing, err := os.Lstat(filepath.Join(folder, r.To))
+		if err != nil || vacated[r.To] {
+			continue
+		}
+		// A case-insensitive filesystem reports a case-only rename's target as
+		// the source itself.
+		if source, serr := os.Lstat(filepath.Join(folder, r.From)); serr == nil && os.SameFile(existing, source) {
+			continue
+		}
+		return nil, fmt.Errorf("%q already exists in the audiobook folder", r.To)
+	}
+	return renames, nil
+}
+
+const trackRenameTempPrefix = ".bindery-rename-"
+
+// renameTracksInPlace renames with os.Rename only, so every track keeps its
+// inode: Audiobookshelf follows a renamed file inside an item by inode. Each
+// track goes through a temporary name first, because one track's new name can
+// be another's current one and os.Rename overwrites.
+func renameTracksInPlace(dir string, renames []TrackRename) error {
+	staged := make([]string, 0, len(renames))
+	unstage := func() {
+		for i := len(staged) - 1; i >= 0; i-- {
+			_ = os.Rename(staged[i], filepath.Join(dir, renames[i].From))
+		}
+	}
+	for i, r := range renames {
+		tmp := filepath.Join(dir, fmt.Sprintf("%s%04d%s", trackRenameTempPrefix, i, filepath.Ext(r.From)))
+		if _, err := os.Lstat(tmp); !errors.Is(err, os.ErrNotExist) {
+			unstage()
+			return fmt.Errorf("temporary name %q is already taken", filepath.Base(tmp))
+		}
+		if err := os.Rename(filepath.Join(dir, r.From), tmp); err != nil {
+			unstage()
+			return fmt.Errorf("rename track %q: %w", r.From, err)
+		}
+		staged = append(staged, tmp)
+	}
+	for i, r := range renames {
+		if err := os.Rename(staged[i], filepath.Join(dir, r.To)); err != nil {
+			for j := 0; j < i; j++ {
+				_ = os.Rename(filepath.Join(dir, renames[j].To), staged[j])
+			}
+			unstage()
+			return fmt.Errorf("rename track %q to %q: %w", r.From, r.To, err)
+		}
+	}
+	return nil
 }
 
 // ebookAtCollisionSuffix reports whether cur is dest with the " (N)" suffix
@@ -455,6 +576,8 @@ func uniqueDirExcluding(base, keep string, windows bool) string {
 // Reorganize is always a move within the library — never a copy — so a
 // hard-linked file keeps its link and a file is never duplicated.
 func (s *Scanner) ApplyReorganize(ctx context.Context, fileIDs []int64) []ReorganizeMove {
+	s.reorganizeMu.Lock()
+	defer s.reorganizeMu.Unlock()
 	results := make([]ReorganizeMove, 0, len(fileIDs))
 	idx := s.sidecarIndexForApply(ctx, fileIDs)
 	for _, fileID := range fileIDs {
@@ -483,10 +606,12 @@ func (s *Scanner) applyOne(ctx context.Context, fileID int64, idx *folderIndex) 
 	seriesTitle, seriesNum := s.primarySeriesFor(ctx, book)
 
 	proposed, status, msg := s.reorganizePathFor(ctx, book, author, seriesTitle, seriesNum, file)
+	tracks, status, msg := s.planTrackRenames(ctx, book, author, seriesTitle, seriesNum, file, status, msg)
 	m := ReorganizeMove{
 		BookID: book.ID, FileID: fileID, Format: file.Format,
 		BookTitle: book.Title, Author: authorName,
 		Current: file.Path, Proposed: proposed, Status: status, Message: msg,
+		Tracks: tracks,
 	}
 	// Only a clean, still-valid move is carried out. Anything the recompute now
 	// classifies otherwise (a racing collision, a vanished source, a template
@@ -501,39 +626,48 @@ func (s *Scanner) applyOne(ctx context.Context, fileID int64, idx *folderIndex) 
 		return m
 	}
 
-	singleFile := isSingleFile(file.Path)
-	if err := s.moveTrackedFile(ctx, file, proposed); err != nil {
+	if err := renameTracksInPlace(file.Path, tracks); err != nil {
 		m.Status = ReorgStatusFailed
 		m.Message = err.Error()
 		return m
 	}
 
-	idx.replan(s, file.ID, book.ID, file.Format, file.Path, proposed)
-	if err := s.books.UpdateBookFilePath(ctx, file.ID, book.ID, proposed); err != nil {
-		// The file is already at the new path on disk; failing to record it
-		// leaves the index pointing at a now-missing location. This is the one
-		// genuinely bad outcome, so it is surfaced as a failure with a specific
-		// message rather than swallowed.
-		slog.Error("reorganize: moved file but failed to update index", "fileID", file.ID, "from", file.Path, "to", proposed, "error", err)
-		m.Status = ReorgStatusFailed
-		m.Message = "file moved on disk but the library index could not be updated: " + err.Error()
-		return m
-	}
+	singleFile := isSingleFile(file.Path)
+	if s.pathKey(proposed) != s.pathKey(file.Path) {
+		if err := s.moveTrackedFile(ctx, file, proposed); err != nil {
+			m.Status = ReorgStatusFailed
+			m.Message = err.Error()
+			return m
+		}
 
-	// A single file (an ebook, or a lone audiobook file) leaves its
-	// metadata.opf behind when it moves out of a folder, which both strands a
-	// stale sidecar and blocks the prune below from reclaiming the now-empty
-	// folder. An audiobook folder moves whole, so its sidecar travels with it
-	// and there is nothing to clean.
-	if singleFile {
-		removeOrphanedSidecar(filepath.Dir(file.Path), filepath.Dir(proposed))
+		idx.replan(s, file.ID, book.ID, file.Format, file.Path, proposed)
+		if err := s.books.UpdateBookFilePath(ctx, file.ID, book.ID, proposed); err != nil {
+			// The file is already at the new path on disk; failing to record it
+			// leaves the index pointing at a now-missing location. This is the one
+			// genuinely bad outcome, so it is surfaced as a failure with a specific
+			// message rather than swallowed.
+			slog.Error("reorganize: moved file but failed to update index", "fileID", file.ID, "from", file.Path, "to", proposed, "error", err)
+			m.Status = ReorgStatusFailed
+			m.Message = "file moved on disk but the library index could not be updated: " + err.Error()
+			return m
+		}
+
+		// A single file (an ebook, or a lone audiobook file) leaves its
+		// metadata.opf behind when it moves out of a folder, which both strands a
+		// stale sidecar and blocks the prune below from reclaiming the now-empty
+		// folder. An audiobook folder moves whole, so its sidecar travels with it
+		// and there is nothing to clean.
+		if singleFile {
+			removeOrphanedSidecar(filepath.Dir(file.Path), filepath.Dir(proposed))
+		}
+		pruneEmptyParents(filepath.Dir(file.Path), s.rootsForFormat(ctx, author, file.Format))
 	}
-	pruneEmptyParents(filepath.Dir(file.Path), s.rootsForFormat(ctx, author, file.Format))
 	bookID := book.ID
 	s.createHistoryEvent(ctx, models.HistoryEventBookRenamed, book.Title, &bookID, book.OwnerUserID, map[string]string{
 		"from":   file.Path,
 		"to":     proposed,
 		"format": file.Format,
+		"tracks": strconv.Itoa(len(tracks)),
 	})
 
 	// Regenerate the metadata.opf sidecar (when the feature is on) so it

@@ -22,6 +22,7 @@ export interface ReorganizeMove {
   // metadata.opf action when the sidecar setting is on (#4008).
   sidecar?: 'write' | 'written' | 'unchanged' | 'foreign' | 'failed' | 'shared'
   sidecarMessage?: string
+  tracks?: { from: string; to: string }[]
 }
 
 export interface ReorganizeSummary {

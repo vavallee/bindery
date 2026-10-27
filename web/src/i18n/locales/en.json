@@ -3591,7 +3591,8 @@
     "apply_other": "Rename {{count}} files",
     "renaming": "Renaming…",
     "from": "from",
-    "to": "to"
+    "to": "to",
+    "rename": "rename"
   },
   "dataTable": {
     "selectPage": "Select all on this page",

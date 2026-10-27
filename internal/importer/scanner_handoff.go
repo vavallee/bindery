@@ -215,6 +215,16 @@ func (s *Scanner) audiobookFileTemplate(ctx context.Context) string {
 	return strings.TrimSpace(setting.Value)
 }
 
+// A folder holding one track is a single-file audiobook too, so it gets the
+// same name a lone .m4b does (#2900).
+func (s *Scanner) audiobookTrackName(tmpl string, author *models.Author, book *models.Book, seriesTitle, seriesNum string, index, count int, ext string) string {
+	ext = strings.TrimPrefix(ext, ".")
+	if count == 1 {
+		return s.renamer.AudiobookSingleFileName(tmpl, author, book, seriesTitle, seriesNum, ext)
+	}
+	return s.renamer.AudiobookFileName(tmpl, author, book, seriesTitle, seriesNum, ext, index+1)
+}
+
 // singleAudiobookFileName is the name a single-file audiobook takes inside its
 // folder: the source file's own name, or, when naming.audiobook_file_template
 // is set, that template rendered the way the folder branch renders a track,

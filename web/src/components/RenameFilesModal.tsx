@@ -258,7 +258,7 @@ function MoveRow({ move }: { move: ReorganizeMove }) {
           <span className="text-fg-muted">{t('renameFiles.from', 'from')} </span>
           {move.current}
         </div>
-        {move.status !== 'noop' && (
+        {move.status !== 'noop' && move.proposed !== move.current && (
           <div>
             <span className="text-fg-muted">{t('renameFiles.to', 'to')} </span>
             {move.proposed}
@@ -270,6 +270,12 @@ function MoveRow({ move }: { move: ReorganizeMove }) {
             {move.sidecarMessage ? `: ${move.sidecarMessage}` : ''}
           </div>
         )}
+        {move.tracks?.map(track => (
+          <div key={track.from}>
+            <span className="text-fg-muted">{t('renameFiles.rename', 'rename')} </span>
+            {track.from} → {track.to}
+          </div>
+        ))}
         {move.message && (
           <div className="text-warning not-italic">{move.message}</div>
         )}
