@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/vavallee/bindery/internal/auth"
+	"github.com/vavallee/bindery/internal/db"
 	"github.com/vavallee/bindery/internal/models"
 	"github.com/vavallee/bindery/internal/notifier"
 )
@@ -236,4 +237,176 @@ func TestRequestsCreate_AutoApproveOwnerlessBookTenancyOffUnchanged(t *testing.T
 	if adder.existingCalls.Load() != 1 {
 		t.Fatalf("monitor core ran %d times, want 1", adder.existingCalls.Load())
 	}
+}
+
+// A requester who auto approves files for a format missing from a book they
+// may not change, shared or another account's. writeCreated must not even
+// claim the request (needsAdminToAddFormat, #4089): a claim moves it to
+// approving, counts against the day's auto approve quota while it runs, and is
+// released only when the approval then refuses. updated_at equal to created_at
+// shows the row was never claimed, since a claim and its release each rewrite
+// updated_at.
+func TestRequestsCreate_BookOwnerCannotChangeIsNeverClaimed(t *testing.T) {
+	for _, shared := range []bool{true, false} {
+		t.Run(map[bool]string{true: "shared book", false: "another account's book"}[shared], func(t *testing.T) {
+			auth.SetEnforceTenancyForTests(t, true)
+			adder := &fakeAdder{}
+			f := newRequestsFixture(t, wellsRequestStub(), adder)
+			setAutoApprove(t, f, f.requester.ID, true)
+			book := seedOwnerlessEbook(t, f)
+			if !shared {
+				book.OwnerUserID = f.other.ID
+				if err := f.books.Update(context.Background(), book); err != nil {
+					t.Fatal(err)
+				}
+			}
+			rec := f.create(t, f.requester, `{"kind":"book","foreignId":"OL27482W","mediaType":"audiobook"}`)
+			if rec.Code != http.StatusCreated {
+				t.Fatalf("create: %d %s", rec.Code, rec.Body.String())
+			}
+			row, err := f.requests.GetByID(context.Background(), decodeRequest(t, rec).ID)
+			if err != nil || row == nil {
+				t.Fatalf("request row = %+v err=%v", row, err)
+			}
+			if row.Status != models.RequestStatusPending || row.DecidedAt != nil {
+				t.Fatalf("request = %+v, want pending and undecided", row)
+			}
+			if !row.UpdatedAt.Equal(row.CreatedAt) {
+				t.Fatalf("request was claimed for auto approval: created %v, updated %v", row.CreatedAt, row.UpdatedAt)
+			}
+			if n := addCalls(adder); n != 0 {
+				t.Fatalf("add core ran %d times", n)
+			}
+		})
+	}
+}
+
+// autoApprove acts as the request's owner. When the owner cannot be read it
+// must stop, not run on with the caller's context: for a request an admin
+// filed with forUser that context is the admin's, who may change any book, so
+// the approval would widen another account's book on the requester's behalf.
+// The request stays pending and unclaimed.
+func TestRequestsAutoApprove_OwnerLookupFailureFailsClosed(t *testing.T) {
+	auth.SetEnforceTenancyForTests(t, true)
+	adder := &fakeAdder{}
+	f := newRequestsFixture(t, wellsRequestStub(), adder)
+	ctx := context.Background()
+	author := seedWells(t, f.authors)
+	held := &models.Book{ForeignID: "OL27482W", AuthorID: author.ID, Title: "The War of the Worlds", SortTitle: "war",
+		OwnerUserID: f.other.ID, Status: models.BookStatusWanted, Monitored: true, MediaType: models.MediaTypeEbook}
+	if err := f.books.Create(ctx, held); err != nil {
+		t.Fatal(err)
+	}
+	before, _ := f.books.GetByID(ctx, held.ID)
+	adminID := f.admin.ID
+	req := models.LibraryRequest{
+		OwnerUserID: f.requester.ID, Kind: models.RequestKindBook, ForeignID: "OL27482W", MediaType: models.MediaTypeAudiobook,
+		Title: "The War of the Worlds", PayloadJSON: `{"kind":"book","foreignId":"OL27482W","mediaType":"audiobook"}`,
+		CreatedVia: models.RequestCreatedViaAdmin, CreatedByUserID: &adminID,
+	}
+	if err := f.requests.Create(ctx, &req, 0); err != nil {
+		t.Fatal(err)
+	}
+
+	// A user repo over a closed database: every lookup fails.
+	broken, err := db.OpenMemory()
+	if err != nil {
+		t.Fatal(err)
+	}
+	broken.Close()
+	f.h.users = db.NewUserRepo(broken)
+
+	adminCtx := auth.WithUserRole(auth.WithUserID(ctx, f.admin.ID), auth.RoleAdmin)
+	done, _, msg, err := f.h.autoApprove(adminCtx, req, f.requester.ID)
+	if err == nil || done != nil || msg != "" {
+		t.Fatalf("autoApprove = (%+v, %q, %v), want an error and no approval", done, msg, err)
+	}
+	if n := addCalls(adder); n != 0 {
+		t.Fatalf("add core ran %d times on another account's book", n)
+	}
+	if after, _ := f.books.GetByID(ctx, held.ID); !reflect.DeepEqual(before, after) {
+		t.Fatalf("another account's book changed: %+v -> %+v", before, after)
+	}
+	row, err := f.requests.GetByID(ctx, req.ID)
+	if err != nil || row == nil || row.Status != models.RequestStatusPending || !row.UpdatedAt.Equal(row.CreatedAt) {
+		t.Fatalf("request = %+v err=%v, want pending and never claimed", row, err)
+	}
+}
+
+// autoApprove stops before the claim when there is no user repo or the owner
+// no longer exists, as it does on a lookup error. With tenancy off too: the
+// check does not depend on it.
+func TestRequestsAutoApprove_MissingOwnerFailsClosed(t *testing.T) {
+	auth.SetEnforceTenancyForTests(t, false)
+	f := newRequestsFixture(t, wellsRequestStub(), &fakeAdder{})
+	ctx := context.Background()
+	req := models.LibraryRequest{
+		OwnerUserID: f.requester.ID, Kind: models.RequestKindBook, ForeignID: "OL27482W",
+		Title: "The War of the Worlds", PayloadJSON: `{"kind":"book","foreignId":"OL27482W"}`,
+	}
+	if err := f.requests.Create(ctx, &req, 0); err != nil {
+		t.Fatal(err)
+	}
+	users := f.h.users
+	f.h.users = nil
+	if done, _, _, err := f.h.autoApprove(ctx, req, f.requester.ID); err == nil || done != nil {
+		t.Fatalf("no user repo: done %+v err %v, want an error", done, err)
+	}
+	f.h.users = users
+	if done, _, _, err := f.h.autoApprove(ctx, req, 9999); err == nil || done != nil {
+		t.Fatalf("unknown owner: done %+v err %v, want an error", done, err)
+	}
+	row, err := f.requests.GetByID(ctx, req.ID)
+	if err != nil || row == nil || row.Status != models.RequestStatusPending || !row.UpdatedAt.Equal(row.CreatedAt) {
+		t.Fatalf("request = %+v err=%v, want pending and never claimed", row, err)
+	}
+}
+
+// needsAdminToAddFormat answers true whenever it cannot show the owner may
+// change the book, so an auto approval never runs on a guess.
+func TestNeedsAdminToAddFormat_Branches(t *testing.T) {
+	auth.SetEnforceTenancyForTests(t, true)
+	f := newRequestsFixture(t, wellsRequestStub(), &fakeAdder{})
+	ctx := context.Background()
+	seedOwnerlessEbook(t, f)
+	h := f.h
+	bookReq := func(foreignID, mediaType string) models.LibraryRequest {
+		return models.LibraryRequest{Kind: models.RequestKindBook, ForeignID: foreignID, MediaType: mediaType}
+	}
+	audio := bookReq("OL27482W", models.MediaTypeAudiobook)
+	if h.needsAdminToAddFormat(ctx, f.requester.ID, models.LibraryRequest{Kind: models.RequestKindAuthor, ForeignID: "OL27482W"}, "") {
+		t.Error("author request: want false")
+	}
+	if h.needsAdminToAddFormat(ctx, f.requester.ID, bookReq("OL-NOT-THERE", models.MediaTypeAudiobook), "") {
+		t.Error("book not in the library: want false")
+	}
+	if !h.needsAdminToAddFormat(ctx, f.requester.ID, bookReq("OL-NOT-THERE", models.MediaTypeAudiobook), "OL27482W") {
+		t.Error("shared book under the resolved id: want true")
+	}
+	if !h.needsAdminToAddFormat(ctx, f.requester.ID, audio, "") {
+		t.Error("shared book, missing format, requester: want true")
+	}
+	if h.needsAdminToAddFormat(ctx, f.admin.ID, audio, "") {
+		t.Error("shared book for an admin: want false")
+	}
+	if !h.needsAdminToAddFormat(ctx, 9999, audio, "") {
+		t.Error("unknown owner: want true")
+	}
+	t.Run("tenancy off", func(t *testing.T) {
+		auth.SetEnforceTenancyForTests(t, false)
+		if h.needsAdminToAddFormat(ctx, f.requester.ID, audio, "") {
+			t.Error("tenancy off: want false")
+		}
+	})
+	broken, err := db.OpenMemory()
+	if err != nil {
+		t.Fatal(err)
+	}
+	broken.Close()
+	books := h.books
+	h.books = db.NewBookRepo(broken)
+	if !h.needsAdminToAddFormat(ctx, f.requester.ID, audio, "") {
+		t.Error("book lookup error: want true")
+	}
+	h.books = books
 }

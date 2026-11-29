@@ -846,6 +846,19 @@ func (h *RequestHandler) autoApproveRequests(ctx context.Context, owner int64) b
 // quota just as it is when the setting is off. The count is part of the claim,
 // not a separate read, so a burst of creates cannot all pass it.
 func (h *RequestHandler) autoApprove(ctx context.Context, req models.LibraryRequest, owner int64) (*models.LibraryRequest, int, string, error) {
+	// The approval acts as the account that owns the request, whoever filed
+	// it (an admin can file on a requester's behalf). A requester's own auto
+	// approval therefore never writes to a shared book, as the book routes
+	// refuse it too (auth.CheckWriteOwnership). The owner is read before the
+	// claim, and when it cannot be read (no user repo, a lookup error, or no
+	// such account) the auto approval stops: running on with the caller's
+	// context would approve as whoever filed the request, an admin for a
+	// forUser request, who may change any book. The request stays pending and
+	// unclaimed. This holds with tenancy off too.
+	ownerCtx, ok := h.actingAs(ctx, owner)
+	if !ok {
+		return nil, 0, "", fmt.Errorf("auto approve request %d: cannot read owner account %d", req.ID, owner)
+	}
 	claimed, err := h.requests.ClaimAutoApprove(ctx, req.ID, owner, startOfUTCDay(time.Now()), h.maxPendingPerUser(ctx))
 	if errors.Is(err, db.ErrRequestAutoApproveQuota) {
 		// The request is left pending for an admin, exactly as it would be
@@ -862,14 +875,7 @@ func (h *RequestHandler) autoApprove(ctx context.Context, req models.LibraryRequ
 		return nil, 0, "", fmt.Errorf("request %d is not owned by user %d", req.ID, owner)
 	}
 	search := claimed.Kind == models.RequestKindBook
-	// The approval acts as the account that owns the request, whoever filed
-	// it (an admin can file on a requester's behalf). A requester's own auto
-	// approval therefore never writes to a shared book, as the book routes
-	// refuse it too (auth.CheckWriteOwnership).
-	if ownerCtx, ok := h.actingAs(ctx, owner); ok {
-		ctx = ownerCtx
-	}
-	return h.runClaimedApproval(ctx, claimed, approveBody{SearchOnAdd: &search})
+	return h.runClaimedApproval(ownerCtx, claimed, approveBody{SearchOnAdd: &search})
 }
 
 // startOfUTCDay is midnight UTC of t's day, where the auto-approve quota
