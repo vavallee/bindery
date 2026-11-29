@@ -1,6 +1,7 @@
 package indexer
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/vavallee/bindery/internal/indexer/newznab"
@@ -35,28 +36,70 @@ func TestVideoMarkerGuardAudiobookEvidence(t *testing.T) {
 		// Ebook and audiobook titles with no marker stay untouched.
 		{"Author - Title (2021) [EPUB]", "7020", true},
 		{"Author - Title (Unabridged) MP3", "3030", true},
+		// Soft tokens next to an audiobook word.
+		{"Michael.Katz.Krefeld.Nattens.Udyr.DANISH.AUDIOBOOK.WEB-DL.AC3-GRP", "", true},
+		{"Michael.Katz.Krefeld.Nattens.Udyr.DANISH.AUDIOBOOK.WEB-DL.DD2.0-GRP", "", true},
+		{"Sebastian.Fitzek.GERMAN.AUDIOBOOK.WEB-DL.DTS-GRP", "", true},
+		{"Author.Title.POLiSH.AUDIOBOOK.WEB-DL.NF-GRP", "", true},
+		{"Author.Title.GERMAN.AUDIOBOOK.WEB-DL.AMZN-GRP", "", true},
+		{"Sebastian.Fitzek.Der.Seelenbrecher.HOERBUCH.WEB-DL.NF-GRP", "", true},
+		{"Author.Title.AUDIOBOOK.WEB-DL.mp4", "", true},
+		{"Author.Title.GERMAN.Horbuch.WEB-DL-GRP", "", true},
+		{"Author.Title.GERMAN.Hoerbuch.WEB-DL-GRP", "", true},
+		{"Forfatter.Titel.Lydboger.WEB-DL-GRP", "", true},
+		{"Forfatter.Titel.Lydboeger.WEB-DL-GRP", "", true},
+		{"Kirjailija.Nimi.Aanikirja.WEB-DL-GRP", "", true},
+		{"Auteur.Titre.Livre.Audio.WEB-DL-GRP", "", true},
+		{"Autor.Titulo.Audiolibro.WEB-DL-GRP", "", true},
+		{"Author.Title.UNABRIDGED.WEB-DL-GRP", "", true},
+		{"Series.Name.Book.01.AUDIOBOOK.WEB-DL-GRP", "", true},
+		{"Series.Name.Book.01.AUDIOBOOK.WEB-DL-GRP", "3030", true},
+		{"Author.Title.WEB-DL-GRP", "3030,3030", true},
 		// Videos that must still be dropped.
+		{"Movie.2020.AUDIOBOOK.WEB-DL.AVC-GRP", "", false},
+		{"Movie.2020.AUDIOBOOK.WEB-DL.AV1-GRP", "", false},
+		{"Movie.2020.AUDIOBOOK.WEB-DL.VP9-GRP", "", false},
+		{"Movie.2020.AUDIOBOOK.WEB-DL.HDR-GRP", "", false},
+		{"Movie.2020.AUDIOBOOK.WEB-DL.HDR10-GRP", "", false},
+		{"Movie.2020.AUDIOBOOK.WEB-DL.UHD-GRP", "", false},
+		{"Movie.2020.AUDIOBOOK.WEB-DL.DV-GRP", "", false},
+		{"Movie.2020.AUDIOBOOK.WEB-DL.MULTi-GRP", "", false},
+		{"Movie.2020.AUDIOBOOK.WEB-DL.SUBBED-GRP", "", false},
+		{"Movie.2020.AUDIOBOOK.WEB-DL.DDP.5.1-GRP", "", false},
+		{"Movie.2020.AUDIOBOOK.WEB-DL.AAC.5.1-GRP", "", false},
+		{"Audiobook.S01.WEB-DL-GRP", "", false},
+		{"Audiobook.Season.1.WEB-DL-GRP", "", false},
+		{"Audiobook.1x05.WEB-DL-GRP", "", false},
+		{"Movie.2020.AUDIOBOOK.WEB-DL.mkv", "", false},
+		{"Movie.2020.WEB-DL.mp4", "", false},
 		{"Movie.2021.1080p.WEB-DL.DDP5.1.H.264-GRP", "", false},
 		{"The.Audiobook.2019.1080p.WEB-DL.x264-GRP", "", false},
 		{"The.Audiobook.2019.WEB-DL.DD5.1-GRP", "", false},
 		{"The.Audiobook.2019.WEB-DL-GRP", "2040", false},
-		{"The.Audiobook.2019.NF.WEB-DL-GRP", "", false},
 		{"Show.S01E02.WEB-DL-GRP", "", false},
 		{"Show.S01E02.AUDIOBOOK.WEB-DL-GRP", "3030", false},
 		{"Anime.Title.720p.BluRay.x265-GRP", "", false},
 		{"Movie.2020.2160p.UHD.BluRay.REMUX-GRP", "", false},
 		{"Movie.2020.HDTV.AUDIOBOOK-GRP", "3030", false},
-		{"Movie.2020.AUDIOBOOK.WEB-DL.AC3-GRP", "3030", false},
+		{"Movie.2020.WEB-DL.AC3-GRP", "3030", false},
+		{"Movie.2020.WEB-DL.NF-GRP", "3030", false},
+		{"Movie.2020.WEB-DL.DTS-GRP", "", false},
 		{"Movie.2020.AUDIOBOOK.WEB-DL.mkv", "3030", false},
 		{"Movie.2020.WEB-DL-GRP", "", false},
 		{"Movie.2020.WEBRip-GRP", "", false},
 		{"Movie.2020.WEB-DL-GRP", "2000", false},
 		{"Music.Video.2020.WEB-DL-GRP", "3020", false},
+		{"Author.Title.2021.WEB-DL-GRP", "2000,3030", false},
+		{"Author.Title.2021.WEB-DL-GRP", "3030,5000", false},
 		{"Documentary.2020.WEB-DL.MP3-GRP", "", false},
 		{"Series.Name.2020.DVDRip.XviD-GRP", "", false},
 	}
 	for _, c := range cases {
 		r := newznab.SearchResult{GUID: "g", Title: c.title, Category: c.category}
+		if c.category != "" {
+			r.Categories = strings.Split(c.category, ",")
+			r.Category = r.Categories[len(r.Categories)-1]
+		}
 		kept, dropped := filterNonBookContentDetailed([]newznab.SearchResult{r})
 		if c.keep && (len(kept) != 1 || len(dropped) != 0) {
 			t.Errorf("%q (cat %q) should be kept, dropped: %+v", c.title, c.category, dropped)

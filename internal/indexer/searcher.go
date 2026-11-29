@@ -1622,67 +1622,102 @@ var videoMarkerRe = regexp.MustCompile(
 		`)\b`,
 )
 
-// videoStrongRe is videoMarkerRe without its two ambiguous source tags (WEB-DL
-// and WEBRip), plus the extra tokens only video releases carry: surround audio
-// track names, streaming service tags and video container extensions. A hit
-// here is never overruled by audiobook evidence, so a movie that happens to be
-// named "Audiobook" stays dropped (#4206).
-var videoStrongRe = regexp.MustCompile(
+// videoHardRe is videoMarkerRe without its two ambiguous source tags (WEB-DL
+// and WEBRip), plus the extra tokens only video releases carry: HDR and
+// colour tags, more codecs, multi-audio and subtitle tags, season markers,
+// surround track layouts, most streaming service tags and the mkv/avi
+// container extensions. A hit here is never overruled by audiobook evidence,
+// so a movie that happens to be named "Audiobook" stays dropped (#4206).
+//
+// Deliberately absent, because real audiobook rips carry them: AC3, DTS, DD2.0,
+// the NF and AMZN service tags and the mp4 extension. Those are in
+// videoSoftRe instead.
+var videoHardRe = regexp.MustCompile(
 	`(?i)(?:^|[^\pL\pN])(?:` +
 		`(?:480|576|720|1080|2160)[pi]` + `|` +
-		`[xh]\.?26[45]|hevc|xvid|divx` + `|` +
+		`[xh]\.?26[45]|hevc|avc|av1|vp9|xvid|divx` + `|` +
 		`hdtv|bd-?rip|br-?rip|dvd-?rip|blu-?ray|bluray|remux` + `|` +
-		`s\d{1,2}e\d{1,3}` + `|` +
-		`dd\+?[257]\.[01]|ddp\+?[257]\.[01]|eac3|ac3|dts(?:-?hd)?|atmos|truehd` + `|` + // surround tracks
-		`nf|amzn|dsnp|hmax|atvp|pcok|pmtp` + // streaming service tags
+		`hdr(?:10\+?)?|uhd|dv|multi|subbed` + `|` +
+		`s\d{1,2}e\d{1,3}|s\d{1,2}|season[ ._-]?\d{1,2}|\d{1,2}x\d{2}` + `|` + // episode and season markers
+		`dd\+?[ ._-]?[57]\.[01]|ddp[ ._-]?\+?\d\.\d|aac[ ._-]?[57]\.1|eac3|dts-?hd|atmos|truehd` + `|` + // surround tracks
+		`dsnp|hmax|atvp|pcok|pmtp` + // streaming service tags
 		`)(?:[^\pL\pN]|$)` + `|` +
-		`\.(?:mkv|mp4|avi)\s*$`,
+		`\.(?:mkv|avi)\s*$`,
+)
+
+// videoSoftRe holds tokens that sit on video releases but also on audiobook
+// rips from web stores. They drop a WEB-DL release unless its name itself says
+// audiobook: an audio category alone does not rescue one.
+var videoSoftRe = regexp.MustCompile(
+	`(?i)(?:^|[^\pL\pN])(?:ac3|dts|dd[ ._-]?[12]\.0|nf|amzn)(?:[^\pL\pN]|$)`,
 )
 
 // audiobookTitleRe matches release-name words that only an audiobook carries,
-// including the local words for it that Nordic and German scene groups use.
-// Boundaries are letter and digit classes rather than \b, because RE2's \b is
-// ASCII only and treats the underscore as a word character.
+// including the local words for it that Nordic, German, Finnish, French and
+// Spanish groups use, with and without the umlaut. Boundaries are letter and
+// digit classes rather than \b, because RE2's \b is ASCII only and treats the
+// underscore as a word character.
 var audiobookTitleRe = regexp.MustCompile(
 	`(?i)(?:^|[^\pL\pN])(?:` +
-		`audio[ ._-]?books?|h(?:ö|oe)rb(?:uch|ücher|uecher)|h(?:ö|oe)rspiel|` +
-		`lydbog|lydb(?:ø|o)ger|lydbok|ljudbok|audiobog|luisterboek|m4b` +
+		`audio[ ._-]?books?|h(?:ö|oe|o)rb(?:uch|ücher|uecher|ucher)|h(?:ö|oe|o)rspiel|` +
+		`lydbog|lydb(?:ø|oe|o)ger|lydbok|ljudbok|audiobog|luisterboek|aanikirja|` +
+		`livre[ ._-]audio|audiolibro|unabridged|m4b` +
 		`)(?:[^\pL\pN]|$)`,
 )
 
 // audiobookMP3Re and audiobookNarratedRe together describe an MP3 release that
-// says it is a narrated book. Either alone is too weak: MP3 is also music.
+// says it is narrated. Either alone is too weak: MP3 is also music.
 var (
 	audiobookMP3Re      = regexp.MustCompile(`(?i)(?:^|[^\pL\pN])mp3(?:[^\pL\pN]|$)`)
-	audiobookNarratedRe = regexp.MustCompile(`(?i)(?:^|[^\pL\pN])(?:unabridged|narrated|read[ ._-]by)(?:[^\pL\pN]|$)`)
+	audiobookNarratedRe = regexp.MustCompile(`(?i)(?:^|[^\pL\pN])(?:narrated|read[ ._-]by)(?:[^\pL\pN]|$)`)
 )
 
-// hasAudiobookEvidence reports whether a result positively identifies itself as
-// an audiobook, by words in its name or by an audio category from the indexer.
-// Category 3020 (music video) is excluded because it is video.
-func hasAudiobookEvidence(title, category string) bool {
-	if audiobookTitleRe.MatchString(title) {
-		return true
+// hasAudiobookTitleEvidence reports whether the release name itself says it is
+// an audiobook.
+func hasAudiobookTitleEvidence(title string) bool {
+	return audiobookTitleRe.MatchString(title) ||
+		(audiobookMP3Re.MatchString(title) && audiobookNarratedRe.MatchString(title))
+}
+
+// hasAudioCategoryOnly reports whether every category the indexer filed the
+// result under is an audio one (3000 to 3999, minus 3020 music video). A result
+// filed under a video category as well as an audio one is not audio evidence,
+// and neither is one with no category.
+func hasAudioCategoryOnly(r newznab.SearchResult) bool {
+	cats := r.Categories
+	if len(cats) == 0 && r.Category != "" {
+		cats = []string{r.Category}
 	}
-	if audiobookMP3Re.MatchString(title) && audiobookNarratedRe.MatchString(title) {
-		return true
+	if len(cats) == 0 {
+		return false
 	}
-	n, err := strconv.Atoi(strings.TrimSpace(category))
-	return err == nil && n >= 3000 && n < 4000 && n != 3020
+	for _, c := range cats {
+		n, err := strconv.Atoi(strings.TrimSpace(c))
+		if err != nil || n < 3000 || n >= 4000 || n == 3020 {
+			return false
+		}
+	}
+	return true
 }
 
 // videoMarkerDrop decides whether the video marker guard drops a result and
 // why. WEB-DL and WEBRip alone do not decide: web-store audiobook rips carry
-// them (#4206), so a release whose only video marker is one of those two is
-// kept when hasAudiobookEvidence holds. Any other marker drops it regardless.
+// them (#4206), so a release whose only video markers are those two is kept
+// when the name says audiobook or the indexer filed it only under audio
+// categories. A bare audio category is a deliberate tradeoff: it rescues a
+// WEB-DL title with no video tag at all. Soft tokens (AC3, DTS, DD2.0, NF,
+// AMZN) need the name itself to say audiobook. Any hard marker drops it.
 func videoMarkerDrop(r newznab.SearchResult) (string, bool) {
 	if !videoMarkerRe.MatchString(r.Title) {
 		return "", false
 	}
-	if videoStrongRe.MatchString(r.Title) {
+	if videoHardRe.MatchString(r.Title) {
 		return "release name carries video markers (resolution, codec or rip tag)", true
 	}
-	if hasAudiobookEvidence(r.Title, r.Category) {
+	if hasAudiobookTitleEvidence(r.Title) {
+		return "", false
+	}
+	if hasAudioCategoryOnly(r) && !videoSoftRe.MatchString(r.Title) {
 		return "", false
 	}
 	return "release name carries a WEB-DL or WEBRip tag and nothing marks it as an audiobook", true
