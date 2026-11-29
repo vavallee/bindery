@@ -1622,6 +1622,72 @@ var videoMarkerRe = regexp.MustCompile(
 		`)\b`,
 )
 
+// videoStrongRe is videoMarkerRe without its two ambiguous source tags (WEB-DL
+// and WEBRip), plus the extra tokens only video releases carry: surround audio
+// track names, streaming service tags and video container extensions. A hit
+// here is never overruled by audiobook evidence, so a movie that happens to be
+// named "Audiobook" stays dropped (#4206).
+var videoStrongRe = regexp.MustCompile(
+	`(?i)(?:^|[^\pL\pN])(?:` +
+		`(?:480|576|720|1080|2160)[pi]` + `|` +
+		`[xh]\.?26[45]|hevc|xvid|divx` + `|` +
+		`hdtv|bd-?rip|br-?rip|dvd-?rip|blu-?ray|bluray|remux` + `|` +
+		`s\d{1,2}e\d{1,3}` + `|` +
+		`dd\+?[257]\.[01]|ddp\+?[257]\.[01]|eac3|ac3|dts(?:-?hd)?|atmos|truehd` + `|` + // surround tracks
+		`nf|amzn|dsnp|hmax|atvp|pcok|pmtp` + // streaming service tags
+		`)(?:[^\pL\pN]|$)` + `|` +
+		`\.(?:mkv|mp4|avi)\s*$`,
+)
+
+// audiobookTitleRe matches release-name words that only an audiobook carries,
+// including the local words for it that Nordic and German scene groups use.
+// Boundaries are letter and digit classes rather than \b, because RE2's \b is
+// ASCII only and treats the underscore as a word character.
+var audiobookTitleRe = regexp.MustCompile(
+	`(?i)(?:^|[^\pL\pN])(?:` +
+		`audio[ ._-]?books?|h(?:ö|oe)rb(?:uch|ücher|uecher)|h(?:ö|oe)rspiel|` +
+		`lydbog|lydb(?:ø|o)ger|lydbok|ljudbok|audiobog|luisterboek|m4b` +
+		`)(?:[^\pL\pN]|$)`,
+)
+
+// audiobookMP3Re and audiobookNarratedRe together describe an MP3 release that
+// says it is a narrated book. Either alone is too weak: MP3 is also music.
+var (
+	audiobookMP3Re      = regexp.MustCompile(`(?i)(?:^|[^\pL\pN])mp3(?:[^\pL\pN]|$)`)
+	audiobookNarratedRe = regexp.MustCompile(`(?i)(?:^|[^\pL\pN])(?:unabridged|narrated|read[ ._-]by)(?:[^\pL\pN]|$)`)
+)
+
+// hasAudiobookEvidence reports whether a result positively identifies itself as
+// an audiobook, by words in its name or by an audio category from the indexer.
+// Category 3020 (music video) is excluded because it is video.
+func hasAudiobookEvidence(title, category string) bool {
+	if audiobookTitleRe.MatchString(title) {
+		return true
+	}
+	if audiobookMP3Re.MatchString(title) && audiobookNarratedRe.MatchString(title) {
+		return true
+	}
+	n, err := strconv.Atoi(strings.TrimSpace(category))
+	return err == nil && n >= 3000 && n < 4000 && n != 3020
+}
+
+// videoMarkerDrop decides whether the video marker guard drops a result and
+// why. WEB-DL and WEBRip alone do not decide: web-store audiobook rips carry
+// them (#4206), so a release whose only video marker is one of those two is
+// kept when hasAudiobookEvidence holds. Any other marker drops it regardless.
+func videoMarkerDrop(r newznab.SearchResult) (string, bool) {
+	if !videoMarkerRe.MatchString(r.Title) {
+		return "", false
+	}
+	if videoStrongRe.MatchString(r.Title) {
+		return "release name carries video markers (resolution, codec or rip tag)", true
+	}
+	if hasAudiobookEvidence(r.Title, r.Category) {
+		return "", false
+	}
+	return "release name carries a WEB-DL or WEBRip tag and nothing marks it as an audiobook", true
+}
+
 // isNonBookCategory reports whether a result's self-reported Newznab category
 // sits under a top-level category that can never contain book content:
 // 1000 Console, 2000 Movies, 4000 PC, 5000 TV, 6000 XXX. Books are 7000s,
@@ -1655,9 +1721,9 @@ func filterNonBookContentDetailed(results []newznab.SearchResult) ([]newznab.Sea
 	out := make([]newznab.SearchResult, 0, len(results))
 	var dropped []DroppedRelease
 	for _, r := range results {
-		if videoMarkerRe.MatchString(r.Title) {
+		if reason, drop := videoMarkerDrop(r); drop {
 			slog.Debug("dropping video release from book search", "title", r.Title, "indexer", r.IndexerName)
-			dropped = append(dropped, DroppedRelease{Result: r, Stage: StageNonBook, Reason: "release name carries video markers (resolution, codec or rip tag)"})
+			dropped = append(dropped, DroppedRelease{Result: r, Stage: StageNonBook, Reason: reason})
 			continue
 		}
 		if isNonBookCategory(r.Category) {
