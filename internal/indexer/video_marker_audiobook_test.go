@@ -50,7 +50,7 @@ func TestVideoMarkerGuardAudiobookEvidence(t *testing.T) {
 		{"Forfatter.Titel.Lydboeger.WEB-DL-GRP", "", true},
 		{"Kirjailija.Nimi.Aanikirja.WEB-DL-GRP", "", true},
 		{"Auteur.Titre.Livre.Audio.WEB-DL-GRP", "", true},
-		{"Autor.Titulo.Audiolibro.WEB-DL-GRP", "", true},
+		{"Escritor.Titulo.Audiolibro.WEB-DL-GRP", "", true},
 		{"Author.Title.UNABRIDGED.WEB-DL-GRP", "", true},
 		{"Series.Name.Book.01.AUDIOBOOK.WEB-DL-GRP", "", true},
 		{"Series.Name.Book.01.AUDIOBOOK.WEB-DL-GRP", "3030", true},
