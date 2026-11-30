@@ -12,6 +12,7 @@ import Logo from './components/Logo'
 import NavTabs from './components/NavTabs'
 import { ModalHistoryProvider } from './components/useModal'
 import { activeGroup, isEntryActive, matchesPath, navGroupsFor, type NavItem } from './components/navGroups'
+import { useHiddenNavKeys } from './components/navVisibility'
 import SetupBanner from './components/SetupBanner'
 import VersionBadge from './components/VersionBadge'
 import WhatsNewToast from './components/WhatsNewToast'
@@ -38,6 +39,7 @@ function RoutedErrorBoundary({ children }: { children: ReactNode }) {
 
 const LoginPage = lazyWithReload(() => import('./pages/LoginPage'), './pages/LoginPage')
 const SetupPage = lazyWithReload(() => import('./pages/SetupPage'), './pages/SetupPage')
+const DashboardPage = lazyWithReload(() => import('./pages/DashboardPage'), './pages/DashboardPage')
 const AuthorsPage = lazyWithReload(() => import('./pages/AuthorsPage'), './pages/AuthorsPage')
 const AuthorDetailPage = lazyWithReload(() => import('./pages/AuthorDetailPage'), './pages/AuthorDetailPage')
 const BooksPage = lazyWithReload(() => import('./pages/BooksPage'), './pages/BooksPage')
@@ -144,7 +146,10 @@ function Shell() {
   // Books the library scan could not match, on the Import nav entry (admins
   // only; the count comes from an admin only route).
   const unmatched = useUnmatchedCount(isAdmin)
-  const navEntries = navGroupsFor(isAdmin, isRequester)
+  // The optional entries this browser hides (Settings > General). Their pages
+  // stay reachable by URL.
+  const hiddenNav = useHiddenNavKeys()
+  const navEntries = navGroupsFor(isAdmin, isRequester, hiddenNav)
   const pendingRequests = usePendingRequestCount(isAdmin)
   // Every role but requester has the queue; under tenancy the server counts
   // a user's own downloads only.
@@ -404,6 +409,7 @@ function Shell() {
                 the URL agree when someone types it. */}
             <Route path="/activity" element={<Navigate to="/wanted" replace />} />
             <Route path="/author/:id" element={<AuthorDetailPage />} />
+            <Route path="/dashboard" element={<DashboardPage />} />
             <Route path="/books" element={<BooksPage />} />
             <Route path="/books/duplicates" element={<DuplicatesPage />} />
             <Route path="/book/:id" element={<BookDetailPage />} />

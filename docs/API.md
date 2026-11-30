@@ -510,6 +510,50 @@ and `ratingsCount` (#3124). `GET /book?sort=` also accepts `rating-desc` and
 ties by `ratingsCount`. OpenLibrary results of `GET /search/book` carry the
 same two fields.
 
+#### Collection stats
+
+```
+GET    /api/v1/stats/collection                   the figures behind the Dashboard page (not available to requesters, 403)
+```
+
+Answers one object:
+
+* `totals`: `authors`, `monitoredAuthors`, `booksInLibrary`, `wanted`,
+  `seriesTracked`. `booksInLibrary` is the same count as
+  `GET /book?status=imported`, `wanted` the same as the Wanted page
+  (`GET /wanted/missing`), `authors` the same as the Authors list total.
+  `seriesTracked` counts every series the Series page lists for the caller (a
+  series with at least one book they can see, excluded or not), so
+  `series.complete` is never larger than it.
+* `formats`: `ebook`, `audiobook`, `both`, the books in the library by the
+  files they have on disk. The three do not overlap: `ebook` is ebook only,
+  `both` has a file of each.
+* `growth`: the last 24 calendar months (UTC), oldest first, every month
+  present: `[{month: "2026-11", count}]`. A book counts in the month its first
+  file arrived, not when its catalogue row was created.
+* `series`: `complete` and `nearlyComplete`, up to 10
+  `{id, title, owned, total, missing, coverUrl}`, fewest missing first, then
+  the longer series. The series figures follow the Series page rule, not the
+  In library rule, until #4217 unifies the two, so `complete` equals what
+  `/series?filter=complete` lists: a gap is a book that is not imported, not
+  excluded and not a split edition part of a book the library already has
+  (so a dual format book with one format on disk is a gap here), and a series
+  is complete when it lists a book and has no gap. With enhanced Hardcover on,
+  `missing` is the larger of the gaps and the linked Hardcover book count less
+  every book the series lists. `owned` counts imported books and `total` is
+  `owned + missing`.
+* `authors`: up to 10 `{id, name, owned, total, imageUrl}`, most owned first.
+* `recent`: up to 12 `{id, title, authorId, authorName, imageUrl, mediaType}`,
+  the books in the library ordered by their newest file, so a metadata refresh
+  does not move an old book to the front.
+
+"In the library" follows the Books page: an imported book, or a wanted book
+with at least one file on disk, so a dual format book with one format counts
+(and is still wanted). Excluded books count nowhere. Under tenancy a non-admin
+sees figures for their own and unowned rows only. Answers are cached per scope
+for up to 2 minutes and rebuilt sooner when a book, author, file, series link
+or Hardcover count changes. Covers and author images are proxy URLs.
+
 ### Series
 
 ```

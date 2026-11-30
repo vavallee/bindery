@@ -8,6 +8,7 @@ import AuthSettings from '../../settings/AuthSettings'
 import ThemeToggle from '../../components/ThemeToggle'
 import AccentPicker from '../../components/AccentPicker'
 import LanguageSwitcher from '../../components/LanguageSwitcher'
+import NavVisibilitySettings from './NavVisibilitySettings'
 import ClipboardManualFallback from '../../components/ClipboardManualFallback'
 import { useClipboardCopy } from '../../components/useClipboardCopy'
 import { useAuth } from '../../auth/AuthContext'
@@ -416,6 +417,7 @@ export function GeneralSettings({ sections, onNavigate }: GeneralSettingsProps) 
             </div>
             <LanguageSwitcher id={`${fid}-lang`} />
           </div>
+          <NavVisibilitySettings />
         </div>
       </section>
 
