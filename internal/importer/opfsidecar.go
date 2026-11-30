@@ -3,7 +3,10 @@ package importer
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/xml"
+	"errors"
 	"fmt"
 	"log/slog"
 	"os"
@@ -270,7 +273,7 @@ func WriteOPFSidecarFile(dir string, roots []string, book *models.Book, author *
 	// sidecar), so the truncate window is not a one-off. Same temp+rename
 	// shape as calibre.MaterializeCover; the rename is atomic because the temp
 	// file is created in the destination directory.
-	tmp, err := os.CreateTemp(target, ".metadata.opf-*")
+	tmp, err := createTempUmask(target, ".metadata.opf-")
 	if err != nil {
 		return fmt.Errorf("opfsidecar: create temp in %q: %w", target, err)
 	}
@@ -279,14 +282,6 @@ func WriteOPFSidecarFile(dir string, roots []string, book *models.Book, author *
 		_ = tmp.Close()
 		_ = os.Remove(tmpName)
 		return fmt.Errorf("opfsidecar: write %q: %w", tmpName, err)
-	}
-	// CreateTemp makes the file 0600; the sidecar wants the same 0644 the
-	// library files it sits beside get, so it is readable by whatever reads
-	// the book itself.
-	if err := tmp.Chmod(0o644); err != nil {
-		_ = tmp.Close()
-		_ = os.Remove(tmpName)
-		return fmt.Errorf("opfsidecar: chmod %q: %w", tmpName, err)
 	}
 	if err := tmp.Close(); err != nil {
 		_ = os.Remove(tmpName)
@@ -496,4 +491,24 @@ func opfEscape(s string) string {
 // juggling quote characters themselves.
 func opfAttr(s string) string {
 	return "\"" + opfEscape(s) + "\""
+}
+
+// createTempUmask creates a new file in dir with a random name and mode 0o666,
+// so the umask or a parent default ACL decides the final mode, the same as the
+// library files it sits beside. os.CreateTemp makes the file 0600, and a
+// following chmod to 0o644 would collapse a default ACL mask to r-- (#4213).
+func createTempUmask(dir, prefix string) (*os.File, error) {
+	for range 10000 {
+		var b [8]byte
+		if _, err := rand.Read(b[:]); err != nil {
+			return nil, err
+		}
+		name := filepath.Join(dir, prefix+hex.EncodeToString(b[:]))
+		f, err := os.OpenFile(name, os.O_RDWR|os.O_CREATE|os.O_EXCL, 0o666) // #nosec G302,G304 -- name is under the already-validated sidecar dir; mode is left to the umask
+		if errors.Is(err, os.ErrExist) {
+			continue
+		}
+		return f, err
+	}
+	return nil, fmt.Errorf("opfsidecar: no free temp name in %q", dir)
 }
