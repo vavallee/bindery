@@ -476,7 +476,7 @@ function DiscoveryResultView({ result, entered }: { result: DiscoveryResult; ent
           {t('settings.oidc.testDiscoveryMismatch', { entered, discovered: discovered.issuer })}
         </p>
       ) : (
-        <p className="text-accent-text">{t('settings.oidc.testDiscoveryOk')}</p>
+        <p className="text-success">{t('settings.oidc.testDiscoveryOk')}</p>
       )}
       <p className="break-all">
         <span className="text-fg-muted">authorize:</span>{' '}
