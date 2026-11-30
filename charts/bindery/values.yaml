@@ -124,8 +124,10 @@ env:
   # etc.). Empty (default) blocks all framing. Set to a CSP frame-ancestors
   # source list: 'self' for same-origin, or a specific origin. See #1367.
   # BINDERY_FRAME_ANCESTORS: "https://organizr.example.com"
-  # Mode for the directories the importer creates: 0700, 0750 (default), 0755,
-  # 0770 or 0775. The last two are group-writable, for a library shared through a group.
+  # Mode for the directories the importer creates: 0700, 0750 (default), 0755 or
+  # "inherit". inherit asks mkdir for 0777 and never chmods, so a parent default
+  # POSIX ACL or the container umask decides (a library shared with another
+  # service through an ACL, #4175). With no ACL and umask 022 that is 0755.
   # BINDERY_DIR_MODE: "0755"
 
 resources:

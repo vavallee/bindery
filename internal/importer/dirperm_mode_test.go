@@ -283,21 +283,32 @@ func TestMoveTrackedFileHonorsDirMode(t *testing.T) {
 	})
 }
 
-// TestPlacementGroupWritableUnderUsualUmask is the shared library case from
-// #4175: the process keeps its usual 022 umask and BINDERY_DIR_MODE=0770, yet
-// the created directories must end up 0770 because dirperm chmods explicitly.
-func TestPlacementGroupWritableUnderUsualUmask(t *testing.T) {
-	old := syscall.Umask(0o022)
-	t.Cleanup(func() { syscall.Umask(old) })
-	t.Setenv("BINDERY_DIR_MODE", "0770")
+// TestPlacementInheritFollowsUmask covers BINDERY_DIR_MODE=inherit end to end
+// (#4175): the importer asks mkdir for 0777 and never chmods, so with no parent
+// default ACL the umask alone decides the directory mode.
+func TestPlacementInheritFollowsUmask(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		umask int
+		want  os.FileMode
+	}{
+		{"umask 022", 0o022, 0o755},
+		{"umask 027", 0o027, 0o750},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			old := syscall.Umask(tc.umask)
+			t.Cleanup(func() { syscall.Umask(old) })
+			t.Setenv("BINDERY_DIR_MODE", "inherit")
 
-	base := t.TempDir()
-	src := filepath.Join(base, "downloads", "book.epub")
-	writeMoveFile(t, src, "content")
-	authorDir := filepath.Join(base, "library", "Sarah J. Maas")
-	dst := filepath.Join(authorDir, "A Court of Thorns and Roses (2013)", "book.epub")
-	if err := CopyFileCtx(t.Context(), src, dst); err != nil {
-		t.Fatalf("CopyFileCtx: %v", err)
+			base := t.TempDir()
+			src := filepath.Join(base, "downloads", "book.epub")
+			writeMoveFile(t, src, "content")
+			authorDir := filepath.Join(base, "library", "Sarah J. Maas")
+			dst := filepath.Join(authorDir, "A Court of Thorns and Roses (2013)", "book.epub")
+			if err := CopyFileCtx(t.Context(), src, dst); err != nil {
+				t.Fatalf("CopyFileCtx: %v", err)
+			}
+			assertAllDirsMode(t, authorDir, tc.want)
+		})
 	}
-	assertAllDirsMode(t, authorDir, 0o770)
 }

@@ -305,6 +305,47 @@ spec:
 
 `BINDERY_PUID` / `BINDERY_PGID` are **sanity checks, not user switchers.** If you set them but forget the `--user` / `runAsUser` side, Bindery fails fast at startup with a log line that shows exactly what flag was missing — replacing the usual silent `permission denied` on `/config` or the library mount. Leaving both unset skips the check entirely (Bindery runs as the default non-root UID `65532` from the distroless base).
 
+### Sharing a library through a default ACL
+
+Bindery creates the author, book and audiobook folders with mode `0750`. When the parent folder has a **default POSIX ACL** (the kind `setfacl -d` sets, used to let a second service such as Audiobookshelf write into the same library), Linux ignores the umask for new folders and ANDs the requested mode with the ACL. A `0750` request turns the new folder's ACL `mask::` into `r-x`, and the mask caps every named user and group entry, so the other service can read the folder but not write into it (for example, saving a `cover.jpg` fails). The ACL you set is fine. Bindery's mode argument was overriding it (#4175).
+
+`BINDERY_DIR_MODE=inherit` fixes that. Bindery asks `mkdir` for `0777` and never calls `chmod`, so the filesystem decides the result:
+
+- with a parent default ACL, the ACL decides. Your named entries keep the rights you gave them, and `other` stays whatever the ACL says;
+- with no default ACL, the process umask decides.
+
+That second case needs care. **Without an ACL and with the usual `022` umask, `inherit` gives `0755`, so every local account can read the library**, which is more open than the `0750` default. Containers normally run with umask `022`. On bare metal, pair `inherit` with `UMask=0027` in the systemd unit so new folders come out `0750` when there is no ACL:
+
+```ini
+[Service]
+Environment=BINDERY_DIR_MODE=inherit
+UMask=0027
+```
+
+Prefer a named user entry for the other service over giving a group write access. Group write widens access to every member of the group, and on a shared host that can be a general group such as `users`. If you do use a group, make it a dedicated group that holds only the services that need the library.
+
+Example for Bindery and Audiobookshelf sharing `/srv/media/audiobooks`, where Audiobookshelf runs as UID `1001` and Bindery as UID `1000`. Set the ACL on the host once, for existing content and as the default for new folders:
+
+```bash
+setfacl -R -m  u:1001:rwx /srv/media/audiobooks
+setfacl -R -d -m u::rwx,g::r-x,o::---,u:1001:rwx /srv/media/audiobooks
+```
+
+Then tell Bindery to leave the mode to the ACL:
+
+```yaml
+services:
+  bindery:
+    user: "1000:1000"
+    environment:
+      BINDERY_DIR_MODE: inherit
+      BINDERY_AUDIOBOOK_DIR: /audiobooks
+    volumes:
+      - /srv/media/audiobooks:/audiobooks
+```
+
+Check with `getfacl /srv/media/audiobooks/<author>` after the first import: `mask::` should be `rwx` and the named entry effective. `inherit` only applies to folders Bindery creates, so folders that already exist keep their mask until you run the `setfacl -R -m` line above. The filesystem must support ACLs and, for a network share, the server must honour them.
+
 ## Storage layout and hardlinks (single mount)
 
 Bindery imports in **`auto`** mode by default: it hardlinks when the completed download and the library destination are on the **same filesystem**, and copies otherwise. A hardlink is instant, uses no extra disk, and lets a torrent keep seeding from the original path. This is the recommended layout.
@@ -547,7 +588,7 @@ Several variables below have a database equivalent that overrides them once it i
 | `BINDERY_AUDIOBOOK_DOWNLOAD_DIR` | falls back to `BINDERY_DOWNLOAD_DIR` | Separate watch folder for audiobook downloads; set this when your download client routes audiobook grabs to a dedicated category/path |
 | `BINDERY_LIBRARY_DIR` | `/books` (on Windows this has no drive letter, so set it to a real folder) | Destination for imported ebook files. **In `External` import mode this is not a write target** — Bindery does not place files here; it scans this directory to reconcile the managed copy your external tool produces, so it must point at where that tool ultimately writes (not the drop/ingest folder, and not `metadata.db`). See [Handing off to another library tool](#handing-off-to-another-library-tool-cwa-calibre-storyteller). |
 | `BINDERY_AUDIOBOOK_DIR` | falls back to `BINDERY_LIBRARY_DIR` | Destination for imported audiobook folders. Same `External`-mode caveat as `BINDERY_LIBRARY_DIR`: in external mode it is the directory Bindery scans to reconcile audiobooks the external tool places, not a write target. You can skip it and pick a **Default audiobook root folder** under Settings > Root Folders instead; when both are set the UI default wins. Audiobooks go to the author's own audiobook root folder first, then the Default audiobook root folder, then `BINDERY_AUDIOBOOK_DIR`, then `BINDERY_LIBRARY_DIR`. The ebook default root folder is never used for audiobooks. The library scan still walks only the two env var dirs, so a root folder outside them is a place to put files, not a place Bindery scans for untracked ones. |
-| `BINDERY_DIR_MODE` | `0750` | Mode for the author, book, audiobook, metadata-opf and drop-folder handoff directories the importer **creates**. Already-existing directories are left as they are. Accepts one of `0700`, `0750`, `0755`, `0770` or `0775` (leading zero optional); anything else, including any world-writable mode such as `0777`, logs a warning at startup and keeps the `0750` default. The umask still applies to `0700`, `0750` and `0755` exactly as it always did, so a stricter umask (`027`, `077`) can tighten them. Only `0770` and `0775` are applied explicitly with chmod, so they hold under the usual `022` umask; they keep a setgid bit inherited from the parent directory. Relax it when your storage rewrites client IDs server-side (NFS squash/mapall) or other programs need to read the library. `0770` and `0775` add group write, for a library shared with another service (Audiobookshelf, for example) through a common group: with default POSIX ACLs, a directory created `0750` gets an effective mask of `r-x` and the other service cannot write into it (#4175). Group write lets every member of that group modify the library, so use it only when the group is limited to services you trust. It is opt-in and the default is unchanged. Check with `ls -ld` after the first import. |
+| `BINDERY_DIR_MODE` | `0750` | Mode for the author, book, audiobook, metadata-opf and drop-folder handoff directories the importer **creates**. Already-existing directories are left as they are. Accepts one of `0700`, `0750`, `0755` (leading zero optional) or `inherit` (any case); anything else, including `0770`, `0775` and `0777`, logs a warning at startup and keeps the `0750` default. The numeric modes survive the usual `022` umask, so under that umask the value you set is the mode the directories get. A stricter umask can still tighten it (with `027`, `0755` lands as `0750`), so check with `ls -ld` after the first import if group or world access matters. Relax it when your storage rewrites client IDs server-side (NFS squash/mapall) or other programs need to read the library. `inherit` asks `mkdir` for `0777` and never chmods, so the parent's default POSIX ACL decides the mode, or the process umask when there is no ACL. It exists for a library shared with another service such as Audiobookshelf through a default ACL, where a `0750` request collapses the ACL mask to `r-x` (#4175). With no ACL and umask `022` it yields `0755`, readable by every local account, so on bare metal set `UMask=0027` in the systemd unit. See [Sharing a library through a default ACL](#sharing-a-library-through-a-default-acl). |
 | `BINDERY_ENHANCED_HARDCOVER_API` | `true` | Set to `false` to disable token-backed Hardcover series search, linking, catalog diffs, and missing-book fill even when an admin enables the feature in Settings. |
 | `BINDERY_DOWNLOAD_PATH_REMAP` | _(empty)_ | Global comma-separated `from:to` pairs rewriting paths reported by download clients into paths Bindery can access. Per-client path remaps in Settings take precedence when they match. Longest-prefix match wins. See [Path remapping](#path-remapping-multi-container--multi-pod-setups). |
 | `BINDERY_PUID` | _(unset)_ | Sanity check — see [Running as a specific UID/GID](#running-as-a-specific-uidgid) |
