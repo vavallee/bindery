@@ -1,0 +1,2 @@
+### Added
+- **Accent colour presets.** Settings, General, Appearance now has an accent colour picker next to the theme switch: emerald (still the default), blue, violet, amber or rose. It recolours primary buttons, selected items, accent text and focus rings, and is saved in your browser like the theme. Status colours stay put, so success is still green and errors still red whatever you pick. Every preset passes WCAG AA contrast in both light and dark.

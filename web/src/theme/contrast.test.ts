@@ -6,6 +6,7 @@ import { bookStatusBadge } from '../components/bookStatus'
 import dataTableSource from '../components/DataTable.tsx?raw'
 import postcss from 'postcss'
 import tailwindcss from '@tailwindcss/postcss'
+import { ACCENTS, DEFAULT_ACCENT } from '../theme'
 
 // WCAG 2.1 relative-luminance + contrast ratio for sRGB hex colors.
 function srgbToLinear(c: number): number {
@@ -45,6 +46,10 @@ const TOKENS = new Map<Token, Record<Theme, string>>()
 // Every `--name: #rrggbb` in each theme's block, for the status tokens (#3994).
 const ALL_TOKENS: Record<Theme, Map<string, string>> = { light: new Map(), dark: new Map() }
 const token = (name: Token, theme: Theme) => (theme === 'dark' ? TOKENS.get(name)?.dark : TOKENS.get(name)?.light) ?? ''
+// The accent preset blocks, html[data-accent="blue"] and
+// html.dark[data-accent="blue"], as written in index.css: only the tokens each
+// block sets, keyed by preset name.
+const PRESET_BLOCKS: Record<Theme, Map<string, Map<string, string>>> = { light: new Map(), dark: new Map() }
 
 beforeAll(async () => {
   const { css } = await postcss([tailwindcss()]).process('@import "./index.css";', { from: 'src/contrast.test.css' })
@@ -53,6 +58,9 @@ beforeAll(async () => {
   const dark = values(css.match(/(?:^|[}\s])html\.dark\s*\{([^}]*)\}/)?.[1])
   ALL_TOKENS.light = light
   ALL_TOKENS.dark = dark
+  for (const [, dark, name, body] of css.matchAll(/(?:^|[}\s])html(\.dark)?\[data-accent=["']?([\w-]+)["']?\]\s*\{([^}]*)\}/g)) {
+    PRESET_BLOCKS[dark ? 'dark' : 'light'].set(name, values(body))
+  }
   for (const name of TOKEN_NAMES) {
     TOKENS.set(name, { light: light.get(name) ?? '', dark: dark.get(name) ?? '' })
   }
@@ -774,6 +782,81 @@ describe('book status badges on greys', () => {
         const ground = TAILWIND.get(bg!)
         expect(fg && ground, `${text} on ${bg}`).toBeTruthy()
         expect(contrast(fg!, ground!)).toBeGreaterThanOrEqual(AA_NORMAL)
+      })
+    }
+  }
+})
+
+// Accent presets (Settings → General → Appearance). Each one replaces the four
+// accent tokens through a data-accent block in index.css, over the base theme
+// blocks; emerald is the default and has no block. Every preset is measured
+// in both themes with the same rules as the default: accent text AA on the
+// page and card (and on the green success chip and wash it sits on in
+// RootFoldersTab, FolderImportRow and QueuePage), white on-fill AA on the fill
+// and its hover, and the ring 3:1 on the page and card.
+describe('accent presets', () => {
+  const ACCENT_TOKENS = ['accent-text', 'accent-fill', 'accent-fill-hover', 'accent-ring']
+  const presetNames = (theme: Theme) => [...PRESET_BLOCKS[theme].keys()].sort()
+  const accentTokens = (accent: string, theme: Theme): Map<string, string> =>
+    new Map([...ALL_TOKENS[theme], ...(PRESET_BLOCKS[theme].get(accent) ?? [])])
+
+  it('the preset blocks in index.css are exactly ACCENTS in src/theme.ts, in both themes', () => {
+    const expected = ACCENTS.filter(a => a !== DEFAULT_ACCENT).sort()
+    expect(presetNames('light')).toEqual(expected)
+    expect(presetNames('dark')).toEqual(expected)
+    expect(ACCENTS).toContain(DEFAULT_ACCENT)
+  })
+
+  it('every preset block defines all four accent tokens', () => {
+    const missing: string[] = []
+    for (const theme of ['light', 'dark'] as const) {
+      for (const [accent, block] of PRESET_BLOCKS[theme]) {
+        for (const name of ACCENT_TOKENS) if (!/^#[0-9a-f]{6}$/i.test(block.get(name) ?? '')) missing.push(`${accent} ${theme}: --${name}`)
+      }
+    }
+    expect(missing, 'a preset block without one of the four accent tokens').toEqual([])
+  })
+
+  it('a preset changes the accent only: success and row-selected stay emerald', () => {
+    for (const theme of ['light', 'dark'] as const) {
+      for (const [accent, block] of PRESET_BLOCKS[theme]) {
+        const extra = [...block.keys()].filter(name => !ACCENT_TOKENS.includes(name))
+        expect(extra, `${accent} ${theme}`).toEqual([])
+      }
+    }
+  })
+
+  it('each swatch in the picker is its preset\'s fill, in both themes', () => {
+    for (const accent of ACCENTS) {
+      for (const theme of ['light', 'dark'] as const) {
+        expect(tok(`accent-swatch-${accent}`, 'light'), `${accent} ${theme}`).toBe(accentTokens(accent, theme).get('accent-fill'))
+      }
+    }
+  })
+
+  for (const accent of ACCENTS) {
+    for (const theme of ['light', 'dark'] as const) {
+      const get = (name: string) => accentTokens(accent, theme).get(name) ?? ''
+      it(`${accent} ${theme}: accent-text is AA on the page, the card and the success chip and wash`, () => {
+        const card = theme === 'dark' ? SURFACES.darkCard : SURFACES.lightCard
+        const grounds: Array<[string, string]> = [
+          ...SURFACE_LIST(theme),
+          ['success-chip', get('success-chip')],
+          ['success-marker/10 over the card', mix(get('success-marker'), card, 0.1)],
+        ]
+        for (const [what, bg] of grounds) {
+          expect(contrast(get('accent-text'), bg), `${accent} ${theme} accent-text on ${what}`).toBeGreaterThanOrEqual(AA_NORMAL)
+        }
+      })
+      it(`${accent} ${theme}: on-fill is AA on accent-fill and accent-fill-hover`, () => {
+        for (const fill of ['accent-fill', 'accent-fill-hover']) {
+          expect(contrast(get('on-fill'), get(fill)), `${accent} ${theme} on-fill on ${fill}`).toBeGreaterThanOrEqual(AA_NORMAL)
+        }
+      })
+      it(`${accent} ${theme}: accent-ring is a visible focus ring (>= ${AA_NON_TEXT}:1) on the page and card`, () => {
+        for (const [surface, bg] of SURFACE_LIST(theme)) {
+          expect(contrast(get('accent-ring'), bg), `${accent} ${theme} accent-ring on the ${surface}`).toBeGreaterThanOrEqual(AA_NON_TEXT)
+        }
       })
     }
   }

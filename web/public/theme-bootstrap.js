@@ -23,4 +23,14 @@ try {
   var metas = document.querySelectorAll('meta[name="theme-color"]')
   for (var i = 0; i < metas.length; i++) metas[i].setAttribute('content', dark ? '#09090b' : '#f8fafc')
 } catch (e) { /* leave the light default in place */ }
+try {
+  // The accent preset, mirroring readInitialAccent() and applyAccent() in
+  // src/theme.ts: a stored preset from the list sets data-accent, anything
+  // else (emerald, nothing stored, an unknown value) leaves it unset.
+  var accent = null
+  try { accent = localStorage.getItem('bindery.accent') } catch (e) { /* storage blocked */ }
+  if (accent === 'blue' || accent === 'violet' || accent === 'amber' || accent === 'rose') {
+    document.documentElement.setAttribute('data-accent', accent)
+  }
+} catch (e) { /* keep the default emerald accent */ }
 /* theme-bootstrap:end */

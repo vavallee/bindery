@@ -6,6 +6,7 @@ import { useConfirmDialog } from '../../components/useConfirmDialog'
 import { api, AuthConfig, AuthStatus, BINDERY_BASE, StorageDirStatus, StorageHealth } from '../../api/client'
 import AuthSettings from '../../settings/AuthSettings'
 import ThemeToggle from '../../components/ThemeToggle'
+import AccentPicker from '../../components/AccentPicker'
 import LanguageSwitcher from '../../components/LanguageSwitcher'
 import ClipboardManualFallback from '../../components/ClipboardManualFallback'
 import { useClipboardCopy } from '../../components/useClipboardCopy'
@@ -400,6 +401,13 @@ export function GeneralSettings({ sections, onNavigate }: GeneralSettingsProps) 
               <p className="text-xs text-fg-muted mt-1">{t('settings.general.themeHint')}</p>
             </div>
             <ThemeToggle />
+          </div>
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 dark:border-zinc-800 pt-3 mt-3">
+            <div className="min-w-0">
+              <span id={`${fid}-accent`} className="block text-sm font-medium text-slate-800 dark:text-zinc-200">{t('settings.general.accent')}</span>
+              <p className="text-xs text-fg-muted mt-1">{t('settings.general.accentHint')}</p>
+            </div>
+            <AccentPicker labelledBy={`${fid}-accent`} />
           </div>
           <div className="flex items-center justify-between gap-3 border-t border-slate-200 dark:border-zinc-800 pt-3 mt-3">
             <div className="min-w-0">
