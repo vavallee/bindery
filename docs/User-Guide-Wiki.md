@@ -1927,6 +1927,18 @@ not reading (Bindery has no reader). From top to bottom:
 - **Top authors** and **Recently added** covers. Recently added is ordered by
   when a book's newest file arrived, so refreshing an old book's metadata
   does not bring it back to the front.
+- **Your year in collecting**: a recap of one calendar year (UTC), picked
+  from a year menu that starts at your first acquisition. It defaults to this
+  year, or to last year during January. It shows how many books you added,
+  how many ebooks and audiobooks, the series you completed, the authors you
+  collected most and a few covers. A book belongs to the year its first file
+  arrived, so a new format for a book you already had does not count again;
+  a book that got both formats in the same year counts under each format. A
+  series counts as completed in the year its last missing book arrived.
+  **Create image** draws a 1080 by 1350 picture of the recap in your browser,
+  in your theme and accent colours, and **Download image** saves it as
+  `bindery-<year>.png`. The image is made on your device and nothing is
+  uploaded or published; sharing it is up to you.
 
 "In the library" means what it means on the Books page: an imported book, or a
 dual format book with one of its formats on disk (which also stays on the

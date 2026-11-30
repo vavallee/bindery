@@ -158,6 +158,37 @@
     "recent": {
       "title": "Recently added",
       "none": "Nothing imported yet."
+    },
+    "year": {
+      "title": "Your year in collecting",
+      "yearLabel": "Year",
+      "loading": "Loading the year",
+      "loadFailed": "Could not load this year.",
+      "empty": "Nothing was added to the library in {{year}}.",
+      "headline": "My {{year}} in books",
+      "acquired_one": "book added",
+      "acquired_other": "books added",
+      "ebooks_one": "ebook",
+      "ebooks_other": "ebooks",
+      "audiobooks_one": "audiobook",
+      "audiobooks_other": "audiobooks",
+      "seriesCompleted_one": "series completed",
+      "seriesCompleted_other": "series completed",
+      "formatsHint": "Books are dated by their first file. A book that got both formats this year counts under each.",
+      "topAuthors": "Most collected authors",
+      "authorCount_one": "{{count}} book",
+      "authorCount_other": "{{count}} books",
+      "completedTitle": "Series completed",
+      "completedNone": "No series was completed this year.",
+      "completedMore_one": "and {{count}} more",
+      "completedMore_other": "and {{count}} more",
+      "coversLabel": "Books added in {{year}}",
+      "create": "Create image",
+      "creating": "Creating image…",
+      "download": "Download image",
+      "privacy": "Made on this device. Nothing is uploaded.",
+      "imageFailed": "Could not create the image in this browser.",
+      "previewAlt": "Share image for {{year}}: {{acquired}} books added"
     }
   },
   "librarySearch": {

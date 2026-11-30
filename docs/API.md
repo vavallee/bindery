@@ -514,6 +514,7 @@ same two fields.
 
 ```
 GET    /api/v1/stats/collection                   the figures behind the Dashboard page (not available to requesters, 403)
+GET    /api/v1/stats/collection?year=2026         the same, plus the `year` recap block for that UTC calendar year; 400 for a year that is not a number or is outside 1970 to next year
 ```
 
 Answers one object:
@@ -553,6 +554,30 @@ with at least one file on disk, so a dual format book with one format counts
 sees figures for their own and unowned rows only. Answers are cached per scope
 for up to 2 minutes and rebuilt sooner when a book, author, file, series link
 or Hardcover count changes. Covers and author images are proxy URLs.
+
+With `?year=YYYY` the answer also carries `year`, what the library acquired
+in that calendar year (UTC). A book is acquired when its first file arrived,
+the rule `growth` uses, so a book first acquired in an earlier year that gains
+a file this year is not counted. The same scoping and exclusions apply, and
+each year is cached on its own.
+
+* `year`, and `firstYear`: the year of the earliest acquisition in scope (0
+  when there is none), the lower bound for a year picker.
+* `acquired`: books whose first file arrived in the year.
+* `byFormat`: `{ebook, audiobook}`, the acquired books by the formats whose
+  first file arrived in the year. A book that gained both formats in the year
+  counts under each, so `ebook + audiobook` can exceed `acquired`; the excess
+  is the books that got both. A format the book already had before the year,
+  or first got after it, does not count.
+* `byMonth`: 12 `{month: "2026-01", count}` entries, every month present.
+* `topAuthors`: up to 5 `{id, name, count}`, most acquisitions first.
+* `seriesCompleted`: `{count, series}`, where `series` is up to 10
+  `{id, title}` in completion order. A series counts when it is complete now
+  (the `series.complete` rule above) and the last of its owned books was first
+  acquired in the year.
+* `covers`: up to 24 `{id, title, imageUrl}` of the year's acquisitions,
+  oldest first, books without a cover skipped. `imageUrl` is a same origin
+  proxy URL, so a page can draw it on a canvas without tainting it.
 
 ### Series
 
