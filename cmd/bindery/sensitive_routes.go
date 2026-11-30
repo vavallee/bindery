@@ -226,6 +226,20 @@ func registerStorageRoutes(r chi.Router, h storageRouteHandler) {
 	})
 }
 
+type systemHealthRouteHandler interface {
+	Get(http.ResponseWriter, *http.Request)
+}
+
+// registerSystemHealthRoute mounts the dashboard health list. Admin-only: it
+// names indexers and download clients, quotes their errors, and shows root
+// folder paths and free space.
+func registerSystemHealthRoute(r chi.Router, h systemHealthRouteHandler) {
+	r.Group(func(r chi.Router) {
+		r.Use(auth.RequireAdmin)
+		r.Get("/system/health", h.Get)
+	})
+}
+
 type dbIntegrityRouteHandler interface {
 	Check(http.ResponseWriter, *http.Request)
 	Preview(http.ResponseWriter, *http.Request)

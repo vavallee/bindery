@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
-import { beforeAll, describe, expect, it } from 'vitest'
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { http, HttpResponse } from 'msw'
 import { MemoryRouter } from 'react-router'
 import i18n from '../i18n'
@@ -8,6 +8,9 @@ import { apiUrl, server } from '../test/msw'
 import type { CollectionStats } from '../api/client'
 
 // Real i18n, so a key missing from en.json shows up as a raw key here.
+
+const role = vi.hoisted(() => ({ admin: true }))
+vi.mock('../auth/AuthContext', () => ({ useIsAdmin: () => role.admin }))
 
 function months(): CollectionStats['growth'] {
   const out: CollectionStats['growth'] = []
@@ -54,6 +57,16 @@ function renderPage() {
 
 beforeAll(async () => {
   await act(async () => { await i18n.changeLanguage('en') })
+})
+
+let healthCalls = 0
+beforeEach(() => {
+  role.admin = true
+  healthCalls = 0
+  server.use(http.get(apiUrl('/system/health'), () => {
+    healthCalls++
+    return HttpResponse.json({ checks: [], passing: 4, total: 4 })
+  }))
 })
 
 describe('DashboardPage', () => {
@@ -112,5 +125,26 @@ describe('DashboardPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
     expect(await screen.findByText('In library')).toBeInTheDocument()
     expect(calls).toBe(2)
+  })
+
+  it('shows the health line above the tiles for an admin', async () => {
+    server.use(http.get(apiUrl('/stats/collection'), () => HttpResponse.json(populated)))
+    renderPage()
+
+    const passing = await screen.findByText('All 4 checks passing')
+    const tile = await screen.findByText('In library')
+    expect(passing.compareDocumentPosition(tile) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(healthCalls).toBe(1)
+  })
+
+  it('neither renders nor requests the health list for a non admin', async () => {
+    role.admin = false
+    server.use(http.get(apiUrl('/stats/collection'), () => HttpResponse.json(populated)))
+    renderPage()
+
+    expect(await screen.findByText('In library')).toBeInTheDocument()
+    expect(screen.queryByTestId('health-passing')).not.toBeInTheDocument()
+    expect(screen.queryByText(/checks passing/)).not.toBeInTheDocument()
+    expect(healthCalls).toBe(0)
   })
 })
