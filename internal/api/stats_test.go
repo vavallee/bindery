@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"github.com/vavallee/bindery/internal/auth"
 	"github.com/vavallee/bindery/internal/db"
@@ -213,5 +214,75 @@ func TestStatsCollection_HardcoverTotalsFollowTheSetting(t *testing.T) {
 	on := e.collection(t, 0, auth.RoleAdmin)
 	if on.Series.Complete != 0 || len(on.Series.NearlyComplete) != 1 || on.Series.NearlyComplete[0].Total != 5 || on.Series.NearlyComplete[0].Missing != 2 {
 		t.Fatalf("hardcover on: %+v, want 3 of 5", on.Series)
+	}
+}
+
+type yearBody struct {
+	Year *db.YearCollection `json:"year"`
+}
+
+func (e *statsEnv) year(t *testing.T, user int64, role, query string) (int, yearBody) {
+	t.Helper()
+	rec := httptest.NewRecorder()
+	e.h.Collection(rec, covAuRequest(http.MethodGet, "/api/v1/stats/collection"+query, "", nil, user, role))
+	var body yearBody
+	if rec.Code == http.StatusOK {
+		if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+			t.Fatalf("body %q: %v", rec.Body.String(), err)
+		}
+	}
+	return rec.Code, body
+}
+
+// TestStatsCollection_YearValidation: a year outside 1970 to next year, or
+// not a number, is a 400; no year leaves the block out.
+func TestStatsCollection_YearValidation(t *testing.T) {
+	auth.SetEnforceTenancyForTests(t, false)
+	e := newStatsEnv(t)
+	e.h.now = func() time.Time { return time.Date(2026, 6, 1, 0, 0, 0, 0, time.UTC) }
+	for _, q := range []string{"?year=1969", "?year=2028", "?year=abc", "?year=20x6", "?year=-1"} {
+		if code, _ := e.year(t, 0, auth.RoleAdmin, q); code != http.StatusBadRequest {
+			t.Errorf("%s: status %d, want 400", q, code)
+		}
+	}
+	for _, q := range []string{"?year=1970", "?year=2027"} {
+		if code, body := e.year(t, 0, auth.RoleAdmin, q); code != http.StatusOK || body.Year == nil {
+			t.Errorf("%s: status %d block %v, want 200 with a year block", q, code, body.Year)
+		}
+	}
+	if code, body := e.year(t, 0, auth.RoleAdmin, ""); code != http.StatusOK || body.Year != nil {
+		t.Errorf("no year: status %d block %+v, want 200 without a year block", code, body.Year)
+	}
+}
+
+// TestStatsCollection_YearScopedAndCached: the year block follows the
+// caller's scope, and is cached per year beside the base figures.
+func TestStatsCollection_YearScopedAndCached(t *testing.T) {
+	auth.SetEnforceTenancyForTests(t, true)
+	e := newStatsEnv(t)
+	e.exec(t, `UPDATE book_files SET created_at = '2026-03-04 10:00:00'`)
+	e.exec(t, `UPDATE books SET image_url = 'https://covers.example/x.jpg'`)
+	e.h.now = func() time.Time { return time.Date(2026, 6, 1, 0, 0, 0, 0, time.UTC) }
+
+	_, al := e.year(t, e.alice, auth.RoleUser, "?year=2026")
+	if al.Year == nil || al.Year.Acquired != 2 || al.Year.ByMonth[2].Count != 2 {
+		t.Fatalf("alice year %+v, want her own and the unowned book in March", al.Year)
+	}
+	if len(al.Year.Covers) != 2 || al.Year.Covers[0].ImageURL != ProxyImageURL("https://covers.example/x.jpg") {
+		t.Errorf("alice covers %+v, want two proxied covers", al.Year.Covers)
+	}
+	_, admin := e.year(t, e.alice, auth.RoleAdmin, "?year=2026")
+	if admin.Year.Acquired != 3 {
+		t.Errorf("admin acquired %d, want 3", admin.Year.Acquired)
+	}
+
+	builds := e.h.builds
+	e.year(t, e.alice, auth.RoleUser, "?year=2026")
+	if e.h.builds != builds {
+		t.Errorf("repeat year request rebuilt: builds %d, want %d", e.h.builds, builds)
+	}
+	_, prev := e.year(t, e.alice, auth.RoleUser, "?year=2025")
+	if e.h.builds != builds+1 || prev.Year.Year != 2025 || prev.Year.Acquired != 0 {
+		t.Errorf("another year: builds %d (want %d) block %+v, want only the 2025 block built, empty", e.h.builds, builds+1, prev.Year)
 	}
 }
