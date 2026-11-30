@@ -148,6 +148,7 @@ Being upfront saves everyone time. These are tracked, and the [roadmap](docs/ROA
 - Series pages with positions, gap detection against Hardcover, Fill gaps, and adding a whole Hardcover series in one step.
 - Hardcover list sync on an interval, Goodreads CSV import, and a Discover page with recommendations from your library: next in series, new from monitored authors, genre similarity and your Hardcover wishlist.
 - A release calendar of upcoming books.
+- A collection dashboard: what you hold, what is wanted, formats on disk, books added per month, the series closest to complete and your top authors, each figure linked to its list.
 
 </details>
 

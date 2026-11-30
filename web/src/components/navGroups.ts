@@ -34,10 +34,13 @@ const REQUESTER_NAV_KEYS: NavEntry[] = [
 
 // navGroupsFor is the top level nav for a role. Admins get Requests as a fourth
 // Activity tab; its pending count is rendered on the Activity entry and on the
-// tab itself.
-export function navGroupsFor(isAdmin: boolean, isRequester: boolean): NavEntry[] {
+// tab itself. hidden holds the keys this browser chose to leave out of the nav
+// (navVisibility.ts); only plain links are ever in it, never a group, so the
+// requester nav and the groups ignore it.
+export function navGroupsFor(isAdmin: boolean, isRequester: boolean, hidden: ReadonlySet<string> = new Set()): NavEntry[] {
   if (isRequester) return REQUESTER_NAV_KEYS
-  return [
+  const entries: NavEntry[] = [
+    { to: '/dashboard', key: 'dashboard' },
     { to: '/', key: 'library', end: true, children: LIBRARY_TABS },
     {
       to: '/wanted',
@@ -48,6 +51,7 @@ export function navGroupsFor(isAdmin: boolean, isRequester: boolean): NavEntry[]
     { to: '/calendar', key: 'calendar' },
     { to: '/discover', key: 'discover' },
   ]
+  return entries.filter(entry => entry.children || !hidden.has(entry.key))
 }
 
 // matchesPath is the NavLink `end` rule applied by hand, because a group link
@@ -65,8 +69,8 @@ export function isEntryActive(pathname: string, entry: NavEntry): boolean {
 }
 
 // activeGroup is the group whose tab strip belongs above the current page, or
-// undefined on a page that is in no group (Import, Calendar, Discover, a detail
-// page, Settings).
+// undefined on a page that is in no group (Dashboard, Import, Calendar,
+// Discover, a detail page, Settings).
 export function activeGroup(pathname: string, entries: NavEntry[]): NavEntry | undefined {
   return entries.find(entry => entry.children && isEntryActive(pathname, entry))
 }

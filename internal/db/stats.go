@@ -305,71 +305,18 @@ func (r *StatsRepo) series(ctx context.Context, userID int64, opts CollectionSta
 	if err != nil {
 		return res, 0, err
 	}
-	type key struct{ series, book int64 }
-	split := make(map[key]struct{}, len(parts))
+	split := make(map[seriesBookKey]struct{}, len(parts))
 	for _, p := range parts {
-		split[key{p.SeriesID, p.BookID}] = struct{}{}
+		split[seriesBookKey{p.SeriesID, p.BookID}] = struct{}{}
 	}
-
-	q, args := statsSeriesQuery(userID)
-	rows, err := r.db.QueryContext(ctx, q, args...)
+	aggs, err := r.seriesMembership(ctx, userID, split)
 	if err != nil {
-		return res, 0, fmt.Errorf("collection series: %w", err)
+		return res, 0, err
 	}
-	aggs := map[int64]*seriesAgg{}
-	for rows.Next() {
-		var sid, bid int64
-		var title, pos, img string
-		var inLib int
-		if err := rows.Scan(&sid, &title, &bid, &pos, &img, &inLib); err != nil {
-			rows.Close()
-			return res, 0, fmt.Errorf("scan collection series: %w", err)
-		}
-		if _, isPart := split[key{sid, bid}]; isPart {
-			continue
-		}
-		a := aggs[sid]
-		if a == nil {
-			a = &seriesAgg{id: sid, title: title}
-			aggs[sid] = a
-		}
-		a.local++
-		if inLib == 1 {
-			a.owned++
-			// The cover is the earliest owned volume's.
-			p := seriesPosition(pos)
-			if img != "" && (a.cover == "" || p < a.coverPos) {
-				a.cover, a.coverPos = img, p
-			}
-		}
-	}
-	if err := rows.Err(); err != nil {
-		rows.Close()
-		return res, 0, fmt.Errorf("iterate collection series: %w", err)
-	}
-	rows.Close()
-
 	if opts.HardcoverTotals && len(aggs) > 0 {
-		hrows, err := r.db.QueryContext(ctx, `SELECT series_id, hardcover_book_count FROM series_hardcover_links`)
-		if err != nil {
-			return res, 0, fmt.Errorf("collection series hardcover counts: %w", err)
+		if err := r.applyHardcoverCounts(ctx, aggs); err != nil {
+			return res, 0, err
 		}
-		for hrows.Next() {
-			var sid int64
-			var n int
-			if err := hrows.Scan(&sid, &n); err != nil {
-				hrows.Close()
-				return res, 0, fmt.Errorf("scan collection series hardcover count: %w", err)
-			}
-			if a := aggs[sid]; a != nil {
-				a.hardcover = n
-			}
-		}
-		if err := hrows.Err(); err != nil {
-			hrows.Close()
-			return res, 0, fmt.Errorf("iterate collection series hardcover counts: %w", err)
-		}
-		hrows.Close()
 	}
 
 	withBooks := 0
@@ -406,6 +353,73 @@ func (r *StatsRepo) series(ctx context.Context, userID int64, opts CollectionSta
 		res.NearlyComplete = near
 	}
 	return res, withBooks, nil
+}
+
+type seriesBookKey struct{ series, book int64 }
+
+// seriesMembership folds the visible series memberships into one aggregate
+// per series, skipping split edition parts. Its rows are closed on return,
+// before the next query runs on the single connection.
+func (r *StatsRepo) seriesMembership(ctx context.Context, userID int64, split map[seriesBookKey]struct{}) (map[int64]*seriesAgg, error) {
+	q, args := statsSeriesQuery(userID)
+	rows, err := r.db.QueryContext(ctx, q, args...)
+	if err != nil {
+		return nil, fmt.Errorf("collection series: %w", err)
+	}
+	defer rows.Close()
+	aggs := map[int64]*seriesAgg{}
+	for rows.Next() {
+		var sid, bid int64
+		var title, pos, img string
+		var inLib int
+		if err := rows.Scan(&sid, &title, &bid, &pos, &img, &inLib); err != nil {
+			return nil, fmt.Errorf("scan collection series: %w", err)
+		}
+		if _, isPart := split[seriesBookKey{sid, bid}]; isPart {
+			continue
+		}
+		a := aggs[sid]
+		if a == nil {
+			a = &seriesAgg{id: sid, title: title}
+			aggs[sid] = a
+		}
+		a.local++
+		if inLib == 1 {
+			a.owned++
+			// The cover is the earliest owned volume's.
+			p := seriesPosition(pos)
+			if img != "" && (a.cover == "" || p < a.coverPos) {
+				a.cover, a.coverPos = img, p
+			}
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate collection series: %w", err)
+	}
+	return aggs, nil
+}
+
+// applyHardcoverCounts sets each aggregate's linked Hardcover book count.
+func (r *StatsRepo) applyHardcoverCounts(ctx context.Context, aggs map[int64]*seriesAgg) error {
+	rows, err := r.db.QueryContext(ctx, `SELECT series_id, hardcover_book_count FROM series_hardcover_links`)
+	if err != nil {
+		return fmt.Errorf("collection series hardcover counts: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var sid int64
+		var n int
+		if err := rows.Scan(&sid, &n); err != nil {
+			return fmt.Errorf("scan collection series hardcover count: %w", err)
+		}
+		if a := aggs[sid]; a != nil {
+			a.hardcover = n
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return fmt.Errorf("iterate collection series hardcover counts: %w", err)
+	}
+	return nil
 }
 
 func statsSeriesQuery(userID int64) (string, []any) {
