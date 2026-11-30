@@ -314,7 +314,7 @@ Bindery creates the author, book and audiobook folders with mode `0750`. When th
 - with a parent default ACL, the ACL decides. Your named entries keep the rights you gave them, and `other` stays whatever the ACL says;
 - with no default ACL, the process umask decides.
 
-That second case needs care. **Without an ACL and with the usual `022` umask, `inherit` gives `0755`, so every local account can read the library**, which is more open than the `0750` default. Containers normally run with umask `022`. On bare metal, pair `inherit` with `UMask=0027` in the systemd unit so new folders come out `0750` when there is no ACL:
+That second case needs care. **Without an ACL and with the usual `022` umask, `inherit` gives `0755`, so every local account can read the library**, which is more open than the `0750` default. With umask `000` and no ACL it gives `0777`, so every local account can write to it; that happens on bare metal when Bindery is started from a shell or a NAS package manager with umask `000`. Containers normally run with umask `022`. On bare metal, pair `inherit` with `UMask=0027` in the systemd unit so new folders come out `0750` when there is no ACL:
 
 ```ini
 [Service]
@@ -327,7 +327,7 @@ Prefer a named user entry for the other service over giving a group write access
 Example for Bindery and Audiobookshelf sharing `/srv/media/audiobooks`, where Audiobookshelf runs as UID `1001` and Bindery as UID `1000`. Set the ACL on the host once, for existing content and as the default for new folders:
 
 ```bash
-setfacl -R -m  u:1001:rwx /srv/media/audiobooks
+setfacl -R -m  u:1001:rwX /srv/media/audiobooks
 setfacl -R -d -m u::rwx,g::r-x,o::---,u:1001:rwx /srv/media/audiobooks
 ```
 
