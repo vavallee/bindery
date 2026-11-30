@@ -1269,6 +1269,7 @@ func (c *Client) parseResults(items []rssItem) []SearchResult {
 				}
 			case "category":
 				r.Category = attr.Value
+				r.Categories = append(r.Categories, attr.Value)
 			case "author":
 				r.Author = attr.Value
 			case "title":

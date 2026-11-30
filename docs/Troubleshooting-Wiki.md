@@ -506,6 +506,35 @@ inherits whatever that data gets wrong. Known limits:
   saved on the download. Bindery does not record that it was a guess, so Retry
   import on such a download checks the saved book as if it had been grabbed for it.
 
+### An audiobook never shows up because its name says WEB-DL
+
+Bindery drops a search result whose name carries video markers, so a movie that
+shares a few words with your book is never grabbed as its audiobook. The reason
+shows in the Filter decisions panel of the search debug view, stage `non-book`.
+There are two texts:
+
+- `release name carries video markers (resolution, codec or rip tag)`: the name
+  has a resolution (720p, 1080p, 2160p), a video codec (x264, x265, h264, HEVC,
+  AVC, AV1, VP9, Xvid), BluRay, HDTV or another rip tag, `SxxExx`, a season or
+  `1x05` marker, HDR, UHD, DV, MULTi, SUBBED, a surround layout such as DD5.1,
+  DDP.5.1 or AAC.5.1, a streaming service tag such as DSNP or HMAX, or an `.mkv`
+  or `.avi` extension. Nothing rescues these, even a name that says audiobook.
+- `release name carries a WEB-DL or WEBRip tag and nothing marks it as an
+  audiobook`: `WEB-DL` and `WEBRip` alone do not decide, because Nordic and
+  German web store audiobook rips are named like
+  `Author.Title.2020.DANISH.AUDIOBOOK.WEB-DL-GRP`. The result is kept when its
+  name says audiobook (audiobook, hörbuch, hörspiel, lydbog, lydbok, ljudbok,
+  audiobog, luisterboek, aanikirja, livre audio, audiolibro, unabridged, `M4B`,
+  or `MP3` with narrated) or when the indexer filed it only under audio
+  categories (3000 to 3999, not 3020 music video). A name that also carries
+  AC3, DTS, DD2.0, NF or AMZN needs the audiobook word in the name itself, the
+  category alone is not enough.
+
+A bare `WEB-DL` title with no video tag at all and an audio category is kept.
+That is a deliberate tradeoff, taken from the indexer's own statement that the
+file is audio. A result the indexer filed under both a video and an audio
+category is not kept on the category.
+
 ## Bindery will not start after upgrading: "foreign_key_check found N violation(s)"
 
 ```
