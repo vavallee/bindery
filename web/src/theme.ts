@@ -66,7 +66,7 @@ export function useTheme() {
 // Accent presets. Emerald is the default and sets no attribute; each other
 // preset sets data-accent on <html>, which index.css maps to the four accent
 // tokens. contrast.test.ts fails if this list and the CSS blocks drift.
-export const ACCENTS = ['emerald', 'blue', 'violet', 'amber', 'rose'] as const
+export const ACCENTS = ['emerald', 'blue', 'violet', 'fuchsia'] as const
 export type Accent = (typeof ACCENTS)[number]
 export const DEFAULT_ACCENT: Accent = 'emerald'
 export const ACCENT_STORAGE_KEY = 'bindery.accent'
@@ -81,9 +81,14 @@ export function readInitialAccent(): Accent {
   try {
     saved = localStorage.getItem(ACCENT_STORAGE_KEY)
   } catch {
-    // Blocked storage: use the default rather than throw at boot.
+    // Blocked storage: fall through rather than throw at boot.
   }
-  return isAccent(saved) ? saved : DEFAULT_ACCENT
+  if (isAccent(saved)) return saved
+  // Nothing usable stored. With blocked storage a choice made this session
+  // lives only in the attribute, so a remount (leaving and reopening
+  // Settings) reads it back instead of resetting to the default.
+  const current = typeof document === 'undefined' ? null : document.documentElement.getAttribute('data-accent')
+  return isAccent(current) ? current : DEFAULT_ACCENT
 }
 
 export function applyAccent(accent: Accent) {

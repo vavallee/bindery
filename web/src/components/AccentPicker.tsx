@@ -6,8 +6,7 @@ const LABEL_KEY: Record<Accent, string> = {
   emerald: 'settings.general.accentEmerald',
   blue: 'settings.general.accentBlue',
   violet: 'settings.general.accentViolet',
-  amber: 'settings.general.accentAmber',
-  rose: 'settings.general.accentRose',
+  fuchsia: 'settings.general.accentFuchsia',
 }
 
 // Each swatch reads its preset's fill from a CSS variable in index.css, so no
@@ -16,8 +15,7 @@ const SWATCH_VAR: Record<Accent, string> = {
   emerald: 'var(--accent-swatch-emerald)',
   blue: 'var(--accent-swatch-blue)',
   violet: 'var(--accent-swatch-violet)',
-  amber: 'var(--accent-swatch-amber)',
-  rose: 'var(--accent-swatch-rose)',
+  fuchsia: 'var(--accent-swatch-fuchsia)',
 }
 
 /**

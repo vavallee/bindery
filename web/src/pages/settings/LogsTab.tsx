@@ -307,7 +307,7 @@ export default function LogsTab() {
               e.level === 'ERROR' ? 'text-danger' :
               e.level === 'WARN'  ? 'text-warning' :
               e.level === 'DEBUG' ? 'text-fg-muted' :
-              'text-accent-text'
+              'text-success'
             // Support both ring buffer (time/msg/attrs) and DB (ts/message/fields) shapes.
             const rawTs = e.ts ?? e.time ?? ''
             const d = new Date(rawTs)

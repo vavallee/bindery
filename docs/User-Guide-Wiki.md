@@ -1927,11 +1927,12 @@ Appearance has three choices, all kept in your browser rather than on the
 server, so each person and each device can pick their own:
 
 - **Theme**: light or dark. The first visit follows your OS preference.
-- **Accent colour**: emerald (the default), blue, violet, amber or rose. It
-  recolours primary buttons, selected items, accent text and focus rings.
-  Status colours do not follow it: success stays green, warnings amber and
-  errors red, so a colour still means the same thing whatever you pick. Every
-  preset is checked for WCAG AA contrast in both themes.
+- **Accent colour**: emerald (the default), blue, violet or fuchsia. It
+  recolours primary buttons, accent links, selected items, selected table rows
+  and focus rings. Status colours do not follow it: success stays green,
+  warnings amber and errors red, so a colour still means the same thing
+  whatever you pick. That is also why there is no amber, orange or red
+  preset. Every preset is checked for WCAG AA contrast in both themes.
 - **Language**: the interface language, or System to follow the browser.
 
 ## How Settings save

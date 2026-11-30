@@ -29,7 +29,7 @@ try {
   // else (emerald, nothing stored, an unknown value) leaves it unset.
   var accent = null
   try { accent = localStorage.getItem('bindery.accent') } catch (e) { /* storage blocked */ }
-  if (accent === 'blue' || accent === 'violet' || accent === 'amber' || accent === 'rose') {
+  if (accent === 'blue' || accent === 'violet' || accent === 'fuchsia') {
     document.documentElement.setAttribute('data-accent', accent)
   }
 } catch (e) { /* keep the default emerald accent */ }

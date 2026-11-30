@@ -155,7 +155,7 @@ describe('theme bootstrap accent preset', () => {
   })
 
   it('leaves the default accent when storage is blocked, instead of throwing', () => {
-    expect(runBootstrapWithMetas({ saved: null, prefersDark: true, storageThrows: true, accent: 'rose' }).accentAttr).toBeNull()
-    expect(initialAccent('rose', true)).toBe('emerald')
+    expect(runBootstrapWithMetas({ saved: null, prefersDark: true, storageThrows: true, accent: 'fuchsia' }).accentAttr).toBeNull()
+    expect(initialAccent('fuchsia', true)).toBe('emerald')
   })
 })

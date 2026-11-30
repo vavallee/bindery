@@ -109,8 +109,7 @@
     --accent-swatch-emerald:     #007a55;  /* emerald-700 */
     --accent-swatch-blue:        #1447e6;  /* blue-700 */
     --accent-swatch-violet:      #7008e7;  /* violet-700 */
-    --accent-swatch-amber:       #bb4d00;  /* amber-700 */
-    --accent-swatch-rose:        #c70036;  /* rose-700 */
+    --accent-swatch-fuchsia:     #a800b7;  /* fuchsia-700 */
   }
   html.dark {
     --fg-muted: #a1a1aa;     /* zinc-400 */
@@ -175,62 +174,64 @@
   }
   /* Accent presets (Settings → General → Appearance). Emerald is the default
      and has no attribute: its values are the ones above. Each preset sets
-     data-accent on <html> and replaces the four accent tokens only, so
-     success-* and row-selected stay green whatever the accent (a status
-     colour keeps its meaning). Every block defines all four tokens, in both
-     themes; src/theme/contrast.test.ts measures each one and fails if a
-     token is missing or the list here drifts from ACCENTS in src/theme.ts.
+     data-accent on <html> and replaces the four accent tokens and the
+     selected table row, nothing else: success-* stays green whatever the
+     accent, so a status colour keeps its meaning. Text that means success
+     uses text-success, not text-accent-text. Every block defines all six
+     tokens, in both themes; src/theme/contrast.test.ts measures each one,
+     fails if a token is missing or the list here drifts from ACCENTS in
+     src/theme.ts, and keeps every accent 30 degrees of hue away from the
+     danger, warning and caution tokens (why there is no amber or rose).
      The pattern follows emerald: text 700 light and 400 dark, fill 700 with
-     800 on hover, ring 600 light and 500 dark. Amber is darker on light
-     (text 800, ring 700), since amber-700 is 4.4:1 on the success chip and
-     amber-600 is 2.9:1 as a ring. */
+     800 on hover, ring 600 light and 500 dark, selected row 50 with 100 on
+     hover light, 950 with 900 at 30% over 950 on hover dark. */
   html[data-accent="blue"] {
-    --accent-text: #1447e6;        /* blue-700 */
-    --accent-fill: #1447e6;        /* blue-700 */
-    --accent-fill-hover: #193cb8;  /* blue-800 */
-    --accent-ring: #155dfc;        /* blue-600 */
+    --accent-text: #1447e6;         /* blue-700 */
+    --accent-fill: #1447e6;         /* blue-700 */
+    --accent-fill-hover: #193cb8;   /* blue-800 */
+    --accent-ring: #155dfc;         /* blue-600 */
+    --row-selected: #eff6ff;        /* blue-50 */
+    --row-selected-hover: #dbeafe;  /* blue-100 */
   }
   html.dark[data-accent="blue"] {
-    --accent-text: #51a2ff;        /* blue-400 */
-    --accent-fill: #1447e6;        /* blue-700 */
-    --accent-fill-hover: #193cb8;  /* blue-800 */
-    --accent-ring: #2b7fff;        /* blue-500 */
+    --accent-text: #51a2ff;         /* blue-400 */
+    --accent-fill: #1447e6;         /* blue-700 */
+    --accent-fill-hover: #193cb8;   /* blue-800 */
+    --accent-ring: #2b7fff;         /* blue-500 */
+    --row-selected: #162456;        /* blue-950 */
+    --row-selected-hover: #182a67;  /* blue-900 at 30% over blue-950 */
   }
   html[data-accent="violet"] {
-    --accent-text: #7008e7;        /* violet-700 */
-    --accent-fill: #7008e7;        /* violet-700 */
-    --accent-fill-hover: #5d0ec0;  /* violet-800 */
-    --accent-ring: #7f22fe;        /* violet-600 */
+    --accent-text: #7008e7;         /* violet-700 */
+    --accent-fill: #7008e7;         /* violet-700 */
+    --accent-fill-hover: #5d0ec0;   /* violet-800 */
+    --accent-ring: #7f22fe;         /* violet-600 */
+    --row-selected: #f5f3ff;        /* violet-50 */
+    --row-selected-hover: #ede9fe;  /* violet-100 */
   }
   html.dark[data-accent="violet"] {
-    --accent-text: #a684ff;        /* violet-400 */
-    --accent-fill: #7008e7;        /* violet-700 */
-    --accent-fill-hover: #5d0ec0;  /* violet-800 */
-    --accent-ring: #8e51ff;        /* violet-500 */
+    --accent-text: #a684ff;         /* violet-400 */
+    --accent-fill: #7008e7;         /* violet-700 */
+    --accent-fill-hover: #5d0ec0;   /* violet-800 */
+    --accent-ring: #8e51ff;         /* violet-500 */
+    --row-selected: #2f0d68;        /* violet-950 */
+    --row-selected-hover: #381077;  /* violet-900 at 30% over violet-950 */
   }
-  html[data-accent="amber"] {
-    --accent-text: #973c00;        /* amber-800 */
-    --accent-fill: #bb4d00;        /* amber-700 */
-    --accent-fill-hover: #973c00;  /* amber-800 */
-    --accent-ring: #bb4d00;        /* amber-700 */
+  html[data-accent="fuchsia"] {
+    --accent-text: #a800b7;         /* fuchsia-700 */
+    --accent-fill: #a800b7;         /* fuchsia-700 */
+    --accent-fill-hover: #8a0194;   /* fuchsia-800 */
+    --accent-ring: #c800de;         /* fuchsia-600 */
+    --row-selected: #fdf4ff;        /* fuchsia-50 */
+    --row-selected-hover: #fae8ff;  /* fuchsia-100 */
   }
-  html.dark[data-accent="amber"] {
-    --accent-text: #ffb900;        /* amber-400 */
-    --accent-fill: #bb4d00;        /* amber-700 */
-    --accent-fill-hover: #973c00;  /* amber-800 */
-    --accent-ring: #fe9a00;        /* amber-500 */
-  }
-  html[data-accent="rose"] {
-    --accent-text: #c70036;        /* rose-700 */
-    --accent-fill: #c70036;        /* rose-700 */
-    --accent-fill-hover: #a50036;  /* rose-800 */
-    --accent-ring: #ec003f;        /* rose-600 */
-  }
-  html.dark[data-accent="rose"] {
-    --accent-text: #ff637e;        /* rose-400 */
-    --accent-fill: #c70036;        /* rose-700 */
-    --accent-fill-hover: #a50036;  /* rose-800 */
-    --accent-ring: #ff2056;        /* rose-500 */
+  html.dark[data-accent="fuchsia"] {
+    --accent-text: #ed6aff;         /* fuchsia-400 */
+    --accent-fill: #a800b7;         /* fuchsia-700 */
+    --accent-fill-hover: #8a0194;   /* fuchsia-800 */
+    --accent-ring: #e12afb;         /* fuchsia-500 */
+    --row-selected: #4b004f;        /* fuchsia-950 */
+    --row-selected-hover: #57065b;  /* fuchsia-900 at 30% over fuchsia-950 */
   }
   html { background-color: rgb(248 250 252); } /* slate-50 */
   html.dark { background-color: rgb(9 9 11); } /* zinc-950 */

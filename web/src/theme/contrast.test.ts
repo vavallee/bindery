@@ -787,15 +787,17 @@ describe('book status badges on greys', () => {
   }
 })
 
-// Accent presets (Settings → General → Appearance). Each one replaces the four
-// accent tokens through a data-accent block in index.css, over the base theme
-// blocks; emerald is the default and has no block. Every preset is measured
-// in both themes with the same rules as the default: accent text AA on the
-// page and card (and on the green success chip and wash it sits on in
-// RootFoldersTab, FolderImportRow and QueuePage), white on-fill AA on the fill
-// and its hover, and the ring 3:1 on the page and card.
+// Accent presets (Settings → General → Appearance). Each one replaces the
+// accent tokens and the selected row through a data-accent block in index.css,
+// over the base theme blocks; emerald is the default and has no block. Every
+// preset is measured in both themes with the same rules as the default: accent
+// text AA on the page, the card and a selected row, white on-fill AA on the
+// fill and its hover, the ring 3:1 on the page and card, and the row's own
+// text (primary, muted) AA on the selected row and its hover.
 describe('accent presets', () => {
   const ACCENT_TOKENS = ['accent-text', 'accent-fill', 'accent-fill-hover', 'accent-ring']
+  const PRESET_TOKENS = [...ACCENT_TOKENS, 'row-selected', 'row-selected-hover']
+  const ROW_TEXT: Record<Theme, string> = { light: '#1d293d', dark: '#e4e4e7' } // slate-800, zinc-200
   const presetNames = (theme: Theme) => [...PRESET_BLOCKS[theme].keys()].sort()
   const accentTokens = (accent: string, theme: Theme): Map<string, string> =>
     new Map([...ALL_TOKENS[theme], ...(PRESET_BLOCKS[theme].get(accent) ?? [])])
@@ -807,20 +809,20 @@ describe('accent presets', () => {
     expect(ACCENTS).toContain(DEFAULT_ACCENT)
   })
 
-  it('every preset block defines all four accent tokens', () => {
+  it('every preset block defines the four accent tokens and the selected row', () => {
     const missing: string[] = []
     for (const theme of ['light', 'dark'] as const) {
       for (const [accent, block] of PRESET_BLOCKS[theme]) {
-        for (const name of ACCENT_TOKENS) if (!/^#[0-9a-f]{6}$/i.test(block.get(name) ?? '')) missing.push(`${accent} ${theme}: --${name}`)
+        for (const name of PRESET_TOKENS) if (!/^#[0-9a-f]{6}$/i.test(block.get(name) ?? '')) missing.push(`${accent} ${theme}: --${name}`)
       }
     }
-    expect(missing, 'a preset block without one of the four accent tokens').toEqual([])
+    expect(missing, 'a preset block without one of its tokens').toEqual([])
   })
 
-  it('a preset changes the accent only: success and row-selected stay emerald', () => {
+  it('a preset sets nothing else: the success and other status tokens keep their colour', () => {
     for (const theme of ['light', 'dark'] as const) {
       for (const [accent, block] of PRESET_BLOCKS[theme]) {
-        const extra = [...block.keys()].filter(name => !ACCENT_TOKENS.includes(name))
+        const extra = [...block.keys()].filter(name => !PRESET_TOKENS.includes(name))
         expect(extra, `${accent} ${theme}`).toEqual([])
       }
     }
@@ -834,15 +836,66 @@ describe('accent presets', () => {
     }
   })
 
+  // An accent must not pass for a status. A primary button the colour of the
+  // warning fill, or accent text the red of an error, says something it does
+  // not mean (the first cut had amber, equal to the warning tokens, and rose,
+  // 1.05:1 from danger). So the accent text and fills of every preset, in both
+  // themes, must differ from every danger, warning and caution token in either
+  // theme, and sit at least 30 degrees of HSL hue away from each of them.
+  // Thirty degrees is about the step between neighbouring Tailwind hue
+  // families (red, orange, amber, yellow sit 15 to 25 degrees apart), so it
+  // keeps an accent out of the warm status cluster without ruling out a hue
+  // family of its own. Near grey tokens carry no usable hue and are skipped.
+  function hsl(hex: string): { h: number; s: number } {
+    const [r, g, b] = [0, 1, 2].map(i => parseInt(hex.slice(1 + 2 * i, 3 + 2 * i), 16) / 255)
+    const max = Math.max(r, g, b)
+    const min = Math.min(r, g, b)
+    const d = max - min
+    const l = (max + min) / 2
+    if (d === 0) return { h: 0, s: 0 }
+    const s = d / (1 - Math.abs(2 * l - 1))
+    const h = max === r ? ((g - b) / d) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4
+    return { h: (h * 60 + 360) % 360, s }
+  }
+  const hueGap = (a: number, b: number) => Math.min(Math.abs(a - b), 360 - Math.abs(a - b))
+  const MIN_HUE_GAP = 30
+  const STATUS_ROLES = /^(?:danger|warning|caution)(?:-|$)/
+
+  it(`no preset's accent text or fill matches or sits within ${MIN_HUE_GAP} degrees of hue of a danger, warning or caution token`, () => {
+    const status = (['light', 'dark'] as const).flatMap(theme =>
+      [...ALL_TOKENS[theme]].filter(([name]) => STATUS_ROLES.test(name)).map(([name, hex]) => ({ name: `${name} ${theme}`, hex })))
+    expect(status.length).toBeGreaterThan(40)
+    const clashes: string[] = []
+    for (const accent of ACCENTS) {
+      for (const theme of ['light', 'dark'] as const) {
+        for (const name of ['accent-text', 'accent-fill', 'accent-fill-hover']) {
+          const hex = accentTokens(accent, theme).get(name) ?? ''
+          const own = hsl(hex)
+          for (const st of status) {
+            const other = hsl(st.hex)
+            if (hex.toLowerCase() === st.hex.toLowerCase()) clashes.push(`${accent} ${theme} --${name} ${hex} equals --${st.name}`)
+            else if (other.s >= 0.2 && hueGap(own.h, other.h) < MIN_HUE_GAP) clashes.push(`${accent} ${theme} --${name} ${hex} is ${hueGap(own.h, other.h).toFixed(0)} degrees from --${st.name} ${st.hex}`)
+          }
+        }
+      }
+    }
+    expect(clashes, clashes.join('\n')).toEqual([])
+  })
+
+  it('regression: the dropped amber preset would clash with the warning tokens', () => {
+    const amberText = '#973c00' // amber-800, the old light accent-text
+    expect(amberText).toBe(tok('warning-strong', 'light'))
+    expect(hueGap(hsl(amberText).h, hsl(tok('caution', 'light')).h)).toBeLessThan(MIN_HUE_GAP)
+  })
+
   for (const accent of ACCENTS) {
     for (const theme of ['light', 'dark'] as const) {
       const get = (name: string) => accentTokens(accent, theme).get(name) ?? ''
-      it(`${accent} ${theme}: accent-text is AA on the page, the card and the success chip and wash`, () => {
-        const card = theme === 'dark' ? SURFACES.darkCard : SURFACES.lightCard
+      it(`${accent} ${theme}: accent-text is AA on the page, the card and a selected row`, () => {
         const grounds: Array<[string, string]> = [
           ...SURFACE_LIST(theme),
-          ['success-chip', get('success-chip')],
-          ['success-marker/10 over the card', mix(get('success-marker'), card, 0.1)],
+          ['row-selected', get('row-selected')],
+          ['row-selected-hover', get('row-selected-hover')],
         ]
         for (const [what, bg] of grounds) {
           expect(contrast(get('accent-text'), bg), `${accent} ${theme} accent-text on ${what}`).toBeGreaterThanOrEqual(AA_NORMAL)
@@ -856,6 +909,13 @@ describe('accent presets', () => {
       it(`${accent} ${theme}: accent-ring is a visible focus ring (>= ${AA_NON_TEXT}:1) on the page and card`, () => {
         for (const [surface, bg] of SURFACE_LIST(theme)) {
           expect(contrast(get('accent-ring'), bg), `${accent} ${theme} accent-ring on the ${surface}`).toBeGreaterThanOrEqual(AA_NON_TEXT)
+        }
+      })
+      // DataTable's selected row (bg-row-selected hover:bg-row-selected-hover).
+      it(`${accent} ${theme}: row text and muted text are AA on the selected row and its hover`, () => {
+        for (const name of ['row-selected', 'row-selected-hover']) {
+          expect(contrast(ROW_TEXT[theme], get(name)), `${accent} ${theme} row text on ${name}`).toBeGreaterThanOrEqual(AA_NORMAL)
+          expect(contrast(get('fg-muted'), get(name)), `${accent} ${theme} fg-muted on ${name}`).toBeGreaterThanOrEqual(AA_NORMAL)
         }
       })
     }

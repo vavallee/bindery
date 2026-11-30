@@ -24,7 +24,7 @@ describe('AccentPicker', () => {
     expect(screen.getByRole('radiogroup')).toBeInTheDocument()
     const radios = screen.getAllByRole('radio')
     expect(radios).toHaveLength(ACCENTS.length)
-    for (const name of ['Emerald', 'Blue', 'Violet', 'Amber', 'Rose']) {
+    for (const name of ['Emerald', 'Blue', 'Violet', 'Fuchsia']) {
       expect(screen.getByRole('radio', { name })).toBeInTheDocument()
     }
     // Emerald is the default when nothing is stored.
@@ -41,10 +41,10 @@ describe('AccentPicker', () => {
   })
 
   it('selecting emerald removes the attribute', () => {
-    localStorage.setItem(ACCENT_STORAGE_KEY, 'rose')
+    localStorage.setItem(ACCENT_STORAGE_KEY, 'fuchsia')
     render(<AccentPicker />)
-    expect(root().getAttribute('data-accent')).toBe('rose')
-    expect(screen.getByRole('radio', { name: 'Rose' })).toBeChecked()
+    expect(root().getAttribute('data-accent')).toBe('fuchsia')
+    expect(screen.getByRole('radio', { name: 'Fuchsia' })).toBeChecked()
     fireEvent.click(screen.getByRole('radio', { name: 'Emerald' }))
     expect(root().hasAttribute('data-accent')).toBe(false)
     expect(localStorage.getItem(ACCENT_STORAGE_KEY)).toBe('emerald')
@@ -55,6 +55,21 @@ describe('AccentPicker', () => {
     render(<AccentPicker />)
     expect(screen.getByRole('radio', { name: 'Emerald' })).toBeChecked()
     expect(root().hasAttribute('data-accent')).toBe(false)
+  })
+
+  it('keeps an in-session choice across a remount when storage is blocked', () => {
+    const blocked = () => { throw new DOMException('blocked', 'SecurityError') }
+    vi.spyOn(localStorage, 'getItem').mockImplementation(blocked)
+    vi.spyOn(localStorage, 'setItem').mockImplementation(blocked)
+    const first = render(<AccentPicker />)
+    fireEvent.click(screen.getByRole('radio', { name: 'Blue' }))
+    expect(root().getAttribute('data-accent')).toBe('blue')
+    // Leaving Settings and coming back mounts a fresh picker.
+    first.unmount()
+    render(<AccentPicker />)
+    expect(screen.getByRole('radio', { name: 'Blue' })).toBeChecked()
+    expect(root().getAttribute('data-accent')).toBe('blue')
+    vi.restoreAllMocks()
   })
 
   it('paints each swatch from its CSS variable, not a written colour', () => {
