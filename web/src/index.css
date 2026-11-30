@@ -184,7 +184,12 @@
      danger, warning and caution tokens (why there is no amber or rose).
      The pattern follows emerald: text 700 light and 400 dark, fill 700 with
      800 on hover, ring 600 light and 500 dark, selected row 50 with 100 on
-     hover light, 950 with 900 at 30% over 950 on hover dark. */
+     hover light, 950 with 900 at 30% over 950 on hover dark.
+     A preset may share a hue with the success or progress role (emerald is
+     the success green, blue is the progress blue), since neither is an
+     alarm. It never shares one with danger, warning or caution: the clash
+     test in contrast.test.ts enforces that for the accent text, fills and
+     ring. */
   html[data-accent="blue"] {
     --accent-text: #1447e6;         /* blue-700 */
     --accent-fill: #1447e6;         /* blue-700 */

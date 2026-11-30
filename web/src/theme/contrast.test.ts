@@ -839,7 +839,7 @@ describe('accent presets', () => {
   // An accent must not pass for a status. A primary button the colour of the
   // warning fill, or accent text the red of an error, says something it does
   // not mean (the first cut had amber, equal to the warning tokens, and rose,
-  // 1.05:1 from danger). So the accent text and fills of every preset, in both
+  // 1.05:1 from danger). So the accent text, fills and ring of every preset, in both
   // themes, must differ from every danger, warning and caution token in either
   // theme, and sit at least 30 degrees of HSL hue away from each of them.
   // Thirty degrees is about the step between neighbouring Tailwind hue
@@ -861,14 +861,14 @@ describe('accent presets', () => {
   const MIN_HUE_GAP = 30
   const STATUS_ROLES = /^(?:danger|warning|caution)(?:-|$)/
 
-  it(`no preset's accent text or fill matches or sits within ${MIN_HUE_GAP} degrees of hue of a danger, warning or caution token`, () => {
+  it(`no preset's accent text, fill or ring matches or sits within ${MIN_HUE_GAP} degrees of hue of a danger, warning or caution token`, () => {
     const status = (['light', 'dark'] as const).flatMap(theme =>
       [...ALL_TOKENS[theme]].filter(([name]) => STATUS_ROLES.test(name)).map(([name, hex]) => ({ name: `${name} ${theme}`, hex })))
     expect(status.length).toBeGreaterThan(40)
     const clashes: string[] = []
     for (const accent of ACCENTS) {
       for (const theme of ['light', 'dark'] as const) {
-        for (const name of ['accent-text', 'accent-fill', 'accent-fill-hover']) {
+        for (const name of ['accent-text', 'accent-fill', 'accent-fill-hover', 'accent-ring']) {
           const hex = accentTokens(accent, theme).get(name) ?? ''
           const own = hsl(hex)
           for (const st of status) {
