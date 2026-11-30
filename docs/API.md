@@ -1350,6 +1350,7 @@ GET    /api/v1/backup                             list stored backups (admin)
 DELETE /api/v1/backup/{filename}                  delete one backup (admin)
 POST   /api/v1/backup/{filename}/restore          stage a backup for the next restart (admin, X-Confirm-Restore: true)
 GET    /api/v1/system/status                      version, commit, build date, newest published release, image cache size (`imageCacheBytes`) and its ceiling (`imageCacheMaxBytes`, both in bytes as counted on disk; the cache is full when they are close), Hardcover feature state; `hardcoverPausedUntil` while the daily quota holds, `hardcoverTokenRejected` while Hardcover has refused the saved token; `features` lists optional API behaviour an integration can detect (`requestsForUser`)
+GET    /api/v1/system/health                      the Dashboard's health list: only the failing checks, with fix text and a link, plus passing and total counts (admin, see below)
 GET    /api/v1/system/setup-state                 first run checklist state (indexer, client, author, grab, import, complete); admins also get `blocked`, `blockedArea`, `blockedReason` and `hasLibraryFolder` (a root folder exists, or BINDERY_LIBRARY_DIR is writable; left out while the storage probe has no answer)
 POST   /api/v1/library/scan                       start a library scan in the background (admin; 202; {"queued": true} when one is already running)
 GET    /api/v1/library/duplicate-candidates      read-only duplicate title groups across every author, paginated (#2999)
@@ -1370,6 +1371,53 @@ POST   /api/v1/system/db-integrity/cleanup/preview  what a cleanup would do, per
 POST   /api/v1/system/db-integrity/cleanup        back up, then clean up the previewed rows (admin)
 GET    /api/v1/images?url=<encoded>               proxied + cached cover image (30-day TTL)
 ```
+
+#### System health
+
+`GET /api/v1/system/health` backs the health list at the top of the Dashboard.
+Admin only (a non admin gets `403`): it names indexers and download clients,
+quotes their errors and shows root folder paths. It reads what Bindery already
+holds, and never calls an indexer or a client. The database reads share a 2
+second budget, and a read that misses it reports only its own source as
+unchecked. Root folders are statted concurrently, each with its own 2 second
+deadline, so a stale network mount reports only that folder; two requests that
+arrive while a folder is still being statted share the one stat.
+
+```json
+{
+  "checks": [
+    {
+      "source": "indexer",
+      "code": "indexer.failing",
+      "severity": "error",
+      "message": "Indexer NZBgeek failed its last search: connection refused",
+      "fix": "Test the indexer in Settings; check its URL and that it is reachable from Bindery.",
+      "link": "/settings?tab=indexers",
+      "params": {"name": "NZBgeek", "error": "connection refused"}
+    }
+  ],
+  "passing": 11,
+  "total": 12
+}
+```
+
+Only failing checks are listed, errors first; `total` counts every check that
+ran and `passing` is `total` minus the failures. `code` is stable and is what
+the UI translates (with `params`); `message` and `fix` are the English
+fallback. `source` is one of `indexer`, `downloadClient`, `queue`,
+`rootFolder`, `scheduler`, and `severity` is `warning` or `error`.
+
+| Source | One check per | Code and severity |
+| --- | --- | --- |
+| indexer | enabled indexer | `indexer.refused` error: the last search failed with a Newznab 1xx (bad key, suspended account), whatever its age. `indexer.cooldown` warning: the searcher is holding off after a rate limit (`params.until`). `indexer.failing` error: the last search failed, no success since, and the failure is under 24 hours old |
+| downloadClient | enabled client | `downloadClient.unhealthy` error: the health probe or an advisory reports an error. `checking` and `unknown` pass |
+| queue | install (one check) | `queue.failed` warning: downloads in `failed`, `importFailed` or `importBlocked` (`params.count`), the nav badge's states |
+| rootFolder | root folder | `rootFolder.unavailable` error: missing, not a directory, unreadable, or no answer in time (a stale mount). `rootFolder.diskLow` warning: under 10 GB AND under 5% free. `rootFolder.diskCritical` error: under 2 GB AND under 1% free. Free space is not measured on Windows |
+| scheduler | job with an interval | `scheduler.stale` warning: last clean run older than 3 intervals (at least 15 minutes). `scheduler.neverRan` warning: no clean run since start. Neither fires until the process has been up for that long, so a restart raises nothing |
+
+A source whose own state cannot be read (a database error) reports one
+`<source>.unchecked` error rather than going quiet. `/metrics` is unchanged;
+see [monitoring.md](monitoring.md).
 
 `POST /api/v1/system/db-integrity` runs `PRAGMA foreign_key_check` over the
 whole database and groups what it finds by relationship (#3356). It is a full
