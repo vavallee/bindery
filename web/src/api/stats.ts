@@ -60,6 +60,26 @@ export interface CollectionStats {
   recent: RecentBook[]
 }
 
+// The year block of GET /stats/collection?year=YYYY: what the library
+// acquired in one UTC calendar year, a book dated by its first file.
+export interface YearCollection {
+  year: number
+  // The year of the earliest acquisition in scope; 0 when there is none.
+  firstYear: number
+  acquired: number
+  // A book that gained both formats in the year counts under each, so
+  // ebook + audiobook can exceed acquired.
+  byFormat: { ebook: number; audiobook: number }
+  // Twelve entries, "YYYY-MM", every month present.
+  byMonth: CollectionMonth[]
+  topAuthors: { id: number; name: string; count: number }[]
+  seriesCompleted: { count: number; series: { id: number; title: string }[] }
+  // Up to 24, oldest first, proxied so they are same origin.
+  covers: { id: number; title: string; imageUrl: string }[]
+}
+
 export const statsApi = {
   collectionStats: () => request<CollectionStats>('/stats/collection'),
+  collectionYear: (year: number) =>
+    request<CollectionStats & { year?: YearCollection }>(`/stats/collection?year=${encodeURIComponent(String(year))}`),
 }

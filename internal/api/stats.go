@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"net/http"
+	"strconv"
 	"sync"
 	"time"
 
@@ -24,21 +25,30 @@ type StatsHandler struct {
 	// db.StatsRepo.CollectionStamp and expiring after statsCacheTTL.
 	mu    sync.Mutex
 	cache map[statsCacheKey]statsCacheEntry
+	// yearCache holds year recap blocks apart from cache, with its own cap
+	// and oldest first eviction, so one user stepping through years can
+	// only push out year blocks, never anyone's base figures.
+	yearCache map[statsCacheKey]statsCacheEntry
 	// builds counts uncached computations; tests read it to tell a hit from
 	// a rebuild.
 	builds int
 	now    func() time.Time
 }
 
+// statsCacheKey names one cached computation. year 0 is the base figures;
+// any other year is that year's recap block alone, so switching years
+// reuses the base figures and caches each year separately.
 type statsCacheKey struct {
 	scope     int64
 	hardcover bool
+	year      int
 }
 
 type statsCacheEntry struct {
 	stamp string
 	at    time.Time
 	resp  collectionStatsResponse
+	year  *db.YearCollection
 }
 
 const (
@@ -49,7 +59,11 @@ const (
 	// statsCacheMaxEntries is one per owner scope: one on a single user
 	// install, one per non-admin user with tenancy on.
 	statsCacheMaxEntries = 32
-	statsRecentLimit     = 12
+	// statsYearCacheMaxEntries caps the year blocks across every scope.
+	statsYearCacheMaxEntries = 16
+	// statsYearMin is the earliest year the recap accepts.
+	statsYearMin     = 1970
+	statsRecentLimit = 12
 )
 
 // NewStatsHandler builds the dashboard handler. settings may be nil, which
@@ -57,7 +71,7 @@ const (
 func NewStatsHandler(stats *db.StatsRepo, books *db.BookRepo, settings *db.SettingsRepo, hardcoverEnv bool) *StatsHandler {
 	return &StatsHandler{
 		stats: stats, books: books, settings: settings, hardcoverEnv: hardcoverEnv,
-		cache: map[statsCacheKey]statsCacheEntry{}, now: time.Now,
+		cache: map[statsCacheKey]statsCacheEntry{}, yearCache: map[statsCacheKey]statsCacheEntry{}, now: time.Now,
 	}
 }
 
@@ -74,6 +88,8 @@ type recentBook struct {
 type collectionStatsResponse struct {
 	*db.CollectionStats
 	Recent []recentBook `json:"recent"`
+	// Year is the recap block, present only when ?year= was given.
+	Year *db.YearCollection `json:"year,omitempty"`
 }
 
 // Collection answers GET /stats/collection: library totals, the format
@@ -81,15 +97,105 @@ type collectionStatsResponse struct {
 // recently added books. Under tenancy a non-admin sees figures for their own
 // and unowned rows only (auth.ListScopeUserID); requesters cannot reach the
 // route, since it is not in auth.RequesterAllowList.
+//
+// ?year=YYYY adds the year recap block (db.StatsRepo.YearStats) for that UTC
+// calendar year. A year outside 1970 to next year, or one that is not a
+// number, is a 400.
 func (h *StatsHandler) Collection(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
+	year := 0
+	if raw := r.URL.Query().Get("year"); raw != "" {
+		y, err := strconv.Atoi(raw)
+		if err != nil || y < statsYearMin || y > h.now().UTC().Year()+1 {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "year must be a year between 1970 and next year"})
+			return
+		}
+		year = y
+	}
 	key := statsCacheKey{scope: auth.ListScopeUserID(ctx), hardcover: h.hardcoverTotals(ctx)}
 	resp, err := h.collection(ctx, key)
 	if err != nil {
 		writeServerError(w, r, err)
 		return
 	}
+	if year != 0 {
+		key.year = year
+		if resp.Year, err = h.yearBlock(ctx, key, resp.Series); err != nil {
+			writeServerError(w, r, err)
+			return
+		}
+	}
 	writeJSON(w, http.StatusOK, resp)
+}
+
+// cached returns the entry for key when the stamp has not moved and it is
+// younger than statsCacheTTL.
+func (h *StatsHandler) cached(key statsCacheKey, stamp string) (statsCacheEntry, bool) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	entry, ok := h.cacheFor(key)[key]
+	if ok && entry.stamp == stamp && h.now().Sub(entry.at) < statsCacheTTL {
+		return entry, true
+	}
+	return statsCacheEntry{}, false
+}
+
+// cacheFor is the map key lives in: year blocks apart from base figures.
+// The caller holds h.mu.
+func (h *StatsHandler) cacheFor(key statsCacheKey) map[statsCacheKey]statsCacheEntry {
+	if key.year != 0 {
+		return h.yearCache
+	}
+	return h.cache
+}
+
+// store records a fresh computation. A full base cache drops an arbitrary
+// entry (there is one per scope, so that only happens past 32 users); a
+// full year cache drops its oldest entry, and only ever a year entry.
+func (h *StatsHandler) store(key statsCacheKey, entry statsCacheEntry) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.builds++
+	m, limit := h.cacheFor(key), statsCacheMaxEntries
+	if key.year != 0 {
+		limit = statsYearCacheMaxEntries
+	}
+	if _, exists := m[key]; !exists && len(m) >= limit {
+		var victim statsCacheKey
+		first := true
+		for k, e := range m {
+			if first || (key.year != 0 && e.at.Before(m[victim].at)) {
+				victim, first = k, false
+			}
+			if key.year == 0 {
+				break
+			}
+		}
+		delete(m, victim)
+	}
+	m[key] = entry
+}
+
+// yearBlock is the recap for key.year, cached under its own key and the
+// same stamp as the base figures. series is the base figures' series section,
+// whose complete series the recap dates. Cover URLs are proxied.
+func (h *StatsHandler) yearBlock(ctx context.Context, key statsCacheKey, series db.CollectionSeries) (*db.YearCollection, error) {
+	stamp, err := h.stats.CollectionStamp(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if entry, ok := h.cached(key, stamp); ok {
+		return entry.year, nil
+	}
+	y, err := h.stats.YearStats(ctx, key.scope, key.year, series)
+	if err != nil {
+		return nil, err
+	}
+	for i := range y.Covers {
+		y.Covers[i].ImageURL = ProxyImageURL(y.Covers[i].ImageURL)
+	}
+	h.store(key, statsCacheEntry{stamp: stamp, at: h.now(), year: y})
+	return y, nil
 }
 
 func (h *StatsHandler) hardcoverTotals(ctx context.Context) bool {
@@ -104,10 +210,7 @@ func (h *StatsHandler) collection(ctx context.Context, key statsCacheKey) (colle
 	if err != nil {
 		return collectionStatsResponse{}, err
 	}
-	h.mu.Lock()
-	entry, ok := h.cache[key]
-	h.mu.Unlock()
-	if ok && entry.stamp == stamp && h.now().Sub(entry.at) < statsCacheTTL {
+	if entry, ok := h.cached(key, stamp); ok {
 		return entry.resp, nil
 	}
 
@@ -135,15 +238,6 @@ func (h *StatsHandler) collection(ctx context.Context, key statsCacheKey) (colle
 	}
 	resp := collectionStatsResponse{CollectionStats: stats, Recent: recent}
 
-	h.mu.Lock()
-	h.builds++
-	if _, exists := h.cache[key]; !exists && len(h.cache) >= statsCacheMaxEntries {
-		for k := range h.cache {
-			delete(h.cache, k)
-			break
-		}
-	}
-	h.cache[key] = statsCacheEntry{stamp: stamp, at: h.now(), resp: resp}
-	h.mu.Unlock()
+	h.store(key, statsCacheEntry{stamp: stamp, at: h.now(), resp: resp})
 	return resp, nil
 }

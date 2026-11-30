@@ -1,0 +1,2 @@
+### Added
+- **Your year in collecting.** The Dashboard now has a yearly recap: books added, ebooks and audiobooks, series you finished and the authors you collected most, for any year back to your first import. Hit Create image for a 1080 by 1350 picture in your own theme colours and download it to share. It is drawn in your browser and nothing is uploaded. The API side is a new `year` parameter on `GET /api/v1/stats/collection`.

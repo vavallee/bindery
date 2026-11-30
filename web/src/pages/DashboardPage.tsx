@@ -9,6 +9,7 @@ import CoverPlaceholder from '../components/CoverPlaceholder'
 import StatTile from '../components/stats/StatTile'
 import ProgressBar from '../components/stats/ProgressBar'
 import BarChart from '../components/stats/BarChart'
+import YearRecap from '../components/dashboard/YearRecap'
 import { btn } from '../components/buttons'
 import HealthStrip from '../components/dashboard/HealthStrip'
 import { useIsAdmin } from '../auth/AuthContext'
@@ -291,6 +292,9 @@ export default function DashboardPage() {
           </ul>
         )}
       </section>
+
+      {/* 7. The year in collecting, with a share image made in the browser. */}
+      <YearRecap />
     </div>
   )
 }
