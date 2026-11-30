@@ -94,7 +94,7 @@ function seriesMissingCounts(series: Series, enhancedHardcoverApi: boolean, diff
   // that Fill could not act on (#2324). Nor is a split edition part of a book
   // already in the series, which Fill skips (#3048).
   const splitParts = new Set(series.splitEditionPartBookIds ?? [])
-  const gaps = books.filter(b => b.book && b.book.status !== 'imported' && !b.book.excluded && !splitParts.has(b.bookId))
+  const gaps = books.filter(b => b.book && !(b.inLibrary ?? (b.book.status === 'imported')) && !b.book.excluded && !splitParts.has(b.bookId))
   const gapCount = gaps.length
   const hardcoverMissingEstimate = enhancedHardcoverApi ? Math.max(0, (series.hardcoverLink?.hardcoverBookCount ?? 0) - books.length) : 0
   const hardcoverMissingCount = enhancedHardcoverApi ? (diff?.missingCount ?? hardcoverMissingEstimate) : 0

@@ -1740,6 +1740,17 @@ describe('SeriesPage filters', () => {
     expect(api.listSeries).toHaveBeenCalledTimes(1)
   })
 
+  it('treats a wanted book with a library file as owned (#4217)', async () => {
+    const partial = book(71, 'wanted')
+    renderAt([series(7, 'One Format Owned', [], {
+      books: [{ seriesId: 7, bookId: partial.id, positionInSeries: '1', book: partial, inLibrary: true }],
+    })], enhancedOff)
+    expect(await screen.findByRole('heading', { name: 'One Format Owned' })).toBeInTheDocument()
+    expect(screen.queryByText('1 missing')).not.toBeInTheDocument()
+    fireEvent.click(within(screen.getByRole('group', { name: 'Show series' })).getByRole('button', { name: 'Complete' }))
+    expect(headings()).toEqual(['One Format Owned'])
+  })
+
   it('counts missing exactly as the card badge does when Hardcover linking is on', async () => {
     renderAt([
       // Every local book imported, but Hardcover lists five: the badge says
