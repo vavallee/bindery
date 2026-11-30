@@ -54,6 +54,10 @@ func TestYearStats_Boundaries(t *testing.T) {
 	if y.FirstYear != 2025 {
 		t.Errorf("first year %d, want 2025", y.FirstYear)
 	}
+	// Before the first acquisition: an empty block with every month present.
+	if early := f.year(0, 1999, false); early.Acquired != 0 || early.FirstYear != 2025 || len(early.ByMonth) != 12 || early.Covers == nil {
+		t.Errorf("1999 %+v, want an empty block that still names the first year", early)
+	}
 }
 
 // TestYearStats_FirstFileDatesTheBook: a book first acquired in an earlier

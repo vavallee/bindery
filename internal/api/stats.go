@@ -25,6 +25,10 @@ type StatsHandler struct {
 	// db.StatsRepo.CollectionStamp and expiring after statsCacheTTL.
 	mu    sync.Mutex
 	cache map[statsCacheKey]statsCacheEntry
+	// yearCache holds year recap blocks apart from cache, with its own cap
+	// and oldest first eviction, so one user stepping through years can
+	// only push out year blocks, never anyone's base figures.
+	yearCache map[statsCacheKey]statsCacheEntry
 	// builds counts uncached computations; tests read it to tell a hit from
 	// a rebuild.
 	builds int
@@ -52,10 +56,11 @@ const (
 	// not moved, for the changes it cannot see (a series relink, a refreshed
 	// Hardcover count).
 	statsCacheTTL = 2 * time.Minute
-	// statsCacheMaxEntries is one per owner scope (one on a single user
-	// install, one per non-admin user with tenancy on), plus one per year
-	// recap viewed in each scope.
-	statsCacheMaxEntries = 64
+	// statsCacheMaxEntries is one per owner scope: one on a single user
+	// install, one per non-admin user with tenancy on.
+	statsCacheMaxEntries = 32
+	// statsYearCacheMaxEntries caps the year blocks across every scope.
+	statsYearCacheMaxEntries = 16
 	// statsYearMin is the earliest year the recap accepts.
 	statsYearMin     = 1970
 	statsRecentLimit = 12
@@ -66,7 +71,7 @@ const (
 func NewStatsHandler(stats *db.StatsRepo, books *db.BookRepo, settings *db.SettingsRepo, hardcoverEnv bool) *StatsHandler {
 	return &StatsHandler{
 		stats: stats, books: books, settings: settings, hardcoverEnv: hardcoverEnv,
-		cache: map[statsCacheKey]statsCacheEntry{}, now: time.Now,
+		cache: map[statsCacheKey]statsCacheEntry{}, yearCache: map[statsCacheKey]statsCacheEntry{}, now: time.Now,
 	}
 }
 
@@ -128,25 +133,47 @@ func (h *StatsHandler) Collection(w http.ResponseWriter, r *http.Request) {
 func (h *StatsHandler) cached(key statsCacheKey, stamp string) (statsCacheEntry, bool) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	entry, ok := h.cache[key]
+	entry, ok := h.cacheFor(key)[key]
 	if ok && entry.stamp == stamp && h.now().Sub(entry.at) < statsCacheTTL {
 		return entry, true
 	}
 	return statsCacheEntry{}, false
 }
 
-// store records a fresh computation, evicting an arbitrary entry when full.
+// cacheFor is the map key lives in: year blocks apart from base figures.
+// The caller holds h.mu.
+func (h *StatsHandler) cacheFor(key statsCacheKey) map[statsCacheKey]statsCacheEntry {
+	if key.year != 0 {
+		return h.yearCache
+	}
+	return h.cache
+}
+
+// store records a fresh computation. A full base cache drops an arbitrary
+// entry (there is one per scope, so that only happens past 32 users); a
+// full year cache drops its oldest entry, and only ever a year entry.
 func (h *StatsHandler) store(key statsCacheKey, entry statsCacheEntry) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	h.builds++
-	if _, exists := h.cache[key]; !exists && len(h.cache) >= statsCacheMaxEntries {
-		for k := range h.cache {
-			delete(h.cache, k)
-			break
-		}
+	m, limit := h.cacheFor(key), statsCacheMaxEntries
+	if key.year != 0 {
+		limit = statsYearCacheMaxEntries
 	}
-	h.cache[key] = entry
+	if _, exists := m[key]; !exists && len(m) >= limit {
+		var victim statsCacheKey
+		first := true
+		for k, e := range m {
+			if first || (key.year != 0 && e.at.Before(m[victim].at)) {
+				victim, first = k, false
+			}
+			if key.year == 0 {
+				break
+			}
+		}
+		delete(m, victim)
+	}
+	m[key] = entry
 }
 
 // yearBlock is the recap for key.year, cached under its own key and the

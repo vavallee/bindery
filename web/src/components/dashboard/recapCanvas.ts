@@ -94,11 +94,12 @@ export function sameOrigin(url: string): boolean {
   }
 }
 
-// loadRecapCovers loads up to RECAP_MAX_COVERS images and resolves with the
-// ones that loaded, in order. A failure or a timeout is skipped, never
-// thrown: a missing cover leaves a smaller mosaic, not a broken image.
+// loadRecapCovers loads every same origin cover it is given (the API sends
+// up to 24) and resolves with the first RECAP_MAX_COVERS that loaded, in
+// order. A failure or a timeout is skipped, never thrown, and a later cover
+// takes its slot, so one dead cover does not leave a gap.
 export function loadRecapCovers(urls: string[], timeoutMs = 8000): Promise<RecapCover[]> {
-  const wanted = urls.filter(u => u && sameOrigin(u)).slice(0, RECAP_MAX_COVERS)
+  const wanted = urls.filter(u => u && sameOrigin(u))
   return Promise.all(wanted.map(url => new Promise<RecapCover | null>(resolve => {
     const img = new Image()
     let settled = false
@@ -112,15 +113,16 @@ export function loadRecapCovers(urls: string[], timeoutMs = 8000): Promise<Recap
     img.onload = () => done({ image: img, width: img.naturalWidth, height: img.naturalHeight })
     img.onerror = () => done(null)
     img.src = url
-  }))).then(list => list.filter((c): c is RecapCover => c !== null))
+  }))).then(list => list.filter((c): c is RecapCover => c !== null).slice(0, RECAP_MAX_COVERS))
 }
 
 // fit shortens text with an ellipsis until it is at most width wide.
-function fit(ctx: RecapContext, text: string, width: number): string {
+// It cuts by code point, never inside a surrogate pair.
+export function fit(ctx: RecapContext, text: string, width: number): string {
   if (ctx.measureText(text).width <= width) return text
-  let s = text
-  while (s.length > 1 && ctx.measureText(`${s}…`).width > width) s = s.slice(0, -1)
-  return `${s.trimEnd()}…`
+  const chars = Array.from(text)
+  while (chars.length > 1 && ctx.measureText(`${chars.join('')}…`).width > width) chars.pop()
+  return `${chars.join('').trimEnd()}…`
 }
 
 function drawCover(ctx: RecapContext, c: RecapCover, x: number, y: number, w: number, h: number) {

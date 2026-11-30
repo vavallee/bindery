@@ -12,7 +12,9 @@ import { loadRecapCovers, readRecapTheme, renderRecap, type RecapLabels } from '
 // this recaps collecting, not reading. Nothing is uploaded or published: the
 // image is made on this device and saved by the user, and the card says so.
 
-const CARD = 'p-4 border border-slate-200 dark:border-zinc-800 rounded-lg bg-slate-100 dark:bg-zinc-900'
+const REVOKE_DELAY_MS = 1000
+
+const CARD ='p-4 border border-slate-200 dark:border-zinc-800 rounded-lg bg-slate-100 dark:bg-zinc-900'
 
 // defaultRecapYear is the year a recap is most likely wanted for: the
 // current one, or the one just ended while it is still January.
@@ -42,16 +44,26 @@ export default function YearRecap() {
   const [creating, setCreating] = useState(false)
   const [preview, setPreview] = useState<string | null>(null)
   const [imageError, setImageError] = useState(false)
-  const canvasRef = useRef<HTMLCanvasElement | null>(null)
+  // The image made for the year on show, with that year, so a download is
+  // always named after the pixels it saves.
+  const imageRef = useRef<{ canvas: HTMLCanvasElement; year: number } | null>(null)
   const cardRef = useRef<HTMLElement | null>(null)
+  // generation moves on every year change and on unmount. createImage
+  // checks it after each await, so an image still being made for a year
+  // that is no longer on show (or a card that is gone) is dropped.
+  const generation = useRef(0)
+
+  useEffect(() => () => { generation.current++ }, [])
 
   useEffect(() => {
     let live = true
+    generation.current++
     setData(null)
     setError(false)
     setPreview(null)
     setImageError(false)
-    canvasRef.current = null
+    setCreating(false)
+    imageRef.current = null
     api.collectionYear(year)
       .then(res => {
         if (!live) return
@@ -72,10 +84,13 @@ export default function YearRecap() {
 
   const createImage = async () => {
     if (!data) return
+    const run = generation.current
+    const current = () => generation.current === run
     setCreating(true)
     setImageError(false)
     try {
       const covers = await loadRecapCovers(data.covers.map(c => c.imageUrl))
+      if (!current()) return
       const labels: RecapLabels = {
         headline: t('dashboard.year.headline', { year: data.year }),
         acquired: t('dashboard.year.acquired', { count: data.acquired }),
@@ -88,27 +103,29 @@ export default function YearRecap() {
       }
       const canvas = renderRecap({ year: data, labels, theme: readRecapTheme(cardRef.current), covers })
       if (!canvas) throw new Error('no canvas')
-      canvasRef.current = canvas
+      imageRef.current = { canvas, year: data.year }
       setPreview(canvas.toDataURL('image/png'))
     } catch {
-      setImageError(true)
+      if (current()) setImageError(true)
     } finally {
-      setCreating(false)
+      if (current()) setCreating(false)
     }
   }
 
   const download = () => {
-    const canvas = canvasRef.current
-    if (!canvas) return
-    const name = `bindery-${data?.year ?? year}.png`
-    canvas.toBlob(blob => {
+    const image = imageRef.current
+    if (!image) return
+    const name = `bindery-${image.year}.png`
+    image.canvas.toBlob(blob => {
       if (!blob) { setImageError(true); return }
       const url = URL.createObjectURL(blob)
       const a = document.createElement('a')
       a.href = url
       a.download = name
       a.click()
-      URL.revokeObjectURL(url)
+      // Revoking straight after click() cancels the download in some
+      // browsers; the link only has to live until the save has started.
+      setTimeout(() => URL.revokeObjectURL(url), REVOKE_DELAY_MS)
     }, 'image/png')
   }
 

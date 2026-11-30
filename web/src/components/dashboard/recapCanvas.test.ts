@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { YearCollection } from '../../api/stats'
-import { drawRecap, loadRecapCovers, type RecapContext, type RecapCover, type RecapLabels } from './recapCanvas'
+import { drawRecap, fit, loadRecapCovers, type RecapContext, type RecapCover, type RecapLabels } from './recapCanvas'
 
 // jsdom has no canvas, so drawRecap is checked against a recording mock.
 
@@ -94,6 +94,17 @@ describe('drawRecap', () => {
   })
 })
 
+describe('fit', () => {
+  it('never cuts inside a surrogate pair', () => {
+    const ctx = mockContext()
+    const out = fit(ctx as unknown as RecapContext, '📚📚📚📚📚📚', 40)
+    expect(out.endsWith('…')).toBe(true)
+    // Every code unit before the ellipsis belongs to a whole emoji.
+    expect(out.slice(0, -1).length % 2).toBe(0)
+    expect(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])/.test(out)).toBe(false)
+  })
+})
+
 describe('loadRecapCovers', () => {
   const RealImage = globalThis.Image
   afterEach(() => { globalThis.Image = RealImage })
@@ -115,6 +126,21 @@ describe('loadRecapCovers', () => {
     expect(created).toEqual(['/c/1', '/c/bad', '/c/3'])
     expect(got).toHaveLength(2)
     expect(got.map(c => c.width)).toEqual([200, 200])
+  })
+
+  it('fills a failed cover\'s slot with a later one, up to 16', async () => {
+    class FakeImage {
+      onload: (() => void) | null = null
+      onerror: (() => void) | null = null
+      naturalWidth = 1
+      naturalHeight = 1
+      set src(url: string) {
+        setTimeout(() => (url.endsWith('/0') ? this.onerror?.() : this.onload?.()), 0)
+      }
+    }
+    globalThis.Image = FakeImage as unknown as typeof Image
+    const got = await loadRecapCovers(Array.from({ length: 24 }, (_, i) => `/c/${i}`))
+    expect(got).toHaveLength(16)
   })
 
   it('gives up on a cover that never answers', async () => {

@@ -286,3 +286,38 @@ func TestStatsCollection_YearScopedAndCached(t *testing.T) {
 		t.Errorf("another year: builds %d (want %d) block %+v, want only the 2025 block built, empty", e.h.builds, builds+1, prev.Year)
 	}
 }
+
+// TestStatsCollection_YearsNeverEvictBaseFigures: one user stepping through
+// every accepted year fills only the year cache, which stays capped, and
+// another user's base figures are still served from the cache afterwards.
+func TestStatsCollection_YearsNeverEvictBaseFigures(t *testing.T) {
+	auth.SetEnforceTenancyForTests(t, true)
+	e := newStatsEnv(t)
+	e.h.now = func() time.Time { return time.Date(2026, 6, 1, 0, 0, 0, 0, time.UTC) }
+	e.collection(t, e.alice, auth.RoleUser)
+	builds := e.h.builds
+
+	// Bob and an admin (the unscoped view) each walk every accepted year:
+	// well over a hundred year blocks.
+	for _, role := range []string{auth.RoleUser, auth.RoleAdmin} {
+		for y := statsYearMin; y <= 2027; y++ {
+			if code, body := e.year(t, e.bob, role, fmt.Sprintf("?year=%d", y)); code != http.StatusOK || body.Year == nil {
+				t.Fatalf("%s year %d: status %d", role, y, code)
+			}
+		}
+	}
+	if n := len(e.h.yearCache); n > statsYearCacheMaxEntries {
+		t.Errorf("year cache holds %d, want at most %d", n, statsYearCacheMaxEntries)
+	}
+	if n := len(e.h.cache); n != 3 {
+		t.Errorf("base cache holds %d, want alice, bob and the unscoped view", n)
+	}
+	before := e.h.builds
+	e.collection(t, e.alice, auth.RoleUser)
+	if e.h.builds != before {
+		t.Errorf("alice's base figures were rebuilt after bob's years (builds %d, want %d)", e.h.builds, before)
+	}
+	if before <= builds {
+		t.Fatalf("fixture: bob's years built nothing")
+	}
+}

@@ -559,7 +559,12 @@ With `?year=YYYY` the answer also carries `year`, what the library acquired
 in that calendar year (UTC). A book is acquired when its first file arrived,
 the rule `growth` uses, so a book first acquired in an earlier year that gains
 a file this year is not counted. The same scoping and exclusions apply, and
-each year is cached on its own.
+each year is cached on its own. Two consequences of dating by file, which the
+`growth` chart shares: an install that predates migration 028 shows its
+library from before that migration as acquired in the year it ran, because
+the migration filled `book_files.created_at` with the time it ran; and deleting
+a book's files and importing them again moves the book to the year of the new
+import. A year before `firstYear` answers an empty block without scanning.
 
 * `year`, and `firstYear`: the year of the earliest acquisition in scope (0
   when there is none), the lower bound for a year picker.

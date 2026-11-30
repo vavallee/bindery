@@ -6,6 +6,27 @@ import i18n from '../../i18n'
 import YearRecap, { defaultRecapYear } from './YearRecap'
 import { apiUrl, server } from '../../test/msw'
 import type { YearCollection } from '../../api/client'
+import type { RecapCover } from './recapCanvas'
+
+// loadRecapCovers runs for real unless a test holds it with coverGate.
+const coverGate = vi.hoisted(() => ({ hold: null as Promise<RecapCover[]> | null }))
+vi.mock('./recapCanvas', async importOriginal => {
+  const real = await importOriginal<typeof import('./recapCanvas')>()
+  return {
+    ...real,
+    loadRecapCovers: (urls: string[], timeoutMs?: number) => coverGate.hold ?? real.loadRecapCovers(urls, timeoutMs),
+  }
+})
+
+function mockCanvas(dataUrl = 'data:image/png;base64,AAAA') {
+  const ctx = {
+    fillStyle: '', font: '', textAlign: 'left', textBaseline: 'alphabetic',
+    fillRect: vi.fn(), fillText: vi.fn(), drawImage: vi.fn(), measureText: (s: string) => ({ width: s.length * 10 }),
+  }
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(ctx as unknown as CanvasRenderingContext2D)
+  vi.spyOn(HTMLCanvasElement.prototype, 'toDataURL').mockReturnValue(dataUrl)
+  return ctx
+}
 
 // Real i18n, so a key missing from en.json shows up as a raw key here.
 
@@ -43,6 +64,7 @@ beforeAll(async () => {
 })
 
 afterEach(() => {
+  coverGate.hold = null
   vi.useRealTimers()
   vi.restoreAllMocks()
 })
@@ -97,12 +119,7 @@ describe('YearRecap', () => {
 
   it('creates the image in the browser, previews it as a data URL and downloads it through a revoked blob link', async () => {
     serve(y => yearBlock(y))
-    const ctx = {
-      fillStyle: '', font: '', textAlign: 'left', textBaseline: 'alphabetic',
-      fillRect: vi.fn(), fillText: vi.fn(), drawImage: vi.fn(), measureText: (s: string) => ({ width: s.length * 10 }),
-    }
-    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(ctx as unknown as CanvasRenderingContext2D)
-    vi.spyOn(HTMLCanvasElement.prototype, 'toDataURL').mockReturnValue('data:image/png;base64,AAAA')
+    const ctx = mockCanvas()
     const blob = new Blob(['png'], { type: 'image/png' })
     vi.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation(function (cb: BlobCallback) { cb(blob) })
     const create = vi.fn(() => 'blob:recap')
@@ -123,7 +140,42 @@ describe('YearRecap', () => {
     expect(clicks).toHaveLength(1)
     expect(clicks[0].download).toBe(`bindery-${year}.png`)
     expect(clicks[0].getAttribute('href')).toBe('blob:recap')
-    expect(revoke).toHaveBeenCalledWith('blob:recap')
+    // Not straight after the click, which cancels the save in some browsers.
+    expect(revoke).not.toHaveBeenCalled()
+    await waitFor(() => expect(revoke).toHaveBeenCalledWith('blob:recap'), { timeout: 2500 })
+  })
+
+  it('drops an image still being made when the year changes, so no year shows another year\'s picture', async () => {
+    serve(y => yearBlock(y, { acquired: y === 2024 ? 5 : 137 }))
+    mockCanvas('data:image/png;base64,STALE')
+    let release: (c: RecapCover[]) => void = () => {}
+    coverGate.hold = new Promise(resolve => { release = resolve })
+
+    renderRecap()
+    fireEvent.click(await screen.findByRole('button', { name: 'Create image' }))
+    fireEvent.change(screen.getByLabelText('Year'), { target: { value: '2024' } })
+    expect(await screen.findByText('5')).toBeInTheDocument()
+
+    await act(async () => { release([]); await Promise.resolve() })
+    await new Promise(r => setTimeout(r, 0))
+    expect(screen.queryByRole('img', { name: /Share image/ })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Download image' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Create image' })).toBeEnabled()
+  })
+
+  it('writes nothing after unmount when an image was still being made', async () => {
+    serve(y => yearBlock(y))
+    mockCanvas()
+    const errors = vi.spyOn(console, 'error')
+    let release: (c: RecapCover[]) => void = () => {}
+    coverGate.hold = new Promise(resolve => { release = resolve })
+    const view = renderRecap()
+    fireEvent.click(await screen.findByRole('button', { name: 'Create image' }))
+    const toDataURL = vi.mocked(HTMLCanvasElement.prototype.toDataURL)
+    view.unmount()
+    await act(async () => { release([]); await Promise.resolve() })
+    expect(toDataURL).not.toHaveBeenCalled()
+    expect(errors).not.toHaveBeenCalled()
   })
 
   it('says so when the browser has no canvas', async () => {

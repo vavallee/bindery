@@ -165,6 +165,11 @@ func (r *StatsRepo) YearStats(ctx context.Context, userID int64, year int, serie
 	if len(first) >= 4 {
 		out.FirstYear, _ = strconv.Atoi(first[:4])
 	}
+	// Nothing can have been acquired before the first acquisition, so a year
+	// picker walking back to 1970 costs one MIN query a year, not the scan.
+	if out.FirstYear == 0 || year < out.FirstYear {
+		return out, nil
+	}
 
 	books, err := r.yearBooks(ctx, userID, start)
 	if err != nil {

@@ -1935,6 +1935,11 @@ not reading (Bindery has no reader). From top to bottom:
   arrived, so a new format for a book you already had does not count again;
   a book that got both formats in the same year counts under each format. A
   series counts as completed in the year its last missing book arrived.
+  Dating by file has two quirks, shared with Added per month: if your
+  install is older than the change that started tracking files one by one
+  (migration 028), everything you had before it shows as added in the year
+  you upgraded; and deleting a book's files and importing them again moves
+  the book to the year of the new import.
   **Create image** draws a 1080 by 1350 picture of the recap in your browser,
   in your theme and accent colours, and **Download image** saves it as
   `bindery-<year>.png`. The image is made on your device and nothing is
