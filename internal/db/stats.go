@@ -1,0 +1,468 @@
+package db
+
+import (
+	"context"
+	"database/sql"
+	"fmt"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// StatsRepo answers the collection dashboard's aggregate questions: how big
+// the library is, how it splits by format, when it grew, which series are
+// close to complete and which authors it holds most of.
+//
+// Every figure follows the rules the list pages use, so a dashboard number
+// matches the page it links to:
+//
+//   - "in the library" is InLibraryPredicate, the Books page's In Library
+//     filter, so a dual format book with one format on disk counts and a
+//     skipped book never does;
+//   - "wanted" is the Wanted page's rule (status wanted and monitored, see
+//     BookRepo.ListPageFiltered), which keeps a partly owned dual format book
+//     on the list until its second format arrives;
+//   - excluded books count nowhere;
+//   - userID 0 is unscoped, otherwise the caller's own rows and unowned ones,
+//     as QueryScopeForIncludingNull scopes the lists. series, series_books and
+//     book_files carry no owner and are scoped through their book.
+type StatsRepo struct {
+	db    *sql.DB
+	books *BookRepo
+}
+
+// NewStatsRepo builds a StatsRepo over database.
+func NewStatsRepo(database *sql.DB) *StatsRepo {
+	return &StatsRepo{db: database, books: NewBookRepo(database)}
+}
+
+// CollectionStatsOptions tunes what CollectionStats counts.
+type CollectionStatsOptions struct {
+	// HardcoverTotals lets a linked Hardcover series' book count raise a
+	// series' total, as the Series page does when enhanced Hardcover is on.
+	// Off, a series' total is the books the library lists in it.
+	HardcoverTotals bool
+	// Months is how many calendar months the growth series covers, ending
+	// with the current one. 0 means 24.
+	Months int
+	// TopSeries and TopAuthors cap those two lists. 0 means 10.
+	TopSeries  int
+	TopAuthors int
+	// Now is the clock for the growth window; zero means time.Now.
+	Now time.Time
+}
+
+// CollectionTotals is the headline row of the dashboard.
+type CollectionTotals struct {
+	Authors          int `json:"authors"`
+	MonitoredAuthors int `json:"monitoredAuthors"`
+	BooksInLibrary   int `json:"booksInLibrary"`
+	Wanted           int `json:"wanted"`
+	SeriesWithBooks  int `json:"seriesWithBooks"`
+}
+
+// CollectionFormats splits the books in the library by the formats they have
+// on disk. The three are exclusive: Ebook is ebook only, Audiobook audiobook
+// only, Both has a file of each. A book the library holds with no tracked
+// file (a legacy imported row) is in none of them.
+type CollectionFormats struct {
+	Ebook     int `json:"ebook"`
+	Audiobook int `json:"audiobook"`
+	Both      int `json:"both"`
+}
+
+// MonthCount is how many books arrived in one calendar month (UTC, "YYYY-MM").
+type MonthCount struct {
+	Month string `json:"month"`
+	Count int    `json:"count"`
+}
+
+// SeriesProgress is one series and how much of it the library holds.
+type SeriesProgress struct {
+	ID       int64  `json:"id"`
+	Title    string `json:"title"`
+	Owned    int    `json:"owned"`
+	Total    int    `json:"total"`
+	Missing  int    `json:"missing"`
+	CoverURL string `json:"coverUrl"`
+}
+
+// CollectionSeries is the series section: how many are complete and the ones
+// closest to it.
+type CollectionSeries struct {
+	Complete       int              `json:"complete"`
+	NearlyComplete []SeriesProgress `json:"nearlyComplete"`
+}
+
+// AuthorProgress is one author and how many of their books the library holds.
+type AuthorProgress struct {
+	ID       int64  `json:"id"`
+	Name     string `json:"name"`
+	Owned    int    `json:"owned"`
+	Total    int    `json:"total"`
+	ImageURL string `json:"imageUrl"`
+}
+
+// CollectionStats is everything the dashboard shows apart from the recently
+// added row, which comes from BookRepo.ListRecentDownloadable.
+type CollectionStats struct {
+	Totals  CollectionTotals  `json:"totals"`
+	Formats CollectionFormats `json:"formats"`
+	Growth  []MonthCount      `json:"growth"`
+	Series  CollectionSeries  `json:"series"`
+	Authors []AuthorProgress  `json:"authors"`
+}
+
+// statsScope returns the owner predicate for alias ("" when unscoped) and its
+// bind argument. It is QueryScopeForIncludingNull's predicate in a form that
+// can be repeated inside one statement.
+func statsScope(alias string, userID int64) (string, []any) {
+	if userID == 0 {
+		return "", nil
+	}
+	return " AND (" + alias + ".owner_user_id = ? OR " + alias + ".owner_user_id IS NULL)", []any{userID}
+}
+
+// CollectionStats computes the dashboard figures for userID. The queries run
+// one after another on the single connection, each closing its rows first.
+func (r *StatsRepo) CollectionStats(ctx context.Context, userID int64, opts CollectionStatsOptions) (*CollectionStats, error) {
+	if opts.Months <= 0 {
+		opts.Months = 24
+	}
+	if opts.TopSeries <= 0 {
+		opts.TopSeries = 10
+	}
+	if opts.TopAuthors <= 0 {
+		opts.TopAuthors = 10
+	}
+	if opts.Now.IsZero() {
+		opts.Now = time.Now()
+	}
+	out := &CollectionStats{}
+	var err error
+	if err = r.bookTotals(ctx, userID, &out.Totals); err != nil {
+		return nil, err
+	}
+	if err = r.authorTotals(ctx, userID, &out.Totals); err != nil {
+		return nil, err
+	}
+	if out.Formats, err = r.formats(ctx, userID); err != nil {
+		return nil, err
+	}
+	if out.Growth, err = r.growth(ctx, userID, opts.Months, opts.Now); err != nil {
+		return nil, err
+	}
+	if out.Series, out.Totals.SeriesWithBooks, err = r.series(ctx, userID, opts); err != nil {
+		return nil, err
+	}
+	if out.Authors, err = r.topAuthors(ctx, userID, opts.TopAuthors); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// CollectionStamp is a cheap fingerprint of the tables the dashboard reads:
+// the books' count and latest update, and book_files' count and highest id.
+// A cache keyed on it rebuilds after an import, a new or removed book, an
+// exclusion or a status change. Series links and Hardcover counts are not in
+// it, which is why the cache also expires on a timer.
+func (r *StatsRepo) CollectionStamp(ctx context.Context) (string, error) {
+	var stamp string
+	if err := r.db.QueryRowContext(ctx,
+		`SELECT COUNT(*) || ':' || COALESCE(MAX(updated_at), '') FROM books`).Scan(&stamp); err != nil {
+		return "", fmt.Errorf("collection stamp: %w", err)
+	}
+	n, maxID, err := r.books.files.Fingerprint(ctx)
+	if err != nil {
+		return "", err
+	}
+	return stamp + "|" + strconv.FormatInt(n, 10) + ":" + strconv.FormatInt(maxID, 10), nil
+}
+
+func statsBookTotalsQuery(userID int64) (string, []any) {
+	scope, args := statsScope("books", userID)
+	//nolint:gosec // built from static fragments; the only value is bound
+	return `SELECT
+		COALESCE(SUM(CASE WHEN ` + InLibraryPredicate("books", "") + ` THEN 1 ELSE 0 END), 0),
+		COALESCE(SUM(CASE WHEN books.status = 'wanted' AND books.monitored = 1 THEN 1 ELSE 0 END), 0)
+		FROM books WHERE books.excluded = 0` + scope, args
+}
+
+func (r *StatsRepo) bookTotals(ctx context.Context, userID int64, t *CollectionTotals) error {
+	q, args := statsBookTotalsQuery(userID)
+	if err := r.db.QueryRowContext(ctx, q, args...).Scan(&t.BooksInLibrary, &t.Wanted); err != nil {
+		return fmt.Errorf("collection book totals: %w", err)
+	}
+	return nil
+}
+
+func (r *StatsRepo) authorTotals(ctx context.Context, userID int64, t *CollectionTotals) error {
+	scope, args := statsScope("authors", userID)
+	q := `SELECT COUNT(*), COALESCE(SUM(CASE WHEN authors.monitored = 1 THEN 1 ELSE 0 END), 0)
+		FROM authors WHERE 1 = 1` + scope
+	if err := r.db.QueryRowContext(ctx, q, args...).Scan(&t.Authors, &t.MonitoredAuthors); err != nil {
+		return fmt.Errorf("collection author totals: %w", err)
+	}
+	return nil
+}
+
+func statsFormatsQuery(userID int64) (string, []any) {
+	scope, args := statsScope("b", userID)
+	// One row per book with a file, then folded into the three buckets. The
+	// inner GROUP BY walks idx_book_files_book_id in book order.
+	//nolint:gosec // built from static fragments; the only value is bound
+	return `SELECT
+		COALESCE(SUM(CASE WHEN has_e = 1 AND has_a = 0 THEN 1 ELSE 0 END), 0),
+		COALESCE(SUM(CASE WHEN has_e = 0 AND has_a = 1 THEN 1 ELSE 0 END), 0),
+		COALESCE(SUM(CASE WHEN has_e = 1 AND has_a = 1 THEN 1 ELSE 0 END), 0)
+		FROM (
+			SELECT MAX(bf.format = 'ebook') AS has_e, MAX(bf.format = 'audiobook') AS has_a
+			FROM books b JOIN book_files bf ON bf.book_id = b.id
+			WHERE b.excluded = 0 AND ` + InLibraryPredicate("b", "") + scope + `
+			GROUP BY b.id
+		)`, args
+}
+
+func (r *StatsRepo) formats(ctx context.Context, userID int64) (CollectionFormats, error) {
+	q, args := statsFormatsQuery(userID)
+	var f CollectionFormats
+	if err := r.db.QueryRowContext(ctx, q, args...).Scan(&f.Ebook, &f.Audiobook, &f.Both); err != nil {
+		return f, fmt.Errorf("collection formats: %w", err)
+	}
+	return f, nil
+}
+
+// growth counts books by the month their first file arrived. books.created_at
+// is not used: fetching an author inserts a catalogue row for every book it
+// has written, so it dates the catalogue, not the collection. Every layout
+// Bindery has stored in book_files.created_at starts with YYYY-MM-DD in UTC,
+// so the first seven characters are the month and text order is time order.
+func (r *StatsRepo) growth(ctx context.Context, userID int64, months int, now time.Time) ([]MonthCount, error) {
+	now = now.UTC()
+	first := time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, time.UTC).AddDate(0, -(months - 1), 0)
+	out := make([]MonthCount, months)
+	index := make(map[string]int, months)
+	for i := range out {
+		m := first.AddDate(0, i, 0).Format("2006-01")
+		out[i] = MonthCount{Month: m}
+		index[m] = i
+	}
+	q, args := statsGrowthQuery(userID, first.Format("2006-01"))
+	rows, err := r.db.QueryContext(ctx, q, args...)
+	if err != nil {
+		return nil, fmt.Errorf("collection growth: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var m string
+		var n int
+		if err := rows.Scan(&m, &n); err != nil {
+			return nil, fmt.Errorf("scan collection growth: %w", err)
+		}
+		if i, ok := index[m]; ok {
+			out[i].Count += n
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate collection growth: %w", err)
+	}
+	return out, nil
+}
+
+func statsGrowthQuery(userID int64, fromMonth string) (string, []any) {
+	scope, scopeArgs := statsScope("b", userID)
+	//nolint:gosec // built from static fragments; values are bound
+	return `SELECT substr(first_at, 1, 7) AS month, COUNT(*) FROM (
+			SELECT MIN(bf.created_at) AS first_at
+			FROM book_files bf JOIN books b ON b.id = bf.book_id
+			WHERE b.excluded = 0 AND ` + InLibraryPredicate("b", "") + scope + `
+			GROUP BY bf.book_id
+		) WHERE first_at >= ? GROUP BY month`, append(append([]any{}, scopeArgs...), fromMonth)
+}
+
+type seriesAgg struct {
+	id        int64
+	title     string
+	owned     int
+	local     int
+	coverPos  float64
+	cover     string
+	hardcover int
+}
+
+// series reads every visible, non-excluded series membership and folds it
+// per series in Go, so the split edition rule can drop rows the SQL cannot
+// recognise. A split edition part of a whole the library already has
+// (ListCoveredSplitEditionParts, #3048) is neither owned nor counted: the
+// Series page and Fill skip it, so it is not a gap. owned uses
+// InLibraryPredicate. total is the local count, raised to the linked
+// Hardcover book count when opts.HardcoverTotals is set.
+func (r *StatsRepo) series(ctx context.Context, userID int64, opts CollectionStatsOptions) (CollectionSeries, int, error) {
+	res := CollectionSeries{NearlyComplete: []SeriesProgress{}}
+
+	parts, err := r.books.ListCoveredSplitEditionParts(ctx, 0)
+	if err != nil {
+		return res, 0, err
+	}
+	type key struct{ series, book int64 }
+	split := make(map[key]struct{}, len(parts))
+	for _, p := range parts {
+		split[key{p.SeriesID, p.BookID}] = struct{}{}
+	}
+
+	q, args := statsSeriesQuery(userID)
+	rows, err := r.db.QueryContext(ctx, q, args...)
+	if err != nil {
+		return res, 0, fmt.Errorf("collection series: %w", err)
+	}
+	aggs := map[int64]*seriesAgg{}
+	for rows.Next() {
+		var sid, bid int64
+		var title, pos, img string
+		var inLib int
+		if err := rows.Scan(&sid, &title, &bid, &pos, &img, &inLib); err != nil {
+			rows.Close()
+			return res, 0, fmt.Errorf("scan collection series: %w", err)
+		}
+		if _, isPart := split[key{sid, bid}]; isPart {
+			continue
+		}
+		a := aggs[sid]
+		if a == nil {
+			a = &seriesAgg{id: sid, title: title}
+			aggs[sid] = a
+		}
+		a.local++
+		if inLib == 1 {
+			a.owned++
+			// The cover is the earliest owned volume's.
+			p := seriesPosition(pos)
+			if img != "" && (a.cover == "" || p < a.coverPos) {
+				a.cover, a.coverPos = img, p
+			}
+		}
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return res, 0, fmt.Errorf("iterate collection series: %w", err)
+	}
+	rows.Close()
+
+	if opts.HardcoverTotals && len(aggs) > 0 {
+		hrows, err := r.db.QueryContext(ctx, `SELECT series_id, hardcover_book_count FROM series_hardcover_links`)
+		if err != nil {
+			return res, 0, fmt.Errorf("collection series hardcover counts: %w", err)
+		}
+		for hrows.Next() {
+			var sid int64
+			var n int
+			if err := hrows.Scan(&sid, &n); err != nil {
+				hrows.Close()
+				return res, 0, fmt.Errorf("scan collection series hardcover count: %w", err)
+			}
+			if a := aggs[sid]; a != nil {
+				a.hardcover = n
+			}
+		}
+		if err := hrows.Err(); err != nil {
+			hrows.Close()
+			return res, 0, fmt.Errorf("iterate collection series hardcover counts: %w", err)
+		}
+		hrows.Close()
+	}
+
+	withBooks := 0
+	var near []SeriesProgress
+	for _, a := range aggs {
+		if a.owned == 0 {
+			continue
+		}
+		withBooks++
+		total := max(a.local, a.hardcover)
+		missing := max(total-a.owned, 0)
+		if missing == 0 {
+			res.Complete++
+			continue
+		}
+		near = append(near, SeriesProgress{ID: a.id, Title: a.title, Owned: a.owned, Total: total, Missing: missing, CoverURL: a.cover})
+	}
+	sort.Slice(near, func(i, j int) bool {
+		if near[i].Missing != near[j].Missing {
+			return near[i].Missing < near[j].Missing
+		}
+		if near[i].Total != near[j].Total {
+			return near[i].Total > near[j].Total
+		}
+		if ti, tj := strings.ToLower(near[i].Title), strings.ToLower(near[j].Title); ti != tj {
+			return ti < tj
+		}
+		return near[i].ID < near[j].ID
+	})
+	if len(near) > opts.TopSeries {
+		near = near[:opts.TopSeries]
+	}
+	if near != nil {
+		res.NearlyComplete = near
+	}
+	return res, withBooks, nil
+}
+
+func statsSeriesQuery(userID int64) (string, []any) {
+	scope, args := statsScope("b", userID)
+	//nolint:gosec // built from static fragments; the only value is bound
+	return `SELECT sb.series_id, s.title, sb.book_id, sb.position_in_series, b.image_url,
+			CASE WHEN ` + InLibraryPredicate("b", "") + ` THEN 1 ELSE 0 END
+		FROM series_books sb
+		JOIN books b ON b.id = sb.book_id
+		JOIN series s ON s.id = sb.series_id
+		WHERE b.excluded = 0` + scope, args
+}
+
+// seriesPosition reads a position_in_series for ordering; a blank or
+// non-numeric position sorts last.
+func seriesPosition(pos string) float64 {
+	if f, err := strconv.ParseFloat(strings.TrimSpace(pos), 64); err == nil {
+		return f
+	}
+	return 1e9
+}
+
+func statsTopAuthorsQuery(userID int64, limit int) (string, []any) {
+	bScope, bArgs := statsScope("b", userID)
+	aScope, aArgs := statsScope("a", userID)
+	args := append(append(append([]any{}, bArgs...), aArgs...), limit)
+	//nolint:gosec // built from static fragments; values are bound
+	return `SELECT a.id, a.name, a.image_url, owned, total FROM (
+			SELECT b.author_id AS author_id,
+				SUM(CASE WHEN ` + InLibraryPredicate("b", "") + ` THEN 1 ELSE 0 END) AS owned,
+				COUNT(*) AS total
+			FROM books b
+			WHERE b.excluded = 0` + bScope + `
+			GROUP BY b.author_id
+		) t JOIN authors a ON a.id = t.author_id
+		WHERE owned > 0` + aScope + `
+		ORDER BY owned DESC, total DESC, a.name COLLATE NOCASE, a.id
+		LIMIT ?`, args
+}
+
+func (r *StatsRepo) topAuthors(ctx context.Context, userID int64, limit int) ([]AuthorProgress, error) {
+	q, args := statsTopAuthorsQuery(userID, limit)
+	rows, err := r.db.QueryContext(ctx, q, args...)
+	if err != nil {
+		return nil, fmt.Errorf("collection top authors: %w", err)
+	}
+	defer rows.Close()
+	out := []AuthorProgress{}
+	for rows.Next() {
+		var a AuthorProgress
+		if err := rows.Scan(&a.ID, &a.Name, &a.ImageURL, &a.Owned, &a.Total); err != nil {
+			return nil, fmt.Errorf("scan collection top author: %w", err)
+		}
+		out = append(out, a)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate collection top authors: %w", err)
+	}
+	return out, nil
+}

@@ -686,6 +686,8 @@ func main() {
 	searchHandler := api.NewSearchHandler(metaAgg, bookRepo, authorRepo)
 	librarySearchHandler := api.NewLibrarySearchHandler(authorRepo, bookRepo, seriesRepo)
 	duplicateReviewHandler := api.NewDuplicateReviewHandler(bookRepo, seriesRepo)
+	// Collection dashboard figures (GET /stats/collection), cached per scope.
+	statsHandler := api.NewStatsHandler(db.NewStatsRepo(database), bookRepo, settingsRepo, cfg.EnhancedHardcoverAPI)
 	// Library-root containment checker (Wave 1 / Bundle B): used by the book
 	// and author delete handlers to refuse on-disk removal of any path that
 	// isn't inside a configured root. Defaults to the legacy single-root env
@@ -1074,6 +1076,9 @@ func main() {
 		// Paged read only export for companion tools (#3328).
 		r.Get("/library/export", api.NewLibraryExportHandler(bookRepo, db.NewBookFileRepo(database), editionRepo, seriesRepo).Export)
 		r.Get("/book/languages", bookHandler.Languages)
+		// Collection dashboard. Owner scoped inside the handler; not in the
+		// requester allow list, so requesters get 403.
+		r.Get("/stats/collection", statsHandler.Collection)
 		r.Post("/book/bulk", bulkHandler.BooksBulk)
 		r.Get("/book/{id}", bookHandler.Get)
 		r.Put("/book/{id}", bookHandler.Update)

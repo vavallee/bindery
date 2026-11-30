@@ -510,6 +510,42 @@ and `ratingsCount` (#3124). `GET /book?sort=` also accepts `rating-desc` and
 ties by `ratingsCount`. OpenLibrary results of `GET /search/book` carry the
 same two fields.
 
+#### Collection stats
+
+```
+GET    /api/v1/stats/collection                   the figures behind the Dashboard page (not available to requesters, 403)
+```
+
+Answers one object:
+
+* `totals`: `authors`, `monitoredAuthors`, `booksInLibrary`, `wanted`,
+  `seriesWithBooks`. `booksInLibrary` is the same count as
+  `GET /book?status=imported`, `wanted` the same as the Wanted page
+  (`GET /wanted/missing`), `authors` the same as the Authors list total.
+  `seriesWithBooks` counts series with at least one book in the library.
+* `formats`: `ebook`, `audiobook`, `both`, the books in the library by the
+  files they have on disk. The three do not overlap: `ebook` is ebook only,
+  `both` has a file of each.
+* `growth`: the last 24 calendar months (UTC), oldest first, every month
+  present: `[{month: "2026-11", count}]`. A book counts in the month its first
+  file arrived, not when its catalogue row was created.
+* `series`: `complete` (series whose every book is in the library) and
+  `nearlyComplete`, up to 10 `{id, title, owned, total, missing, coverUrl}`,
+  fewest missing first, then the longer series. `total` is the series' books
+  in the library's catalogue, raised to the linked Hardcover book count when
+  enhanced Hardcover is on. A split edition part of a book the library already
+  has (the Series page marks them) counts neither as owned nor in `total`.
+* `authors`: up to 10 `{id, name, owned, total, imageUrl}`, most owned first.
+* `recent`: up to 12 `{id, title, authorId, authorName, imageUrl, mediaType}`,
+  the books most recently added, as in the OPDS Recently Added feed.
+
+"In the library" follows the Books page: an imported book, or a wanted book
+with at least one file on disk, so a dual format book with one format counts
+(and is still wanted). Excluded books count nowhere. Under tenancy a non-admin
+sees figures for their own and unowned rows only. Answers are cached per scope
+for up to 2 minutes and rebuilt sooner when a book or file changes. Covers and
+author images are proxy URLs.
+
 ### Series
 
 ```
