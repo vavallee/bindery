@@ -14,7 +14,6 @@ import (
 
 	"github.com/vavallee/bindery/internal/downloader"
 	"github.com/vavallee/bindery/internal/models"
-	"github.com/vavallee/bindery/internal/scheduler"
 )
 
 // The dashboard health list (GET /system/health). It answers "does anything
@@ -26,10 +25,15 @@ import (
 //
 // Thresholds, all in one place so the docs and the PR table can point here.
 const (
-	// healthTimeout bounds the whole request. The DB reads are indexed and
-	// small; the root folder stat is the only thing that can hang (a stale
-	// network mount), and statWithin stops waiting for it at this deadline.
-	healthTimeout = 3 * time.Second
+	// The request has two bounded phases with separate budgets, so one
+	// cannot starve the other. healthDBTimeout covers every DB read (one
+	// SQLite connection held by a writer can stall them all); a read that
+	// misses it reports its own source as unchecked. healthStatTimeout is
+	// each root folder's own deadline: the folders are statted concurrently,
+	// so a stale network mount costs only its own check. Worst case is
+	// about the sum of the two.
+	healthDBTimeout   = 2 * time.Second
+	healthStatTimeout = 2 * time.Second
 
 	// healthIndexerFailureWindow is how recent a failure with no success
 	// since must be to list the indexer. Older failures age out so an
@@ -110,10 +114,18 @@ type (
 		List(ctx context.Context) ([]models.RootFolder, error)
 	}
 	healthJobSource interface {
-		JobStatuses() map[string]scheduler.JobStatus
+		HealthJobs() map[string]HealthJob
 		StartedAt() time.Time
 	}
 )
+
+// HealthJob is one scheduler job as the health list sees it. Defined here
+// rather than taken from the scheduler package because the scheduler's tests
+// import this package; main.go adapts scheduler.JobStatus into it.
+type HealthJob struct {
+	Interval    time.Duration
+	LastSuccess time.Time
+}
 
 // diskUsage is what a root folder stat returns.
 type diskUsage struct {
@@ -141,17 +153,33 @@ type SystemHealthHandler struct {
 	now  func() time.Time
 	stat func(path string) (diskUsage, error)
 
-	// inflight holds the root folder paths whose stat has not returned. A
-	// hung network mount blocks statfs in the kernel where no context
-	// reaches it; rather than pile up one stuck goroutine per dashboard poll,
-	// a path already being statted is reported as not answering.
+	// inflight holds the root folder stats that have not returned, by
+	// path. A hung network mount blocks statfs in the kernel where no
+	// context reaches it, so a later poll joins the stat already running
+	// (and waits on it within its own deadline) instead of starting
+	// another: no pile of stuck goroutines, and two dashboards polling a
+	// slow NAS at once both get its real answer.
 	mu       sync.Mutex
-	inflight map[string]bool
+	inflight map[string]*statCall
+
+	statTimeout time.Duration
+	dbTimeout   time.Duration
 }
 
 // NewSystemHealthHandler builds the handler.
 func NewSystemHealthHandler(deps SystemHealthDeps) *SystemHealthHandler {
-	return &SystemHealthHandler{deps: deps, now: time.Now, stat: statRootFolder, inflight: map[string]bool{}}
+	return &SystemHealthHandler{
+		deps: deps, now: time.Now, stat: statRootFolder, inflight: map[string]*statCall{},
+		statTimeout: healthStatTimeout, dbTimeout: healthDBTimeout,
+	}
+}
+
+// statCall is one root folder stat in flight, shared by every poll that
+// asks for the same path before it returns.
+type statCall struct {
+	done chan struct{}
+	u    diskUsage
+	err  error
 }
 
 // statRootFolder checks the path exists, is a directory, and measures its
@@ -173,9 +201,7 @@ func statRootFolder(path string) (diskUsage, error) {
 
 // Get answers GET /system/health.
 func (h *SystemHealthHandler) Get(w http.ResponseWriter, r *http.Request) {
-	ctx, cancel := context.WithTimeout(r.Context(), healthTimeout)
-	defer cancel()
-	writeJSON(w, http.StatusOK, h.evaluate(ctx))
+	writeJSON(w, http.StatusOK, h.evaluate(r.Context()))
 }
 
 func (h *SystemHealthHandler) evaluate(ctx context.Context) systemHealthResponse {
@@ -185,10 +211,12 @@ func (h *SystemHealthHandler) evaluate(ctx context.Context) systemHealthResponse
 		checks = append(checks, c...)
 		total += n
 	}
-	add(h.checkIndexers(ctx))
-	add(h.checkDownloadClients(ctx))
-	add(h.checkQueue(ctx))
-	add(h.checkRootFolders(ctx))
+	dbCtx, cancel := context.WithTimeout(ctx, h.dbTimeout)
+	defer cancel()
+	add(h.checkIndexers(dbCtx))
+	add(h.checkDownloadClients(dbCtx))
+	add(h.checkQueue(dbCtx))
+	add(h.checkRootFolders(dbCtx, ctx))
 	add(h.checkScheduler())
 
 	// Errors before warnings, then by source, so the list reads worst first
@@ -357,24 +385,49 @@ func (h *SystemHealthHandler) checkQueue(ctx context.Context) ([]HealthCheck, in
 	}
 	return []HealthCheck{{
 		Source: HealthSourceQueue, Code: "queue.failed", Severity: HealthSeverityWarning,
-		Message: fmt.Sprintf("%d failed downloads are waiting in the queue.", n),
+		Message: queueFailedMessage(n),
 		Fix:     "Retry or remove them from the queue's failed view.",
 		Link:    link, Params: map[string]string{"count": strconv.Itoa(n)},
 	}}, 1
 }
 
-func (h *SystemHealthHandler) checkRootFolders(ctx context.Context) ([]HealthCheck, int) {
+func queueFailedMessage(n int) string {
+	if n == 1 {
+		return "1 failed download is waiting in the queue."
+	}
+	return fmt.Sprintf("%d failed downloads are waiting in the queue.", n)
+}
+
+// checkRootFolders lists the folders under dbCtx and stats them
+// concurrently, each on its own deadline; ctx only stops the wait early when
+// the client has gone.
+func (h *SystemHealthHandler) checkRootFolders(dbCtx, ctx context.Context) ([]HealthCheck, int) {
 	if h.deps.RootFolders == nil {
 		return nil, 0
 	}
 	const link = "/settings?tab=rootfolders"
-	folders, err := h.deps.RootFolders.List(ctx)
+	folders, err := h.deps.RootFolders.List(dbCtx)
 	if err != nil {
 		return unchecked(HealthSourceRootFolder, err)
 	}
+	type statResult struct {
+		u   diskUsage
+		err error
+	}
+	results := make([]statResult, len(folders))
+	var wg sync.WaitGroup
+	for i, rf := range folders {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			u, err := h.statWithin(ctx, rf.Path)
+			results[i] = statResult{u, err}
+		}()
+	}
+	wg.Wait()
 	var out []HealthCheck
-	for _, rf := range folders {
-		usage, err := h.statWithin(ctx, rf.Path)
+	for i, rf := range folders {
+		usage, err := results[i].u, results[i].err
 		params := map[string]string{"path": rf.Path}
 		if err != nil {
 			params["error"] = clip(err.Error())
@@ -424,33 +477,38 @@ func formatGiB(b int64) string {
 
 var errStatTimeout = errors.New("the folder did not answer in time; a network mount may be stale")
 
-// statWithin stats path but stops waiting at ctx's deadline. A path whose
-// earlier stat is still stuck is not statted again.
+// statWithin stats path, joining a stat of the same path already in
+// flight, and stops waiting at the handler's per folder deadline or when ctx
+// ends. A result that is ready when the wait ends is always used, so a
+// healthy folder is never reported as timed out by a race.
 func (h *SystemHealthHandler) statWithin(ctx context.Context, path string) (diskUsage, error) {
 	h.mu.Lock()
-	if h.inflight[path] {
-		h.mu.Unlock()
-		return diskUsage{}, errStatTimeout
+	c := h.inflight[path]
+	if c == nil {
+		c = &statCall{done: make(chan struct{})}
+		h.inflight[path] = c
+		go func() {
+			u, err := h.stat(path)
+			h.mu.Lock()
+			c.u, c.err = u, err
+			delete(h.inflight, path)
+			h.mu.Unlock()
+			close(c.done)
+		}()
 	}
-	h.inflight[path] = true
 	h.mu.Unlock()
 
-	type result struct {
-		u   diskUsage
-		err error
-	}
-	done := make(chan result, 1)
-	go func() {
-		u, err := h.stat(path)
-		h.mu.Lock()
-		delete(h.inflight, path)
-		h.mu.Unlock()
-		done <- result{u, err}
-	}()
+	timer := time.NewTimer(h.statTimeout)
+	defer timer.Stop()
 	select {
-	case r := <-done:
-		return r.u, r.err
+	case <-c.done:
+	case <-timer.C:
 	case <-ctx.Done():
+	}
+	select {
+	case <-c.done:
+		return c.u, c.err
+	default:
 		return diskUsage{}, errStatTimeout
 	}
 }
@@ -465,7 +523,7 @@ func (h *SystemHealthHandler) checkScheduler() ([]HealthCheck, int) {
 	}
 	now := h.now()
 	uptime := now.Sub(started)
-	statuses := h.deps.Jobs.JobStatuses()
+	statuses := h.deps.Jobs.HealthJobs()
 	names := make([]string, 0, len(statuses))
 	for name := range statuses {
 		names = append(names, name)

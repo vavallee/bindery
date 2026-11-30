@@ -1377,8 +1377,11 @@ GET    /api/v1/images?url=<encoded>               proxied + cached cover image (
 `GET /api/v1/system/health` backs the health list at the top of the Dashboard.
 Admin only (a non admin gets `403`): it names indexers and download clients,
 quotes their errors and shows root folder paths. It reads what Bindery already
-holds, and never calls an indexer or a client, and the whole request is bounded
-at 3 seconds.
+holds, and never calls an indexer or a client. The database reads share a 2
+second budget, and a read that misses it reports only its own source as
+unchecked. Root folders are statted concurrently, each with its own 2 second
+deadline, so a stale network mount reports only that folder; two requests that
+arrive while a folder is still being statted share the one stat.
 
 ```json
 {

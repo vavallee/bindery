@@ -13,7 +13,6 @@ import (
 	"github.com/vavallee/bindery/internal/auth"
 	"github.com/vavallee/bindery/internal/downloader"
 	"github.com/vavallee/bindery/internal/models"
-	"github.com/vavallee/bindery/internal/scheduler"
 )
 
 var healthNow = time.Date(2026, 11, 30, 12, 0, 0, 0, time.UTC)
@@ -65,11 +64,11 @@ func (f fakeHealthRootFolders) List(context.Context) ([]models.RootFolder, error
 
 type fakeHealthJobs struct {
 	started time.Time
-	jobs    map[string]scheduler.JobStatus
+	jobs    map[string]HealthJob
 }
 
-func (f fakeHealthJobs) JobStatuses() map[string]scheduler.JobStatus { return f.jobs }
-func (f fakeHealthJobs) StartedAt() time.Time                        { return f.started }
+func (f fakeHealthJobs) HealthJobs() map[string]HealthJob { return f.jobs }
+func (f fakeHealthJobs) StartedAt() time.Time             { return f.started }
 
 func newTestHealth(deps SystemHealthDeps) *SystemHealthHandler {
 	h := NewSystemHealthHandler(deps)
@@ -208,6 +207,14 @@ func TestSystemHealth_Queue(tt *testing.T) {
 	if c.Code != "queue.failed" || c.Severity != HealthSeverityWarning || c.Params["count"] != "3" || c.Link != "/queue?view=failed" {
 		tt.Errorf("check = %+v", c)
 	}
+	if c.Message != "3 failed downloads are waiting in the queue." {
+		tt.Errorf("message = %q", c.Message)
+	}
+
+	resp = getHealth(tt, newTestHealth(SystemHealthDeps{Downloads: &fakeHealthDownloads{n: 1}}))
+	if got := resp.Checks[0].Message; got != "1 failed download is waiting in the queue." {
+		tt.Errorf("singular message = %q", got)
+	}
 }
 
 func TestSystemHealth_RootFolders(tt *testing.T) {
@@ -299,7 +306,7 @@ func TestSystemHealth_HungStatDoesNotBlock(tt *testing.T) {
 func TestSystemHealth_Scheduler(tt *testing.T) {
 	h := newTestHealth(SystemHealthDeps{Jobs: fakeHealthJobs{
 		started: healthNow.Add(-72 * time.Hour),
-		jobs: map[string]scheduler.JobStatus{
+		jobs: map[string]HealthJob{
 			"fresh":    {Interval: time.Hour, LastSuccess: healthNow.Add(-30 * time.Minute)},
 			"stale":    {Interval: time.Hour, LastSuccess: healthNow.Add(-4 * time.Hour)},
 			"never":    {Interval: 6 * time.Hour},
@@ -332,7 +339,7 @@ func TestSystemHealth_Scheduler(tt *testing.T) {
 func TestSystemHealth_SchedulerRestartGrace(tt *testing.T) {
 	h := newTestHealth(SystemHealthDeps{Jobs: fakeHealthJobs{
 		started: healthNow.Add(-2 * time.Hour),
-		jobs: map[string]scheduler.JobStatus{
+		jobs: map[string]HealthJob{
 			"search-wanted": {Interval: 12 * time.Hour},
 			"hourly":        {Interval: time.Hour, LastSuccess: healthNow.Add(-90 * time.Minute)},
 		},
@@ -347,7 +354,7 @@ func TestSystemHealth_SchedulerRestartGrace(tt *testing.T) {
 }
 
 func TestSystemHealth_SchedulerNotStarted(tt *testing.T) {
-	h := newTestHealth(SystemHealthDeps{Jobs: fakeHealthJobs{jobs: map[string]scheduler.JobStatus{"x": {Interval: time.Hour}}}})
+	h := newTestHealth(SystemHealthDeps{Jobs: fakeHealthJobs{jobs: map[string]HealthJob{"x": {Interval: time.Hour}}}})
 	if resp := getHealth(tt, h); resp.Total != 0 {
 		tt.Errorf("total = %d, want 0 before the scheduler starts", resp.Total)
 	}
@@ -385,6 +392,101 @@ func TestSystemHealth_RequiresAdmin(tt *testing.T) {
 		}
 		if want == http.StatusForbidden && downloads.statuses != nil {
 			tt.Errorf("role %q: the handler ran", role)
+		}
+	}
+}
+
+// blockingIndexers holds the DB read until its context ends, as a SQLite
+// connection held by another writer would.
+type blockingIndexers struct{}
+
+func (blockingIndexers) List(ctx context.Context) ([]models.Indexer, error) {
+	<-ctx.Done()
+	return nil, ctx.Err()
+}
+
+func healthyStat(string) (diskUsage, error) {
+	const gib = int64(1) << 30
+	return diskUsage{free: 500 * gib, total: 1000 * gib, measured: true}, nil
+}
+
+// TestSystemHealth_HungFolderDoesNotFlagHealthyOnes: a hung mount must cost
+// only its own check. Each folder has its own deadline, so a healthy folder
+// listed after it never reports unavailable, on any poll.
+func TestSystemHealth_HungFolderDoesNotFlagHealthyOnes(tt *testing.T) {
+	h := newTestHealth(SystemHealthDeps{RootFolders: fakeHealthRootFolders{{Path: "/nfs"}, {Path: "/local"}}})
+	h.statTimeout = 50 * time.Millisecond
+	release := make(chan struct{})
+	defer close(release)
+	h.stat = func(path string) (diskUsage, error) {
+		if path == "/nfs" {
+			<-release
+		}
+		return healthyStat(path)
+	}
+	flagged := 0
+	for range 20 {
+		ctx, cancel := context.WithTimeout(context.Background(), 60*time.Millisecond)
+		resp := h.evaluate(ctx)
+		cancel()
+		for _, c := range resp.Checks {
+			if c.Params["path"] == "/local" {
+				flagged++
+			}
+		}
+	}
+	if flagged != 0 {
+		tt.Errorf("the healthy folder was flagged on %d of 20 polls while another mount hung", flagged)
+	}
+}
+
+// TestSystemHealth_ConcurrentPollsShareOneStat: two dashboards polling a slow
+// NAS a moment apart both get the real answer from one stat, rather than the
+// second reporting a healthy folder as unavailable.
+func TestSystemHealth_ConcurrentPollsShareOneStat(tt *testing.T) {
+	h := newTestHealth(SystemHealthDeps{RootFolders: fakeHealthRootFolders{{Path: "/nas"}}})
+	h.statTimeout = 2 * time.Second
+	var calls atomic.Int32
+	h.stat = func(path string) (diskUsage, error) {
+		calls.Add(1)
+		time.Sleep(150 * time.Millisecond)
+		return healthyStat(path)
+	}
+	results := make(chan systemHealthResponse, 2)
+	for i := range 2 {
+		go func() {
+			time.Sleep(time.Duration(i) * 10 * time.Millisecond)
+			ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+			defer cancel()
+			results <- h.evaluate(ctx)
+		}()
+	}
+	for range 2 {
+		if resp := <-results; len(resp.Checks) != 0 {
+			tt.Errorf("checks = %+v, want the slow but healthy folder passing", resp.Checks)
+		}
+	}
+	if n := calls.Load(); n != 1 {
+		tt.Errorf("stat ran %d times, want one shared stat", n)
+	}
+}
+
+// TestSystemHealth_DBTimeoutOnlyMarksDBChecks: a held database connection
+// fails the DB checks as unchecked and leaves the folder stats alone.
+func TestSystemHealth_DBTimeoutOnlyMarksDBChecks(tt *testing.T) {
+	h := newTestHealth(SystemHealthDeps{
+		Indexers:    blockingIndexers{},
+		RootFolders: fakeHealthRootFolders{{Path: "/local"}},
+	})
+	h.dbTimeout = 50 * time.Millisecond
+	h.statTimeout = 2 * time.Second
+	h.stat = healthyStat
+	for range 10 {
+		ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
+		resp := h.evaluate(ctx)
+		cancel()
+		if len(resp.Checks) != 1 || resp.Checks[0].Code != "indexer.unchecked" {
+			tt.Fatalf("checks = %+v, want only indexer.unchecked", resp.Checks)
 		}
 	}
 }

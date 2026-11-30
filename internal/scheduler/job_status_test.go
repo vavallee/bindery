@@ -1,6 +1,7 @@
 package scheduler
 
 import (
+	"context"
 	"testing"
 	"time"
 )
@@ -16,7 +17,7 @@ func TestLastSuccess_RecordsCleanRunsOnly(t *testing.T) {
 	// not say which entry is which.
 	single := func(spec, name string, fn func(), runIt bool) *Scheduler {
 		t.Helper()
-		s := New(nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
+		s := New(context.Background(), nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
 		s.addJob(spec, name, fn)
 		if runIt {
 			s.cron.Entries()[0].Job.Run()
@@ -51,7 +52,7 @@ func TestLastSuccess_RecordsCleanRunsOnly(t *testing.T) {
 }
 
 func TestLastSuccess_BadSpecIsNotTracked(t *testing.T) {
-	s := New(nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
+	s := New(context.Background(), nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
 	s.addJob("not a spec", "broken", func() {})
 	if _, ok := s.JobStatuses()["broken"]; ok {
 		t.Error("a job cron refused was still tracked")

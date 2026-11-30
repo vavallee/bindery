@@ -697,7 +697,7 @@ func main() {
 		ClientHealth: downloadHealth,
 		Downloads:    downloadRepo,
 		RootFolders:  rootFolderRepo,
-		Jobs:         sched,
+		Jobs:         schedulerHealthJobs{sched},
 	})
 	// Library-root containment checker (Wave 1 / Bundle B): used by the book
 	// and author delete handlers to refuse on-disk removal of any path that

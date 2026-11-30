@@ -4,7 +4,9 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/vavallee/bindery/internal/api"
 	"github.com/vavallee/bindery/internal/auth"
+	"github.com/vavallee/bindery/internal/scheduler"
 	"net/http"
+	"time"
 )
 
 // systemLogRouteHandler is the surface registerSystemLogRoutes needs.
@@ -225,6 +227,22 @@ func registerStorageRoutes(r chi.Router, h storageRouteHandler) {
 		r.Get("/system/storage", h.Get)
 	})
 }
+
+// schedulerHealthJobs adapts the scheduler to the health handler's job
+// source. The api package cannot import the scheduler (the scheduler's
+// tests import api), so the conversion lives here.
+type schedulerHealthJobs struct{ s *scheduler.Scheduler }
+
+func (a schedulerHealthJobs) HealthJobs() map[string]api.HealthJob {
+	statuses := a.s.JobStatuses()
+	out := make(map[string]api.HealthJob, len(statuses))
+	for name, st := range statuses {
+		out[name] = api.HealthJob{Interval: st.Interval, LastSuccess: st.LastSuccess}
+	}
+	return out
+}
+
+func (a schedulerHealthJobs) StartedAt() time.Time { return a.s.StartedAt() }
 
 type systemHealthRouteHandler interface {
 	Get(http.ResponseWriter, *http.Request)
