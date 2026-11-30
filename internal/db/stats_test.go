@@ -310,8 +310,8 @@ func TestCollectionStats_Series(t *testing.T) {
 	f.link(none, f.book(a.ID, wanted), "1")
 
 	got := f.collect(0, CollectionStatsOptions{})
-	if got.Series.Complete != 1 || got.Totals.SeriesWithBooks != 4 {
-		t.Fatalf("complete %d with books %d, want 1 and 4", got.Series.Complete, got.Totals.SeriesWithBooks)
+	if got.Series.Complete != 1 || got.Totals.SeriesTracked != 5 {
+		t.Fatalf("complete %d of %d tracked, want 1 of 5", got.Series.Complete, got.Totals.SeriesTracked)
 	}
 	var order []string
 	for _, s := range got.Series.NearlyComplete {
@@ -395,7 +395,7 @@ func TestCollectionStats_Scoped(t *testing.T) {
 	f.book(bobA.ID, with(wanted, func(b *statsBook) { b.owner = bob.ID }))
 
 	al := f.collect(alice.ID, CollectionStatsOptions{})
-	if al.Totals != (CollectionTotals{Authors: 1, MonitoredAuthors: 1, BooksInLibrary: 2, Wanted: 0, SeriesWithBooks: 1}) {
+	if al.Totals != (CollectionTotals{Authors: 1, MonitoredAuthors: 1, BooksInLibrary: 2, Wanted: 0, SeriesTracked: 1}) {
 		t.Errorf("alice totals %+v", al.Totals)
 	}
 	if al.Formats != (CollectionFormats{Ebook: 2}) {
@@ -409,7 +409,7 @@ func TestCollectionStats_Scoped(t *testing.T) {
 	}
 
 	all := f.collect(0, CollectionStatsOptions{})
-	if all.Totals != (CollectionTotals{Authors: 2, MonitoredAuthors: 2, BooksInLibrary: 4, Wanted: 1, SeriesWithBooks: 1}) {
+	if all.Totals != (CollectionTotals{Authors: 2, MonitoredAuthors: 2, BooksInLibrary: 4, Wanted: 1, SeriesTracked: 1}) {
 		t.Errorf("unscoped totals %+v", all.Totals)
 	}
 	if all.Formats != (CollectionFormats{Ebook: 3, Audiobook: 1}) {
@@ -521,7 +521,26 @@ func TestCollectionStats_SeriesCompleteMatchesSeriesPage(t *testing.T) {
 	}
 }
 
-// TestRecentlyAcquired_OrdersByFirstFile: the recent row is acquisition order,
+// TestCollectionStats_OnlyExcludedSeriesStaysUnderItsDenominator: a series
+// whose only book is excluded is complete on the Series page, so it counts
+// as complete here, and it is tracked too, so the tile never reads more
+// complete series than it is out of.
+func TestCollectionStats_OnlyExcludedSeriesStaysUnderItsDenominator(t *testing.T) {
+	f := newStatsFixture(t)
+	a := f.author("A", true, 0)
+	s := f.newSeries("Only Excluded")
+	f.link(s, f.book(a.ID, with(wanted, func(b *statsBook) { b.excluded = true })), "1")
+
+	got := f.collect(0, CollectionStatsOptions{})
+	if got.Series.Complete != 1 || got.Totals.SeriesTracked != 1 {
+		t.Fatalf("complete %d of %d tracked, want 1 of 1", got.Series.Complete, got.Totals.SeriesTracked)
+	}
+	if len(got.Series.NearlyComplete) != 0 {
+		t.Fatalf("nearly complete %+v, want none", got.Series.NearlyComplete)
+	}
+}
+
+// TestRecentlyAcquired_OrdersByFirstFile:the recent row is acquisition order,
 // so a metadata refresh on an old book does not move it ahead of a newer
 // import. Excluded books and other users' books stay out.
 func TestRecentlyAcquired_OrdersByFirstFile(t *testing.T) {

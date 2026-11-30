@@ -519,10 +519,12 @@ GET    /api/v1/stats/collection                   the figures behind the Dashboa
 Answers one object:
 
 * `totals`: `authors`, `monitoredAuthors`, `booksInLibrary`, `wanted`,
-  `seriesWithBooks`. `booksInLibrary` is the same count as
+  `seriesTracked`. `booksInLibrary` is the same count as
   `GET /book?status=imported`, `wanted` the same as the Wanted page
   (`GET /wanted/missing`), `authors` the same as the Authors list total.
-  `seriesWithBooks` counts series with at least one imported book.
+  `seriesTracked` counts every series the Series page lists for the caller (a
+  series with at least one book they can see, excluded or not), so
+  `series.complete` is never larger than it.
 * `formats`: `ebook`, `audiobook`, `both`, the books in the library by the
   files they have on disk. The three do not overlap: `ebook` is ebook only,
   `both` has a file of each.

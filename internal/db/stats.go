@@ -61,7 +61,9 @@ type CollectionTotals struct {
 	MonitoredAuthors int `json:"monitoredAuthors"`
 	BooksInLibrary   int `json:"booksInLibrary"`
 	Wanted           int `json:"wanted"`
-	SeriesWithBooks  int `json:"seriesWithBooks"`
+	// SeriesTracked is every series that lists a book the caller can see,
+	// the series the Series page lists. Series.Complete is a subset of it.
+	SeriesTracked int `json:"seriesTracked"`
 }
 
 // CollectionFormats splits the books in the library by the formats they have
@@ -155,7 +157,7 @@ func (r *StatsRepo) CollectionStats(ctx context.Context, userID int64, opts Coll
 	if out.Growth, err = r.growth(ctx, userID, opts.Months, opts.Now); err != nil {
 		return nil, err
 	}
-	if out.Series, out.Totals.SeriesWithBooks, err = r.series(ctx, userID, opts); err != nil {
+	if out.Series, out.Totals.SeriesTracked, err = r.series(ctx, userID, opts); err != nil {
 		return nil, err
 	}
 	if out.Authors, err = r.topAuthors(ctx, userID, opts.TopAuthors); err != nil {
@@ -347,11 +349,15 @@ func (r *StatsRepo) series(ctx context.Context, userID int64, opts CollectionSta
 		}
 	}
 
-	withBooks := 0
+	tracked := 0
 	var near []SeriesProgress
 	for _, a := range aggs {
-		if a.owned > 0 {
-			withBooks++
+		// Every series that lists a visible book, which is what the Series
+		// page lists. Complete counts a subset of these (a series whose only
+		// book is excluded is complete there too), so the tile's "of N" is
+		// never smaller than its figure.
+		if a.rows > 0 {
+			tracked++
 		}
 		missing := a.gaps
 		if opts.HardcoverTotals {
@@ -388,7 +394,7 @@ func (r *StatsRepo) series(ctx context.Context, userID int64, opts CollectionSta
 	if near != nil {
 		res.NearlyComplete = near
 	}
-	return res, withBooks, nil
+	return res, tracked, nil
 }
 
 type seriesBookKey struct{ series, book int64 }

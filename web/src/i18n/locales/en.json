@@ -119,8 +119,8 @@
       "inLibrary": "In library",
       "wanted": "Wanted",
       "seriesComplete": "Series complete",
-      "seriesWithBooks_one": "of {{count}} series with books",
-      "seriesWithBooks_other": "of {{count}} series with books",
+      "seriesTracked_one": "of {{count}} series",
+      "seriesTracked_other": "of {{count}} series",
       "authors": "Authors",
       "monitoredAuthors_one": "{{count}} monitored",
       "monitoredAuthors_other": "{{count}} monitored"

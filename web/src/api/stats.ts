@@ -7,7 +7,8 @@ export interface CollectionTotals {
   monitoredAuthors: number
   booksInLibrary: number
   wanted: number
-  seriesWithBooks: number
+  // Every series the Series page lists; series.complete is a subset.
+  seriesTracked: number
 }
 
 // Exclusive buckets: ebook only, audiobook only, and books with both.

@@ -118,7 +118,7 @@ export default function DashboardPage() {
         <StatTile
           label={t('dashboard.tiles.seriesComplete')}
           value={series.complete}
-          detail={t('dashboard.tiles.seriesWithBooks', { count: totals.seriesWithBooks })}
+          detail={t('dashboard.tiles.seriesTracked', { count: totals.seriesTracked })}
           to="/series?filter=complete"
         />
         <StatTile

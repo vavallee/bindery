@@ -127,7 +127,7 @@ func TestStatsCollection_ScopedToCaller(t *testing.T) {
 	e := newStatsEnv(t)
 
 	al := e.collection(t, e.alice, auth.RoleUser)
-	if al.Totals != (db.CollectionTotals{Authors: 1, MonitoredAuthors: 1, BooksInLibrary: 2, Wanted: 0, SeriesWithBooks: 1}) {
+	if al.Totals != (db.CollectionTotals{Authors: 1, MonitoredAuthors: 1, BooksInLibrary: 2, Wanted: 0, SeriesTracked: 1}) {
 		t.Errorf("alice totals %+v", al.Totals)
 	}
 	if len(al.Recent) != 2 || len(al.Authors) != 1 || al.Authors[0].Owned != 2 {
@@ -138,7 +138,7 @@ func TestStatsCollection_ScopedToCaller(t *testing.T) {
 	}
 
 	admin := e.collection(t, e.alice, auth.RoleAdmin)
-	if admin.Totals != (db.CollectionTotals{Authors: 2, MonitoredAuthors: 2, BooksInLibrary: 3, Wanted: 1, SeriesWithBooks: 1}) {
+	if admin.Totals != (db.CollectionTotals{Authors: 2, MonitoredAuthors: 2, BooksInLibrary: 3, Wanted: 1, SeriesTracked: 1}) {
 		t.Errorf("admin totals %+v", admin.Totals)
 	}
 	if len(admin.Recent) != 3 {

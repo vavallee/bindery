@@ -21,7 +21,7 @@ function months(): CollectionStats['growth'] {
 }
 
 const populated: CollectionStats = {
-  totals: { authors: 12, monitoredAuthors: 9, booksInLibrary: 340, wanted: 41, seriesWithBooks: 30 },
+  totals: { authors: 12, monitoredAuthors: 9, booksInLibrary: 340, wanted: 41, seriesTracked: 30 },
   formats: { ebook: 200, audiobook: 100, both: 40 },
   growth: months(),
   series: {
@@ -36,7 +36,7 @@ const populated: CollectionStats = {
 }
 
 const empty: CollectionStats = {
-  totals: { authors: 0, monitoredAuthors: 0, booksInLibrary: 0, wanted: 0, seriesWithBooks: 0 },
+  totals: { authors: 0, monitoredAuthors: 0, booksInLibrary: 0, wanted: 0, seriesTracked: 0 },
   formats: { ebook: 0, audiobook: 0, both: 0 },
   growth: months().map(m => ({ ...m, count: 0 })),
   series: { complete: 0, nearlyComplete: [] },
@@ -69,7 +69,7 @@ describe('DashboardPage', () => {
     const series = screen.getByText('Series complete').closest('a')!
     expect(series).toHaveAttribute('href', '/series?filter=complete')
     expect(within(series).getByText('18')).toBeInTheDocument()
-    expect(within(series).getByText('of 30 series with books')).toBeInTheDocument()
+    expect(within(series).getByText('of 30 series')).toBeInTheDocument()
     expect(screen.getByText('Authors').closest('a')).toHaveAttribute('href', '/')
 
     // Formats: values and shares in text, beside the bar.
