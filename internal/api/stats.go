@@ -121,7 +121,7 @@ func (h *StatsHandler) collection(ctx context.Context, key statsCacheKey) (colle
 	for i := range stats.Authors {
 		stats.Authors[i].ImageURL = ProxyImageURL(stats.Authors[i].ImageURL)
 	}
-	books, err := h.books.ListRecentDownloadable(ctx, key.scope, statsRecentLimit)
+	books, err := h.stats.RecentlyAcquired(ctx, key.scope, statsRecentLimit)
 	if err != nil {
 		return collectionStatsResponse{}, err
 	}

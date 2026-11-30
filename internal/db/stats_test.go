@@ -276,7 +276,7 @@ func seriesByTitle(s CollectionSeries, title string) *SeriesProgress {
 	return nil
 }
 
-// TestCollectionStats_Series pins completeness: owned by InLibraryPredicate,
+// TestCollectionStats_Series pins completeness under the Series page rule,
 // excluded books out of the total, a series with nothing owned left out, and
 // the nearly complete order (fewest missing, then the longer series).
 func TestCollectionStats_Series(t *testing.T) {
@@ -317,7 +317,8 @@ func TestCollectionStats_Series(t *testing.T) {
 	for _, s := range got.Series.NearlyComplete {
 		order = append(order, fmt.Sprintf("%s %d/%d -%d", s.Title, s.Owned, s.Total, s.Missing))
 	}
-	want := []string{"One Missing Long 3/4 -1", "One Missing Short 1/2 -1", "Two Missing 1/3 -2"}
+	// The partly owned dual format book is a gap under the Series page rule.
+	want := []string{"One Missing Short 1/2 -1", "One Missing Long 2/4 -2", "Two Missing 1/3 -2"}
 	if fmt.Sprint(order) != fmt.Sprint(want) {
 		t.Fatalf("nearly complete = %v, want %v", order, want)
 	}
@@ -432,5 +433,146 @@ func TestCollectionStamp_MovesOnNewFile(t *testing.T) {
 	}
 	if before == after {
 		t.Fatalf("stamp %q did not move after a new file", before)
+	}
+	f.author("Another", true, 0)
+	afterAuthor, err := f.stats.CollectionStamp(f.ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if afterAuthor == after {
+		t.Fatalf("stamp %q did not move after a new author", after)
+	}
+	// An author fold moves books without touching updated_at.
+	b := f.author("Fold Target", true, 0)
+	beforeFold, _ := f.stats.CollectionStamp(f.ctx)
+	if _, err := f.database.ExecContext(f.ctx, "UPDATE books SET author_id = ? WHERE id = ?", b.ID, id); err != nil {
+		t.Fatal(err)
+	}
+	afterFold, _ := f.stats.CollectionStamp(f.ctx)
+	if beforeFold == afterFold {
+		t.Fatalf("stamp %q did not move after an author fold", beforeFold)
+	}
+}
+
+// TestCollectionStats_HardcoverEstimateCountsEveryRow mirrors the Series
+// page's estimate: the Hardcover count less every listed row, excluded books
+// and split edition parts included, so neither shows up as a phantom gap.
+func TestCollectionStats_HardcoverEstimateCountsEveryRow(t *testing.T) {
+	f := newStatsFixture(t)
+	a := f.author("A", true, 0)
+
+	excl := f.newSeries("With Excluded")
+	for i := 1; i <= 4; i++ {
+		id := f.book(a.ID, imported)
+		f.file(id, "ebook", "")
+		f.link(excl, id, fmt.Sprint(i))
+	}
+	f.link(excl, f.book(a.ID, with(wanted, func(b *statsBook) { b.excluded = true })), "5")
+	f.hardcoverCount(excl, 5)
+
+	sa := f.author("Sanderson", true, 0)
+	split := f.newSeries("With Split Part")
+	whole := f.book(sa.ID, with(imported, func(b *statsBook) { b.title = "The Way of Kings" }))
+	f.file(whole, "ebook", "")
+	f.link(split, whole, "1")
+	f.link(split, f.book(sa.ID, with(wanted, func(b *statsBook) { b.title = "The Way of Kings, Part 1" })), "1.1")
+	f.hardcoverCount(split, 2)
+
+	got := f.collect(0, CollectionStatsOptions{HardcoverTotals: true})
+	if got.Series.Complete != 2 || len(got.Series.NearlyComplete) != 0 {
+		t.Fatalf("complete %d, nearly %+v; want both series complete", got.Series.Complete, got.Series.NearlyComplete)
+	}
+}
+
+// TestCollectionStats_SeriesCompleteMatchesSeriesPage ports the Series page's
+// Complete filter (seriesMissingCounts, enhanced Hardcover off): a series is
+// complete when it lists a book and none is a gap, a gap being a book that is
+// not imported, not excluded and not a split edition part. A partly owned
+// dual format book is a gap there, so it must be one here too, until #4217.
+func TestCollectionStats_SeriesCompleteMatchesSeriesPage(t *testing.T) {
+	f := newStatsFixture(t)
+	a := f.author("A", true, 0)
+	owned := func() int64 { id := f.book(a.ID, imported); f.file(id, "ebook", ""); return id }
+
+	all := f.newSeries("All Imported")
+	f.link(all, owned(), "1")
+	f.link(all, owned(), "2")
+
+	partial := f.newSeries("Partly Owned Dual")
+	f.link(partial, owned(), "1")
+	dual := f.book(a.ID, with(wanted, func(b *statsBook) { b.media = models.MediaTypeBoth }))
+	f.file(dual, "ebook", "")
+	f.link(partial, dual, "2")
+
+	withExcluded := f.newSeries("Imported Plus Excluded")
+	f.link(withExcluded, owned(), "1")
+	f.link(withExcluded, f.book(a.ID, with(wanted, func(b *statsBook) { b.excluded = true })), "2")
+
+	// What /series?filter=complete lists for this fixture.
+	seriesPageComplete := []string{"All Imported", "Imported Plus Excluded"}
+
+	got := f.collect(0, CollectionStatsOptions{})
+	if got.Series.Complete != len(seriesPageComplete) {
+		t.Fatalf("complete %d, the Series page lists %d (%v)", got.Series.Complete, len(seriesPageComplete), seriesPageComplete)
+	}
+	p := seriesByTitle(got.Series, "Partly Owned Dual")
+	if p == nil || p.Owned != 1 || p.Missing != 1 || p.Total != 2 {
+		t.Fatalf("partly owned series %+v, want 1 of 2 with 1 missing", p)
+	}
+}
+
+// TestRecentlyAcquired_OrdersByFirstFile: the recent row is acquisition order,
+// so a metadata refresh on an old book does not move it ahead of a newer
+// import. Excluded books and other users' books stay out.
+func TestRecentlyAcquired_OrdersByFirstFile(t *testing.T) {
+	f := newStatsFixture(t)
+	users := NewUserRepo(f.database)
+	alice, err := users.Create(f.ctx, "alice", "h")
+	if err != nil {
+		t.Fatal(err)
+	}
+	bob, err := users.Create(f.ctx, "bob", "h")
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := f.author("A", true, 0)
+	old := f.book(a.ID, imported)
+	f.file(old, "ebook", "2026-10-01 08:00:00")
+	newer := f.book(a.ID, imported)
+	f.file(newer, "ebook", "2026-11-20T09:00:00Z")
+	mid := f.book(a.ID, with(imported, func(b *statsBook) { b.owner = alice.ID }))
+	f.file(mid, "ebook", "2026-11-05 10:00:00.5 +0000 UTC")
+	bobs := f.book(a.ID, with(imported, func(b *statsBook) { b.owner = bob.ID }))
+	f.file(bobs, "ebook", "2026-11-25 10:00:00")
+	excluded := f.book(a.ID, with(imported, func(b *statsBook) { b.excluded = true }))
+	f.file(excluded, "ebook", "2026-11-28 10:00:00")
+	f.book(a.ID, wanted) // no file: not acquired
+
+	// A metadata refresh on the old book.
+	if _, err := f.database.ExecContext(f.ctx, "UPDATE books SET title = 'Refreshed', updated_at = ? WHERE id = ?",
+		time.Now().UTC().Add(time.Hour).Format(time.RFC3339Nano), old); err != nil {
+		t.Fatal(err)
+	}
+
+	ids := func(userID int64) []int64 {
+		t.Helper()
+		got, err := f.stats.RecentlyAcquired(f.ctx, userID, 12)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out := []int64{}
+		for _, b := range got {
+			out = append(out, b.ID)
+			if b.Author == nil || b.Author.Name != "A" {
+				t.Errorf("book %d author %+v, want A", b.ID, b.Author)
+			}
+		}
+		return out
+	}
+	if got, want := ids(alice.ID), []int64{newer, mid, old}; fmt.Sprint(got) != fmt.Sprint(want) {
+		t.Errorf("alice recent %v, want %v", got, want)
+	}
+	if got, want := ids(0), []int64{bobs, newer, mid, old}; fmt.Sprint(got) != fmt.Sprint(want) {
+		t.Errorf("unscoped recent %v, want %v", got, want)
 	}
 }

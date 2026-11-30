@@ -8,6 +8,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/vavallee/bindery/internal/models"
 )
 
 // StatsRepo answers the collection dashboard's aggregate questions: how big
@@ -105,7 +107,7 @@ type AuthorProgress struct {
 }
 
 // CollectionStats is everything the dashboard shows apart from the recently
-// added row, which comes from BookRepo.ListRecentDownloadable.
+// added row, which comes from StatsRepo.RecentlyAcquired.
 type CollectionStats struct {
 	Totals  CollectionTotals  `json:"totals"`
 	Formats CollectionFormats `json:"formats"`
@@ -162,15 +164,29 @@ func (r *StatsRepo) CollectionStats(ctx context.Context, userID int64, opts Coll
 	return out, nil
 }
 
-// CollectionStamp is a cheap fingerprint of the tables the dashboard reads:
-// the books' count and latest update, and book_files' count and highest id.
-// A cache keyed on it rebuilds after an import, a new or removed book, an
-// exclusion or a status change. Series links and Hardcover counts are not in
-// it, which is why the cache also expires on a timer.
+// CollectionStamp is a cheap fingerprint of the tables the dashboard reads.
+// It covers:
+//
+//   - books: count, latest updated_at, and TOTAL(author_id) as a checksum of
+//     which author each book belongs to;
+//   - authors: count and latest updated_at;
+//   - book_files: count and highest id (BookFileRepo.Fingerprint);
+//   - series_books: count, and series_hardcover_links: the sum of the linked
+//     book counts.
+//
+// A cache keyed on it rebuilds after an import, a new or removed book or
+// author, an exclusion, a status change, a series link or a refreshed
+// Hardcover count. An author fold rewrites books.author_id without touching
+// updated_at; the author_id checksum catches that in all but contrived
+// cases. Edits it still cannot see (a series renamed, a position changed)
+// are bounded by the cache's 2 minute TTL.
 func (r *StatsRepo) CollectionStamp(ctx context.Context) (string, error) {
 	var stamp string
-	if err := r.db.QueryRowContext(ctx,
-		`SELECT COUNT(*) || ':' || COALESCE(MAX(updated_at), '') FROM books`).Scan(&stamp); err != nil {
+	if err := r.db.QueryRowContext(ctx, `SELECT
+		(SELECT COUNT(*) || ':' || COALESCE(MAX(updated_at), '') || ':' || TOTAL(author_id) FROM books)
+		|| '|' || (SELECT COUNT(*) || ':' || COALESCE(MAX(updated_at), '') FROM authors)
+		|| '|' || (SELECT COUNT(*) FROM series_books)
+		|| '|' || (SELECT TOTAL(hardcover_book_count) FROM series_hardcover_links)`).Scan(&stamp); err != nil {
 		return "", fmt.Errorf("collection stamp: %w", err)
 	}
 	n, maxID, err := r.books.files.Fingerprint(ctx)
@@ -282,22 +298,34 @@ func statsGrowthQuery(userID int64, fromMonth string) (string, []any) {
 }
 
 type seriesAgg struct {
-	id        int64
-	title     string
+	id    int64
+	title string
+	// rows is every visible membership, excluded books and split edition
+	// parts included, as the Series page's series.books holds them.
+	rows int
+	// owned is an imported book; gaps is a book that is not imported, not
+	// excluded and not a split edition part.
 	owned     int
-	local     int
+	gaps      int
 	coverPos  float64
 	cover     string
 	hardcover int
 }
 
-// series reads every visible, non-excluded series membership and folds it
-// per series in Go, so the split edition rule can drop rows the SQL cannot
-// recognise. A split edition part of a whole the library already has
-// (ListCoveredSplitEditionParts, #3048) is neither owned nor counted: the
-// Series page and Fill skip it, so it is not a gap. owned uses
-// InLibraryPredicate. total is the local count, raised to the linked
-// Hardcover book count when opts.HardcoverTotals is set.
+// series reads every visible series membership and folds it per series in
+// Go, so the split edition rule can drop rows the SQL cannot recognise.
+//
+// The series figures follow the Series page rule (seriesMissingCounts in
+// web/src/pages/SeriesPage.tsx), not InLibraryPredicate, so the Series
+// complete tile equals what /series?filter=complete lists. Until #4217
+// unifies the two, a gap is a book that is not imported, not excluded and
+// not a split edition part of a whole the library has (#3048), so a dual
+// format book with one format on disk is a gap here while it counts as in
+// the library everywhere else on the dashboard. With Hardcover totals on,
+// the Hardcover estimate is the linked book count less every listed row
+// (excluded and split rows included), and missing is the larger of that and
+// the local gaps. total is owned plus missing. A series is complete when it
+// lists a book and misses none, as the page's Complete filter decides.
 func (r *StatsRepo) series(ctx context.Context, userID int64, opts CollectionStatsOptions) (CollectionSeries, int, error) {
 	res := CollectionSeries{NearlyComplete: []SeriesProgress{}}
 
@@ -322,16 +350,24 @@ func (r *StatsRepo) series(ctx context.Context, userID int64, opts CollectionSta
 	withBooks := 0
 	var near []SeriesProgress
 	for _, a := range aggs {
-		if a.owned == 0 {
-			continue
+		if a.owned > 0 {
+			withBooks++
 		}
-		withBooks++
-		total := max(a.local, a.hardcover)
-		missing := max(total-a.owned, 0)
+		missing := a.gaps
+		if opts.HardcoverTotals {
+			missing = max(missing, a.hardcover-a.rows)
+		}
 		if missing == 0 {
-			res.Complete++
+			if a.rows > 0 {
+				res.Complete++
+			}
 			continue
 		}
+		if a.owned == 0 {
+			// Nothing owned yet: not "nearly" complete.
+			continue
+		}
+		total := a.owned + missing
 		near = append(near, SeriesProgress{ID: a.id, Title: a.title, Owned: a.owned, Total: total, Missing: missing, CoverURL: a.cover})
 	}
 	sort.Slice(near, func(i, j int) bool {
@@ -371,26 +407,31 @@ func (r *StatsRepo) seriesMembership(ctx context.Context, userID int64, split ma
 	for rows.Next() {
 		var sid, bid int64
 		var title, pos, img string
-		var inLib int
-		if err := rows.Scan(&sid, &title, &bid, &pos, &img, &inLib); err != nil {
+		var imported, excluded int
+		if err := rows.Scan(&sid, &title, &bid, &pos, &img, &imported, &excluded); err != nil {
 			return nil, fmt.Errorf("scan collection series: %w", err)
-		}
-		if _, isPart := split[seriesBookKey{sid, bid}]; isPart {
-			continue
 		}
 		a := aggs[sid]
 		if a == nil {
 			a = &seriesAgg{id: sid, title: title}
 			aggs[sid] = a
 		}
-		a.local++
-		if inLib == 1 {
-			a.owned++
-			// The cover is the earliest owned volume's.
-			p := seriesPosition(pos)
-			if img != "" && (a.cover == "" || p < a.coverPos) {
-				a.cover, a.coverPos = img, p
-			}
+		if _, isPart := split[seriesBookKey{sid, bid}]; isPart {
+			a.rows++
+			continue
+		}
+		a.rows++
+		if excluded == 1 {
+			continue
+		}
+		if imported == 0 {
+			a.gaps++
+			continue
+		}
+		a.owned++
+		// The cover is the earliest owned volume's.
+		if p := seriesPosition(pos); img != "" && (a.cover == "" || p < a.coverPos) {
+			a.cover, a.coverPos = img, p
 		}
 	}
 	if err := rows.Err(); err != nil {
@@ -426,11 +467,11 @@ func statsSeriesQuery(userID int64) (string, []any) {
 	scope, args := statsScope("b", userID)
 	//nolint:gosec // built from static fragments; the only value is bound
 	return `SELECT sb.series_id, s.title, sb.book_id, sb.position_in_series, b.image_url,
-			CASE WHEN ` + InLibraryPredicate("b", "") + ` THEN 1 ELSE 0 END
+			CASE WHEN b.status = 'imported' THEN 1 ELSE 0 END, b.excluded
 		FROM series_books sb
 		JOIN books b ON b.id = sb.book_id
 		JOIN series s ON s.id = sb.series_id
-		WHERE b.excluded = 0` + scope, args
+		WHERE 1 = 1` + scope, args
 }
 
 // seriesPosition reads a position_in_series for ordering; a blank or
@@ -479,4 +520,68 @@ func (r *StatsRepo) topAuthors(ctx context.Context, userID int64, limit int) ([]
 		return nil, fmt.Errorf("iterate collection top authors: %w", err)
 	}
 	return out, nil
+}
+
+// statsRecentQuery picks the limit books the library acquired most recently:
+// those in the library (InLibraryPredicate), not excluded, ordered by their
+// newest book_files.created_at. books.updated_at is not used, because a
+// metadata refresh rewrites it and would move an old book to the front. The
+// first 19 characters with the T folded to a space put every stored layout
+// (RFC3339, Go's time.String, CURRENT_TIMESTAMP) on one comparable form, to
+// the second; ties go to the higher book id.
+func statsRecentQuery(userID int64, limit int) (string, []any) {
+	scope, args := statsScope("b", userID)
+	//nolint:gosec // built from static fragments; values are bound
+	return `SELECT bf.book_id, MAX(replace(substr(bf.created_at, 1, 19), 'T', ' ')) AS acquired
+		FROM book_files bf JOIN books b ON b.id = bf.book_id
+		WHERE b.excluded = 0 AND ` + InLibraryPredicate("b", "") + scope + `
+		GROUP BY bf.book_id
+		ORDER BY acquired DESC, bf.book_id DESC
+		LIMIT ?`, append(args, limit)
+}
+
+// RecentlyAcquired returns up to limit books in acquisition order, newest
+// first, each with the minimal author projection GetByIDs loads. userID 0 is
+// unscoped, otherwise the caller's own and unowned books.
+func (r *StatsRepo) RecentlyAcquired(ctx context.Context, userID int64, limit int) ([]models.Book, error) {
+	if limit <= 0 {
+		return []models.Book{}, nil
+	}
+	ids, err := r.recentIDs(ctx, userID, limit)
+	if err != nil {
+		return nil, err
+	}
+	byID, err := r.books.GetByIDs(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]models.Book, 0, len(ids))
+	for _, id := range ids {
+		if b := byID[id]; b != nil {
+			out = append(out, *b)
+		}
+	}
+	return out, nil
+}
+
+func (r *StatsRepo) recentIDs(ctx context.Context, userID int64, limit int) ([]int64, error) {
+	q, args := statsRecentQuery(userID, limit)
+	rows, err := r.db.QueryContext(ctx, q, args...)
+	if err != nil {
+		return nil, fmt.Errorf("collection recent: %w", err)
+	}
+	defer rows.Close()
+	var ids []int64
+	for rows.Next() {
+		var id int64
+		var acquired sql.NullString
+		if err := rows.Scan(&id, &acquired); err != nil {
+			return nil, fmt.Errorf("scan collection recent: %w", err)
+		}
+		ids = append(ids, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate collection recent: %w", err)
+	}
+	return ids, nil
 }

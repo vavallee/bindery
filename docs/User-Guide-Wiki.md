@@ -1921,7 +1921,12 @@ not reading (Bindery has no reader). From top to bottom:
 - **Nearly complete series**: the series you are closest to finishing, with
   how many books each one is missing. When enhanced Hardcover is on, a linked
   series counts the books Hardcover knows about, as the Series page does.
-- **Top authors** and **Recently added** covers.
+  Series figures use the Series page's own rule for now, so a dual format
+  book with only one format on disk still counts as missing there, and the
+  Series complete figure matches the Series page's Complete filter.
+- **Top authors** and **Recently added** covers. Recently added is ordered by
+  when a book's newest file arrived, so refreshing an old book's metadata
+  does not bring it back to the front.
 
 "In the library" means what it means on the Books page: an imported book, or a
 dual format book with one of its formats on disk (which also stays on the
