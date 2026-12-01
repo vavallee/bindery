@@ -151,7 +151,12 @@ and three more:
   Wintersteel` with `Cradle: Ghostwater` in your library. One word library
   titles never count, and neither does a library title used as a series label
   in the release (its own words inside brackets, or followed by a number:
-  `(X-Wing Rogue Squadron)`, `Rogue Squadron 6`). Shapes this does not read,
+  `(X-Wing Rogue Squadron)`, `Rogue Squadron 6`). The rule is off for a
+  wanted omnibus, whose releases list the books it holds: a wanted title that
+  names a set (`Mistborn: The Original Trilogy`, `The Expanse: Books 1-3`), a
+  stored position that is a range (`1-3`), a release that is a pack
+  (`[Cradle 01-03]`), and a release that names two or more of your library
+  books (`Cradle - Unsouled, Soulsmith, Blackflame`). Shapes this does not read,
   so such a release is still kept: a library title that puts the series after
   the name (`Vortex (Star Wars: Fate of the Jedi, #6)`), one that names only
   the franchise (`Star Wars: Vortex`), and one whose own word is already a main

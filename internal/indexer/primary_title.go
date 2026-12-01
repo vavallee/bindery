@@ -78,6 +78,13 @@ type subtitleInfo struct {
 	// siblings are the phrases that name another of the author's library
 	// books (#4230), see withLibrary.
 	siblings []siblingPhrase
+	// wantsSet is set when the wanted title names a set of books ("Mistborn:
+	// The Original Trilogy", "The Expanse: Books 1-3"), whose releases list
+	// the books it holds.
+	wantsSet bool
+	// pack is what the pack markers need to know about the wanted book (see
+	// MultiBookPackMarkerFor).
+	pack PackContext
 }
 
 // siblingPhrase is one way a release names another of the author's library
@@ -88,6 +95,13 @@ type siblingPhrase struct {
 	ident  []string
 	shared int
 	words  []string
+	// key names the library book the phrase is for, so two library rows of
+	// one book ("Fate of the Jedi: Vortex", "Star Wars: Fate of the Jedi:
+	// Vortex") count as one book.
+	key string
+	// own are the book's own words, without the shared part, which a
+	// contents listing names on their own ("Unsouled, Soulsmith").
+	own []string
 }
 
 func newSubtitleInfo(title string) subtitleInfo {
@@ -99,7 +113,8 @@ func newSubtitleInfo(title string) subtitleInfo {
 	if sub == "" {
 		return subtitleInfo{}
 	}
-	si := subtitleInfo{has: true, ident: titleIdentityKeywords(sub), known: map[string]bool{}}
+	si := subtitleInfo{has: true, ident: titleIdentityKeywords(sub), known: map[string]bool{},
+		wantsSet: isSetTitle(oneBookNumberRe.ReplaceAllStringFunc(title, dropOneBookNumber)), pack: PackContext{Title: title}}
 	si.addKnown(sub)
 	mainToks := strings.Fields(NormalizeRelease(title[:i]))
 	j := len(mainToks)
@@ -123,6 +138,7 @@ func (si subtitleInfo) withContext(authorSets [][]string, seriesTitle string) su
 	si.authorSets = authorSets
 	si.addKnown(seriesTitle)
 	si.seriesIdent = titleIdentityKeywords(newznab.StripFormatQualifiers(newznab.NormalizeQueryTitle(seriesTitle)))
+	si.pack.SeriesTitle = seriesTitle
 	return si
 }
 
@@ -136,12 +152,13 @@ func (si subtitleInfo) withLibrary(otherTitles []string, shared ...[]string) sub
 		return si
 	}
 	shared = append(slices.Clip(shared), si.seriesIdent)
+	si.pack.AuthorTitles = otherTitles
 	si.siblings = nil
 	for _, raw := range otherTitles {
 		cleaned := newznab.StripFormatQualifiers(newznab.NormalizeQueryTitle(raw))
 		// "Fate of the Jedi, Book 6: Vortex" numbers one book; isSetTitle
 		// reads "Book 6" as a set, so only the rest of the title is checked.
-		if isSetTitle(oneBookNumberRe.ReplaceAllString(cleaned, " ")) {
+		if isSetTitle(oneBookNumberRe.ReplaceAllStringFunc(cleaned, dropOneBookNumber)) {
 			continue
 		}
 		for _, sp := range si.siblingPhrases(titleIdentityKeywords(cleaned), shared) {
@@ -217,22 +234,32 @@ func (si subtitleInfo) siblingPhrases(ident []string, shared [][]string) []sibli
 	}
 	if end < 0 {
 		if p := withoutSeriesNumbers(ident); len(p) >= 2 {
-			return []siblingPhrase{{ident: p}}
+			return []siblingPhrase{{ident: p, key: strings.Join(p, " "), own: p}}
 		}
 		return nil
 	}
 	head := withoutSeriesNumbers(ident[start:end])
 	tail := withoutSeriesNumbers(rest)
-	out := []siblingPhrase{{ident: append(slices.Clip(head), tail...), shared: len(head)}}
+	key := strings.Join(tail, " ")
+	out := []siblingPhrase{{ident: append(slices.Clip(head), tail...), shared: len(head), key: key, own: tail}}
 	if len(tail) >= 2 {
-		out = append(out, siblingPhrase{ident: tail})
+		out = append(out, siblingPhrase{ident: tail, key: key, own: tail})
 	}
 	return out
 }
 
-// oneBookNumberRe finds a singular "Book 6" in a library title, which numbers
-// one book and does not make the title a set.
-var oneBookNumberRe = regexp.MustCompile(`(?i)\bbook\s+\d+\b`)
+// oneBookNumberRe finds a singular "Book 6" in a library title, with any range
+// after it ("Book 1-3"), for dropOneBookNumber.
+var oneBookNumberRe = regexp.MustCompile(`(?i)\bbook\s+\d+(?:\s*[-\x{2013}\x{2014}]\s*\d+)?\b`)
+
+// dropOneBookNumber blanks a singular "Book 6", which numbers one book and does
+// not make a title a set. "Book 1-3" is a range of books and is kept.
+func dropOneBookNumber(m string) string {
+	if strings.ContainsAny(m, dashRunes) {
+		return m
+	}
+	return " "
+}
 
 // withoutSeriesNumbers returns words without their series numbers: digits,
 // roman numerals, and a volume word standing before one ("Book 6").
@@ -268,6 +295,12 @@ func isRomanWord(w string) bool {
 // ("Star Wars X-Wing (Rogue Squadron 6)" with "X-Wing: Rogue Squadron" in the
 // library; see seriesLabel) does not count, and nothing is read from a
 // release whose tokens cannot be trusted.
+//
+// A release that names two or more different library books is a contents
+// listing ("[Cradle 01-03] - Unsouled, Soulsmith, Blackflame"), an omnibus
+// and not one other book, and is left to the pack rules. Once one sibling is
+// found, any other library book counts towards that by its own words alone,
+// wherever they sit: a listing names the series once, before the first book.
 func (si subtitleInfo) namesSibling(raw, identity string) bool {
 	if len(si.siblings) == 0 {
 		return false
@@ -278,6 +311,7 @@ func (si subtitleInfo) namesSibling(raw, identity string) bool {
 	}
 	var toks []relTok
 	haystack := ""
+	named := ""
 	for _, sp := range si.siblings {
 		present := true
 		for _, w := range sp.words {
@@ -304,11 +338,23 @@ func (si subtitleInfo) namesSibling(raw, identity string) bool {
 			start := len(strings.Fields(haystack[:loc[0]]))
 			end := len(strings.Fields(haystack[:loc[1]]))
 			if !siblingIsLabel(toks, haystack, loc, start, end, sp) {
-				return true
+				named = sp.key
+				break
 			}
 		}
+		if named != "" {
+			break
+		}
 	}
-	return false
+	if named == "" {
+		return false
+	}
+	for _, sp := range si.siblings {
+		if sp.key != named && len(sp.own) > 0 && ContainsPhrase(haystack, sp.own) {
+			return false
+		}
+	}
+	return true
 }
 
 // siblingIsLabel reports whether the sibling phrase sp, found at
@@ -347,6 +393,14 @@ func insideBracket(toks []relTok, i int) bool {
 		}
 	}
 	return false
+}
+
+// wantsBooks reports whether the wanted book is itself several books: its title
+// names a set, or its stored position is a range ("1-3"). Its releases list
+// the books it holds, which are the author's other library books, so the
+// sibling rule does not apply.
+func (si subtitleInfo) wantsBooks(tr *trailingRules) bool {
+	return si.wantsSet || (tr.posKnown && tr.posLo < tr.posHi)
 }
 
 // locateMain is locateTitle for the main title, moved past the short words
@@ -714,7 +768,7 @@ func (si subtitleInfo) mainTitleOnly(tr *trailingRules, raw, n, identity string,
 	// title ("Mercy Kill Star Wars X-Wing" for "X-Wing: Iron Fist"). It is
 	// checked wherever the title sits, which runsIntoOtherTitle's credit
 	// based reading cannot do (#4230).
-	if si.namesSibling(raw, identity) {
+	if si.namesSibling(raw, identity) && !si.wantsBooks(tr) && MultiBookPackMarkerFor(raw, si.pack) == "" {
 		return reasonMainTitleSibling
 	}
 	// "[A Thousand Li 03.5]" is a novella between books 3 and 4, not book 4.
