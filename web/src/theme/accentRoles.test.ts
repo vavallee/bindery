@@ -44,7 +44,7 @@ describe('links and selected items follow the accent', () => {
   it.each([
     ['pages/CalendarPage.tsx', "isToday ? 'bg-accent-fill text-on-fill'"],
     ['pages/CalendarPage.tsx', "isSelected ? 'bg-row-selected'"],
-    ['components/SetupChecklist.tsx', "progress[step.key] ? 'bg-accent-fill'"],
+    ['components/SetupChecklist.tsx', "progress[step.key] ? 'bg-accent-text'"],
     ['components/FilterPopover.tsx', 'rounded-full bg-accent-fill text-on-fill'],
     ['components/import/BookPicker.tsx', "selectedId === b.id ? 'bg-row-selected'"],
     ['components/HardcoverSeriesLinkModal.tsx', "'border-accent-ring bg-row-selected'"],
@@ -53,10 +53,22 @@ describe('links and selected items follow the accent', () => {
     ['pages/settings/MetadataTab.tsx', "'bg-row-selected border-accent-ring text-accent-text'"],
     ['pages/settings/NotificationsTab.tsx', "'bg-row-selected border-accent-ring text-accent-text'"],
     ['pages/settings/NamingTemplateField.tsx', 'hover:bg-accent-fill hover:border-accent-ring'],
+    ['pages/WantedPage.tsx', "? 'bg-row-selected'"],
+    ['components/AddSeriesBookModal.tsx', "? 'bg-row-selected ring-1 ring-accent-ring'"],
   ])('%s uses the accent for its selected or active state', (file, snippet) => {
     const source = sources[`../${file}`]
     expect(source, file).toBeDefined()
     expect(source).toContain(snippet)
+  })
+
+  // A class string chosen by a selected, checked, active, pressed or picked
+  // condition is a selection, so its fill, border or ring is the accent. The
+  // success marker reads as a status (Imported, Monitored) and stays fixed
+  // under every preset, so a row tinted with it does not look selected under
+  // the blue accent. Status badges keyed on a status value do not match.
+  it('no selected, checked or active state is tinted with the success colour', () => {
+    const selection = /[\w.]*(?:select|checked|active|pressed|picked|chosen)[\w.]*(?:\([^()]*\))?(?:\s*[!=]==?\s*[\w.]+)?\s*\?\s*['"`][^'"`]*?(?<![\w-])(?:[a-z-]+:)*(?:bg|border|ring|outline)-success[\w/-]*/gi
+    expect(hits(selection)).toEqual([])
   })
 
   // The Calendar marked today in the success fill, so with the blue accent
