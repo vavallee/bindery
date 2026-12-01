@@ -38,17 +38,72 @@
     "clipboardTextLabel": "Texte à copier"
   },
   "nav": {
+    "dashboard": "Tableau de bord",
     "authors": "Auteurs",
     "books": "Livres",
     "wanted": "Recherchés",
     "history": "Historique",
     "calendar": "Calendrier",
     "queue": "File d'attente",
+    "import": "Importation",
     "series": "Séries",
-    "discover": "Discover",
+    "discover": "Découvrir",
     "blocklist": "Liste de blocage",
     "settings": "Paramètres",
     "search": "Search"
+  },
+  "dashboard": {
+    "title": "Tableau de bord",
+    "loading": "Chargement du tableau de bord",
+    "loadFailed": "Impossible de charger le tableau de bord",
+    "emptyTitle": "Votre bibliothèque est vide",
+    "emptyHint": "Ajoutez un auteur et Bindery récupère ses livres, puis suit ce que vous avez et ce qui manque encore.",
+    "addAuthor": "Ajouter un auteur",
+    "viewAll": "Tout voir",
+    "tiles": {
+      "inLibrary": "En bibliothèque",
+      "wanted": "Recherchés",
+      "seriesComplete": "Séries complètes",
+      "seriesTracked_one": "sur {{count}} série",
+      "seriesTracked_other": "sur {{count}} séries",
+      "authors": "Auteurs",
+      "monitoredAuthors_one": "{{count}} surveillé",
+      "monitoredAuthors_other": "{{count}} surveillés"
+    },
+    "formats": {
+      "title": "Formats sur le disque",
+      "ebook": "Livre numérique seul",
+      "audiobook": "Livre audio seul",
+      "both": "Livre numérique et livre audio",
+      "none": "Aucun fichier sur le disque pour le moment."
+    },
+    "growth": {
+      "title": "Ajouts par mois",
+      "hint": "Livres classés selon le mois d'arrivée de leur premier fichier, sur les 24 derniers mois.",
+      "total_one": "{{count}} livre en 24 mois",
+      "total_other": "{{count}} livres en 24 mois",
+      "barTitle_one": "{{month}} : {{count}} livre",
+      "barTitle_other": "{{month}} : {{count}} livres",
+      "tableMonth": "Mois",
+      "tableCount": "Livres ajoutés"
+    },
+    "series": {
+      "title": "Séries presque complètes",
+      "none": "Aucune série ayant des livres dans votre bibliothèque ne présente de manque.",
+      "progress": "{{owned}} sur {{total}}",
+      "missing_one": "{{count}} manquant",
+      "missing_other": "{{count}} manquants",
+      "progressLabel": "{{title}} : {{owned}} livres sur {{total}}"
+    },
+    "authors": {
+      "title": "Auteurs principaux",
+      "none": "Aucun auteur n'a encore de livre dans votre bibliothèque.",
+      "owned": "{{owned}} sur {{total}}"
+    },
+    "recent": {
+      "title": "Ajouts récents",
+      "none": "Rien n'a encore été importé."
+    }
   },
   "login": {
     "title": "Connexion",
@@ -337,6 +392,9 @@
       "language": "Langue",
       "languageHint": "Sélectionnez la langue d'affichage de l'interface.",
       "languageSystem": "Système (auto)",
+      "navTitle": "Navigation",
+      "navHint": "Choisissez quelles pages facultatives ont un lien dans la navigation. Une page masquée reste accessible par son adresse. Enregistré dans ce navigateur uniquement.",
+      "navShow": "Afficher dans la navigation",
       "downloads": "Téléchargements",
       "preferredLanguage": "Langue préférée",
       "preferredLanguageHint": "Filtre les résultats de recherche selon la langue sélectionnée. Les publications avec des marqueurs de langue étrangère dans le titre seront exclues.",

@@ -138,6 +138,25 @@ describe('DashboardPage', () => {
     expect(viewAll.className).not.toMatch(/\btext-link\b/)
   })
 
+  // The page's strings were all keyed but missing from every locale but
+  // en.json, so a French reader got the Dashboard in English.
+  it('reads in French, tab title included', async () => {
+    server.use(http.get(apiUrl('/stats/collection'), () => HttpResponse.json(populated)))
+    await act(async () => { await i18n.changeLanguage('fr') })
+    try {
+      renderPage()
+      expect(await screen.findByText('En bibliothèque')).toBeInTheDocument()
+      expect(screen.getByRole('heading', { name: 'Tableau de bord' })).toBeInTheDocument()
+      expect(document.title).toBe('Tableau de bord · Bindery')
+      for (const text of ['Formats sur le disque', 'Ajouts par mois', 'Séries presque complètes', 'Auteurs principaux', 'Ajouts récents', 'Livre numérique seul']) {
+        expect(screen.getAllByText(text).length).toBeGreaterThan(0)
+      }
+      expect(screen.getByRole('link', { name: 'Tout voir' })).toBeInTheDocument()
+    } finally {
+      await act(async () => { await i18n.changeLanguage('en') })
+    }
+  })
+
   it('says when loading fails and retries', async () => {
     let calls = 0
     server.use(http.get(apiUrl('/stats/collection'), () => {
