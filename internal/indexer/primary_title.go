@@ -295,12 +295,6 @@ func isRomanWord(w string) bool {
 // ("Star Wars X-Wing (Rogue Squadron 6)" with "X-Wing: Rogue Squadron" in the
 // library; see seriesLabel) does not count, and nothing is read from a
 // release whose tokens cannot be trusted.
-//
-// A release that names two or more different library books is a contents
-// listing ("[Cradle 01-03] - Unsouled, Soulsmith, Blackflame"), an omnibus
-// and not one other book, and is left to the pack rules. Once one sibling is
-// found, any other library book counts towards that by its own words alone,
-// wherever they sit: a listing names the series once, before the first book.
 func (si subtitleInfo) namesSibling(raw, identity string) bool {
 	if len(si.siblings) == 0 {
 		return false
@@ -311,7 +305,6 @@ func (si subtitleInfo) namesSibling(raw, identity string) bool {
 	}
 	var toks []relTok
 	haystack := ""
-	named := ""
 	for _, sp := range si.siblings {
 		present := true
 		for _, w := range sp.words {
@@ -325,36 +318,134 @@ func (si subtitleInfo) namesSibling(raw, identity string) bool {
 		}
 		if toks == nil {
 			var ok bool
-			if toks, ok = tokenizeRelease(raw); !ok {
+			if toks, haystack, ok = releaseWords(raw); !ok {
 				return false
 			}
-			texts := make([]string, len(toks))
-			for i, t := range toks {
-				texts[i] = t.text
-			}
-			haystack = strings.Join(texts, " ")
 		}
 		for _, loc := range phraseRegex(sp.ident).FindAllStringIndex(haystack, -1) {
 			start := len(strings.Fields(haystack[:loc[0]]))
 			end := len(strings.Fields(haystack[:loc[1]]))
 			if !siblingIsLabel(toks, haystack, loc, start, end, sp) {
-				named = sp.key
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// releaseWords tokenizes raw and joins the token texts, the haystack the
+// sibling phrases are matched against. ok is false when the tokens cannot be
+// trusted.
+func releaseWords(raw string) (toks []relTok, haystack string, ok bool) {
+	toks, ok = tokenizeRelease(raw)
+	if !ok {
+		return nil, "", false
+	}
+	texts := make([]string, len(toks))
+	for i, t := range toks {
+		texts[i] = t.text
+	}
+	return toks, strings.Join(texts, " "), true
+}
+
+// listsBooks reports whether the release is a contents listing: it names two
+// or more different library books as items of a list ("Unsouled, Soulsmith,
+// Blackflame", "Unsouled & Soulsmith"). Each book is found by its own words,
+// since a listing names the series once, before the first item. An item needs
+// a comma, ampersand or semicolon next to it, or an "and" beside it, and must
+// not be a series label (see siblingIsLabel), so "Mercy Kill (Wraith
+// Squadron)" or a word that merely occurs in the name does not count.
+func (si subtitleInfo) listsBooks(raw string) bool {
+	toks, haystack, ok := releaseWords(raw)
+	if !ok {
+		return false
+	}
+	listed := map[string]bool{}
+	for _, sp := range si.siblings {
+		if listed[sp.key] || len(sp.own) == 0 {
+			continue
+		}
+		for _, loc := range phraseRegex(sp.own).FindAllStringIndex(haystack, -1) {
+			start := len(strings.Fields(haystack[:loc[0]]))
+			end := len(strings.Fields(haystack[:loc[1]]))
+			if insideBracket(toks, start) || seriesLabel(toks, start, end) {
+				continue
+			}
+			if listItem(toks, start, end) {
+				listed[sp.key] = true
 				break
 			}
 		}
-		if named != "" {
-			break
-		}
 	}
-	if named == "" {
-		return false
+	return len(listed) >= 2
+}
+
+// listItem reports whether toks[start:end] stands as an item of a list: a
+// comma, ampersand or semicolon separates it from what is before or after it,
+// or "and" stands beside it.
+func listItem(toks []relTok, start, end int) bool {
+	if strings.ContainsAny(toks[start].sep, ",&;") || (start > 0 && toks[start-1].text == "and") {
+		return true
 	}
-	for _, sp := range si.siblings {
-		if sp.key != named && len(sp.own) > 0 && ContainsPhrase(haystack, sp.own) {
-			return false
-		}
+	return end < len(toks) && (strings.ContainsAny(toks[end].sep, ",&;") || toks[end].text == "and")
+}
+
+// bookRangeMarkers are the words that may stand between the main title and a
+// range of books ("Cradle Books 1-3", "Overlord Vol 1-3"). A part, disc or
+// episode word is a split recording of one book and is not read.
+var bookRangeMarkers = map[string]bool{
+	"book": true, "books": true, "bk": true, "vol": true, "vols": true, "volume": true,
+	"volumes": true, "tome": true, "tomes": true, "band": true, "no": true, "number": true,
+}
+
+// rangeAfterMain reads a range of series numbers right after the main title,
+// behind any book or volume word: "[Cradle 01-03]", "Cradle Books 1-3". Both
+// numbers have one or two digits, rise, and are joined by a dash with no space,
+// and no further number follows ("03-08-2014" is a date).
+func (si subtitleInfo) rangeAfterMain(raw, n string, primary ...[]string) (lo, hi int, ok bool) {
+	toks, k, found := si.locateMain(raw, n, primary...)
+	if !found {
+		return 0, 0, false
 	}
-	return true
+	for k < len(toks) && bookRangeMarkers[toks[k].text] {
+		k++
+	}
+	if k+1 >= len(toks) {
+		return 0, 0, false
+	}
+	a, b := toks[k], toks[k+1]
+	if len(a.text) > 2 || !isAllDigits(a.text) || len(b.text) > 2 || !isAllDigits(b.text) ||
+		!bareHyphen(b) || len([]rune(b.sep)) != 1 {
+		return 0, 0, false
+	}
+	if k+2 < len(toks) && isAllDigits(toks[k+2].text) && strings.ContainsAny(toks[k+2].sep, dashRunes+".") &&
+		!strings.ContainsAny(toks[k+2].sep, " ") {
+		return 0, 0, false
+	}
+	lo, _ = strconv.Atoi(a.text)
+	hi, _ = strconv.Atoi(b.text)
+	return lo, hi, lo < hi
+}
+
+// siblingVerdict judges a main title only release that names another of the
+// author's library books (#4230): reasonMainTitleSibling, or "" when the
+// release may still be the wanted book. A release of several books is not one
+// other book: the wanted book is itself a set or a range of positions, the
+// release carries a range or a pack marker (judged by the pack rules, see
+// MultiBookPackMarkerFor), or the release lists two or more library books and
+// the wanted book has no single known position that the list leaves out.
+func (si subtitleInfo) siblingVerdict(tr *trailingRules, raw, n string, primary ...[]string) string {
+	if si.wantsBooks(tr) {
+		return ""
+	}
+	if _, _, ranged := si.rangeAfterMain(raw, n, primary...); ranged || MultiBookPackMarkerFor(raw, si.pack) != "" {
+		return ""
+	}
+	single := tr.posKnown && tr.posLo == tr.posHi
+	if !single && si.listsBooks(raw) {
+		return ""
+	}
+	return reasonMainTitleSibling
 }
 
 // siblingIsLabel reports whether the sibling phrase sp, found at
@@ -768,8 +859,20 @@ func (si subtitleInfo) mainTitleOnly(tr *trailingRules, raw, n, identity string,
 	// title ("Mercy Kill Star Wars X-Wing" for "X-Wing: Iron Fist"). It is
 	// checked wherever the title sits, which runsIntoOtherTitle's credit
 	// based reading cannot do (#4230).
-	if si.namesSibling(raw, identity) && !si.wantsBooks(tr) && MultiBookPackMarkerFor(raw, si.pack) == "" {
-		return reasonMainTitleSibling
+	// "[Cradle 01-03]" for book 8 is a set of other books. A range the pack
+	// markers already recognise ("Books 1-3") is left to the pack rules (see
+	// MultiBookPackMarkerFor and decision.MultiBookPackSpec), which refuse it
+	// for a single book; a zero padded series range is one they do not read.
+	if tr.posKnown {
+		if lo, hi, ok := si.rangeAfterMain(raw, n, primary...); ok && (hi < tr.posLo || lo > tr.posHi) &&
+			MultiBookPackMarkerFor(raw, si.pack) == "" {
+			return reasonLaterNumber
+		}
+	}
+	if si.namesSibling(raw, identity) {
+		if reason := si.siblingVerdict(tr, raw, n, primary...); reason != "" {
+			return reason
+		}
 	}
 	// "[A Thousand Li 03.5]" is a novella between books 3 and 4, not book 4.
 	if tr.posKnown {
