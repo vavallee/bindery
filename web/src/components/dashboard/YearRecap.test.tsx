@@ -276,6 +276,31 @@ describe('YearRecap', () => {
     }
   })
 
+  // The card and the words drawn into the image came from keys that only
+  // en.json had, so a French reader got both in English.
+  it('reads in French, on the card and in the image', async () => {
+    serve(y => yearBlock(y, { acquired: 1 }))
+    const ctx = mockCanvas()
+    await act(async () => { await i18n.changeLanguage('fr') })
+    try {
+      renderRecap()
+      expect(await screen.findByText('Votre année de collection')).toBeInTheDocument()
+      expect(await screen.findByText('livre ajouté')).toBeInTheDocument()
+      expect(screen.getByText("Créée sur cet appareil. Rien n'est envoyé.")).toBeInTheDocument()
+      fireEvent.click(screen.getByRole('button', { name: "Créer l'image" }))
+      const year = defaultRecapYear()
+      expect(await screen.findByRole('img', { name: `Image à partager pour ${year} : 1 livre ajouté` })).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: "Télécharger l'image" })).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Recréer' })).toBeInTheDocument()
+      const drawn = ctx.fillText.mock.calls.map(c => String(c[0]))
+      expect(drawn).toContain(`Mon année ${year} en livres`)
+      expect(drawn).toContain('livre ajouté')
+      expect(drawn).toContain('Auteurs les plus collectionnés')
+    } finally {
+      await act(async () => { await i18n.changeLanguage('en') })
+    }
+  })
+
   it('says so when the browser has no canvas', async () => {
     serve(y => yearBlock(y))
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null)
