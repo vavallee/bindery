@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { YearCollection } from '../../api/stats'
-import { drawRecap, fit, loadRecapCovers, type RecapContext, type RecapCover, type RecapLabels } from './recapCanvas'
+import { drawRecap, fit, formatCount, loadRecapCovers, type RecapContext, type RecapCover, type RecapLabels } from './recapCanvas'
 
 // jsdom has no canvas, so drawRecap is checked against a recording mock.
 
@@ -102,6 +102,49 @@ describe('fit', () => {
     // Every code unit before the ellipsis belongs to a whole emoji.
     expect(out.slice(0, -1).length % 2).toBe(0)
     expect(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])/.test(out)).toBe(false)
+  })
+
+  // A family emoji is five code points joined by zero width joiners, and an
+  // accent can be a combining mark after its letter. Cutting by code point
+  // left half a family or a bare letter before the ellipsis.
+  const FAMILY = '\u{1F468}\u200D\u{1F469}\u200D\u{1F467}'
+  it('never cuts inside a grapheme cluster', () => {
+    const ctx = mockContext()
+    for (const [text, unit] of [[FAMILY.repeat(6), FAMILY], ['e\u0301'.repeat(12), 'e\u0301']]) {
+      const out = fit(ctx as unknown as RecapContext, text, 60)
+      expect(out.endsWith('…')).toBe(true)
+      const kept = out.slice(0, -1)
+      expect(kept.length).toBeGreaterThan(0)
+      expect(kept.split(unit).every(part => part === '')).toBe(true)
+    }
+  })
+
+  it('falls back to code points where there is no Intl.Segmenter', () => {
+    const intl = Intl as { Segmenter?: unknown }
+    const saved = intl.Segmenter
+    delete intl.Segmenter
+    try {
+      const ctx = mockContext()
+      const out = fit(ctx as unknown as RecapContext, '📚📚📚📚📚📚', 40)
+      expect(out.endsWith('…')).toBe(true)
+      expect(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])/.test(out)).toBe(false)
+    } finally {
+      intl.Segmenter = saved
+    }
+  })
+})
+
+describe('formatCount', () => {
+  it('writes a count in the given language, and in the browser\'s for a tag Intl rejects', () => {
+    expect(formatCount(1234, 'en')).toBe('1,234')
+    expect(formatCount(1234, 'de')).toBe('1.234')
+    expect(formatCount(1234, 'not a locale!')).toBe((1234).toLocaleString())
+  })
+
+  it('is what drawRecap uses for the figures', () => {
+    const ctx = mockContext()
+    drawRecap(ctx as unknown as RecapContext, { year: { ...sampleYear, acquired: 1234 }, labels, theme, covers: [], locale: 'de' })
+    expect(ctx.fillText.mock.calls.map(c => String(c[0]))).toContain('1.234')
   })
 })
 

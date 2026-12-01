@@ -1,4 +1,5 @@
 import type { YearCollection } from '../../api/stats'
+import { graphemes } from '../coverPalette'
 
 // Draws the "year in collecting" share image: 1080x1350, the portrait size
 // social apps show without cropping. Everything is drawn in the browser from
@@ -58,6 +59,20 @@ export interface RecapInput {
   labels: RecapLabels
   theme: RecapTheme
   covers: RecapCover[]
+  // The UI language, for the digits and separators of the figures; the
+  // browser's own locale when absent.
+  locale?: string
+}
+
+// formatCount writes a count the way the UI language does (1 234 in French,
+// 1,234 in English), falling back to the browser's locale for a tag Intl
+// does not accept.
+export function formatCount(n: number, locale?: string): string {
+  try {
+    return n.toLocaleString(locale)
+  } catch {
+    return n.toLocaleString()
+  }
 }
 
 function cssVar(styles: CSSStyleDeclaration, name: string): string {
@@ -117,10 +132,12 @@ export function loadRecapCovers(urls: string[], timeoutMs = 8000): Promise<Recap
 }
 
 // fit shortens text with an ellipsis until it is at most width wide.
-// It cuts by code point, never inside a surrogate pair.
+// It cuts between graphemes (Intl.Segmenter), so an emoji sequence or a
+// letter with combining marks is never split, and by code point where the
+// browser has no segmenter, never inside a surrogate pair.
 export function fit(ctx: RecapContext, text: string, width: number): string {
   if (ctx.measureText(text).width <= width) return text
-  const chars = Array.from(text)
+  const chars = graphemes(text)
   while (chars.length > 1 && ctx.measureText(`${chars.join('')}…`).width > width) chars.pop()
   return `${chars.join('').trimEnd()}…`
 }
@@ -139,7 +156,7 @@ function drawCover(ctx: RecapContext, c: RecapCover, x: number, y: number, w: nu
 
 // drawRecap paints the whole image onto ctx, which must be RECAP_WIDTH by
 // RECAP_HEIGHT.
-export function drawRecap(ctx: RecapContext, { year, labels, theme, covers }: RecapInput): void {
+export function drawRecap(ctx: RecapContext, { year, labels, theme, covers, locale }: RecapInput): void {
   const font = (weight: number, size: number) => `${weight} ${size}px ${theme.font}`
   const inner = RECAP_WIDTH - PAD * 2
 
@@ -177,7 +194,7 @@ export function drawRecap(ctx: RecapContext, { year, labels, theme, covers }: Re
     const x = PAD + i * figureW
     ctx.fillStyle = theme.fg
     ctx.font = font(800, 88)
-    ctx.fillText(fit(ctx, value.toLocaleString(), figureW - 16), x, figuresTop)
+    ctx.fillText(fit(ctx, formatCount(value, locale), figureW - 16), x, figuresTop)
     ctx.fillStyle = theme.muted
     ctx.font = font(500, 28)
     ctx.fillText(fit(ctx, label, figureW - 16), x, figuresTop + 42)
@@ -199,7 +216,7 @@ export function drawRecap(ctx: RecapContext, { year, labels, theme, covers }: Re
     if (m.count > 0) {
       ctx.fillStyle = theme.fg
       ctx.font = font(700, 22)
-      ctx.fillText(m.count.toLocaleString(), x + barW / 2, base - h - 8)
+      ctx.fillText(formatCount(m.count, locale), x + barW / 2, base - h - 8)
     }
     ctx.fillStyle = theme.muted
     ctx.font = font(500, 22)
@@ -216,7 +233,7 @@ export function drawRecap(ctx: RecapContext, { year, labels, theme, covers }: Re
     ctx.font = font(500, 28)
     year.topAuthors.slice(0, 5).forEach((a, i) => {
       y += 40
-      const count = a.count.toLocaleString()
+      const count = formatCount(a.count, locale)
       ctx.fillStyle = theme.fg
       ctx.textAlign = 'right'
       ctx.fillText(count, RECAP_WIDTH - PAD, y)

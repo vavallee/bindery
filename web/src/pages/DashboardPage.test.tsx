@@ -112,9 +112,70 @@ describe('DashboardPage', () => {
     expect(screen.queryByText('In library')).not.toBeInTheDocument()
   })
 
+  // The three format segments are categories with fixed colours of their
+  // own; the ebook one used to be the accent, which the blue preset made the
+  // same blue as "both".
+  it('colours the format bar and its legend with the fixed format colours, not the accent', async () => {
+    server.use(http.get(apiUrl('/stats/collection'), () => HttpResponse.json(populated)))
+    renderPage()
+
+    await screen.findByText('Ebook only')
+    const segments = [...screen.getByTestId('format-bar').children].map(el => el.className)
+    expect(segments).toEqual(['bg-format-ebook', 'bg-format-audiobook', 'bg-format-both'])
+    for (const label of ['Ebook only', 'Audiobook only', 'Ebook and audiobook']) {
+      const swatch = screen.getByText(label).previousElementSibling!
+      expect(swatch.className).toMatch(/\bbg-format-(ebook|audiobook|both)\b/)
+      expect(swatch.className).not.toMatch(/accent|progress|info/)
+    }
+  })
+
+  // Other pages name themselves in the tab ("Authors · Bindery"); the
+  // Dashboard left it at "Bindery".
+  it('names itself in the document title and gives it back on leaving', async () => {
+    server.use(http.get(apiUrl('/stats/collection'), () => HttpResponse.json(populated)))
+    const view = renderPage()
+    await screen.findByText('In library')
+    expect(document.title).toBe('Dashboard · Bindery')
+    view.unmount()
+    expect(document.title).toBe('Bindery')
+  })
+
+  // "View all" is a link, so it takes the accent link colour like the
+  // others, not the fixed link blue that ignored the accent preset.
+  it('draws View all in the accent link colour', async () => {
+    server.use(http.get(apiUrl('/stats/collection'), () => HttpResponse.json(populated)))
+    renderPage()
+    const viewAll = await screen.findByRole('link', { name: 'View all' })
+    expect(viewAll).toHaveAttribute('href', '/books?status=imported')
+    expect(viewAll.className).toContain('text-accent-text')
+    expect(viewAll.className).not.toMatch(/\btext-link\b/)
+  })
+
+  // The page's strings were all keyed but missing from every locale but
+  // en.json, so a French reader got the Dashboard in English.
+  it('reads in French, tab title included', async () => {
+    server.use(http.get(apiUrl('/stats/collection'), () => HttpResponse.json(populated)))
+    await act(async () => { await i18n.changeLanguage('fr') })
+    try {
+      renderPage()
+      expect(await screen.findByText('En bibliothèque')).toBeInTheDocument()
+      expect(screen.getByRole('heading', { name: 'Tableau de bord' })).toBeInTheDocument()
+      expect(document.title).toBe('Tableau de bord · Bindery')
+      for (const text of ['Formats sur le disque', 'Ajouts par mois', 'Séries presque complètes', 'Auteurs principaux', 'Ajouts récents', 'Livre numérique seul']) {
+        expect(screen.getAllByText(text).length).toBeGreaterThan(0)
+      }
+      expect(screen.getByRole('link', { name: 'Tout voir' })).toBeInTheDocument()
+    } finally {
+      await act(async () => { await i18n.changeLanguage('en') })
+    }
+  })
+
   it('says when loading fails and retries', async () => {
     let calls = 0
-    server.use(http.get(apiUrl('/stats/collection'), () => {
+    server.use(http.get(apiUrl('/stats/collection'), ({ request }) => {
+      // The year card asks the same route with ?year= once the page is up;
+      // only the page's own requests are counted.
+      if (new URL(request.url).searchParams.has('year')) return HttpResponse.json(populated)
       calls++
       if (calls === 1) return HttpResponse.json({ error: 'boom' }, { status: 500 })
       return HttpResponse.json(populated)

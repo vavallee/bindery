@@ -150,26 +150,41 @@ describe('tokens on the backgrounds the source puts them on', () => {
       if (/\.test\.tsx?$/.test(file)) continue
       for (const [, str] of source.matchAll(/["'`]([^"'`]*\btext-(?:fg-muted|accent-text)\b[^"'`]*)["'`]/g)) {
         const classes = str.split(/\s+/)
-        const tokenName = classes.find(c => c === 'text-fg-muted' || c === 'text-accent-text')!.slice(5) as Token
-        for (const theme of ['light', 'dark'] as const) {
-          const { bg: bgPattern, text: textPattern } = theme === 'dark' ? CLASSES.dark : CLASSES.light
-          const ownBg = classes.find(c => bgPattern.test(c.split('/')[0]))
-          const sharedBg = theme === 'dark' && !classes.some(c => c.startsWith('dark:bg-'))
-            ? classes.find(c => CLASSES.light.bg.test(c.split('/')[0]))
-            : undefined
-          const bgClass = ownBg ?? sharedBg
-          const [bgBase, opacity] = bgClass?.split('/') ?? []
-          const ground = bgBase && PALETTE.get(bgBase.match(ownBg ? bgPattern : CLASSES.light.bg)![1])
-          if (!bgClass || !ground) continue
-          const card = theme === 'dark' ? SURFACES.darkCard : SURFACES.lightCard
-          const bg = opacity ? mix(ground, card, Number(opacity) / 100) : ground
-          const overrideMatch = classes.map(c => c.match(textPattern)).find(m => m)
-          const override = overrideMatch?.[0]
-          const fg = overrideMatch ? TEXT_OVERRIDE.get(overrideMatch[1]) : token(tokenName, theme)
-          if (!fg) continue
-          checked++
-          const ratio = contrast(fg, bg)
-          if (ratio < AA_NORMAL) failures.push(`${file}: ${theme} ${override ?? 'text-' + tokenName} on ${bgClass} is ${ratio.toFixed(2)}:1 in "${str.trim()}"`)
+        // Every class that sets a token is measured, a variant one
+        // (hover:text-accent-text) like a resting one: it sits on the same
+        // background. A string that mentions a token but spells it in a form
+        // this scan does not parse (an opacity, a template fragment) is a
+        // failure rather than a silent skip, so nothing goes unmeasured.
+        const tokenClasses = classes.filter(c => /^(?:[a-z-]+:)*text-(?:fg-muted|accent-text)$/.test(c))
+        if (tokenClasses.length === 0) {
+          failures.push(`${file}: a token class this scan cannot measure in "${str.trim()}"`)
+          continue
+        }
+        for (const tokenClass of tokenClasses) {
+          const variant = tokenClass.slice(0, tokenClass.lastIndexOf('text-'))
+          const tokenName = tokenClass.slice(variant.length + 'text-'.length) as Token
+          for (const theme of ['light', 'dark'] as const) {
+            const { bg: bgPattern, text: textPattern } = theme === 'dark' ? CLASSES.dark : CLASSES.light
+            const ownBg = classes.find(c => bgPattern.test(c.split('/')[0]))
+            const sharedBg = theme === 'dark' && !classes.some(c => c.startsWith('dark:bg-'))
+              ? classes.find(c => CLASSES.light.bg.test(c.split('/')[0]))
+              : undefined
+            const bgClass = ownBg ?? sharedBg
+            const [bgBase, opacity] = bgClass?.split('/') ?? []
+            const ground = bgBase && PALETTE.get(bgBase.match(ownBg ? bgPattern : CLASSES.light.bg)![1])
+            if (!bgClass || !ground) continue
+            const card = theme === 'dark' ? SURFACES.darkCard : SURFACES.lightCard
+            const bg = opacity ? mix(ground, card, Number(opacity) / 100) : ground
+            // An override of the resting colour (dark:text-zinc-300) applies to
+            // the resting token only; a hover token keeps its own colour.
+            const overrideMatch = variant && variant !== 'dark:' ? undefined : classes.map(c => c.match(textPattern)).find(m => m)
+            const override = overrideMatch?.[0]
+            const fg = overrideMatch ? TEXT_OVERRIDE.get(overrideMatch[1]) : token(tokenName, theme)
+            if (!fg) continue
+            checked++
+            const ratio = contrast(fg, bg)
+            if (ratio < AA_NORMAL) failures.push(`${file}: ${theme} ${override ?? tokenClass} on ${bgClass} is ${ratio.toFixed(2)}:1 in "${str.trim()}"`)
+          }
         }
       }
     }
@@ -661,15 +676,19 @@ describe('status colour tokens (#3994)', () => {
   // matching a family. So the family names come from one list, every token
   // class in the source has to be recognised, each family has to be measured at
   // least this many times, and so does the total. The floors sit just under the
-  // counts today (1760 pairs, 148 hover, 76 with a hover text colour); they rise when a family gains users and
-  // never need to fall.
+  // counts today (1844 pairs, 112 hover, 40 with a hover text colour); they rise
+  // when a family gains users, and fall only when users move on purpose. They
+  // fell once: the link hovers that were hover:text-success, and the text links
+  // that were text-link, moved to the accent (accentRoles.test.ts), whose
+  // text-accent-text is measured by the first scan in this file. text-link has
+  // no users left, so it has no floor; the scan still recognises it.
   const TEXT_FAMILIES = ['danger', 'warning', 'success', 'info', 'progress', 'caution', 'link'] as const
   const FAMILY_FLOOR: Record<string, number> = {
-    danger: 725, warning: 510, success: 210, info: 70, progress: 19, caution: 3, link: 11, 'on-fill': 185,
+    danger: 725, warning: 510, success: 210, info: 70, progress: 19, caution: 3, 'on-fill': 185,
   }
   const TOTAL_FLOOR = 1750
-  const HOVER_FLOOR = 145
-  const HOVER_TEXT_FLOOR = 74
+  const HOVER_FLOOR = 110
+  const HOVER_TEXT_FLOOR = 38
   const TEXT_RE = new RegExp(`^(?:hover:)?text-(?:(?:${TEXT_FAMILIES.join('|')})(?:-strong)?|on-fill)$`)
   const TEXT_IN_STRING = new RegExp(`\\b(?:hover:)?text-(?:${[...TEXT_FAMILIES, 'on-fill'].join('|')})`)
   const familyOf = (textClass: string) => textClass.replace(/^hover:/, '').replace(/^text-/, '').replace(/-strong$/, '')
@@ -882,6 +901,12 @@ describe('accent presets', () => {
     expect(clashes, clashes.join('\n')).toEqual([])
   })
 
+  it('regression: accent-fill as the done segment is under 3:1 from the dark track', () => {
+    const track = TAILWIND.get('zinc-700')!
+    const below = ACCENTS.filter(accent => contrast(accentTokens(accent, 'dark').get('accent-fill')!, track) < AA_NON_TEXT)
+    expect(below).toEqual([...ACCENTS])
+  })
+
   it('regression: the dropped amber preset would clash with the warning tokens', () => {
     const amberText = '#973c00' // amber-800, the old light accent-text
     expect(amberText).toBe(tok('warning-strong', 'light'))
@@ -910,6 +935,20 @@ describe('accent presets', () => {
         for (const [surface, bg] of SURFACE_LIST(theme)) {
           expect(contrast(get('accent-ring'), bg), `${accent} ${theme} accent-ring on the ${surface}`).toBeGreaterThanOrEqual(AA_NON_TEXT)
         }
+      })
+      // The setup checklist's segmented bar: a done segment next to an undone
+      // one is the only visual sign of progress, so the two are a non-text
+      // pair (WCAG 1.4.11). The classes are read from the component.
+      it(`${accent} ${theme}: the setup checklist's done and undone segments are >= ${AA_NON_TEXT}:1 apart`, () => {
+        const source = sources['../components/SetupChecklist.tsx']
+        const m = source.match(/progress\[step\.key\] \? 'bg-([\w-]+)' : 'bg-([\w-]+) dark:bg-([\w-]+)'/)
+        expect(m, 'the segment classes in SetupChecklist.tsx').toBeTruthy()
+        const [, doneToken, lightTrack, darkTrack] = m!
+        const done = get(doneToken)
+        const undone = TAILWIND.get(theme === 'dark' ? darkTrack : lightTrack) ?? ''
+        expect(done, `--${doneToken}`).toMatch(/^#[0-9a-f]{6}$/i)
+        expect(undone).toMatch(/^#[0-9a-f]{6}$/i)
+        expect(contrast(done, undone), `${accent} ${theme} ${doneToken} ${done} on ${undone}`).toBeGreaterThanOrEqual(AA_NON_TEXT)
       })
       // DataTable's selected row (bg-row-selected hover:bg-row-selected-hover).
       it(`${accent} ${theme}: row text and muted text are AA on the selected row and its hover`, () => {

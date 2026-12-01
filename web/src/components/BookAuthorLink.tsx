@@ -12,7 +12,7 @@ export default function BookAuthorLink({ book, className }: { book?: BookRef; cl
     <p className={`text-xs text-fg-muted truncate ${className ?? ''}`}>
       <Link
         to={`/book/${book.id}`}
-        className="hover:text-success transition-colors"
+        className="hover:text-accent-text transition-colors"
       >
         {book.title}
       </Link>
@@ -21,7 +21,7 @@ export default function BookAuthorLink({ book, className }: { book?: BookRef; cl
           {' · '}
           <Link
             to={`/author/${book.authorId}`}
-            className="hover:text-success transition-colors"
+            className="hover:text-accent-text transition-colors"
           >
             {book.authorName}
           </Link>

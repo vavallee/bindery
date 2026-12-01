@@ -45,6 +45,11 @@ export default function DashboardPage() {
   const [attempt, setAttempt] = useState(0)
 
   useEffect(() => {
+    document.title = `${t('dashboard.title')} · Bindery`
+    return () => { document.title = 'Bindery' }
+  }, [t])
+
+  useEffect(() => {
     let live = true
     setError(null)
     api.collectionStats()
@@ -105,10 +110,12 @@ export default function DashboardPage() {
   }
 
   const formatTotal = formats.ebook + formats.audiobook + formats.both
+  // Fixed category colours (index.css --format-*), not the accent: with the
+  // blue preset the accent used to equal the "both" blue.
   const formatParts = [
-    { key: 'ebook', value: formats.ebook, label: t('dashboard.formats.ebook'), cls: 'bg-accent-fill' },
-    { key: 'audiobook', value: formats.audiobook, label: t('dashboard.formats.audiobook'), cls: 'bg-info-fill' },
-    { key: 'both', value: formats.both, label: t('dashboard.formats.both'), cls: 'bg-progress-fill' },
+    { key: 'ebook', value: formats.ebook, label: t('dashboard.formats.ebook'), cls: 'bg-format-ebook' },
+    { key: 'audiobook', value: formats.audiobook, label: t('dashboard.formats.audiobook'), cls: 'bg-format-audiobook' },
+    { key: 'both', value: formats.both, label: t('dashboard.formats.both'), cls: 'bg-format-both' },
   ]
   const growthTotal = growth.reduce((n, m) => n + m.count, 0)
   const locale = i18n.language || 'en'
@@ -265,7 +272,7 @@ export default function DashboardPage() {
       <section aria-labelledby="dash-recent">
         <div className="flex items-baseline justify-between gap-3 flex-wrap mb-3">
           <h3 id="dash-recent" className="text-base font-semibold">{t('dashboard.recent.title')}</h3>
-          <Link to="/books?status=imported" className="text-sm text-link hover:underline">{t('dashboard.viewAll')}</Link>
+          <Link to="/books?status=imported" className="text-sm text-accent-text hover:underline">{t('dashboard.viewAll')}</Link>
         </div>
         {recent.length === 0 ? (
           <p className="text-sm text-fg-muted">{t('dashboard.recent.none')}</p>

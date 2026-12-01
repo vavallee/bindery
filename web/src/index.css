@@ -82,6 +82,12 @@
     --progress-fill: #1447e6;         /* blue-700 */
     --progress-fill-hover: #193cb8;   /* blue-800 */
     --progress-marker: #2b7fff;       /* blue-500 */
+    /* Dashboard format bar: ebook, audiobook, both. Categories in the hues
+       of MediaBadge, fixed so no accent preset can match one. Measured in
+       src/theme/formatColours.test.ts. */
+    --format-ebook:              #009966;  /* emerald-600 */
+    --format-audiobook:          #432dd7;  /* indigo-700 */
+    --format-both:               #8e51ff;  /* violet-500 */
     --on-fill: #ffffff;
     --accent-fill: #007a55;  /* emerald-700 */
     --accent-fill-hover: #006045;  /* emerald-800 */
@@ -149,6 +155,9 @@
     --progress-fill: #1447e6;         /* blue-700 */
     --progress-fill-hover: #193cb8;   /* blue-800 */
     --progress-marker: #2b7fff;       /* blue-500 */
+    --format-ebook:              #00bc7d;  /* emerald-500 */
+    --format-audiobook:          #a3b3ff;  /* indigo-300 */
+    --format-both:               #7f22fe;  /* violet-600 */
     --on-fill: #ffffff;
     --accent-fill: #007a55;  /* emerald-700 */
     --accent-fill-hover: #006045;  /* emerald-800 */
@@ -280,6 +289,9 @@
   --color-progress-fill: var(--progress-fill);
   --color-progress-fill-hover: var(--progress-fill-hover);
   --color-progress-marker: var(--progress-marker);
+  --color-format-ebook: var(--format-ebook);
+  --color-format-audiobook: var(--format-audiobook);
+  --color-format-both: var(--format-both);
   --color-on-fill: var(--on-fill);
   --color-accent-fill: var(--accent-fill);
   --color-accent-fill-hover: var(--accent-fill-hover);
