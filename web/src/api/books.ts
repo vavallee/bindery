@@ -252,10 +252,31 @@ export interface BookLanguageCount {
   count: number
 }
 
+// Which metadata providers took part in a book search (#4212). Names are the
+// short provider keys ("hardcover", "openlibrary"), never URLs or errors.
+export interface SearchProviderOutcome {
+  answered: string[]
+  failed: string[]
+  // Why each failed provider dropped out, by provider key.
+  failedReasons: Record<string, SearchProviderFailureReason>
+  // Not asked because they are not configured (Hardcover without a token).
+  skipped: string[]
+}
+
+export type SearchProviderFailureReason = 'timeout' | 'rate_limited' | 'token_rejected' | 'error'
+
+
+export interface BookSearchWithOutcome {
+  results: Book[]
+  providers: SearchProviderOutcome
+}
+
 export const booksApi = {
   // Metadata search
   searchAuthors: (term: string) => request<Author[]>(`/search/author?term=${encodeURIComponent(term)}`),
   searchBooks: (term: string) => request<Book[]>(`/search/book?term=${encodeURIComponent(term)}`),
+  searchBooksWithOutcome: (term: string) =>
+    request<BookSearchWithOutcome>(`/search/book?term=${encodeURIComponent(term)}&withOutcome=1`),
   lookupISBN: (isbn: string) => request<Book>(`/book/lookup?isbn=${encodeURIComponent(isbn)}`),
   lookupASIN: (asin: string) => request<Book>(`/book/lookup?asin=${encodeURIComponent(asin)}`),
   // A Hardcover book by its slug, for a book Hardcover has that the title

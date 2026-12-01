@@ -1,7 +1,10 @@
 package metadata
 
 import (
+	"context"
+	"errors"
 	"fmt"
+	"net"
 	"strings"
 
 	"github.com/vavallee/bindery/internal/models"
@@ -132,6 +135,16 @@ type SearchOutcome struct {
 	// A provider skipped for missing credentials is NOT a failure and does
 	// not appear here.
 	FailedProviders []string
+	// Skipped names the providers that were never asked because they are not
+	// configured (no API token, for Hardcover). Search fan-outs fill it so a
+	// caller can say "not queried" instead of showing a bare empty result
+	// (#4212). Not a failure, not an answer.
+	Skipped []string
+	// FailureReasons maps each name in FailedProviders to a FailureReason
+	// category, for a caller that tells a user why a provider dropped out
+	// without relaying the error text, which can carry a request URL (#4212).
+	// Filled by the search fan-outs only; nil when nothing failed.
+	FailureReasons map[string]string
 	// Answered names the providers that returned without error, match or
 	// not, in provider order. A provider skipped for missing credentials
 	// neither failed nor answered. An importer's "no match" message names
@@ -143,6 +156,37 @@ type SearchOutcome struct {
 	// still be usable: a fan-out error is only returned to the caller when
 	// every provider failed.
 	FirstErr error
+}
+
+// Failure categories FailureReason returns. They are stable API values: the
+// book search endpoint sends them to the web UI (#4212).
+const (
+	FailureTimeout       = "timeout"
+	FailureRateLimited   = "rate_limited"
+	FailureTokenRejected = "token_rejected"
+	FailureError         = "error"
+)
+
+// FailureReason sorts a provider error into a category that is safe to show
+// any signed in user: it names what happened, never the error text, which can
+// include a request URL or the provider's own words.
+func FailureReason(err error) string {
+	var rejected *TokenRejectedError
+	if errors.As(err, &rejected) {
+		return FailureTokenRejected
+	}
+	var daily *DailyQuotaError
+	if errors.As(err, &daily) || errors.Is(err, ErrRateLimited) {
+		return FailureRateLimited
+	}
+	if errors.Is(err, context.DeadlineExceeded) {
+		return FailureTimeout
+	}
+	var netErr net.Error
+	if errors.As(err, &netErr) && netErr.Timeout() {
+		return FailureTimeout
+	}
+	return FailureError
 }
 
 // newSearchOutcome builds the outcome of a lookup that lost the providers

@@ -198,11 +198,16 @@ type SearchResult struct {
 	NZBURL      string `json:"nzbUrl"`
 	InfoURL     string `json:"infoUrl,omitempty"` // human-readable indexer detail/release page (from comments, guid-permalink, or link); never the download URL
 	Category    string `json:"category"`
-	Grabs       int    `json:"grabs"`
-	Author      string `json:"author"`
-	BookTitle   string `json:"bookTitle"`
-	Protocol    string `json:"protocol"`           // "usenet" or "torrent"
-	Language    string `json:"language,omitempty"` // ISO 639-1 from newznab:attr language (when present)
+	// Categories is every category attribute the item carried, in order.
+	// Category keeps only the last one; the non-book guard needs them all so a
+	// result filed under both a video and an audio category is not taken for
+	// audio (#4206). Not serialised.
+	Categories []string `json:"-"`
+	Grabs      int      `json:"grabs"`
+	Author     string   `json:"author"`
+	BookTitle  string   `json:"bookTitle"`
+	Protocol   string   `json:"protocol"`           // "usenet" or "torrent"
+	Language   string   `json:"language,omitempty"` // ISO 639-1 from newznab:attr language (when present)
 	// DownloadVolumeFactor is the torznab downloadvolumefactor attribute: the
 	// fraction of this release's size that counts against the user's download
 	// ratio. 0 means freeleech (costs nothing), 1 is a normal release, 0.5 is
