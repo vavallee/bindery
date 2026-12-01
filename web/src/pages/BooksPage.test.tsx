@@ -423,6 +423,21 @@ describe('BooksPage — sortable column headers', () => {
     localStorage.clear()
   })
 
+  it('offers added-date sorts and sends the sort key to the API (#4211)', async () => {
+    const sorts: (string | null)[] = []
+    server.use(
+      http.get(apiUrl('/book'), ({ request }) => {
+        sorts.push(new URL(request.url).searchParams.get('sort'))
+        return HttpResponse.json({ items: [makeBook({ id: 1, title: 'Dune' })], total: 1, limit: 50, offset: 0 })
+      }),
+    )
+    renderBooksPage()
+    fireEvent.click(await screen.findByRole('button', { name: /^Sort/ }))
+    expect(screen.getByRole('radio', { name: 'Added longest ago' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('radio', { name: 'Recently added' }))
+    await waitFor(() => expect(sorts).toContain('added-new'))
+  })
+
   it('marks every sortable header as clickable, not only the active one', async () => {
     server.use(
       http.get(apiUrl('/book'), () =>

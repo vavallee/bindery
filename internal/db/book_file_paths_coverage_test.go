@@ -209,6 +209,12 @@ func TestBookListSortOrders(t *testing.T) {
 	mk(zed.ID, "OL-SORT-1", "Apple", models.MediaTypeAudiobook, models.BookStatusWanted, "2001-01-01")
 	mk(amy.ID, "OL-SORT-2", "Banana", models.MediaTypeEbook, models.BookStatusSkipped, "2003-01-01")
 	mk(amy.ID, "OL-SORT-3", "Cherry", models.MediaTypeEbook, models.BookStatusImported, "2002-01-01")
+	// Stagger created_at so the added-* sorts have a known order (Apple oldest).
+	for fid, ts := range map[string]string{"OL-SORT-1": "2024-01-01T00:00:00Z", "OL-SORT-2": "2024-02-01T00:00:00Z", "OL-SORT-3": "2024-03-01T00:00:00Z"} {
+		if _, err := database.ExecContext(ctx, `UPDATE books SET created_at = ? WHERE foreign_id = ?`, ts, fid); err != nil {
+			t.Fatal(err)
+		}
+	}
 	// Apple stays unrated, so it sorts last in both rating orders.
 	for fid, rating := range map[string]float64{"OL-SORT-2": 4.5, "OL-SORT-3": 3.2} {
 		if _, err := database.ExecContext(ctx, `UPDATE books SET average_rating = ?, ratings_count = 10 WHERE foreign_id = ?`, rating, fid); err != nil {
@@ -229,6 +235,8 @@ func TestBookListSortOrders(t *testing.T) {
 		"status-za":   {"Apple", "Banana", "Cherry"},
 		"rating-asc":  {"Cherry", "Banana", "Apple"},
 		"rating-desc": {"Banana", "Cherry", "Apple"},
+		"added-new":   {"Cherry", "Banana", "Apple"},
+		"added-old":   {"Apple", "Banana", "Cherry"},
 		"bogus":       {"Apple", "Banana", "Cherry"},
 	}
 	for sort, want := range cases {

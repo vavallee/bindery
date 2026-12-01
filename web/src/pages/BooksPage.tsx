@@ -35,6 +35,7 @@ import CoverPlaceholder from '../components/CoverPlaceholder'
 type SortMode =
   | 'title-az' | 'title-za'
   | 'date-new' | 'date-old'
+  | 'added-new' | 'added-old'
   | 'author-az' | 'author-za'
   | 'type-az' | 'type-za'
   | 'status-az' | 'status-za'
@@ -44,7 +45,7 @@ type StatusFilter = '' | 'wanted' | 'imported' | 'skipped'
 type MediaFilter = '' | 'ebook' | 'audiobook' | 'both'
 
 const SORT_MODES: readonly SortMode[] = [
-  'title-az', 'title-za', 'date-new', 'date-old', 'author-az', 'author-za',
+  'title-az', 'title-za', 'date-new', 'date-old', 'added-new', 'added-old', 'author-az', 'author-za',
   'type-az', 'type-za', 'status-az', 'status-za', 'rating-asc', 'rating-desc',
 ]
 const STATUS_FILTERS: readonly StatusFilter[] = ['', 'wanted', 'imported', 'skipped']
@@ -420,6 +421,8 @@ export default function BooksPage() {
             { value: 'title-za' as const, label: t('books.sortTitleZA') },
             { value: 'date-new' as const, label: t('books.sortNewest') },
             { value: 'date-old' as const, label: t('books.sortOldest') },
+            { value: 'added-new' as const, label: t('books.sortAddedNew', 'Recently added') },
+            { value: 'added-old' as const, label: t('books.sortAddedOld', 'Added longest ago') },
             { value: 'author-az' as const, label: t('books.sortAuthorAZ') },
             { value: 'author-za' as const, label: t('books.sortAuthorZA') },
             // Every sort a column header can set is here too, so after a

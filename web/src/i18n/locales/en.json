@@ -830,6 +830,8 @@
     "languageUnknown": "Metadata source did not report a language for this book.",
     "sortRatingHigh": "Highest rated",
     "sortRatingLow": "Lowest rated",
+    "sortAddedNew": "Recently added",
+    "sortAddedOld": "Added longest ago",
     "sortTypeAZ": "Type A–Z",
     "sortTypeZA": "Type Z–A",
     "sortStatusAZ": "Status A–Z",
