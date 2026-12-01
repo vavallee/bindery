@@ -305,7 +305,12 @@ func TestValidate_DirMode(t *testing.T) {
 		{"valid mode", "0755", false},
 		{"valid mode without leading zero", "755", false},
 		{"go-style 0o prefix", "0o755", true},
-		{"group-write mode dropped in the umask trim", "0775", true},
+		{"inherit", "inherit", false},
+		{"inherit upper case", "INHERIT", false},
+		{"inherit padded", " inherit ", false},
+		{"group-writable 0770 not accepted", "0770", true},
+		{"group-writable 0775 not accepted", "0775", true},
+		{"world-writable 0777 not accepted", "0777", true},
 		{"unlisted octal", "0774", true},
 		{"junk", "banana", true},
 	}

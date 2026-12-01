@@ -113,6 +113,7 @@ describe('providerDisplayName', () => {
     expect(providerDisplayName('dnb')).toBe('DNB')
     expect(providerDisplayName('nb')).toBe('Nasjonalbiblioteket')
     expect(providerDisplayName('bnf')).toBe('BnF')
+    expect(providerDisplayName('ranobedb')).toBe('RanobeDB')
     expect(providerDisplayName('calibre')).toBe('Calibre')
     expect(providerDisplayName('audiobookshelf')).toBe('Audiobookshelf')
   })
