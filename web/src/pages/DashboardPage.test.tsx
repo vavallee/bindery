@@ -99,6 +99,23 @@ describe('DashboardPage', () => {
     expect(screen.queryByText('In library')).not.toBeInTheDocument()
   })
 
+  // The three format segments are categories with fixed colours of their
+  // own; the ebook one used to be the accent, which the blue preset made the
+  // same blue as "both".
+  it('colours the format bar and its legend with the fixed format colours, not the accent', async () => {
+    server.use(http.get(apiUrl('/stats/collection'), () => HttpResponse.json(populated)))
+    renderPage()
+
+    await screen.findByText('Ebook only')
+    const segments = [...screen.getByTestId('format-bar').children].map(el => el.className)
+    expect(segments).toEqual(['bg-format-ebook', 'bg-format-audiobook', 'bg-format-both'])
+    for (const label of ['Ebook only', 'Audiobook only', 'Ebook and audiobook']) {
+      const swatch = screen.getByText(label).previousElementSibling!
+      expect(swatch.className).toMatch(/\bbg-format-(ebook|audiobook|both)\b/)
+      expect(swatch.className).not.toMatch(/accent|progress|info/)
+    }
+  })
+
   it('says when loading fails and retries', async () => {
     let calls = 0
     server.use(http.get(apiUrl('/stats/collection'), () => {
