@@ -817,7 +817,7 @@ export default function AuthorDetailPage() {
     list.map(book => (
       <tr
         key={book.id}
-        className={`${selected.has(book.id) ? 'bg-success-marker/10' : 'bg-slate-100/50 dark:bg-zinc-900/50'} hover:bg-slate-200/50 dark:hover:bg-zinc-800/50 cursor-pointer`}
+        className={`${selected.has(book.id) ? 'bg-row-selected' : 'bg-slate-100/50 dark:bg-zinc-900/50'} hover:bg-slate-200/50 dark:hover:bg-zinc-800/50 cursor-pointer`}
         // Client-side, matching the <Link> in this same row. The row used to do
         // a full page reload while the link inside it routed client-side, so
         // one row had two different navigation behaviours.
@@ -1563,7 +1563,7 @@ export default function AuthorDetailPage() {
                       to="/series"
                       state={{ seriesId: group.seriesId }}
                       title={t('authorDetail.openSeries', 'Open this series on the Series page')}
-                      className="hover:underline hover:text-success"
+                      className="hover:underline hover:text-accent-text"
                     >
                       {group.title}
                     </Link>
