@@ -421,8 +421,9 @@ export default function BooksPage() {
             { value: 'title-za' as const, label: t('books.sortTitleZA') },
             { value: 'date-new' as const, label: t('books.sortNewest') },
             { value: 'date-old' as const, label: t('books.sortOldest') },
-            { value: 'added-new' as const, label: t('books.sortAddedNew', 'Recently added') },
-            { value: 'added-old' as const, label: t('books.sortAddedOld', 'Added longest ago') },
+            // The Author page's keys, so both pages label these sorts the same way.
+            { value: 'added-new' as const, label: t('authorDetail.filters.sortAddedNew', 'Added, newest') },
+            { value: 'added-old' as const, label: t('authorDetail.filters.sortAddedOld', 'Added, oldest') },
             { value: 'author-az' as const, label: t('books.sortAuthorAZ') },
             { value: 'author-za' as const, label: t('books.sortAuthorZA') },
             // Every sort a column header can set is here too, so after a

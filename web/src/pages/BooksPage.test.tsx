@@ -433,8 +433,8 @@ describe('BooksPage — sortable column headers', () => {
     )
     renderBooksPage()
     fireEvent.click(await screen.findByRole('button', { name: /^Sort/ }))
-    expect(screen.getByRole('radio', { name: 'Added longest ago' })).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('radio', { name: 'Recently added' }))
+    expect(screen.getByRole('radio', { name: 'Added, oldest' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('radio', { name: 'Added, newest' }))
     await waitFor(() => expect(sorts).toContain('added-new'))
   })
 
