@@ -150,7 +150,11 @@ describe('tokens on the backgrounds the source puts them on', () => {
       if (/\.test\.tsx?$/.test(file)) continue
       for (const [, str] of source.matchAll(/["'`]([^"'`]*\btext-(?:fg-muted|accent-text)\b[^"'`]*)["'`]/g)) {
         const classes = str.split(/\s+/)
-        const tokenName = classes.find(c => c === 'text-fg-muted' || c === 'text-accent-text')!.slice(5) as Token
+        // A link's hover colour (hover:text-accent-text) is measured like a
+        // resting one: it sits on the same background.
+        const tokenClass = classes.find(c => /^(?:[a-z-]+:)*text-(?:fg-muted|accent-text)$/.test(c))
+        if (!tokenClass) continue
+        const tokenName = tokenClass.replace(/^(?:[a-z-]+:)*text-/, '') as Token
         for (const theme of ['light', 'dark'] as const) {
           const { bg: bgPattern, text: textPattern } = theme === 'dark' ? CLASSES.dark : CLASSES.light
           const ownBg = classes.find(c => bgPattern.test(c.split('/')[0]))
@@ -661,15 +665,19 @@ describe('status colour tokens (#3994)', () => {
   // matching a family. So the family names come from one list, every token
   // class in the source has to be recognised, each family has to be measured at
   // least this many times, and so does the total. The floors sit just under the
-  // counts today (1760 pairs, 148 hover, 76 with a hover text colour); they rise when a family gains users and
-  // never need to fall.
+  // counts today (1844 pairs, 112 hover, 40 with a hover text colour); they rise
+  // when a family gains users, and fall only when users move on purpose. They
+  // fell once: the link hovers that were hover:text-success, and the text links
+  // that were text-link, moved to the accent (accentRoles.test.ts), whose
+  // text-accent-text is measured by the first scan in this file. text-link has
+  // no users left, so it has no floor; the scan still recognises it.
   const TEXT_FAMILIES = ['danger', 'warning', 'success', 'info', 'progress', 'caution', 'link'] as const
   const FAMILY_FLOOR: Record<string, number> = {
-    danger: 725, warning: 510, success: 210, info: 70, progress: 19, caution: 3, link: 11, 'on-fill': 185,
+    danger: 725, warning: 510, success: 210, info: 70, progress: 19, caution: 3, 'on-fill': 185,
   }
   const TOTAL_FLOOR = 1750
-  const HOVER_FLOOR = 145
-  const HOVER_TEXT_FLOOR = 74
+  const HOVER_FLOOR = 110
+  const HOVER_TEXT_FLOOR = 38
   const TEXT_RE = new RegExp(`^(?:hover:)?text-(?:(?:${TEXT_FAMILIES.join('|')})(?:-strong)?|on-fill)$`)
   const TEXT_IN_STRING = new RegExp(`\\b(?:hover:)?text-(?:${[...TEXT_FAMILIES, 'on-fill'].join('|')})`)
   const familyOf = (textClass: string) => textClass.replace(/^hover:/, '').replace(/^text-/, '').replace(/-strong$/, '')
