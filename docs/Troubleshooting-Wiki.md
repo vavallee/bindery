@@ -131,8 +131,53 @@ and three more:
   A release that names the subtitle too (`Prelude to Foundation`) is not a main
   title only release.
 - A subtitle that only numbers the book as the first (`Dune: Part One`, `Foo:
-  I`, `Foo: 1`) is exempt, because releases drop such a subtitle as a matter of
-  course.
+  I`, `Foo: 1`, `Wayward Pines: osa I`) is exempt, because releases drop such a
+  subtitle as a matter of course. The exception is a release that names a later
+  number right after the main title (`[Wayward Pines 02]`), which is dropped
+  with `release names a different series number after this title`. A count
+  such as `2 of 3` is not a number here.
+- A main title only release that also names another of the author's library
+  books is dropped with `release carries only the main title, and names another
+  of the author's books`, wherever that title sits (`Mercy Kill Star Wars
+  X-Wing` for `X-Wing: Iron Fist` with `Mercy Kill` in your library). A library
+  title counts only when it has a word of its own beyond the wanted title, its
+  main title and its series, and that word is not a number, a volume word, an
+  edition word or the author's name. So `Mistborn 1`, `Overlord, Vol. 1`,
+  `Star Wars: X-Wing` and `Star Wars: Fate of the Jedi` are the wanted book's
+  series written another way and never count. A series number in the library
+  title is ignored, so `Fate of the Jedi 6: Vortex` matches
+  `Fate of the Jedi - Vortex`. The series in brackets does not hide the name after it:
+  `Will Wight - [Cradle 05] - Ghostwater (epub)` is dropped for `Cradle:
+  Wintersteel` with `Cradle: Ghostwater` in your library. One word library
+  titles never count, and neither does a library title used as a series label
+  in the release (its own words inside brackets, or followed by a number:
+  `(X-Wing Rogue Squadron)`, `Rogue Squadron 6`). The rule is off for a
+  wanted omnibus, whose releases list the books it holds: a wanted title that
+  names a set (`Mistborn: The Original Trilogy`, `The Expanse: Books 1-3`), a
+  stored position that is a range (`1-3`), and a release that is several
+  books. A release is several books when it carries a range right after the
+  main title that holds the stored position (`[Cradle 07-09]` for book 8) or
+  when nothing is stored, a pack marker (`Books 1-3`, `Omnibus`), or when it
+  lists two or more of your library books as items of a list (`Cradle -
+  Unsouled, Soulsmith, Blackflame`, also with `&` or `and`) and the wanted
+  book has no single stored position. With one stored position, a range or a
+  list that leaves the wanted book out is still dropped (`[Cradle 01-03] -
+  Unsouled, Soulsmith, Blackflame` for book 8), and a second book named only
+  in brackets or as one stray word does not count. Shapes this does not read,
+  so such a release is still kept: a library title that puts the series after
+  the name (`Vortex (Star Wars: Fate of the Jedi, #6)`), one that names only
+  the franchise (`Star Wars: Vortex`), one whose own word is already a main
+  title word (`Wayward Pines: Wayward`), and a release that writes a one word
+  title before the main title (`Vortex (Fate of the Jedi 6)`).
+- With a known series position, a decimal series number right after the main
+  title that is not this book (`[A Thousand Li 03.5]` for book 4) is dropped
+  with `release names a different series number after this title`. A calibre
+  style `08.0` reads as 8, so it is kept for book 8. Dates (`12.05.2014`) and
+  sizes (`1.5 GB`) are not read. A range on its own after the main title is
+  kept, since it is as often an audiobook's tracks (`The Hobbit 02-24 (mp3)`,
+  `Discworld 1-24 MP3`); it counts only beside another library book, as
+  above. Part, disc and episode ranges (`Part 1-2`) and dates are not read as
+  ranges.
 - A main title only release is dropped with `release carries only the main
   title, but this book is a later entry or the main title is another of the
   author's books` in two cases, both positive evidence: the main title is itself
