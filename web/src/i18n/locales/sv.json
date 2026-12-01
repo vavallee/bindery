@@ -1608,6 +1608,7 @@
     "providerFailedTimeout": "{{provider}} svarade inte i tid.",
     "providerFailedRateLimited": "{{provider}} begränsar förfrågningar just nu.",
     "providerFailedTokenRejected": "{{provider}} avvisade API-token.",
+    "providerFailedTokenRejectedAdmin": "{{provider}} avvisade API-token (Inställningar, API-nycklar).",
     "providerFailed": "{{provider}} kunde inte sökas den här gången.",
     "selectAuthor": "Välj {{name}}",
     "searching": "Söker…",

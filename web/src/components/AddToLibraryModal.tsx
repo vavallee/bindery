@@ -89,7 +89,7 @@ function providerNoteLines(
     switch (outcome.failedReasons?.[p]) {
       case 'timeout': lines.push(t('addToLibrary.providerFailedTimeout', { provider })); break
       case 'rate_limited': lines.push(t('addToLibrary.providerFailedRateLimited', { provider })); break
-      case 'token_rejected': lines.push(t('addToLibrary.providerFailedTokenRejected', { provider })); break
+      case 'token_rejected': lines.push(t(isAdmin ? 'addToLibrary.providerFailedTokenRejectedAdmin' : 'addToLibrary.providerFailedTokenRejected', { provider })); break
       default: lines.push(t('addToLibrary.providerFailed', { provider }))
     }
   }

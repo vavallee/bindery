@@ -2424,6 +2424,7 @@
     "providerFailedTimeout": "{{provider}} svarte ikke i tide.",
     "providerFailedRateLimited": "{{provider}} begrenser forespørsler akkurat nå.",
     "providerFailedTokenRejected": "{{provider}} avviste API-tokenet.",
+    "providerFailedTokenRejectedAdmin": "{{provider}} avviste API-tokenet (Innstillinger, API-nøkler).",
     "providerFailed": "{{provider}} kunne ikke søkes i denne gangen.",
     "selectAuthor": "Velg {{name}}",
     "searching": "Søker…",

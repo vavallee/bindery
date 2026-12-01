@@ -2868,6 +2868,7 @@
     "providerFailedTimeout": "{{provider}} did not answer in time.",
     "providerFailedRateLimited": "{{provider}} is rate limited right now.",
     "providerFailedTokenRejected": "{{provider}} rejected the API token.",
+    "providerFailedTokenRejectedAdmin": "{{provider}} rejected the API token (Settings, API Keys).",
     "providerFailed": "{{provider}} could not be searched this time.",
     "selectAuthor": "Select {{name}}",
     "searching": "Searching…",

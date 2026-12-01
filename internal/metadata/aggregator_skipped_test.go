@@ -52,6 +52,24 @@ func TestSearchAuthorsWithOutcome_RecordsSkippedAndReason(t *testing.T) {
 	}
 }
 
+// opaqueTimeoutErr times out but says so only through net.Error, so a match
+// on the error text would miss it.
+type opaqueTimeoutErr struct{}
+
+func (opaqueTimeoutErr) Error() string   { return "x" }
+func (opaqueTimeoutErr) Timeout() bool   { return true }
+func (opaqueTimeoutErr) Temporary() bool { return false }
+
+// errorWithText wraps cause behind text of its own, so only the error chain
+// links the two.
+type errorWithText struct {
+	text  string
+	cause error
+}
+
+func (e *errorWithText) Error() string { return e.text }
+func (e *errorWithText) Unwrap() error { return e.cause }
+
 type timeoutNetErr struct{}
 
 func (timeoutNetErr) Error() string   { return "i/o timeout" }
@@ -70,6 +88,16 @@ func TestFailureReason(t *testing.T) {
 		{"daily quota", fmt.Errorf("search: %w", &DailyQuotaError{ResetAt: time.Now()}), FailureRateLimited},
 		{"token rejected", fmt.Errorf("search: %w", &TokenRejectedError{Provider: "Hardcover", Cause: errors.New("401")}), FailureTokenRejected},
 		{"other", errors.New("boom"), FailureError},
+		// None of these texts say deadline, timeout or rate limited, so each
+		// one passes only through errors.Is or errors.As.
+		{"opaque net timeout", &errorWithText{"x", opaqueTimeoutErr{}}, FailureTimeout},
+		{"opaque deadline", &errorWithText{"x", context.DeadlineExceeded}, FailureTimeout},
+		{"opaque rate limit", &errorWithText{"x", ErrRateLimited}, FailureRateLimited},
+		{"opaque daily quota", &errorWithText{"x", &DailyQuotaError{}}, FailureRateLimited},
+		{"opaque token rejected", &errorWithText{"x", &TokenRejectedError{}}, FailureTokenRejected},
+		// And the words alone, with no matching error in the chain, decide
+		// nothing.
+		{"words only", errors.New("deadline exceeded: timeout, rate limited, token rejected"), FailureError},
 	}
 	for _, tc := range cases {
 		if got := FailureReason(tc.err); got != tc.want {

@@ -37,6 +37,7 @@ vi.mock('react-i18next', () => ({
         'addToLibrary.providerFailedTimeout': '{{provider}} did not answer in time.',
         'addToLibrary.providerFailedRateLimited': '{{provider}} is rate limited right now.',
         'addToLibrary.providerFailedTokenRejected': '{{provider}} rejected the API token.',
+        'addToLibrary.providerFailedTokenRejectedAdmin': '{{provider}} rejected the API token (Settings, API Keys).',
         'addToLibrary.providerFailed': '{{provider}} could not be searched this time.',
         'addToLibrary.partialError': 'Some results could not be loaded: {{error}}',
         'addToLibrary.showHiddenResults': 'Show {{count}} hidden results',
@@ -1059,8 +1060,21 @@ describe('AddToLibraryModal - providers not used by the search (#4212)', () => {
     const note = await screen.findByTestId('provider-note')
     expect(within(note).getByText('Hardcover did not answer in time.')).toBeInTheDocument()
     expect(within(note).getByText('DNB is rate limited right now.')).toBeInTheDocument()
-    expect(within(note).getByText('Google Books rejected the API token.')).toBeInTheDocument()
+    expect(within(note).getByText('Google Books rejected the API token (Settings, API Keys).')).toBeInTheDocument()
     expect(within(note).getByText('BnF could not be searched this time.')).toBeInTheDocument()
+  })
+
+  it('points only an admin at Settings for a rejected token', async () => {
+    authState.admin = false
+    await run(outcome({ failed: ['hardcover'], failedReasons: { hardcover: 'token_rejected' } }))
+    const note = await screen.findByTestId('provider-note')
+    expect(note).toHaveTextContent('Hardcover rejected the API token.')
+    expect(note).not.toHaveTextContent('Settings')
+  })
+
+  it('names RanobeDB by its display name', async () => {
+    await run(outcome({ failed: ['ranobedb'], failedReasons: { ranobedb: 'error' } }))
+    expect(await screen.findByTestId('provider-note')).toHaveTextContent('RanobeDB could not be searched this time.')
   })
 
   it('keeps the plain message when every provider answered', async () => {
