@@ -129,6 +129,28 @@ describe('DashboardPage', () => {
     }
   })
 
+  // Other pages name themselves in the tab ("Authors · Bindery"); the
+  // Dashboard left it at "Bindery".
+  it('names itself in the document title and gives it back on leaving', async () => {
+    server.use(http.get(apiUrl('/stats/collection'), () => HttpResponse.json(populated)))
+    const view = renderPage()
+    await screen.findByText('In library')
+    expect(document.title).toBe('Dashboard · Bindery')
+    view.unmount()
+    expect(document.title).toBe('Bindery')
+  })
+
+  // "View all" is a link, so it takes the accent link colour like the
+  // others, not the fixed link blue that ignored the accent preset.
+  it('draws View all in the accent link colour', async () => {
+    server.use(http.get(apiUrl('/stats/collection'), () => HttpResponse.json(populated)))
+    renderPage()
+    const viewAll = await screen.findByRole('link', { name: 'View all' })
+    expect(viewAll).toHaveAttribute('href', '/books?status=imported')
+    expect(viewAll.className).toContain('text-accent-text')
+    expect(viewAll.className).not.toMatch(/\btext-link\b/)
+  })
+
   it('says when loading fails and retries', async () => {
     let calls = 0
     server.use(http.get(apiUrl('/stats/collection'), () => {
