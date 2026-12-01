@@ -712,7 +712,7 @@ export function GeneralSettings({ sections, onNavigate }: GeneralSettingsProps) 
                   {t('settings.general.extractZip', 'Extract ZIP archives of usenet downloads')}
                 </span>
                 <span className="block text-xs text-fg-muted">
-                  {t('settings.general.extractZipHint', 'When a SABnzbd or NZBGet job holds only a .zip, unpack it in place and import the book inside. Bindery only does this inside its own download folders, never for torrents, and skips password protected files and anything unusually large. RAR and 7z are not unpacked here: the download client or an unpacker such as unpackerr has to do that. Off by default.')}
+                  {t('settings.general.extractZipHint', 'When a SABnzbd or NZBGet job holds only a .zip, unpack it in place and import the book inside. Bindery only does this inside its own download folders, never for torrents, and skips password protected files and anything unusually large. RAR and 7z are not unpacked here: the download client or an unpacker such as unpackerr has to do that. Off by default: turn it on to let Bindery unpack zips.')}
                 </span>
               </span>
             </label>
