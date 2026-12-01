@@ -115,7 +115,10 @@ export default function YearRecap() {
   }, [made, revealPreview])
 
   const createImage = async () => {
-    if (!data) return
+    // The button stays focusable while an image is being made (aria-disabled,
+    // not disabled, which would drop focus to the page), so a second press
+    // is ignored here.
+    if (!data || creating) return
     const run = generation.current
     const current = () => generation.current === run
     setCreating(true)
@@ -153,12 +156,15 @@ export default function YearRecap() {
     if (!image) return
     const name = `bindery-${image.year}.png`
     // toBlob answers later. If the year changed (or the card went away) in
-    // the meantime, its answer belongs to an image no longer on show, and an
-    // error from it would land under the wrong year.
+    // the meantime, a failure belongs to an image no longer on show and its
+    // error would land under the wrong year, so only that is dropped. A good
+    // blob still saves, under the name of the year it was made for.
     const run = generation.current
     image.canvas.toBlob(blob => {
-      if (generation.current !== run) return
-      if (!blob) { setImageError(true); return }
+      if (!blob) {
+        if (generation.current === run) setImageError(true)
+        return
+      }
       const url = URL.createObjectURL(blob)
       const a = document.createElement('a')
       a.href = url
@@ -272,9 +278,9 @@ export default function YearRecap() {
             <button
               key="create"
               type="button"
-              className={`${preview ? btn.secondary : btn.primary} ${btnSize.md}`}
+              className={`${preview ? btn.secondary : btn.primary} ${btnSize.md} aria-disabled:opacity-50 aria-disabled:cursor-not-allowed`}
               onClick={createImage}
-              disabled={creating}
+              aria-disabled={creating || undefined}
             >
               {creating ? t('dashboard.year.creating') : preview ? t('dashboard.year.regenerate') : t('dashboard.year.create')}
             </button>
