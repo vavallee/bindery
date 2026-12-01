@@ -144,9 +144,18 @@ and three more:
   main title and its series, and that word is not a number, a volume word, an
   edition word or the author's name. So `Mistborn 1`, `Overlord, Vol. 1`,
   `Star Wars: X-Wing` and `Star Wars: Fate of the Jedi` are the wanted book's
-  series written another way and never count. One word library titles never
-  count, and neither does a library title used as a series label in the
-  release (in brackets, or followed by a number).
+  series written another way and never count. A series number in the library
+  title is ignored, so `Fate of the Jedi 6: Vortex` matches
+  `Fate of the Jedi - Vortex`. The series in brackets does not hide the name after it:
+  `Will Wight - [Cradle 05] - Ghostwater (epub)` is dropped for `Cradle:
+  Wintersteel` with `Cradle: Ghostwater` in your library. One word library
+  titles never count, and neither does a library title used as a series label
+  in the release (its own words inside brackets, or followed by a number:
+  `(X-Wing Rogue Squadron)`, `Rogue Squadron 6`). Shapes this does not read,
+  so such a release is still kept: a library title that puts the series after
+  the name (`Vortex (Star Wars: Fate of the Jedi, #6)`), one that names only
+  the franchise (`Star Wars: Vortex`), and one whose own word is already a main
+  title word (`Wayward Pines: Wayward`).
 - With a known series position, a decimal series number right after the main
   title that is not this book (`[A Thousand Li 03.5]` for book 4) is dropped
   with `release names a different series number after this title`. A calibre

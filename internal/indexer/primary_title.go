@@ -81,11 +81,13 @@ type subtitleInfo struct {
 }
 
 // siblingPhrase is one way a release names another of the author's library
-// books: its identity words, and the ASCII words among them for a cheap
+// books: its identity words, how many of them lead with the part it shares
+// with the wanted title or series, and the ASCII words among them for a cheap
 // pre-check before the phrase match.
 type siblingPhrase struct {
-	ident []string
-	words []string
+	ident  []string
+	shared int
+	words  []string
 }
 
 func newSubtitleInfo(title string) subtitleInfo {
@@ -137,13 +139,14 @@ func (si subtitleInfo) withLibrary(otherTitles []string, shared ...[]string) sub
 	si.siblings = nil
 	for _, raw := range otherTitles {
 		cleaned := newznab.StripFormatQualifiers(newznab.NormalizeQueryTitle(raw))
-		if isSetTitle(cleaned) {
+		// "Fate of the Jedi, Book 6: Vortex" numbers one book; isSetTitle
+		// reads "Book 6" as a set, so only the rest of the title is checked.
+		if isSetTitle(oneBookNumberRe.ReplaceAllString(cleaned, " ")) {
 			continue
 		}
-		for _, p := range si.siblingPhrases(titleIdentityKeywords(cleaned), shared) {
-			sp := siblingPhrase{ident: p}
-			for _, w := range p {
-				if isASCII(w) && !isAllDigits(w) && !newznab.IsVolumeMarker(w) {
+		for _, sp := range si.siblingPhrases(titleIdentityKeywords(cleaned), shared) {
+			for _, w := range sp.ident {
+				if isASCII(w) && !newznab.IsVolumeMarker(w) {
 					sp.words = append(sp.words, w)
 				}
 			}
@@ -171,8 +174,10 @@ func (si subtitleInfo) withLibrary(otherTitles []string, shared ...[]string) sub
 // Mercy Kill"), since releases put the series name before or after it. A
 // title with no shared part needs two identity words and is matched whole,
 // so a one word title ("Wayward", "Vortex") cannot match the ordinary words
-// of every release.
-func (si subtitleInfo) siblingPhrases(ident []string, shared [][]string) [][]string {
+// of every release. The phrases leave out series numbers and the volume word
+// before one, so "Fate of the Jedi 6: Vortex" matches "Fate of the Jedi -
+// Vortex" as well as "Fate of the Jedi 06 - Vortex".
+func (si subtitleInfo) siblingPhrases(ident []string, shared [][]string) []siblingPhrase {
 	if len(ident) < 2 {
 		return nil
 	}
@@ -211,11 +216,37 @@ func (si subtitleInfo) siblingPhrases(ident []string, shared [][]string) [][]str
 		return nil
 	}
 	if end < 0 {
-		return [][]string{ident}
+		if p := withoutSeriesNumbers(ident); len(p) >= 2 {
+			return []siblingPhrase{{ident: p}}
+		}
+		return nil
 	}
-	out := [][]string{ident[start:]}
-	if len(rest) >= 2 {
-		out = append(out, rest)
+	head := withoutSeriesNumbers(ident[start:end])
+	tail := withoutSeriesNumbers(rest)
+	out := []siblingPhrase{{ident: append(slices.Clip(head), tail...), shared: len(head)}}
+	if len(tail) >= 2 {
+		out = append(out, siblingPhrase{ident: tail})
+	}
+	return out
+}
+
+// oneBookNumberRe finds a singular "Book 6" in a library title, which numbers
+// one book and does not make the title a set.
+var oneBookNumberRe = regexp.MustCompile(`(?i)\bbook\s+\d+\b`)
+
+// withoutSeriesNumbers returns words without their series numbers: digits,
+// roman numerals, and a volume word standing before one ("Book 6").
+func withoutSeriesNumbers(words []string) []string {
+	out := make([]string, 0, len(words))
+	for i, w := range words {
+		if isAllDigits(w) || isRomanWord(w) {
+			continue
+		}
+		if i+1 < len(words) && (seriesNumberMarkers[w] || newznab.IsVolumeMarker(w)) &&
+			(isAllDigits(words[i+1]) || isRomanWord(words[i+1])) {
+			continue
+		}
+		out = append(out, w)
 	}
 	return out
 }
@@ -272,8 +303,46 @@ func (si subtitleInfo) namesSibling(raw, identity string) bool {
 		for _, loc := range phraseRegex(sp.ident).FindAllStringIndex(haystack, -1) {
 			start := len(strings.Fields(haystack[:loc[0]]))
 			end := len(strings.Fields(haystack[:loc[1]]))
-			if !seriesLabel(toks, start, end) {
+			if !siblingIsLabel(toks, haystack, loc, start, end, sp) {
 				return true
+			}
+		}
+	}
+	return false
+}
+
+// siblingIsLabel reports whether the sibling phrase sp, found at
+// toks[start:end] (haystack bytes loc), is only a series label. It is judged
+// on the sibling's own words, after any part it shares with the wanted title
+// or series: they are a label when they sit inside a bracket that is still
+// open ("(Rogue Squadron 6)", "(X-Wing Rogue Squadron)") or when seriesLabel
+// reads them as one ("X-Wing Rogue Squadron 6"). A bracket that holds only the
+// shared series does not make the name after it a label: "[Cradle 05] -
+// Ghostwater" and "[Fate of the Jedi] - Vortex" name the book Ghostwater and
+// the book Vortex.
+func siblingIsLabel(toks []relTok, haystack string, loc []int, start, end int, sp siblingPhrase) bool {
+	ownStart := start
+	if sp.shared > 0 && sp.shared < len(sp.ident) {
+		match := haystack[loc[0]:loc[1]]
+		if own := phraseRegex(sp.ident[sp.shared:]).FindAllStringIndex(match, -1); len(own) > 0 {
+			ownStart = len(strings.Fields(haystack[:loc[0]+own[len(own)-1][0]]))
+		}
+	}
+	return insideBracket(toks, ownStart) || seriesLabel(toks, ownStart, end)
+}
+
+// insideBracket reports whether toks[i] sits inside a bracket opened before it
+// and not yet closed: the nearest bracket in the separators at or before it is
+// an opening one.
+func insideBracket(toks []relTok, i int) bool {
+	for ; i >= 0 && i < len(toks); i-- {
+		sep := []rune(toks[i].sep)
+		for k := len(sep) - 1; k >= 0; k-- {
+			switch sep[k] {
+			case '(', '[', '{':
+				return true
+			case ')', ']', '}':
+				return false
 			}
 		}
 	}

@@ -176,6 +176,46 @@ var colonSiblingCases = []colonSiblingCase{
 		"Aaron Allston - X-Wing - Mercy Kill 2012 (epub)",
 		bookContext{otherTitles: []string{"Mercy Kill"}}, false},
 
+	// The series in brackets and the sibling's name outside them, the commonest
+	// release shape.
+	{"bracket: series number in brackets, sibling after", "Cradle: Wintersteel", "Will Wight",
+		"Will Wight - [Cradle 05] - Ghostwater (epub)",
+		bookContext{otherTitles: []string{"Cradle: Ghostwater"}}, false},
+	{"bracket: series in brackets, sibling after", "Fate of the Jedi: Abyss", "Troy Denning",
+		"Troy Denning - [Fate of the Jedi] - Vortex (epub)",
+		bookContext{otherTitles: []string{"Fate of the Jedi: Vortex"}}, false},
+	{"bracket: series and number in brackets, sibling after", "Fate of the Jedi: Abyss", "Troy Denning",
+		"[Fate of the Jedi 06] - Vortex",
+		bookContext{otherTitles: []string{"Fate of the Jedi: Vortex"}}, false},
+	{"bracket: sibling's own words inside the bracket are a label", "X-Wing: Iron Fist", "Aaron Allston",
+		"Aaron Allston - Star Wars (X-Wing Rogue Squadron) (epub)",
+		bookContext{otherTitles: []string{"X-Wing: Rogue Squadron"}}, true},
+	{"bracket: own release with the series in brackets", "Cradle: Wintersteel", "Will Wight",
+		"Will Wight - [Cradle 08] (epub)",
+		bookContext{seriesTitle: "Cradle", seriesPosition: "8", otherTitles: []string{"Cradle: Ghostwater"}}, true},
+
+	// Library titles that carry a series number.
+	{"numbered library title: number before the sibling's name", "Fate of the Jedi: Abyss", "Troy Denning",
+		"Star Wars - Fate of the Jedi - Vortex by Troy Denning",
+		bookContext{otherTitles: []string{"Fate of the Jedi 6: Vortex"}}, false},
+	{"numbered library title: volume word and number", "Fate of the Jedi: Abyss", "Troy Denning",
+		"Troy Denning - [Fate of the Jedi 06] - Vortex (epub)",
+		bookContext{otherTitles: []string{"Fate of the Jedi, Book 6: Vortex"}}, false},
+	{"numbered library title: the wanted book itself", "Cradle: Wintersteel", "Will Wight",
+		"Will Wight - Cradle 8 (epub)",
+		bookContext{otherTitles: []string{"Cradle 8: Wintersteel", "Cradle Book 8"}}, true},
+
+	// Known limits: shapes the sibling rule does not read, kept as on main.
+	{"known limit: sibling stored with the series in brackets after it", "Fate of the Jedi: Abyss", "Troy Denning",
+		"Star Wars - Fate of the Jedi - Vortex by Troy Denning",
+		bookContext{otherTitles: []string{"Vortex (Star Wars: Fate of the Jedi, #6)"}}, true},
+	{"known limit: sibling stored with the franchise only", "Fate of the Jedi: Abyss", "Troy Denning",
+		"Star Wars - Fate of the Jedi - Vortex by Troy Denning",
+		bookContext{otherTitles: []string{"Star Wars: Vortex"}}, true},
+	{"known limit: sibling's own word is a main title word", "Wayward Pines: osa I", "Blake Crouch",
+		"Blake Crouch - Wayward Pines - Wayward (epub)",
+		bookContext{otherTitles: []string{"Wayward Pines: Wayward"}}, true},
+
 	// Controls kept from the first version of this fix.
 	{"control: own release", "Fate of the Jedi: Abyss", "Troy Denning",
 		"Star Wars - Fate of the Jedi - Abyss by Troy Denning",
