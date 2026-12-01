@@ -2,6 +2,7 @@ package indexer
 
 import (
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -68,6 +69,23 @@ type subtitleInfo struct {
 	// authorSets are the author token sets of the search, whose words are
 	// release furniture after the main title.
 	authorSets [][]string
+	// seriesIdent are the identity words of the book's primary series title.
+	seriesIdent []string
+	// mainTail are the words that end the main title but are too short to be
+	// identity words ("li" in "A Thousand Li"). The phrase match ends before
+	// them, so the number readers skip them (see locateMain).
+	mainTail []string
+	// siblings are the phrases that name another of the author's library
+	// books (#4230), see withLibrary.
+	siblings []siblingPhrase
+}
+
+// siblingPhrase is one way a release names another of the author's library
+// books: its identity words, and the ASCII words among them for a cheap
+// pre-check before the phrase match.
+type siblingPhrase struct {
+	ident []string
+	words []string
 }
 
 func newSubtitleInfo(title string) subtitleInfo {
@@ -81,6 +99,14 @@ func newSubtitleInfo(title string) subtitleInfo {
 	}
 	si := subtitleInfo{has: true, ident: titleIdentityKeywords(sub), known: map[string]bool{}}
 	si.addKnown(sub)
+	mainToks := strings.Fields(NormalizeRelease(title[:i]))
+	j := len(mainToks)
+	for j > 0 && !isAllDigits(mainToks[j-1]) && len(newznab.SigWords(mainToks[j-1])) == 0 {
+		j--
+	}
+	if j > 0 {
+		si.mainTail = mainToks[j:]
+	}
 	si.n, si.seriesLike = seriesLikeSubtitle(sub)
 	return si
 }
@@ -94,7 +120,182 @@ func (si subtitleInfo) withContext(authorSets [][]string, seriesTitle string) su
 	}
 	si.authorSets = authorSets
 	si.addKnown(seriesTitle)
+	si.seriesIdent = titleIdentityKeywords(newznab.StripFormatQualifiers(newznab.NormalizeQueryTitle(seriesTitle)))
 	return si
+}
+
+// withLibrary records which of the author's other library titles name a
+// different book, for the main title only reading (#4230). shared are the
+// identity word lists of the wanted title's readings (full, main, series
+// position); the series title is added from withContext. Call it after
+// withContext.
+func (si subtitleInfo) withLibrary(otherTitles []string, shared ...[]string) subtitleInfo {
+	if !si.has || len(otherTitles) == 0 {
+		return si
+	}
+	shared = append(slices.Clip(shared), si.seriesIdent)
+	si.siblings = nil
+	for _, raw := range otherTitles {
+		cleaned := newznab.StripFormatQualifiers(newznab.NormalizeQueryTitle(raw))
+		if isSetTitle(cleaned) {
+			continue
+		}
+		for _, p := range si.siblingPhrases(titleIdentityKeywords(cleaned), shared) {
+			sp := siblingPhrase{ident: p}
+			for _, w := range p {
+				if isASCII(w) && !isAllDigits(w) && !newznab.IsVolumeMarker(w) {
+					sp.words = append(sp.words, w)
+				}
+			}
+			si.siblings = append(si.siblings, sp)
+		}
+	}
+	return si
+}
+
+// siblingPhrases returns the phrases by which a release names the library
+// title ident as a book other than the wanted one, or nil when it does not
+// name one. A library title names a different book only when it carries a
+// word of its own: one that is not part of the wanted title, its main title
+// or its series, and is not release furniture (a number, a volume marker, an
+// edition or format word, the author's name; see furnitureAfterMainTitle).
+//
+// When the library title contains a reading of the wanted title or the series
+// ("Star Wars: Fate of the Jedi: Vortex"), only the words after it count. The
+// words before it are a franchise or series label ("Star Wars: Fate of the
+// Jedi", "Star Wars: X-Wing"), and "Mistborn 1", "Overlord, Vol. 1" and
+// "Cradle 8" have nothing after it but a number: all of these are the wanted
+// book's own series written another way, not another book. Such a title is
+// then matched from the shared part on ("Fate of the Jedi Vortex"), and by its
+// own part alone when that has two or more words ("Mercy Kill" from "X-Wing:
+// Mercy Kill"), since releases put the series name before or after it. A
+// title with no shared part needs two identity words and is matched whole,
+// so a one word title ("Wayward", "Vortex") cannot match the ordinary words
+// of every release.
+func (si subtitleInfo) siblingPhrases(ident []string, shared [][]string) [][]string {
+	if len(ident) < 2 {
+		return nil
+	}
+	joined := strings.Join(ident, " ")
+	start, end := -1, -1
+	sharedWords := map[string]bool{}
+	for _, s := range shared {
+		if len(s) == 0 {
+			continue
+		}
+		for _, w := range s {
+			sharedWords[w] = true
+		}
+		for _, loc := range phraseRegex(s).FindAllStringIndex(joined, -1) {
+			if e := len(strings.Fields(joined[:loc[1]])); e > end {
+				start, end = len(strings.Fields(joined[:loc[0]])), e
+			}
+		}
+	}
+	rest := ident
+	if end >= 0 {
+		rest = ident[end:]
+	}
+	if end >= 0 && isEditionSuffix(rest) {
+		// "Mistborn: Tenth Anniversary Edition" is the same book.
+		return nil
+	}
+	own := false
+	for _, w := range rest {
+		if !sharedWords[w] && !si.furnitureAfterMainTitle(w) && !isRomanWord(w) {
+			own = true
+			break
+		}
+	}
+	if !own {
+		return nil
+	}
+	if end < 0 {
+		return [][]string{ident}
+	}
+	out := [][]string{ident[start:]}
+	if len(rest) >= 2 {
+		out = append(out, rest)
+	}
+	return out
+}
+
+// isRomanWord reports whether a lowercase identity word is a roman numeral of
+// 1 to 30 ("iii", "xii"), a series number and not a title word.
+func isRomanWord(w string) bool {
+	u := strings.ToUpper(w)
+	if !romanRe.MatchString(u) {
+		return false
+	}
+	v := romanValue(u)
+	return v >= 1 && v <= 30
+}
+
+// namesSibling reports whether the release raw names another of the author's
+// library books (see withLibrary). identity is the release's identity words
+// joined, for the cheap word pre-check. An occurrence used as a series label
+// ("Star Wars X-Wing (Rogue Squadron 6)" with "X-Wing: Rogue Squadron" in the
+// library; see seriesLabel) does not count, and nothing is read from a
+// release whose tokens cannot be trusted.
+func (si subtitleInfo) namesSibling(raw, identity string) bool {
+	if len(si.siblings) == 0 {
+		return false
+	}
+	words := map[string]bool{}
+	for _, w := range strings.Fields(identity) {
+		words[w] = true
+	}
+	var toks []relTok
+	haystack := ""
+	for _, sp := range si.siblings {
+		present := true
+		for _, w := range sp.words {
+			if !words[w] {
+				present = false
+				break
+			}
+		}
+		if !present {
+			continue
+		}
+		if toks == nil {
+			var ok bool
+			if toks, ok = tokenizeRelease(raw); !ok {
+				return false
+			}
+			texts := make([]string, len(toks))
+			for i, t := range toks {
+				texts[i] = t.text
+			}
+			haystack = strings.Join(texts, " ")
+		}
+		for _, loc := range phraseRegex(sp.ident).FindAllStringIndex(haystack, -1) {
+			start := len(strings.Fields(haystack[:loc[0]]))
+			end := len(strings.Fields(haystack[:loc[1]]))
+			if !seriesLabel(toks, start, end) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// locateMain is locateTitle for the main title, moved past the short words
+// that end it ("li" in "A Thousand Li") when the release repeats them.
+func (si subtitleInfo) locateMain(raw, n string, primary ...[]string) ([]relTok, int, bool) {
+	toks, k, found := locateTitle(raw, n, primary...)
+	if !found {
+		return nil, 0, false
+	}
+	if len(si.mainTail) > 0 && k+len(si.mainTail) <= len(toks) {
+		for j, w := range si.mainTail {
+			if toks[k+j].text != w {
+				return toks, k, true
+			}
+		}
+		k += len(si.mainTail)
+	}
+	return toks, k, true
 }
 
 // addKnown records the identity words of s as words that may follow the main
@@ -444,20 +645,32 @@ func (si subtitleInfo) mainTitleOnly(tr *trailingRules, raw, n, identity string,
 	// title ("Mercy Kill Star Wars X-Wing" for "X-Wing: Iron Fist"). It is
 	// checked wherever the title sits, which runsIntoOtherTitle's credit
 	// based reading cannot do (#4230).
-	for _, sib := range tr.siblings {
-		if ContainsPhrase(identity, sib) {
-			return reasonMainTitleSibling
-		}
+	if si.namesSibling(raw, identity) {
+		return reasonMainTitleSibling
 	}
 	// "[A Thousand Li 03.5]" is a novella between books 3 and 4, not book 4.
 	if tr.posKnown {
-		if whole, ok := decimalNumberAfterMain(raw, n, primary...); ok && (whole < tr.posLo || whole >= tr.posHi) {
-			return reasonLaterNumber
+		if whole, frac, ok := si.decimalAfterMain(raw, n, primary...); ok {
+			if strings.Trim(frac, "0") == "" {
+				// "08.0" is a whole number, written the way calibre writes a
+				// series index, and is read as signal A reads "08".
+				if whole >= 2 && (whole < tr.posLo || whole > tr.posHi) {
+					return reasonLaterNumber
+				}
+			} else if whole < tr.posLo || whole >= tr.posHi {
+				return reasonLaterNumber
+			}
 		}
 	}
 	// A subtitle that only numbers the book as the first ("Part One", "I")
-	// is dropped by releases as a matter of course.
+	// is dropped by releases as a matter of course. A release that numbers a
+	// later book right after the main title is still that book ("[Wayward
+	// Pines 02]" for "Wayward Pines: osa I", #4230).
 	if si.seriesLike && si.n <= 1 {
+		if v := si.explicitVolumeAfterMain(raw, n, primary...); v >= 2 &&
+			(!tr.posKnown || v < tr.posLo || v > tr.posHi) {
+			return reasonLaterNumber
+		}
 		return ""
 	}
 	// An ordinary subtitle also distinguishes the first, unnumbered volume
@@ -469,7 +682,7 @@ func (si subtitleInfo) mainTitleOnly(tr *trailingRules, raw, n, identity string,
 	// same case as "Mage Tank 3 by Author", where `by` is unambiguous release
 	// furniture rather than a count.
 	if !si.seriesLike && tr.posKnown {
-		if volume := explicitVolumeAfterMain(raw, n, primary...); volume >= 2 &&
+		if volume := si.explicitVolumeAfterMain(raw, n, primary...); volume >= 2 &&
 			(volume < tr.posLo || volume > tr.posHi) {
 			return reasonLaterNumber
 		}
@@ -507,37 +720,59 @@ func (si subtitleInfo) mainTitleOnly(tr *trailingRules, raw, n, identity string,
 	return ""
 }
 
-// decimalNumberAfterMain reads a decimal series number right after the main
-// title, behind any marker words ("03.5", "Book 2.5"), and returns its whole
-// part. The tokenizer splits "03.5" into two digit tokens joined by a bare dot.
-func decimalNumberAfterMain(raw, n string, primary ...[]string) (int, bool) {
-	toks, k, found := locateTitle(raw, n, primary...)
+// decimalAfterMain reads a decimal series number right after the main title,
+// behind any marker words ("03.5", "Book 2.5", "08.0"), and returns its whole
+// and fraction digits. The tokenizer splits "03.5" into two digit tokens
+// joined by a bare dot. Not read: a fraction of more than one digit other
+// than zeros, a date or version with a second dot ("12.05.2014"), and a
+// number that does not stand as one ("1.5 GB"; see standsAsNumber).
+func (si subtitleInfo) decimalAfterMain(raw, n string, primary ...[]string) (whole int, frac string, ok bool) {
+	toks, k, found := si.locateMain(raw, n, primary...)
 	if !found {
-		return 0, false
+		return 0, "", false
 	}
+	viaMarker := false
 	for k < len(toks) && readMarkers[toks[k].text] {
 		k++
+		viaMarker = true
 	}
 	if k+1 >= len(toks) {
-		return 0, false
+		return 0, "", false
 	}
 	a, b := toks[k], toks[k+1]
-	if len(a.text) > 2 || !isAllDigits(a.text) || len(b.text) > 2 || !isAllDigits(b.text) || b.sep != "." {
-		return 0, false
+	if len(a.text) > 2 || !isAllDigits(a.text) || b.sep != "." || !isAllDigits(b.text) ||
+		len(b.text) > 2 || (len(b.text) > 1 && strings.Trim(b.text, "0") != "") {
+		return 0, "", false
 	}
-	whole, _ := strconv.Atoi(a.text)
-	return whole, true
+	// standsAsNumber also refuses a date or version, whose next part is
+	// digits again ("12.05.2014").
+	if !standsAsNumber(toks, k+1, viaMarker || strings.Contains(a.sep, "#")) {
+		return 0, "", false
+	}
+	whole, _ = strconv.Atoi(a.text)
+	return whole, b.text, true
 }
 
-func explicitVolumeAfterMain(raw, n string, primary ...[]string) int {
-	for _, v := range numbersAfter(raw, n, true, primary...) {
+// explicitVolumeAfterMain returns the series number of 2 or more that a
+// release names right after the title idents, read the guarded way (see
+// numbersAfter), or written "Main 3 by Author". 0 when it names none.
+func explicitVolumeAfterMain(raw, n string, idents ...[]string) int {
+	return subtitleInfo{}.explicitVolumeAfterMain(raw, n, idents...)
+}
+
+// explicitVolumeAfterMain is the package function for the main title, read
+// past the short words that end it (see locateMain).
+func (si subtitleInfo) explicitVolumeAfterMain(raw, n string, primary ...[]string) int {
+	toks, k, found := si.locateMain(raw, n, primary...)
+	if !found {
+		return 0
+	}
+	for _, v := range numbersAfterAt(toks, k, true) {
 		if v >= 2 {
 			return v
 		}
 	}
-
-	toks, k, found := locateTitleEnd(raw, n, primary...)
-	if !found || k+1 >= len(toks) || toks[k+1].text != "by" {
+	if k+1 >= len(toks) || toks[k+1].text != "by" {
 		return 0
 	}
 	if len(toks[k].text) > 2 || !isAllDigits(toks[k].text) {
@@ -563,6 +798,9 @@ var (
 		"book": true, "part": true, "volume": true, "vol": true, "episode": true,
 		"ep": true, "chapter": true, "tome": true, "band": true, "no": true,
 		"number": true, "issue": true,
+		// The same words in the languages catalogues use: Finnish, German,
+		// Dutch, Spanish and Italian ("Wayward Pines: osa I", #4230).
+		"osa": true, "teil": true, "deel": true, "parte": true, "tomo": true,
 	}
 	romanRe = regexp.MustCompile(`^(?:M{0,3})(?:CM|CD|D?C{0,3})(?:XC|XL|L?X{0,3})(?:IX|IV|V?I{0,3})$`)
 )

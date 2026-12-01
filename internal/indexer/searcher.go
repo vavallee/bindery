@@ -1157,7 +1157,8 @@ func filterRelevantKeepDropped(results []newznab.SearchResult, title, author str
 	originalOf := func(i int) newznab.SearchResult { return orig[i] }
 
 	rules := newTrailingRules(title, bc, fullIdentity, fullIdentityElided, primaryIdentity, primaryIdentityElided, seriesIdentity)
-	subtitle := newSubtitleInfo(title).withContext(authorTokenSets, bc.seriesTitle)
+	subtitle := newSubtitleInfo(title).withContext(authorTokenSets, bc.seriesTitle).
+		withLibrary(bc.otherTitles, fullIdentity, fullIdentityElided, primaryIdentity, primaryIdentityElided, seriesIdentity)
 
 	authorConflict := func(r newznab.SearchResult) bool {
 		return conflictingTitleAuthor(r.Title, title, authorTokenSets) ||

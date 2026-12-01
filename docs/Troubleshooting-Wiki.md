@@ -131,8 +131,27 @@ and three more:
   A release that names the subtitle too (`Prelude to Foundation`) is not a main
   title only release.
 - A subtitle that only numbers the book as the first (`Dune: Part One`, `Foo:
-  I`, `Foo: 1`) is exempt, because releases drop such a subtitle as a matter of
-  course.
+  I`, `Foo: 1`, `Wayward Pines: osa I`) is exempt, because releases drop such a
+  subtitle as a matter of course. The exception is a release that names a later
+  number right after the main title (`[Wayward Pines 02]`), which is dropped
+  with `release names a different series number after this title`. A count
+  such as `2 of 3` is not a number here.
+- A main title only release that also names another of the author's library
+  books is dropped with `release carries only the main title, and names another
+  of the author's books`, wherever that title sits (`Mercy Kill Star Wars
+  X-Wing` for `X-Wing: Iron Fist` with `Mercy Kill` in your library). A library
+  title counts only when it has a word of its own beyond the wanted title, its
+  main title and its series, and that word is not a number, a volume word, an
+  edition word or the author's name. So `Mistborn 1`, `Overlord, Vol. 1`,
+  `Star Wars: X-Wing` and `Star Wars: Fate of the Jedi` are the wanted book's
+  series written another way and never count. One word library titles never
+  count, and neither does a library title used as a series label in the
+  release (in brackets, or followed by a number).
+- With a known series position, a decimal series number right after the main
+  title that is not this book (`[A Thousand Li 03.5]` for book 4) is dropped
+  with `release names a different series number after this title`. A calibre
+  style `08.0` reads as 8, so it is kept for book 8. Dates (`12.05.2014`) and
+  sizes (`1.5 GB`) are not read.
 - A main title only release is dropped with `release carries only the main
   title, but this book is a later entry or the main title is another of the
   author's books` in two cases, both positive evidence: the main title is itself
