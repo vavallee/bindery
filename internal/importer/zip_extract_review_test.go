@@ -263,6 +263,9 @@ func moveModeJob(t *testing.T, files map[string][]byte) (*Scanner, *models.Downl
 	completeDir, jobDir := usenetJob(t, files)
 	s, dl, _, _, ctx := dataLossFixture(t, t.TempDir(), "move")
 	s.WithDownloadDir(completeDir)
+	if err := s.settings.Set(ctx, "import.extract_zip", "true"); err != nil {
+		t.Fatal(err)
+	}
 	ctx = withZipExtractRoots(withClientDownloadRoots(ctx, clientRoots(completeDir)), s.usenetExtractRoots(nil))
 	return s, dl, ctx, jobDir
 }

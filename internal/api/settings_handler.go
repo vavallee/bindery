@@ -240,8 +240,9 @@ const (
 	SettingImportWriteOPFSidecar = "import.write_opf_sidecar"
 	// SettingImportExtractZip lets the importer unpack the .zip a usenet job
 	// leaves behind (#4131), inside Bindery's own download folders and under
-	// size, count and path guards. Unset or "true" is on (default); "false"
-	// leaves the zip and says the download is waiting for it to be extracted.
+	// size, count and path guards. Unset or "false" is off (default); "true"
+	// turns it on. Off leaves the zip and says the
+	// download is waiting for it to be extracted.
 	// The importer reads this key as a string literal to avoid an import cycle;
 	// keep the literal in sync with this constant.
 	SettingImportExtractZip = "import.extract_zip"
@@ -1161,8 +1162,8 @@ func validateSettingValue(key, value string) error {
 		}
 		return fmt.Errorf("import.write_opf_sidecar %q is not one of: true, false", value)
 	case SettingImportExtractZip:
-		// Boolean flag; empty or "true" = on (default). Only the two canonical
-		// values, so a typo cannot silently leave extraction on or off.
+		// Boolean flag; empty or "false" = off (default). Only the two canonical
+		// values, so a typo cannot silently turn extraction on or off.
 		if value == "" || value == "true" || value == "false" {
 			return nil
 		}

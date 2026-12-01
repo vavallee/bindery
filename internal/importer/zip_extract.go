@@ -17,6 +17,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/vavallee/bindery/internal/dirperm"
 	"github.com/vavallee/bindery/internal/models"
 	"github.com/vavallee/bindery/internal/pathmap"
 )
@@ -49,7 +50,9 @@ import (
 //   - a failed extraction removes everything it created.
 const (
 	// settingImportExtractZip is the setting key; api.SettingImportExtractZip
-	// is the same string. It defaults to on: only an explicit "false" opts out.
+	// is the same string. It defaults to OFF: only an explicit "true" opts in,
+	// because this unpacks untrusted archives into a folder the download client
+	// shares.
 	settingImportExtractZip = "import.extract_zip"
 
 	zipMaxEntries  = 2000
@@ -74,8 +77,15 @@ const (
 	zipEntryRatioFloor int64 = 1 << 20
 	zipTotalRatioFloor int64 = 16 << 20
 
-	zipFileMode = 0o644
-	zipDirMode  = 0o755
+	// zipFileMode is the mode requested for an extracted file: the umask or a
+	// parent default ACL decide the result, like every other file Bindery
+	// creates (#4213), and an entry's own mode bits (setuid, executable) are
+	// never applied. Folders use dirperm.Library() so BINDERY_DIR_MODE applies
+	// (#4177).
+	zipFileMode = 0o666
+
+	// zipFreeSpaceMargin is kept free on top of the declared unpacked size.
+	zipFreeSpaceMargin int64 = 64 << 20
 
 	// zipExtractedMarker is written once a folder's ZIP files are extracted.
 	// It is a download artifact (see downloadArtifactExts): never imported.
@@ -83,11 +93,15 @@ const (
 	zipExtractedMarkerTx = "Bindery extracted the ZIP files of this folder once. Delete this file to let it try again.\n"
 )
 
+// zipFreeSpaceFn is a variable so a test can report a full disk.
+var zipFreeSpaceFn = zipFreeSpace
+
 var (
 	errZipTooLarge  = errors.New("it unpacks to more than the size limits allow")
 	errZipBlocked   = errors.New("a file is in the way")
 	errZipEntryName = errors.New("the entry name is not safe")
 	errZipDirectory = errors.New("its directory is larger than the limits allow")
+	errZipNoSpace   = errors.New("there is not enough free space in the folder to unpack it")
 	errZipShape     = errors.New("it holds names or folders beyond the limits")
 	// errZipNoBook is an extraction that yielded nothing that looks like a book.
 	// What it wrote was removed again.
@@ -404,7 +418,7 @@ func mkdirTracked(ctx context.Context, root *os.Root, dir string, created *zipCr
 				return errZipBlocked
 			}
 		case errors.Is(err, fs.ErrNotExist):
-			if err := root.Mkdir(local, zipDirMode); err != nil {
+			if err := root.Mkdir(local, dirperm.Library()); err != nil {
 				return err
 			}
 			created.dirs = append(created.dirs, cur)
@@ -667,6 +681,20 @@ func extractZips(ctx context.Context, folder string, roots []string, hasCandidat
 		}
 	}
 
+	// Check the free space before the first write: what the plan declares to
+	// unpack, plus a margin. A filesystem that cannot be measured is not blocked.
+	var need int64
+	for _, a := range archives {
+		for _, e := range a.plan {
+			if e.kind == zipEntryFile {
+				need += int64(e.file.UncompressedSize64) //nolint:gosec // each was checked against the entry cap in planZip
+			}
+		}
+	}
+	if free, ok := zipFreeSpaceFn(folder); ok && need > free-zipFreeSpaceMargin {
+		return out, errZipNoSpace
+	}
+
 	var created zipCreated
 	for _, a := range archives {
 		for _, e := range a.plan {
@@ -707,16 +735,17 @@ func extractZips(ctx context.Context, folder string, roots []string, hasCandidat
 	return out, nil
 }
 
-// zipExtractionEnabled reads import.extract_zip. Unset means on.
+// zipExtractionEnabled reads import.extract_zip. Unset means off: extraction is
+// opt in, and only an explicit "true" turns it on.
 func (s *Scanner) zipExtractionEnabled(ctx context.Context) bool {
 	if s.settings == nil {
-		return true
+		return false
 	}
 	v, err := s.settings.Get(ctx, settingImportExtractZip)
 	if err != nil || v == nil {
-		return true
+		return false
 	}
-	return strings.TrimSpace(v.Value) != "false"
+	return strings.TrimSpace(v.Value) == "true"
 }
 
 type zipRootsKey struct{}
@@ -861,7 +890,7 @@ func countArchiveParts(folder string) int {
 func (s *Scanner) unpackZipForImport(ctx context.Context, dl *models.Download, downloadPath, clientType string, explicitFiles []string) (extracted bool, note string, guard bool, err error) {
 	switch {
 	case !s.zipExtractionEnabled(ctx):
-		return false, "Bindery's ZIP extraction is switched off (Settings, File Naming, Extract ZIP archives of usenet downloads).", true, nil
+		return false, "Bindery's ZIP extraction is switched off, which is the default. To let Bindery unpack it, turn on Settings, File Naming, Extract ZIP archives of usenet downloads (import.extract_zip).", true, nil
 	case (clientType != "sabnzbd" && clientType != "nzbget") || dl == nil || dl.Protocol == "torrent" || dl.Protocol == "soulseek" || isManualImport(ctx) || len(explicitFiles) > 0:
 		return false, "Bindery extracts ZIP files only for usenet downloads.", true, nil
 	}

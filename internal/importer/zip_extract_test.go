@@ -12,6 +12,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/vavallee/bindery/internal/dirperm"
 	"github.com/vavallee/bindery/internal/models"
 )
 
@@ -83,7 +84,18 @@ type zipFixture struct {
 	}
 }
 
+// newZipFixture is a fixture with extraction switched on, the opt in state.
 func newZipFixture(t *testing.T) *zipFixture {
+	t.Helper()
+	f := newZipFixtureDefault(t)
+	if err := f.settings.Set(f.ctx, "import.extract_zip", "true"); err != nil {
+		t.Fatal(err)
+	}
+	return f
+}
+
+// newZipFixtureDefault leaves import.extract_zip unset, as a fresh install is.
+func newZipFixtureDefault(t *testing.T) *zipFixture {
 	t.Helper()
 	library := t.TempDir()
 	s, dl, _, _, ctx := dataLossFixture(t, library, "copy")
@@ -457,6 +469,30 @@ func TestZipExtraction_NeverOverwritesAnExistingFile(t *testing.T) {
 	}
 }
 
+func TestZipExtraction_OffByDefaultLeavesTheZipAndSaysWhy(t *testing.T) {
+	f := newZipFixtureDefault(t)
+	f.put("a.zip", buildZip(t, zipEnt{name: "Author - Title.epub", body: testEpubBytes(t)}))
+	got := f.runUsenet()
+	if got.Status != models.StateImportFailed || strings.Contains(got.ErrorMessage, "no book files found") ||
+		!strings.Contains(got.ErrorMessage, "waiting for a.zip to be extracted") || !strings.Contains(got.ErrorMessage, "import.extract_zip") {
+		t.Errorf("status %q, message %q", got.Status, got.ErrorMessage)
+	}
+	f.assertFolderUntouched("a.zip")
+}
+
+func TestZipExtraction_NotEnoughFreeSpaceWritesNothing(t *testing.T) {
+	f := newZipFixture(t)
+	old := zipFreeSpaceFn
+	zipFreeSpaceFn = func(string) (int64, bool) { return 1 << 10, true }
+	t.Cleanup(func() { zipFreeSpaceFn = old })
+	f.put("a.zip", buildZip(t, zipEnt{name: "sub/Author - Title.epub", body: testEpubBytes(t)}))
+	got := f.runUsenet()
+	if got.Status != models.StateImportFailed || !strings.Contains(got.ErrorMessage, "free space") {
+		t.Errorf("status %q, message %q", got.Status, got.ErrorMessage)
+	}
+	f.assertFolderUntouched("a.zip")
+}
+
 func TestZipExtraction_SettingOffLeavesTheZipAndSaysWaiting(t *testing.T) {
 	f := newZipFixture(t)
 	if err := f.settings.Set(f.ctx, "import.extract_zip", "false"); err != nil {
@@ -520,11 +556,28 @@ func TestZipExtraction_PermissionsAreFixed(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if fi.Mode().Perm()&^0o644 != 0 || fi.Mode()&(fs.ModeSetuid|fs.ModeSetgid) != 0 {
-		t.Errorf("extracted file mode %v, want at most 0644 and no setuid", fi.Mode())
+	if fi.Mode().Perm()&^0o666 != 0 || fi.Mode()&(fs.ModeSetuid|fs.ModeSetgid) != 0 {
+		t.Errorf("extracted file mode %v, want no execute bit and no setuid", fi.Mode())
 	}
-	if di, _ := os.Stat(filepath.Join(folder, "sub")); di.Mode().Perm()&^0o755 != 0 {
-		t.Errorf("extracted dir mode %v, want at most 0755", di.Mode())
+	if di, _ := os.Stat(filepath.Join(folder, "sub")); di.Mode().Perm()&^dirperm.Library() != 0 {
+		t.Errorf("extracted dir mode %v, want at most BINDERY_DIR_MODE (%v)", di.Mode(), dirperm.Library())
+	}
+}
+
+func TestZipExtraction_FolderModeFollowsBinderyDirMode(t *testing.T) {
+	t.Setenv("BINDERY_DIR_MODE", "700")
+	folder := t.TempDir()
+	body := buildZip(t, zipEnt{name: "sub/deeper/a.txt", body: []byte("x")})
+	if err := os.WriteFile(filepath.Join(folder, "a.zip"), body, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := extractZipsInFolder(context.Background(), folder, []string{filepath.Dir(folder)}); err != nil {
+		t.Fatal(err)
+	}
+	for _, d := range []string{"sub", "sub/deeper"} {
+		if di, err := os.Stat(filepath.Join(folder, d)); err != nil || di.Mode().Perm() != 0o700 {
+			t.Errorf("%s: mode %v err %v, want 0700", d, di.Mode(), err)
+		}
 	}
 }
 
