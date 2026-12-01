@@ -131,8 +131,53 @@ and three more:
   A release that names the subtitle too (`Prelude to Foundation`) is not a main
   title only release.
 - A subtitle that only numbers the book as the first (`Dune: Part One`, `Foo:
-  I`, `Foo: 1`) is exempt, because releases drop such a subtitle as a matter of
-  course.
+  I`, `Foo: 1`, `Wayward Pines: osa I`) is exempt, because releases drop such a
+  subtitle as a matter of course. The exception is a release that names a later
+  number right after the main title (`[Wayward Pines 02]`), which is dropped
+  with `release names a different series number after this title`. A count
+  such as `2 of 3` is not a number here.
+- A main title only release that also names another of the author's library
+  books is dropped with `release carries only the main title, and names another
+  of the author's books`, wherever that title sits (`Mercy Kill Star Wars
+  X-Wing` for `X-Wing: Iron Fist` with `Mercy Kill` in your library). A library
+  title counts only when it has a word of its own beyond the wanted title, its
+  main title and its series, and that word is not a number, a volume word, an
+  edition word or the author's name. So `Mistborn 1`, `Overlord, Vol. 1`,
+  `Star Wars: X-Wing` and `Star Wars: Fate of the Jedi` are the wanted book's
+  series written another way and never count. A series number in the library
+  title is ignored, so `Fate of the Jedi 6: Vortex` matches
+  `Fate of the Jedi - Vortex`. The series in brackets does not hide the name after it:
+  `Will Wight - [Cradle 05] - Ghostwater (epub)` is dropped for `Cradle:
+  Wintersteel` with `Cradle: Ghostwater` in your library. One word library
+  titles never count, and neither does a library title used as a series label
+  in the release (its own words inside brackets, or followed by a number:
+  `(X-Wing Rogue Squadron)`, `Rogue Squadron 6`). The rule is off for a
+  wanted omnibus, whose releases list the books it holds: a wanted title that
+  names a set (`Mistborn: The Original Trilogy`, `The Expanse: Books 1-3`), a
+  stored position that is a range (`1-3`), and a release that is several
+  books. A release is several books when it carries a range right after the
+  main title that holds the stored position (`[Cradle 07-09]` for book 8) or
+  when nothing is stored, a pack marker (`Books 1-3`, `Omnibus`), or when it
+  lists two or more of your library books as items of a list (`Cradle -
+  Unsouled, Soulsmith, Blackflame`, also with `&` or `and`) and the wanted
+  book has no single stored position. With one stored position, a range or a
+  list that leaves the wanted book out is still dropped (`[Cradle 01-03] -
+  Unsouled, Soulsmith, Blackflame` for book 8), and a second book named only
+  in brackets or as one stray word does not count. Shapes this does not read,
+  so such a release is still kept: a library title that puts the series after
+  the name (`Vortex (Star Wars: Fate of the Jedi, #6)`), one that names only
+  the franchise (`Star Wars: Vortex`), one whose own word is already a main
+  title word (`Wayward Pines: Wayward`), and a release that writes a one word
+  title before the main title (`Vortex (Fate of the Jedi 6)`).
+- With a known series position, a decimal series number right after the main
+  title that is not this book (`[A Thousand Li 03.5]` for book 4) is dropped
+  with `release names a different series number after this title`. A calibre
+  style `08.0` reads as 8, so it is kept for book 8. Dates (`12.05.2014`) and
+  sizes (`1.5 GB`) are not read. A range on its own after the main title is
+  kept, since it is as often an audiobook's tracks (`The Hobbit 02-24 (mp3)`,
+  `Discworld 1-24 MP3`); it counts only beside another library book, as
+  above. Part, disc and episode ranges (`Part 1-2`) and dates are not read as
+  ranges.
 - A main title only release is dropped with `release carries only the main
   title, but this book is a later entry or the main title is another of the
   author's books` in two cases, both positive evidence: the main title is itself
@@ -937,13 +982,13 @@ Bindery's primary metadata provider is OpenLibrary, DNB (the German national lib
 
 Hardcover does not have to be the primary provider for its titles to show up: it always runs as a **search enricher** too. The Add to library dialog (behind both **Add Author** and **Add Book**) fans the query out to the primary provider **plus** Hardcover (and Google Books, if an API key is set), then merges in any titles the primary didn't return. Books that only exist on hardcover.app are exactly what that path is meant to surface.
 
-The catch is that **Hardcover's GraphQL API requires an API token for every query, including search**: an unauthenticated request returns `{"error":"Unable to verify token"}`. With no token saved, Bindery skips Hardcover before sending anything, so it contributes nothing silently and you only see OpenLibrary / DNB results. Startup says so too: the log reads `hardcover enrichment idle: no api token configured` after the `metadata providers configured` line. Saving a token takes effect on the next lookup, with no restart.
+The catch is that **Hardcover's GraphQL API requires an API token for every query, including search**: an unauthenticated request returns `{"error":"Unable to verify token"}`. With no token saved, Bindery skips Hardcover before sending anything, so you only see OpenLibrary / DNB results. The dialog says so: when a search comes back with fewer than five rows, a line under the results reads "Hardcover was not searched: no API token is set", and an admin also sees where to fix it (Settings, API Keys). Startup logs it as well: `hardcover enrichment idle: no api token configured` after the `metadata providers configured` line. Saving a token takes effect on the next lookup, with no restart.
 
 **Fix:** add a Hardcover API token in `Settings → API Keys` (the same token used for [Enhanced Hardcover Series](./Hardcover-Series-Wiki.md) and wishlist features), then re-run the search. Hardcover-only titles should appear in the merged results.
 
 If you want Hardcover to *define* author catalogues rather than only add to them, set it as the primary provider in `Settings → Metadata Profiles → Library Defaults`. The change applies to the next lookup, with no restart. The option stays disabled until a token is saved, and clearing the token is refused while Hardcover is primary, because a tokenless Hardcover primary would fail every lookup. If the token is removed out of band (direct DB edit, restored backup), Bindery logs a warning at startup and falls back to OpenLibrary rather than booting with dead metadata; saving a token again switches the primary back to Hardcover straight away.
 
-If results still don't appear with a token saved, confirm the instance has outbound HTTPS access to `api.hardcover.app` and that the token is valid (a bad token produces the same "Unable to verify token" error, which is logged and skipped).
+If results still don't appear with a token saved, look at the same line under a short result list. It names any provider that did not answer and why: it timed out, it is rate limited, it rejected the API token (admins again get the Settings, API Keys pointer), or it failed some other way. A timeout points at outbound HTTPS access to `api.hardcover.app`; a rejected token means the saved token is invalid or expired (Hardcover answers "Unable to verify token"), and Bindery pauses Hardcover requests until the token is changed.
 
 ## Hardcover fails with HTTP 500, or the token test shows a Hardcover error page
 
