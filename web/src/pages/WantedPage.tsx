@@ -442,7 +442,7 @@ export default function WantedPage() {
               <div key={book.id} className={i < pageItems.length - 1 ? 'border-b border-slate-200 dark:border-zinc-800' : ''}>
                 <div className={`${ROW_GRID} px-3 py-1.5 transition-colors ${
                   isSelected
-                    ? 'bg-success-marker/10'
+                    ? 'bg-row-selected'
                     : 'hover:bg-slate-200/50 dark:hover:bg-zinc-800/50'
                 }`}>
                   {/* selection */}
