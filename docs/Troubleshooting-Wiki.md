@@ -156,26 +156,28 @@ and three more:
   names a set (`Mistborn: The Original Trilogy`, `The Expanse: Books 1-3`), a
   stored position that is a range (`1-3`), and a release that is several
   books. A release is several books when it carries a range right after the
-  main title (`[Cradle 01-03]`) or a pack marker (`Books 1-3`, `Omnibus`), or
-  when it lists two or more of your library books as items of a list
-  (`Cradle - Unsouled, Soulsmith, Blackflame`, also with `&` or `and`) and
-  the wanted book has no single stored position. With one stored position, a
-  list that leaves the wanted book out is still dropped, and a second book
-  named only in brackets or as one stray word does not count. Shapes this does
-  not read,
+  main title that holds the stored position (`[Cradle 07-09]` for book 8) or
+  when nothing is stored, a pack marker (`Books 1-3`, `Omnibus`), or when it
+  lists two or more of your library books as items of a list (`Cradle -
+  Unsouled, Soulsmith, Blackflame`, also with `&` or `and`) and the wanted
+  book has no single stored position. With one stored position, a range or a
+  list that leaves the wanted book out is still dropped (`[Cradle 01-03] -
+  Unsouled, Soulsmith, Blackflame` for book 8), and a second book named only
+  in brackets or as one stray word does not count. Shapes this does not read,
   so such a release is still kept: a library title that puts the series after
   the name (`Vortex (Star Wars: Fate of the Jedi, #6)`), one that names only
-  the franchise (`Star Wars: Vortex`), and one whose own word is already a main
-  title word (`Wayward Pines: Wayward`).
+  the franchise (`Star Wars: Vortex`), one whose own word is already a main
+  title word (`Wayward Pines: Wayward`), and a release that writes a one word
+  title before the main title (`Vortex (Fate of the Jedi 6)`).
 - With a known series position, a decimal series number right after the main
   title that is not this book (`[A Thousand Li 03.5]` for book 4) is dropped
   with `release names a different series number after this title`. A calibre
   style `08.0` reads as 8, so it is kept for book 8. Dates (`12.05.2014`) and
-  sizes (`1.5 GB`) are not read. A range right after the main title that
-  leaves the stored position out (`[Cradle 01-03]` for book 8) is dropped the
-  same way, unless the pack check already recognises it (`Books 1-3`), which
-  then judges it. Part, disc and episode ranges (`Part 1-2`) and dates are not
-  read as ranges.
+  sizes (`1.5 GB`) are not read. A range on its own after the main title is
+  kept, since it is as often an audiobook's tracks (`The Hobbit 02-24 (mp3)`,
+  `Discworld 1-24 MP3`); it counts only beside another library book, as
+  above. Part, disc and episode ranges (`Part 1-2`) and dates are not read as
+  ranges.
 - A main title only release is dropped with `release carries only the main
   title, but this book is a later entry or the main title is another of the
   author's books` in two cases, both positive evidence: the main title is itself

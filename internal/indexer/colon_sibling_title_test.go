@@ -292,7 +292,7 @@ var colonSiblingCases = []colonSiblingCase{
 	{"range: a date beside a sibling does not hold the position", "Cradle: Ghostwater", "Will Wight",
 		"Will Wight - Cradle 03-08-2014 - Iron Heart (epub)",
 		bookContext{seriesTitle: "Cradle", seriesPosition: "5", otherTitles: []string{"Cradle: Iron Heart"}}, false},
-	{"range: holds the position with a list, left to the pack rules","Cradle: Wintersteel", "Will Wight",
+	{"range: holds the position with a list, left to the pack rules", "Cradle: Wintersteel", "Will Wight",
 		"Will Wight - [Cradle 07-09] - Bloodline, Reaper (epub)",
 		bookContext{seriesTitle: "Cradle", seriesPosition: "8", otherTitles: []string{"Cradle: Bloodline", "Cradle: Reaper"}}, true},
 	{"tracks: The Hobbit 02-24", "The Hobbit: Or There and Back Again", "J.R.R. Tolkien",
