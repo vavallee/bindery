@@ -40,6 +40,11 @@ export default function DashboardPage() {
   const [attempt, setAttempt] = useState(0)
 
   useEffect(() => {
+    document.title = `${t('dashboard.title')} · Bindery`
+    return () => { document.title = 'Bindery' }
+  }, [t])
+
+  useEffect(() => {
     let live = true
     setError(null)
     api.collectionStats()
@@ -256,7 +261,7 @@ export default function DashboardPage() {
       <section aria-labelledby="dash-recent">
         <div className="flex items-baseline justify-between gap-3 flex-wrap mb-3">
           <h3 id="dash-recent" className="text-base font-semibold">{t('dashboard.recent.title')}</h3>
-          <Link to="/books?status=imported" className="text-sm text-link hover:underline">{t('dashboard.viewAll')}</Link>
+          <Link to="/books?status=imported" className="text-sm text-accent-text hover:underline">{t('dashboard.viewAll')}</Link>
         </div>
         {recent.length === 0 ? (
           <p className="text-sm text-fg-muted">{t('dashboard.recent.none')}</p>
