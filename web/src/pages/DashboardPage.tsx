@@ -105,10 +105,12 @@ export default function DashboardPage() {
   }
 
   const formatTotal = formats.ebook + formats.audiobook + formats.both
+  // Fixed category colours (index.css --format-*), not the accent: with the
+  // blue preset the accent used to equal the "both" blue.
   const formatParts = [
-    { key: 'ebook', value: formats.ebook, label: t('dashboard.formats.ebook'), cls: 'bg-accent-fill' },
-    { key: 'audiobook', value: formats.audiobook, label: t('dashboard.formats.audiobook'), cls: 'bg-info-fill' },
-    { key: 'both', value: formats.both, label: t('dashboard.formats.both'), cls: 'bg-progress-fill' },
+    { key: 'ebook', value: formats.ebook, label: t('dashboard.formats.ebook'), cls: 'bg-format-ebook' },
+    { key: 'audiobook', value: formats.audiobook, label: t('dashboard.formats.audiobook'), cls: 'bg-format-audiobook' },
+    { key: 'both', value: formats.both, label: t('dashboard.formats.both'), cls: 'bg-format-both' },
   ]
   const growthTotal = growth.reduce((n, m) => n + m.count, 0)
   const locale = i18n.language || 'en'
