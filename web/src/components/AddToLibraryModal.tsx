@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import type { TFunction } from 'i18next'
 import { api, Author, Book } from '../api/client'
+import type { SearchProviderOutcome } from '../api/client'
 import BookRating from './BookRating'
 import type { LibraryRequest } from '../api/client'
-import { useIsRequester } from '../auth/AuthContext'
+import { useIsAdmin, useIsRequester } from '../auth/AuthContext'
 import { hardcoverSlugFromQuery, isbnFromQuery, resolveBookQuery } from '../api/booklookup'
 import { splitAuthorSearchResults } from './addAuthorTitleGuard'
 import { groupAddResults } from './addToLibraryGrouping'
@@ -59,6 +61,41 @@ function basePath(): string {
   return (window as unknown as { __BINDERY_BASE__?: string }).__BINDERY_BASE__ ?? ''
 }
 
+// Below this many result rows the provider note shows: a short list may be
+// missing exactly the book a skipped or failed provider holds (#4212). A
+// longer list keeps the dialog free of a line that repeats on every search.
+const SHORT_RESULT_COUNT = 5
+
+// providerNoteLines names the providers the last book search did not use,
+// one line each: skipped for want of credentials, or failed with the reason
+// the server reported. Empty when every configured provider answered.
+function providerNoteLines(
+  outcome: SearchProviderOutcome | null,
+  isAdmin: boolean,
+  t: TFunction,
+): string[] {
+  if (!outcome) return []
+  const lines: string[] = []
+  const skipped = outcome.skipped ?? []
+  if (skipped.includes('hardcover')) {
+    lines.push(t(isAdmin ? 'addToLibrary.providerSkippedHardcoverAdmin' : 'addToLibrary.providerSkippedHardcover'))
+  }
+  const otherSkipped = skipped.filter(p => p !== 'hardcover')
+  if (otherSkipped.length > 0) {
+    lines.push(t('addToLibrary.providerSkipped', { providers: otherSkipped.map(providerDisplayName).join(', ') }))
+  }
+  for (const p of outcome.failed ?? []) {
+    const provider = providerDisplayName(p)
+    switch (outcome.failedReasons?.[p]) {
+      case 'timeout': lines.push(t('addToLibrary.providerFailedTimeout', { provider })); break
+      case 'rate_limited': lines.push(t('addToLibrary.providerFailedRateLimited', { provider })); break
+      case 'token_rejected': lines.push(t('addToLibrary.providerFailedTokenRejected', { provider })); break
+      default: lines.push(t('addToLibrary.providerFailed', { provider }))
+    }
+  }
+  return lines
+}
+
 function isIdentifierQuery(q: string): boolean {
   return isbnFromQuery(q) !== null || ASIN_RE.test(q) || hardcoverSlugFromQuery(q) !== null
 }
@@ -68,6 +105,9 @@ export default function AddToLibraryModal({ onClose, onAdded, initialQuery, mode
   // A requester cannot read profiles, root folders or settings, and never
   // needs them: the admin picks those at approval.
   const isRequester = useIsRequester()
+  // The provider note points admins at the setting that fixes it; nobody
+  // else can open Settings.
+  const isAdmin = useIsAdmin()
   const [query, setQuery] = useState(initialQuery ?? '')
   const [authors, setAuthors] = useState<Author[]>([])
   const [hiddenAuthors, setHiddenAuthors] = useState<Author[]>([])
@@ -78,6 +118,10 @@ export default function AddToLibraryModal({ onClose, onAdded, initialQuery, mode
   const [searching, setSearching] = useState(false)
   const [searchError, setSearchError] = useState<string | null>(null)
   const [partialError, setPartialError] = useState<string | null>(null)
+  // Providers the last book search skipped (not configured) or lost, shown
+  // when few or no results came back so "no results" is not mistaken for "no
+  // such book anywhere" (#4212).
+  const [providerNote, setProviderNote] = useState<SearchProviderOutcome | null>(null)
   const [searchedISBN, setSearchedISBN] = useState<string | null>(null)
   const [selected, setSelected] = useState<Selected | null>(null)
   // The configured primary metadata provider, when one is explicitly set.
@@ -116,6 +160,7 @@ export default function AddToLibraryModal({ onClose, onAdded, initialQuery, mode
     setSearching(true)
     setSearchError(null)
     setPartialError(null)
+    setProviderNote(null)
     setShowHidden(false)
     try {
       if (isIdentifierQuery(q)) {
@@ -134,10 +179,12 @@ export default function AddToLibraryModal({ onClose, onAdded, initialQuery, mode
       } else {
         let authorError: unknown = null
         let bookError: unknown = null
-        const [foundAuthors, foundBooks] = await Promise.all([
+        const [foundAuthors, bookResult] = await Promise.all([
           api.searchAuthors(q).then(r => r ?? []).catch((err: unknown) => { authorError = err; return [] as Author[] }),
-          api.searchBooks(q).then(r => r ?? []).catch((err: unknown) => { bookError = err; return [] as Book[] }),
+          api.searchBooksWithOutcome(q).catch((err: unknown) => { bookError = err; return null }),
         ])
+        const foundBooks = bookResult?.results ?? []
+        setProviderNote(bookResult?.providers ?? null)
         const failure = authorError ?? bookError
         if (failure && foundAuthors.length === 0 && foundBooks.length === 0) {
           throw failure
@@ -197,6 +244,10 @@ export default function AddToLibraryModal({ onClose, onAdded, initialQuery, mode
   )
   const rows = useMemo(() => groupAddResults(shownAuthors, books, filter), [shownAuthors, books, filter])
   const hasRows = rows.length > 0
+  const resultCount = rows.filter(r => r.kind !== 'divider').length
+  const noteLines = searched && !searching && !searchError && resultCount < SHORT_RESULT_COUNT
+    ? providerNoteLines(providerNote, isAdmin, t)
+    : []
   // The Books view has no author rows, so it has none to reveal either.
   const hiddenCount = filter === 'books' ? 0 : hiddenAuthors.length
   const filterOptions: { value: AddResultFilter; label: string; count: number | null }[] = [
@@ -407,6 +458,11 @@ export default function AddToLibraryModal({ onClose, onAdded, initialQuery, mode
               )}
               {searched && !hasRows && hiddenCount === 0 && !searching && !searchError && (
                 <p className="text-sm text-fg-muted text-center py-4">{t('addToLibrary.noResults')}</p>
+              )}
+              {noteLines.length > 0 && (
+                <div role="status" data-testid="provider-note" className="text-xs text-fg-muted text-center pb-2 space-y-1">
+                  {noteLines.map(line => <p key={line}>{line}</p>)}
+                </div>
               )}
             </div>
           </div>

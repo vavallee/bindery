@@ -589,7 +589,7 @@ unpaged response carries every series with every linked book.
 
 ```
 GET    /api/v1/search/author?term=…               metadata author search
-GET    /api/v1/search/book?term=…                 metadata book search
+GET    /api/v1/search/book?term=…                 metadata book search; a bare array. Add `&withOutcome=1` for `{results, providers}`, where `providers` holds `answered`, `failed` and `skipped` (not configured, e.g. Hardcover without a token) provider keys and `failedReasons` (provider key to `timeout`, `rate_limited`, `token_rejected` or `error`) (#4212)
 GET    /api/v1/search/library?q=…                 your own catalogue: `{authors, books, series}`, up to `limit` rows per group (default 5, max 10), owner scoped like the list endpoints; 400 on an empty `q`
 GET    /api/v1/book/lookup?isbn=… | ?asin=… | ?hardcover=…
                                                   single-book lookup by identifier. `hardcover` takes a Hardcover book slug (the last

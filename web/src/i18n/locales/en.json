@@ -2862,6 +2862,13 @@
       "authors": "Authors"
     },
     "partialError": "Some results could not be loaded: {{error}}",
+    "providerSkippedHardcover": "Hardcover was not searched: no API token is set.",
+    "providerSkippedHardcoverAdmin": "Hardcover was not searched: no API token is set (Settings, API Keys).",
+    "providerSkipped": "Not searched because they are not set up: {{providers}}.",
+    "providerFailedTimeout": "{{provider}} did not answer in time.",
+    "providerFailedRateLimited": "{{provider}} is rate limited right now.",
+    "providerFailedTokenRejected": "{{provider}} rejected the API token.",
+    "providerFailed": "{{provider}} could not be searched this time.",
     "selectAuthor": "Select {{name}}",
     "searching": "Searching…",
     "select": "Select",
