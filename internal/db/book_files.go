@@ -125,6 +125,10 @@ func (r TrackResult) Created() bool {
 // r.db (the pool has one connection).
 func (r *BookFileRepo) Track(ctx context.Context, bookID int64, format, path string) (TrackResult, error) {
 	format = models.BookFileFormatFor(path, format)
+	// Measured before the transaction: a stat on a slow mount must not hold
+	// the single database connection. size_known stays 0 when it fails, and
+	// the backfill retries.
+	size, known := DiskSize(path)
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
 		return TrackResult{}, fmt.Errorf("book_files track begin: %w", err)
@@ -132,9 +136,9 @@ func (r *BookFileRepo) Track(ctx context.Context, bookID int64, format, path str
 	defer func() { _ = tx.Rollback() }()
 
 	res, err := tx.ExecContext(ctx,
-		`INSERT OR IGNORE INTO book_files (book_id, format, path, size_bytes, created_at)
-		 VALUES (?, ?, ?, 0, ?)`,
-		bookID, format, path, time.Now().UTC())
+		`INSERT OR IGNORE INTO book_files (book_id, format, path, size_bytes, size_known, created_at)
+		 VALUES (?, ?, ?, ?, ?, ?)`,
+		bookID, format, path, size, known, time.Now().UTC())
 	if err != nil {
 		return TrackResult{}, fmt.Errorf("book_files add: %w", err)
 	}
@@ -162,10 +166,23 @@ func (r *BookFileRepo) Track(ctx context.Context, bookID int64, format, path str
 	}
 	switch {
 	case owner == bookID:
+		// A rescan or an upgrade that rewrote the file in place lands here, so
+		// refresh the size while the file is in hand.
+		if known {
+			if _, err := tx.ExecContext(ctx,
+				`UPDATE book_files SET size_bytes = ?, size_known = 1 WHERE path = ?`, size, path); err != nil {
+				return TrackResult{}, fmt.Errorf("book_files refresh size: %w", err)
+			}
+			if err := tx.Commit(); err != nil {
+				return TrackResult{}, fmt.Errorf("book_files refresh size commit: %w", err)
+			}
+		}
 		return TrackResult{Outcome: TrackAlreadyTracked}, nil
 	case !ownerTitle.Valid:
 		if _, err := tx.ExecContext(ctx,
-			`UPDATE book_files SET book_id = ?, format = ? WHERE path = ?`, bookID, format, path); err != nil {
+			`UPDATE book_files SET book_id = ?, format = ?, size_bytes = CASE WHEN ? THEN ? ELSE size_bytes END,
+			 size_known = CASE WHEN ? THEN 1 ELSE size_known END WHERE path = ?`,
+			bookID, format, known, size, known, path); err != nil {
 			return TrackResult{}, fmt.Errorf("book_files reclaim orphaned row: %w", err)
 		}
 		if err := tx.Commit(); err != nil {
@@ -192,6 +209,7 @@ func (r *BookFileRepo) Add(ctx context.Context, bookID int64, format, path strin
 // not take a file from another book (#2937). Runs in one transaction.
 func (r *BookFileRepo) MoveToBook(ctx context.Context, bookID int64, format, path string) (int64, error) {
 	format = models.BookFileFormatFor(path, format)
+	size, known := DiskSize(path)
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
 		return 0, fmt.Errorf("book_files move begin: %w", err)
@@ -203,8 +221,8 @@ func (r *BookFileRepo) MoveToBook(ctx context.Context, bookID int64, format, pat
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
 		if _, err := tx.ExecContext(ctx,
-			`INSERT INTO book_files (book_id, format, path, size_bytes, created_at) VALUES (?, ?, ?, 0, ?)`,
-			bookID, format, path, time.Now().UTC()); err != nil {
+			`INSERT INTO book_files (book_id, format, path, size_bytes, size_known, created_at) VALUES (?, ?, ?, ?, ?, ?)`,
+			bookID, format, path, size, known, time.Now().UTC()); err != nil {
 			return 0, fmt.Errorf("book_files move insert: %w", err)
 		}
 	case err != nil:
@@ -213,7 +231,9 @@ func (r *BookFileRepo) MoveToBook(ctx context.Context, bookID int64, format, pat
 		return prev, nil
 	default:
 		if _, err := tx.ExecContext(ctx,
-			`UPDATE book_files SET book_id = ?, format = ? WHERE path = ?`, bookID, format, path); err != nil {
+			`UPDATE book_files SET book_id = ?, format = ?, size_bytes = CASE WHEN ? THEN ? ELSE size_bytes END,
+			 size_known = CASE WHEN ? THEN 1 ELSE size_known END WHERE path = ?`,
+			bookID, format, known, size, known, path); err != nil {
 			return 0, fmt.Errorf("book_files move update: %w", err)
 		}
 	}
@@ -229,8 +249,13 @@ func (r *BookFileRepo) MoveToBook(ctx context.Context, bookID int64, format, pat
 // globally UNIQUE, so a move onto a path another row already owns fails here
 // rather than silently corrupting the index.
 func (r *BookFileRepo) UpdatePath(ctx context.Context, id int64, newPath string) error {
+	// The file has just been moved; a rename keeps its size, but measuring the
+	// new location also fills a row the backfill has not reached yet.
+	size, known := DiskSize(newPath)
 	res, err := r.db.ExecContext(ctx,
-		`UPDATE book_files SET path = ? WHERE id = ?`, newPath, id)
+		`UPDATE book_files SET path = ?, size_bytes = CASE WHEN ? THEN ? ELSE size_bytes END,
+		 size_known = CASE WHEN ? THEN 1 ELSE size_known END WHERE id = ?`,
+		newPath, known, size, known, id)
 	if err != nil {
 		return fmt.Errorf("book_files update path: %w", err)
 	}

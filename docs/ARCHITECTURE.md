@@ -168,6 +168,7 @@ Registered by `internal/scheduler`. Every job runs under `SkipIfStillRunning`, s
 | `telemetry-ping` | 24h | Anonymous install ping, unless opted out. |
 | `log-trim` | 24h | Trims the persistent log store to its retention. |
 | `download-trim` | 6h, not registered when `BINDERY_DOWNLOAD_RETENTION_DAYS=0` | Deletes finished (imported or failed) download rows older than the retention window. |
+| `book-file-sizes` | once at startup, then 24h | Fills `book_files.size_bytes` for rows whose size is not yet known (`size_known = 0`, migration 141). Walks by id in batches of 200, stats with 4 at a time and a 10 second limit per batch, writes each batch in one short transaction and pauses 100 ms, so it never holds the database connection for long and a slow or unmounted share only delays itself. A missing or unreadable file is skipped and stays unknown for the next pass, an empty file is stored as a known 0 and never re-checked. An audiobook folder row is the sum of the regular files below it. New files are measured when they are tracked (import, scan, Fix match, reorganize), so only rows from before [#4216](https://github.com/vavallee/bindery/issues/4216) need the job. `BookFileRepo.TotalSizes` returns the known total plus how many rows are still unknown, so a size on disk figure can say when it is partial. |
 
 ## Why these choices
 
