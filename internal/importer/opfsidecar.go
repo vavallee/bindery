@@ -497,13 +497,33 @@ func opfAttr(s string) string {
 // so the umask or a parent default ACL decides the final mode, the same as the
 // library files it sits beside. os.CreateTemp makes the file 0600, and a
 // following chmod to 0o644 would collapse a default ACL mask to r-- (#4213).
+//
+// It never calls syscall.Umask, which is process wide: the mode is only a
+// request to open(2), so concurrent imports cannot see each other's state.
 func createTempUmask(dir, prefix string) (*os.File, error) {
-	for range 10000 {
-		var b [8]byte
-		if _, err := rand.Read(b[:]); err != nil {
+	return createTempMode(dir, prefix, randomSuffix, tempNameAttempts)
+}
+
+// tempNameAttempts bounds the retries when a random name already exists.
+const tempNameAttempts = 10000
+
+func randomSuffix() (string, error) {
+	var b [8]byte
+	if _, err := rand.Read(b[:]); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(b[:]), nil
+}
+
+// createTempMode is createTempUmask with the name source and the attempt
+// budget injected, so the collision and error branches can be tested.
+func createTempMode(dir, prefix string, suffix func() (string, error), attempts int) (*os.File, error) {
+	for range attempts {
+		sfx, err := suffix()
+		if err != nil {
 			return nil, err
 		}
-		name := filepath.Join(dir, prefix+hex.EncodeToString(b[:]))
+		name := filepath.Join(dir, prefix+sfx)
 		f, err := os.OpenFile(name, os.O_RDWR|os.O_CREATE|os.O_EXCL, 0o666) // #nosec G302,G304 -- name is under the already-validated sidecar dir; mode is left to the umask
 		if errors.Is(err, os.ErrExist) {
 			continue
