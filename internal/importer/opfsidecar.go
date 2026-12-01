@@ -509,9 +509,9 @@ const tempNameAttempts = 10000
 
 func randomSuffix() (string, error) {
 	var b [8]byte
-	if _, err := rand.Read(b[:]); err != nil {
-		return "", err
-	}
+	// crypto/rand.Read never returns an error since Go 1.24 (it aborts the
+	// process instead), so there is no failure branch to handle here.
+	_, _ = rand.Read(b[:])
 	return hex.EncodeToString(b[:]), nil
 }
 
