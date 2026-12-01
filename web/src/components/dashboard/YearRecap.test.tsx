@@ -9,12 +9,15 @@ import type { YearCollection } from '../../api/client'
 import type { RecapCover } from './recapCanvas'
 
 // loadRecapCovers runs for real unless a test holds it with coverGate.
-const coverGate = vi.hoisted(() => ({ hold: null as Promise<RecapCover[]> | null }))
+const coverGate = vi.hoisted(() => ({ hold: null as Promise<RecapCover[]> | null, calls: 0 }))
 vi.mock('./recapCanvas', async importOriginal => {
   const real = await importOriginal<typeof import('./recapCanvas')>()
   return {
     ...real,
-    loadRecapCovers: (urls: string[], timeoutMs?: number) => coverGate.hold ?? real.loadRecapCovers(urls, timeoutMs),
+    loadRecapCovers: (urls: string[], timeoutMs?: number) => {
+      coverGate.calls++
+      return coverGate.hold ?? real.loadRecapCovers(urls, timeoutMs)
+    },
   }
 })
 
@@ -65,6 +68,7 @@ beforeAll(async () => {
 
 afterEach(() => {
   coverGate.hold = null
+  coverGate.calls = 0
   vi.useRealTimers()
   vi.restoreAllMocks()
 })
@@ -243,7 +247,7 @@ describe('YearRecap', () => {
     })
   })
 
-  it('drops a download answer that arrives after the year changed, so no stale error shows', async () => {
+  it('drops a failed download answer that arrives after the year changed, so no stale error shows', async () => {
     serve(y => yearBlock(y, { acquired: y === 2024 ? 5 : 137 }))
     mockCanvas()
     let answer: BlobCallback = () => {}
@@ -256,6 +260,57 @@ describe('YearRecap', () => {
 
     act(() => { answer(null) })
     expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  // The year changed while toBlob was working: the image is still a good
+  // image of the year it was made for, so it saves, under that year's name.
+  it('still saves a good download answer that arrives after the year changed, under the original year', async () => {
+    serve(y => yearBlock(y, { acquired: y === 2024 ? 5 : 137 }))
+    mockCanvas()
+    const blob = new Blob(['png'], { type: 'image/png' })
+    let answer: BlobCallback = () => {}
+    vi.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation(function (cb: BlobCallback) { answer = cb })
+    Object.assign(URL, { createObjectURL: vi.fn(() => 'blob:recap'), revokeObjectURL: vi.fn() })
+    const clicks: HTMLAnchorElement[] = []
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) { clicks.push(this) })
+    renderRecap()
+    const year = defaultRecapYear()
+    fireEvent.click(await screen.findByRole('button', { name: 'Create image' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Download image' }))
+    fireEvent.change(screen.getByLabelText('Year'), { target: { value: '2024' } })
+    expect(await screen.findByText('5')).toBeInTheDocument()
+
+    act(() => { answer(blob) })
+    expect(clicks).toHaveLength(1)
+    expect(clicks[0].download).toBe(`bindery-${year}.png`)
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  // disabled on the focused button sends focus back to the page, so a
+  // keyboard user who pressed Create lost their place while it worked.
+  it('keeps focus on the Create button while the image is made, and ignores a second press', async () => {
+    serve(y => yearBlock(y))
+    mockCanvas()
+    let release: (c: RecapCover[]) => void = () => {}
+    coverGate.hold = new Promise(resolve => { release = resolve })
+    renderRecap()
+    const create = await screen.findByRole('button', { name: 'Create image' })
+    create.focus()
+    fireEvent.click(create)
+
+    const busy = await screen.findByRole('button', { name: 'Creating image…' })
+    expect(busy).toBe(create)
+    expect(busy).toBeEnabled()
+    expect(busy).toHaveAttribute('aria-disabled', 'true')
+    expect(document.activeElement).toBe(busy)
+    fireEvent.click(busy)
+    expect(coverGate.calls).toBe(1)
+
+    await act(async () => { release([]); await Promise.resolve() })
+    const regenerate = await screen.findByRole('button', { name: 'Regenerate' })
+    expect(regenerate).toBe(create)
+    expect(regenerate).not.toHaveAttribute('aria-disabled')
+    expect(document.activeElement).toBe(regenerate)
   })
 
   it('writes the figures in the UI language', async () => {
