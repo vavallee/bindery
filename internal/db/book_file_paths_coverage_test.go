@@ -206,11 +206,16 @@ func TestBookListSortOrders(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	// Inserted Cherry, Apple, Banana: neither added-* order matches a title
+	// order, so a sort that falls through to the default cannot pass (#4211).
+	mk(amy.ID, "OL-SORT-3", "Cherry", models.MediaTypeEbook, models.BookStatusImported, "2002-01-01")
 	mk(zed.ID, "OL-SORT-1", "Apple", models.MediaTypeAudiobook, models.BookStatusWanted, "2001-01-01")
 	mk(amy.ID, "OL-SORT-2", "Banana", models.MediaTypeEbook, models.BookStatusSkipped, "2003-01-01")
-	mk(amy.ID, "OL-SORT-3", "Cherry", models.MediaTypeEbook, models.BookStatusImported, "2002-01-01")
-	// Stagger created_at so the added-* sorts have a known order (Apple oldest).
-	for fid, ts := range map[string]string{"OL-SORT-1": "2024-01-01T00:00:00Z", "OL-SORT-2": "2024-02-01T00:00:00Z", "OL-SORT-3": "2024-03-01T00:00:00Z"} {
+	// The same insertion order inside one second, as a bulk import writes it.
+	// RFC3339Nano drops trailing zeros, so as text the whole second (Cherry)
+	// sorts after its own fractions and a created_at sort would read
+	// Apple, Banana, Cherry. The added-* sorts must follow books.id instead.
+	for fid, ts := range map[string]string{"OL-SORT-3": "2024-01-01T00:00:00Z", "OL-SORT-1": "2024-01-01T00:00:00.1Z", "OL-SORT-2": "2024-01-01T00:00:00.25Z"} {
 		if _, err := database.ExecContext(ctx, `UPDATE books SET created_at = ? WHERE foreign_id = ?`, ts, fid); err != nil {
 			t.Fatal(err)
 		}
@@ -235,8 +240,8 @@ func TestBookListSortOrders(t *testing.T) {
 		"status-za":   {"Apple", "Banana", "Cherry"},
 		"rating-asc":  {"Cherry", "Banana", "Apple"},
 		"rating-desc": {"Banana", "Cherry", "Apple"},
-		"added-new":   {"Cherry", "Banana", "Apple"},
-		"added-old":   {"Apple", "Banana", "Cherry"},
+		"added-new":   {"Banana", "Apple", "Cherry"},
+		"added-old":   {"Cherry", "Apple", "Banana"},
 		"bogus":       {"Apple", "Banana", "Cherry"},
 	}
 	for sort, want := range cases {

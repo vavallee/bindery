@@ -324,12 +324,17 @@ func bookSortOrder(sort string) string {
 		return "release_date IS NULL, release_date DESC"
 	case "date-old":
 		return "release_date IS NULL, release_date ASC"
-	// created_at is stamped once at insert and never rewritten, so these
-	// are "when Bindery first saw the book" (#4211).
+	// "When Bindery first saw the book" (#4211). books.id is AUTOINCREMENT,
+	// assigned only by BookRepo.Create (no path inserts an explicit id, the
+	// books table has never been rebuilt, and a restore swaps the whole file),
+	// so it is the exact insertion order. created_at would mean the same thing
+	// but sorts wrong as text: RFC3339Nano drops trailing zeros, so a whole
+	// second sorts after its own fractions, and rows written before v1.16.0
+	// use time.String's layout.
 	case "added-new":
-		return "books.created_at DESC, " + bookTitleOrder
+		return "books.id DESC"
 	case "added-old":
-		return "books.created_at ASC, " + bookTitleOrder
+		return "books.id ASC"
 	case "author-az":
 		return "au.sort_name IS NULL, au.sort_key ASC, " + bookTitleOrder
 	case "author-za":
