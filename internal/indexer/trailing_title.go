@@ -259,6 +259,11 @@ type trailingRules struct {
 	// title of any length. Part 2 asks whether the wanted book's main title
 	// is itself another of the author's books.
 	otherFull map[string]bool
+	// siblings are the identity words of the author's other library titles of
+	// two or more words that are not part of the wanted title, series related
+	// ones included (#4230). A release that carries only the main title and
+	// one of these is that other book.
+	siblings [][]string
 	// siblingNums are the series numbers the library already gives to books
 	// titled "<wanted title> <N> ..." (#3335). With no stored position of its
 	// own, the wanted book cannot say which numbers are later volumes, but
@@ -451,6 +456,23 @@ func newTrailingRules(title string, bc bookContext, wanted ...[]string) *trailin
 
 	for _, raw := range bc.otherTitles {
 		cleaned := newznab.StripFormatQualifiers(newznab.NormalizeQueryTitle(raw))
+		if ident := titleIdentityKeywords(cleaned); len(ident) >= 2 && !isSetTitle(cleaned) && !isAuthorName(cleaned) {
+			// Not a sibling when it sits inside the wanted title or is a longer
+			// form of the whole wanted title.
+			inWanted := false
+			for i, w := range wanted {
+				if len(w) == 0 {
+					continue
+				}
+				if ContainsPhrase(strings.Join(w, " "), ident) || (i == 0 && ContainsPhrase(strings.Join(ident, " "), w)) {
+					inWanted = true
+					break
+				}
+			}
+			if !inWanted {
+				tr.siblings = append(tr.siblings, ident)
+			}
+		}
 		if relatedToSeries(cleaned) {
 			continue
 		}

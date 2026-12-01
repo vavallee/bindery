@@ -48,6 +48,7 @@ import (
 const (
 	reasonMainTitleOnlyFullFound = "release carries only the main title, and another result carries the full title"
 	reasonMainTitleOnlySequel    = "release carries only the main title, but this book is a later entry or the main title is another of the author's books"
+	reasonMainTitleSibling       = "release carries only the main title, and names another of the author's books"
 	reasonMainTitleRunsOn        = "release carries only the main title, and goes on into a different title by the same author"
 )
 
@@ -439,6 +440,21 @@ func (si subtitleInfo) mainTitleOnly(tr *trailingRules, raw, n, identity string,
 	if si.runsIntoOtherTitle(raw, n, primary...) {
 		return reasonMainTitleRunsOn
 	}
+	// The release names another of the author's library books next to the main
+	// title ("Mercy Kill Star Wars X-Wing" for "X-Wing: Iron Fist"). It is
+	// checked wherever the title sits, which runsIntoOtherTitle's credit
+	// based reading cannot do (#4230).
+	for _, sib := range tr.siblings {
+		if ContainsPhrase(identity, sib) {
+			return reasonMainTitleSibling
+		}
+	}
+	// "[A Thousand Li 03.5]" is a novella between books 3 and 4, not book 4.
+	if tr.posKnown {
+		if whole, ok := decimalNumberAfterMain(raw, n, primary...); ok && (whole < tr.posLo || whole >= tr.posHi) {
+			return reasonLaterNumber
+		}
+	}
 	// A subtitle that only numbers the book as the first ("Part One", "I")
 	// is dropped by releases as a matter of course.
 	if si.seriesLike && si.n <= 1 {
@@ -489,6 +505,28 @@ func (si subtitleInfo) mainTitleOnly(tr *trailingRules, raw, n, identity string,
 		}
 	}
 	return ""
+}
+
+// decimalNumberAfterMain reads a decimal series number right after the main
+// title, behind any marker words ("03.5", "Book 2.5"), and returns its whole
+// part. The tokenizer splits "03.5" into two digit tokens joined by a bare dot.
+func decimalNumberAfterMain(raw, n string, primary ...[]string) (int, bool) {
+	toks, k, found := locateTitle(raw, n, primary...)
+	if !found {
+		return 0, false
+	}
+	for k < len(toks) && readMarkers[toks[k].text] {
+		k++
+	}
+	if k+1 >= len(toks) {
+		return 0, false
+	}
+	a, b := toks[k], toks[k+1]
+	if len(a.text) > 2 || !isAllDigits(a.text) || len(b.text) > 2 || !isAllDigits(b.text) || b.sep != "." {
+		return 0, false
+	}
+	whole, _ := strconv.Atoi(a.text)
+	return whole, true
 }
 
 func explicitVolumeAfterMain(raw, n string, primary ...[]string) int {
