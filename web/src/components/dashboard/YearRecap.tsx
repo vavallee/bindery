@@ -1,11 +1,11 @@
-import { useEffect, useId, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import { api, type YearCollection } from '../../api/client'
 import CoverImage from '../CoverImage'
 import CoverPlaceholder from '../CoverPlaceholder'
 import { btn, btnSize } from '../buttons'
-import { loadRecapCovers, readRecapTheme, renderRecap, type RecapLabels } from './recapCanvas'
+import { formatCount, loadRecapCovers, readRecapTheme, renderRecap, type RecapLabels } from './recapCanvas'
 
 // "My year in collecting": what the library acquired in one calendar year,
 // with a share image drawn in the browser. Bindery has no reading data, so
@@ -14,12 +14,17 @@ import { loadRecapCovers, readRecapTheme, renderRecap, type RecapLabels } from '
 
 const REVOKE_DELAY_MS = 1000
 
-const CARD ='p-4 border border-slate-200 dark:border-zinc-800 rounded-lg bg-slate-100 dark:bg-zinc-900'
+const CARD = 'p-4 border border-slate-200 dark:border-zinc-800 rounded-lg bg-slate-100 dark:bg-zinc-900'
 
 // defaultRecapYear is the year a recap is most likely wanted for: the
 // current one, or the one just ended while it is still January.
 export function defaultRecapYear(now: Date = new Date()): number {
   return now.getMonth() === 0 ? now.getFullYear() - 1 : now.getFullYear()
+}
+
+function prefersReducedMotion(): boolean {
+  return typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+    && window.matchMedia('(prefers-reduced-motion: reduce)').matches
 }
 
 function monthNames(locale: string): string[] {
@@ -44,6 +49,14 @@ export default function YearRecap() {
   const [creating, setCreating] = useState(false)
   const [preview, setPreview] = useState<string | null>(null)
   const [imageError, setImageError] = useState(false)
+  // What the live region says: that an image was made, since the preview
+  // lands below the buttons and often below the fold.
+  const [announcement, setAnnouncement] = useState('')
+  // Bumped each time an image is made, so the preview is brought into view
+  // once per Create or Regenerate, not on every render.
+  const [made, setMade] = useState(0)
+  const previewRef = useRef<HTMLImageElement | null>(null)
+  const pendingReveal = useRef(false)
   // The image made for the year on show, with that year, so a download is
   // always named after the pixels it saves.
   const imageRef = useRef<{ canvas: HTMLCanvasElement; year: number } | null>(null)
@@ -63,6 +76,8 @@ export default function YearRecap() {
     setPreview(null)
     setImageError(false)
     setCreating(false)
+    setAnnouncement('')
+    pendingReveal.current = false
     imageRef.current = null
     api.collectionYear(year)
       .then(res => {
@@ -82,12 +97,30 @@ export default function YearRecap() {
   for (let y = currentYear; y >= oldest; y--) years.push(y)
   if (!years.includes(year)) years.unshift(year)
 
+  const locale = i18n.language || 'en'
+
+  // Scrolls the preview into view after an image is made: on the image's
+  // load event, or at once when the browser already has it. No smooth
+  // scroll under prefers-reduced-motion.
+  const revealPreview = useCallback(() => {
+    const img = previewRef.current
+    if (!img || !pendingReveal.current) return
+    pendingReveal.current = false
+    img.scrollIntoView?.({ behavior: prefersReducedMotion() ? 'auto' : 'smooth', block: 'nearest' })
+  }, [])
+
+  useEffect(() => {
+    const img = previewRef.current
+    if (made > 0 && img?.complete && img.naturalHeight > 0) revealPreview()
+  }, [made, revealPreview])
+
   const createImage = async () => {
     if (!data) return
     const run = generation.current
     const current = () => generation.current === run
     setCreating(true)
     setImageError(false)
+    setAnnouncement('')
     try {
       const covers = await loadRecapCovers(data.covers.map(c => c.imageUrl))
       if (!current()) return
@@ -98,13 +131,16 @@ export default function YearRecap() {
         audiobooks: t('dashboard.year.audiobooks', { count: data.byFormat.audiobook }),
         seriesCompleted: t('dashboard.year.seriesCompleted', { count: data.seriesCompleted.count }),
         topAuthors: t('dashboard.year.topAuthors'),
-        months: monthNames(i18n.language || 'en'),
+        months: monthNames(locale),
         footer: 'Bindery',
       }
-      const canvas = renderRecap({ year: data, labels, theme: readRecapTheme(cardRef.current), covers })
+      const canvas = renderRecap({ year: data, labels, theme: readRecapTheme(cardRef.current), covers, locale })
       if (!canvas) throw new Error('no canvas')
       imageRef.current = { canvas, year: data.year }
       setPreview(canvas.toDataURL('image/png'))
+      pendingReveal.current = true
+      setMade(n => n + 1)
+      setAnnouncement(t('dashboard.year.created'))
     } catch {
       if (current()) setImageError(true)
     } finally {
@@ -116,7 +152,12 @@ export default function YearRecap() {
     const image = imageRef.current
     if (!image) return
     const name = `bindery-${image.year}.png`
+    // toBlob answers later. If the year changed (or the card went away) in
+    // the meantime, its answer belongs to an image no longer on show, and an
+    // error from it would land under the wrong year.
+    const run = generation.current
     image.canvas.toBlob(blob => {
+      if (generation.current !== run) return
       if (!blob) { setImageError(true); return }
       const url = URL.createObjectURL(blob)
       const a = document.createElement('a')
@@ -166,7 +207,7 @@ export default function YearRecap() {
             {figures.map(f => (
               <div key={f.key} className="flex flex-col-reverse">
                 <dt className="text-sm text-fg-muted">{f.label}</dt>
-                <dd className="text-3xl font-bold tabular-nums">{f.value.toLocaleString()}</dd>
+                <dd className="text-3xl font-bold tabular-nums">{formatCount(f.value, locale)}</dd>
               </div>
             ))}
           </dl>
@@ -219,26 +260,39 @@ export default function YearRecap() {
           )}
 
           <div className="flex items-center gap-3 flex-wrap">
-            <button type="button" className={`${btn.primary} ${btnSize.md}`} onClick={createImage} disabled={creating}>
-              {creating ? t('dashboard.year.creating') : t('dashboard.year.create')}
-            </button>
+            {/* Once there is an image, saving it is the next step, so
+                Download is the primary button and Create becomes Regenerate.
+                The keys keep the Create button the same element, so it
+                keeps focus when Download appears before it. */}
             {preview && (
-              <button type="button" className={`${btn.secondary} ${btnSize.md}`} onClick={download}>
+              <button key="download" type="button" className={`${btn.primary} ${btnSize.md}`} onClick={download}>
                 {t('dashboard.year.download')}
               </button>
             )}
+            <button
+              key="create"
+              type="button"
+              className={`${preview ? btn.secondary : btn.primary} ${btnSize.md}`}
+              onClick={createImage}
+              disabled={creating}
+            >
+              {creating ? t('dashboard.year.creating') : preview ? t('dashboard.year.regenerate') : t('dashboard.year.create')}
+            </button>
             <p className="text-xs text-fg-muted">{t('dashboard.year.privacy')}</p>
           </div>
           {imageError && <p className="text-sm text-danger mt-2" role="alert">{t('dashboard.year.imageFailed')}</p>}
           {preview && (
             <img
+              ref={previewRef}
               src={preview}
-              alt={t('dashboard.year.previewAlt', { year: data.year, acquired: data.acquired.toLocaleString() })}
-              className="mt-4 w-full max-w-sm rounded-md border border-slate-200 dark:border-zinc-800"
+              onLoad={revealPreview}
+              alt={t('dashboard.year.previewAlt', { year: data.year, count: data.acquired, acquired: formatCount(data.acquired, locale) })}
+              className="mt-4 w-full max-w-sm rounded-md border border-slate-200 dark:border-zinc-800 scroll-mt-20"
             />
           )}
         </>
       )}
+      <p className="sr-only" role="status" aria-live="polite" data-testid="year-recap-status">{announcement}</p>
     </section>
   )
 }

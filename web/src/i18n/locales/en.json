@@ -185,10 +185,13 @@
       "coversLabel": "Books added in {{year}}",
       "create": "Create image",
       "creating": "Creating image…",
+      "regenerate": "Regenerate",
+      "created": "Image created. It is shown below, ready to download.",
       "download": "Download image",
       "privacy": "Made on this device. Nothing is uploaded.",
       "imageFailed": "Could not create the image in this browser.",
-      "previewAlt": "Share image for {{year}}: {{acquired}} books added"
+      "previewAlt_one": "Share image for {{year}}: {{acquired}} book added",
+      "previewAlt_other": "Share image for {{year}}: {{acquired}} books added"
     }
   },
   "librarySearch": {

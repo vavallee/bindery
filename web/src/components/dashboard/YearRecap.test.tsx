@@ -178,6 +178,104 @@ describe('YearRecap', () => {
     expect(errors).not.toHaveBeenCalled()
   })
 
+  // The alt text used to say "1 books added"; it now has the card's plural.
+  it('describes a one book image in the singular', async () => {
+    serve(y => yearBlock(y, { acquired: 1, byFormat: { ebook: 1, audiobook: 0 } }))
+    mockCanvas()
+    renderRecap()
+    fireEvent.click(await screen.findByRole('button', { name: 'Create image' }))
+    const year = defaultRecapYear()
+    expect(await screen.findByRole('img', { name: `Share image for ${year}: 1 book added` })).toBeInTheDocument()
+  })
+
+  // The preview lands below the buttons, often below the fold, and nothing
+  // said it had appeared.
+  describe('after an image is made', () => {
+    const scrolls: ScrollIntoViewOptions[] = []
+    const stubScroll = (reducedMotion: boolean) => {
+      scrolls.length = 0
+      Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', {
+        configurable: true,
+        value: (opts: ScrollIntoViewOptions) => { scrolls.push(opts) },
+      })
+      vi.stubGlobal('matchMedia', (query: string) => ({ matches: reducedMotion && query.includes('reduce'), media: query }))
+    }
+    afterEach(() => {
+      delete (HTMLElement.prototype as { scrollIntoView?: unknown }).scrollIntoView
+      vi.unstubAllGlobals()
+    })
+
+    it('announces it, scrolls it into view once loaded, and makes Download the primary button', async () => {
+      stubScroll(false)
+      serve(y => yearBlock(y))
+      mockCanvas()
+      renderRecap()
+      const create = await screen.findByRole('button', { name: 'Create image' })
+      expect(create.className).toContain('bg-accent-fill')
+      fireEvent.click(create)
+
+      const preview = await screen.findByRole('img', { name: /Share image/ })
+      expect(screen.getByTestId('year-recap-status')).toHaveTextContent('Image created. It is shown below, ready to download.')
+      expect(scrolls).toEqual([])
+      fireEvent.load(preview)
+      expect(scrolls).toEqual([{ behavior: 'smooth', block: 'nearest' }])
+      // A second load event (the same image redrawn) does not scroll again.
+      fireEvent.load(preview)
+      expect(scrolls).toHaveLength(1)
+
+      const download = screen.getByRole('button', { name: 'Download image' })
+      const regenerate = screen.getByRole('button', { name: 'Regenerate' })
+      expect(download.className).toContain('bg-accent-fill')
+      expect(regenerate.className).not.toContain('bg-accent-fill')
+      // The button that was clicked is the same element, so it kept focus.
+      expect(regenerate).toBe(create)
+      expect(download.compareDocumentPosition(regenerate) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    })
+
+    it('jumps rather than glides under prefers-reduced-motion', async () => {
+      stubScroll(true)
+      serve(y => yearBlock(y))
+      mockCanvas()
+      renderRecap()
+      fireEvent.click(await screen.findByRole('button', { name: 'Create image' }))
+      fireEvent.load(await screen.findByRole('img', { name: /Share image/ }))
+      expect(scrolls).toEqual([{ behavior: 'auto', block: 'nearest' }])
+    })
+  })
+
+  it('drops a download answer that arrives after the year changed, so no stale error shows', async () => {
+    serve(y => yearBlock(y, { acquired: y === 2024 ? 5 : 137 }))
+    mockCanvas()
+    let answer: BlobCallback = () => {}
+    vi.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation(function (cb: BlobCallback) { answer = cb })
+    renderRecap()
+    fireEvent.click(await screen.findByRole('button', { name: 'Create image' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Download image' }))
+    fireEvent.change(screen.getByLabelText('Year'), { target: { value: '2024' } })
+    expect(await screen.findByText('5')).toBeInTheDocument()
+
+    act(() => { answer(null) })
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('writes the figures in the UI language', async () => {
+    serve(y => yearBlock(y, { acquired: 1234 }))
+    const ctx = mockCanvas()
+    await act(async () => { await i18n.changeLanguage('fr') })
+    try {
+      renderRecap()
+      // fr groups thousands with a narrow no-break space, which the query
+      // matcher folds to a plain one; en would write 1,234.
+      expect(await screen.findByText('1 234')).toBeInTheDocument()
+      fireEvent.click(screen.getByRole('button', { name: i18n.t('dashboard.year.create') }))
+      await screen.findByRole('img')
+      expect(ctx.fillText.mock.calls.map(c => String(c[0]))).toContain((1234).toLocaleString('fr'))
+      expect((1234).toLocaleString('fr')).not.toBe('1,234')
+    } finally {
+      await act(async () => { await i18n.changeLanguage('en') })
+    }
+  })
+
   it('says so when the browser has no canvas', async () => {
     serve(y => yearBlock(y))
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null)
