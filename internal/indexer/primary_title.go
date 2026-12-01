@@ -760,8 +760,8 @@ func explicitVolumeAfterMain(raw, n string, idents ...[]string) int {
 	return subtitleInfo{}.explicitVolumeAfterMain(raw, n, idents...)
 }
 
-// explicitVolumeAfterMain is the package function for the main title, read
-// past the short words that end it (see locateMain).
+// explicitVolumeAfterMain reads as the package function does, from past the
+// short words that end the main title (see locateMain).
 func (si subtitleInfo) explicitVolumeAfterMain(raw, n string, primary ...[]string) int {
 	toks, k, found := si.locateMain(raw, n, primary...)
 	if !found {
