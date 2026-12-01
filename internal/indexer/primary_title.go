@@ -398,10 +398,16 @@ var bookRangeMarkers = map[string]bool{
 	"volumes": true, "tome": true, "tomes": true, "band": true, "no": true, "number": true,
 }
 
-// rangeAfterMain reads a range of series numbers right after the main title,
-// behind any book or volume word: "[Cradle 01-03]", "Cradle Books 1-3". Both
-// numbers have one or two digits, rise, and are joined by a dash with no space,
-// and no further number follows ("03-08-2014" is a date).
+// rangeAfterMain reads a range of numbers right after the main title, behind
+// any book or volume word: "[Cradle 01-03]", "Cradle Books 1-3". Both numbers
+// have one or two digits, rise, and are joined by a dash with no space, and no
+// further number follows ("03-08-2014" is a date).
+//
+// It is read only for a release that also names another library book (see
+// siblingVerdict). On its own such a range is as often an audiobook's tracks
+// ("The Hobbit 02-24 (mp3)", "Discworld 1-24 MP3"), which is why the pack
+// markers refuse padded and long ranges after a title; a release that lists
+// library books after it is a set of books.
 func (si subtitleInfo) rangeAfterMain(raw, n string, primary ...[]string) (lo, hi int, ok bool) {
 	toks, k, found := si.locateMain(raw, n, primary...)
 	if !found {
@@ -428,17 +434,25 @@ func (si subtitleInfo) rangeAfterMain(raw, n string, primary ...[]string) (lo, h
 }
 
 // siblingVerdict judges a main title only release that names another of the
-// author's library books (#4230): reasonMainTitleSibling, or "" when the
-// release may still be the wanted book. A release of several books is not one
-// other book: the wanted book is itself a set or a range of positions, the
-// release carries a range or a pack marker (judged by the pack rules, see
+// author's library books (#4230): a drop reason, or "" when the release may
+// still be the wanted book. A release of several books is not one other book:
+// the wanted book is itself a set or a range of positions, the release
+// carries a range or a pack marker (judged by the pack rules, see
 // MultiBookPackMarkerFor), or the release lists two or more library books and
-// the wanted book has no single known position that the list leaves out.
+// the wanted book has no single known position. A range that leaves that
+// position out ("[Cradle 01-03] - Unsouled, Soulsmith, Blackflame" for book
+// 8) is a set of other books.
 func (si subtitleInfo) siblingVerdict(tr *trailingRules, raw, n string, primary ...[]string) string {
 	if si.wantsBooks(tr) {
 		return ""
 	}
-	if _, _, ranged := si.rangeAfterMain(raw, n, primary...); ranged || MultiBookPackMarkerFor(raw, si.pack) != "" {
+	if lo, hi, ranged := si.rangeAfterMain(raw, n, primary...); ranged {
+		if tr.posKnown && (hi < tr.posLo || lo > tr.posHi) {
+			return reasonLaterNumber
+		}
+		return ""
+	}
+	if MultiBookPackMarkerFor(raw, si.pack) != "" {
 		return ""
 	}
 	single := tr.posKnown && tr.posLo == tr.posHi
@@ -859,16 +873,6 @@ func (si subtitleInfo) mainTitleOnly(tr *trailingRules, raw, n, identity string,
 	// title ("Mercy Kill Star Wars X-Wing" for "X-Wing: Iron Fist"). It is
 	// checked wherever the title sits, which runsIntoOtherTitle's credit
 	// based reading cannot do (#4230).
-	// "[Cradle 01-03]" for book 8 is a set of other books. A range the pack
-	// markers already recognise ("Books 1-3") is left to the pack rules (see
-	// MultiBookPackMarkerFor and decision.MultiBookPackSpec), which refuse it
-	// for a single book; a zero padded series range is one they do not read.
-	if tr.posKnown {
-		if lo, hi, ok := si.rangeAfterMain(raw, n, primary...); ok && (hi < tr.posLo || lo > tr.posHi) &&
-			MultiBookPackMarkerFor(raw, si.pack) == "" {
-			return reasonLaterNumber
-		}
-	}
 	if si.namesSibling(raw, identity) {
 		if reason := si.siblingVerdict(tr, raw, n, primary...); reason != "" {
 			return reason
