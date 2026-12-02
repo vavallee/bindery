@@ -1476,7 +1476,10 @@ func copyFileRooted(srcRoot, dstRoot *os.Root, rel string) error {
 	}
 	defer in.Close()
 
-	out, err := dstRoot.OpenFile(rel, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o644)
+	// 0o666 is a request, not the result: the umask (or a parent default ACL)
+	// decides, like copyToNewFileCtx. An explicit 0o644 collapses a default ACL
+	// mask to r-- (#4213).
+	out, err := dstRoot.OpenFile(rel, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o666) // #nosec G302 -- same as os.Create, left to the umask
 	if err != nil {
 		return err
 	}

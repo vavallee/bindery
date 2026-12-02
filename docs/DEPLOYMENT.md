@@ -322,6 +322,8 @@ Environment=BINDERY_DIR_MODE=inherit
 UMask=0027
 ```
 
+Files follow the same rule without any setting. The importer creates files with `0666` and leaves the result to the umask or the parent default ACL, so a named ACL entry on a file keeps its rights too (#4213). With the usual `022` umask and no ACL, files still come out `0644`.
+
 Prefer a named user entry for the other service over giving a group write access. Group write widens access to every member of the group, and on a shared host that can be a general group such as `users`. If you do use a group, make it a dedicated group that holds only the services that need the library.
 
 Example for Bindery and Audiobookshelf sharing `/srv/media/audiobooks`, where Audiobookshelf runs as UID `1001` and Bindery as UID `1000`. Set the ACL on the host once, for existing content and as the default for new folders:
