@@ -5,11 +5,10 @@ import type { TFunction } from 'i18next'
 import { useConfirmDialog } from '../../components/useConfirmDialog'
 import { api, LogEntry, LogQuery } from '../../api/client'
 import { formatBytesZero } from '../../util/format'
-import SaveButton from './SaveButton'
+import { CommitInput } from './CommitField'
 import FieldValue from './FieldValue'
 import { fieldValueId } from './fieldValueId'
 import Toggle from './Toggle'
-import { useSaveResult } from './useSaveResult'
 import { usePolling } from '../../components/usePolling'
 import { BELOW_SM, useMediaQuery } from '../../components/useMediaQuery'
 import { primaryFill } from '../../components/buttons'
@@ -57,8 +56,6 @@ export default function LogsTab() {
   const logPageSize = 200
   const logBottomRef = useRef<HTMLDivElement>(null)
   const [settings, setSettings] = useState<Record<string, string>>({})
-  const [saving, setSaving] = useState<string | null>(null)
-  const [retentionResult, retentionSave] = useSaveResult()
   const [backups, setBackups] = useState<Array<{ name: string; size: number; modTime: string }>>([])
   const [creatingBackup, setCreatingBackup] = useState(false)
   const [deletingBackup, setDeletingBackup] = useState<string | null>(null)
@@ -93,19 +90,9 @@ export default function LogsTab() {
     }).catch(console.error)
   }
 
-  // Rethrows so useSaveResult can show "Error" rather than a false
-  // "Saved ✓" on a failed request (#1668).
-  const saveSetting = async (key: string) => {
-    setSaving(key)
-    try {
-      await api.setSetting(key, settings[key] ?? '')
-    } catch (err) {
-      console.error(err)
-      throw err
-    } finally {
-      setSaving(null)
-    }
-  }
+  // Throws on failure: the retention field toasts and puts the old value back
+  // (#4074).
+  const saveRetention = (value: string) => api.setSetting('log.retention_days', value)
 
   const handleBackup = async () => {
     setCreatingBackup(true)
@@ -402,23 +389,21 @@ export default function LogsTab() {
               <p className="text-xs text-fg-muted mt-0.5">{t('settings.general.logRetentionHint')}</p>
             </div>
             <div className="flex items-center gap-2 flex-shrink-0">
-              <input
+              <CommitInput
                 id={`${fid}-retention`}
                 type="number"
                 min={1}
                 max={365}
+                settingKey="log.retention_days"
+                name={t('settings.general.logRetentionLabel')}
                 value={settings['log.retention_days'] ?? '14'}
-                onChange={e => setSettings(s => ({ ...s, 'log.retention_days': e.target.value }))}
+                onChange={v => setSettings(s => ({ ...s, 'log.retention_days': v }))}
+                save={saveRetention}
+                validate={v => /^\d+$/.test(v.trim()) && Number(v) >= 1 && Number(v) <= 365}
+                wrapperClassName="shrink-0 max-w-[14rem]"
                 className="w-20 bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded px-2 py-1 text-sm text-right"
               />
               <span className="text-sm text-fg-muted">{t('settings.general.days')}</span>
-              <SaveButton
-                result={retentionResult}
-                saving={saving === 'log.retention_days'}
-                onClick={() => retentionSave(() => saveSetting('log.retention_days'))}
-                className="px-3 py-1.5 text-sm"
-                testId="save-log-retention"
-              />
             </div>
           </div>
         </div>

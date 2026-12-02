@@ -1135,6 +1135,9 @@
     "emptyHint": "Series come from your metadata provider when it reports them for a book. If none show up, link a Hardcover series or add one by hand.",
     "noBooks": "No books in this series yet",
     "missingBadge": "{{count}} missing",
+    "partialBadge_one": "{{count}} partly owned",
+    "partialBadge_other": "{{count}} partly owned",
+    "partialHint": "One format is in the library, the other is still wanted. Fill gaps queues the missing one.",
     "bookCount_one": "{{count}} book",
     "bookCount_other": "{{count}} books",
     "bookFallback": "Book {{id}}",
@@ -2255,6 +2258,8 @@
       "dropLinkHardlink": "Hardlink (same filesystem)",
       "writeOPFSidecar": "Write a metadata.opf sidecar",
       "writeOPFSidecarHint": "Write a Calibre-style metadata.opf file next to each imported book, carrying Bindery's own title, author, series, identifiers, and other catalogue metadata — regardless of what the downloaded file's own embedded tags say. Also refreshed when you run Reorganize. Never modifies the book file itself, only adds this extra file. Off by default.",
+      "extractZip": "Extract ZIP archives of usenet downloads",
+      "extractZipHint": "When a SABnzbd or NZBGet job holds only a .zip, unpack it in place and import the book inside. Bindery only does this inside its own download folders, never for torrents, and skips password protected files and anything unusually large. RAR and 7z are not unpacked here: the download client or an unpacker such as unpackerr has to do that. Off by default: turn it on to let Bindery unpack zips.",
       "bookTemplate": "Book Naming Template",
       "audiobookTemplate": "Audiobook Folder Template",
       "audiobookTemplateHint": "Audiobooks are imported as whole directories (multi-part m4b/mp3 + cover stay together). Template produces the destination folder; original filenames inside are preserved.",
@@ -2458,7 +2463,6 @@
       "hardcoverTokenNotConfigured": "No token configured",
       "hardcoverApiTokenConfiguredPlaceholder": "Saved token is hidden. Enter a new token to rotate it.",
       "hardcoverApiTokenPlaceholder": "Paste a Hardcover API token",
-      "hardcoverSaveToken": "Save Hardcover API token",
       "hardcoverClearToken": "Clear Hardcover API token",
       "hardcoverTestApi": "Test Hardcover API",
       "hardcoverApiTokenLink": "Create or copy a Hardcover API token",
@@ -2712,7 +2716,6 @@
       "notSet": "Not set",
       "min": "Minimum",
       "max": "Maximum",
-      "saveKey": "Save {{key}}",
       "reset": "Reset to default",
       "remove": "Remove row",
       "sectionInternal": "Bindery's own bookkeeping",
@@ -2830,6 +2833,13 @@
     },
     "pathRemap": {
       "syntaxHint": "Use comma-separated <code>from:to</code> prefix rewrites."
+    },
+    "commit": {
+      "notSaved": "Not saved. The previous value is back.",
+      "notSavedKept": "Not saved. Your text is still here, press Enter to try again.",
+      "invalid": "Not saved. This value is not valid.",
+      "unsaved": "Unsaved. Press Enter or click away to save, Esc to undo.",
+      "unsavedMultiline": "Unsaved. Click away or press Ctrl+Enter to save, Esc to undo."
     },
     "toast": {
       "saved": "{{name}} saved",

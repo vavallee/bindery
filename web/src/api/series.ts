@@ -112,6 +112,7 @@ export interface Series {
     bookId: number
     positionInSeries: string
     primarySeries?: boolean
+    inLibrary?: boolean
     book?: Book
   }>
   hardcoverLink?: SeriesHardcoverLink
