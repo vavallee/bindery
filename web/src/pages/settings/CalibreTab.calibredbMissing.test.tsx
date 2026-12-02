@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, fireEvent, waitFor, within } from '@testing-library/react'
+import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (key: string, fallback?: unknown) => (typeof fallback === 'string' ? fallback : key) }),
@@ -109,17 +109,16 @@ describe('CalibreTab with no calibredb', () => {
     render(<CalibreTab />)
     const binary = await screen.findByPlaceholderText('/usr/bin/calibredb') as HTMLInputElement
     await waitFor(() => expect(mocked.testCalibre).toHaveBeenCalled())
-    const save = within(binary.parentElement as HTMLElement).getByRole('button')
 
     const cannotRun = 'calibredb exists but can\'t run in this image ("/opt/calibre/calibredb": no such file or directory).'
     mocked.setSetting.mockResolvedValueOnce({ key: 'calibre.binary_path', value: '/opt/calibre/calibredb', warning: cannotRun, warningCode: 'calibredb_missing' })
     fireEvent.change(binary, { target: { value: '/opt/calibre/calibredb' } })
-    fireEvent.click(save)
+    fireEvent.blur(binary)
     expect(await screen.findByText(cannotRun)).toBeInTheDocument()
 
     mocked.setSetting.mockResolvedValueOnce({ key: 'calibre.binary_path', value: '/usr/bin/calibredb' })
     fireEvent.change(binary, { target: { value: '/usr/bin/calibredb' } })
-    fireEvent.click(save)
+    fireEvent.blur(binary)
     await waitFor(() => expect(screen.queryByText('settings.calibre.calibredbMissing.title')).not.toBeInTheDocument())
   })
 })

@@ -473,7 +473,7 @@ describe('SettingsPage', () => {
     expect(link).toHaveAttribute('href', 'https://hardcover.app/account/api')
 
     fireEvent.change(screen.getByPlaceholderText('Paste a Hardcover API token'), { target: { value: 'hc-secret' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Save Hardcover API token' }))
+    fireEvent.blur(screen.getByPlaceholderText('Paste a Hardcover API token'))
 
     await waitFor(() => {
     expect(api.setSetting).toHaveBeenCalledWith('hardcover.api_token', 'hc-secret')
@@ -717,10 +717,8 @@ describe('SettingsPage', () => {
     fireEvent.change(fileNaming.getByPlaceholderText('{Author}/{Title} ({Year})/{Title} - {Author}.{ext}'), {
     target: { value: '{Author}/{Title}/{Title}.{ext}' },
     })
-    // Selected by test id, not index: once the first save lands the button
-    // relabels to "Saved ✓" for two seconds, which shifts every index-based
-    // lookup after it (#1668).
-    fireEvent.click(fileNaming.getByTestId('naming-save-book'))
+    // Text fields commit on blur or Enter (#4074).
+    fireEvent.blur(fileNaming.getByTestId('naming-input-book'))
     await waitFor(() => {
     expect(api.setSetting).toHaveBeenCalledWith('naming.bookTemplate', '{Author}/{Title}/{Title}.{ext}')
     })
@@ -728,7 +726,7 @@ describe('SettingsPage', () => {
     fireEvent.change(fileNaming.getByPlaceholderText('{Author}/{Title} ({Year})'), {
     target: { value: '{Author}/{Title}' },
     })
-    fireEvent.click(fileNaming.getByTestId('naming-save-audiobook'))
+    fireEvent.keyDown(fileNaming.getByTestId('naming-input-audiobook'), { key: 'Enter' })
     await waitFor(() => {
     expect(api.setSetting).toHaveBeenCalledWith('naming_template_audiobook', '{Author}/{Title}')
     })
@@ -737,14 +735,34 @@ describe('SettingsPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'settings.tabs.schedules' }))
     await screen.findByRole('heading', { name: 'settings.general.downloads' })
     const downloads = sectionForHeading('settings.general.downloads')
-    // The Downloads section holds more than one Save button now (#3416), so
-    // take the one that sits in the language selector's own row.
+    // A select saves the moment it changes (#4074).
     const langSelect = downloads.getByRole('combobox')
     fireEvent.change(langSelect, { target: { value: 'any' } })
-    fireEvent.click(within(langSelect.parentElement!).getByRole('button', { name: 'common.save' }))
     await waitFor(() => {
     expect(api.setSetting).toHaveBeenCalledWith('search.preferredLanguage', 'any')
     })
+  })
+
+  // #4074: the text fields have no Save button, so the deep link has to land
+  // the cursor in the field and the field has to save from there.
+  it('lands a deep link on a text field, which then commits on Enter and undoes on Escape (#4074)', async () => {
+    window.history.replaceState(null, '', '/settings?tab=naming#naming.bookTemplate')
+    renderSettings({ settings: [{ key: 'naming.bookTemplate', value: '{OldBook}' }] })
+
+    const input = await screen.findByTestId('naming-input-book')
+    await waitFor(() => expect(input).toHaveFocus())
+    expect(input).toHaveValue('{OldBook}')
+    expect(api.setSetting).not.toHaveBeenCalled()
+
+    fireEvent.change(input, { target: { value: '{Author}/{Title}.{ext}' } })
+    fireEvent.keyDown(input, { key: 'Escape' })
+    expect(input).toHaveValue('{OldBook}')
+    expect(api.setSetting).not.toHaveBeenCalled()
+
+    fireEvent.change(input, { target: { value: '{Author}/{Title}.{ext}' } })
+    fireEvent.keyDown(input, { key: 'Enter' })
+    await waitFor(() => expect(api.setSetting).toHaveBeenCalledWith('naming.bookTemplate', '{Author}/{Title}.{ext}'))
+    expect(api.setSetting).toHaveBeenCalledTimes(1)
   })
 
   it('defaults the import mode selector to Auto when unset and persists an explicit Auto choice', async () => {
@@ -815,8 +833,7 @@ describe('SettingsPage', () => {
     expect(fileNaming.queryByPlaceholderText('/cwa-book-ingest')).not.toBeInTheDocument()
     const input = fileNaming.getByTestId('import-audiobook-drop-folder')
     fireEvent.change(input, { target: { value: '/audiobook-ingest' } })
-    const row = input.parentElement as HTMLElement
-    fireEvent.click(within(row).getByRole('button'))
+    fireEvent.blur(input)
     await waitFor(() => expect(api.setSetting).toHaveBeenCalledWith('import.audiobook.drop_folder', '/audiobook-ingest'))
   })
 
@@ -1275,9 +1292,8 @@ describe('SettingsPage', () => {
     // The key is write-only (#2351), so the field is always empty on load and
     // its placeholder says so rather than showing an example key.
     const googleKeyInput = apiKeys.getByPlaceholderText('Saved key is hidden. Enter a new key to replace it.')
-    expect(apiKeys.getByTestId('save-googlebooks-key')).toBeDisabled()
     fireEvent.change(googleKeyInput, { target: { value: 'AIza-test-key' } })
-    fireEvent.click(apiKeys.getByRole('button', { name: 'common.save' }))
+    fireEvent.blur(googleKeyInput)
     await waitFor(() => {
       expect(api.setSetting).toHaveBeenCalledWith('googlebooks.apiKey', 'AIza-test-key')
     })
@@ -1285,7 +1301,6 @@ describe('SettingsPage', () => {
     expect(apiKeys.getByText('Token configured')).toBeInTheDocument()
     expect(apiKeys.getByPlaceholderText('Saved token is hidden. Enter a new token to rotate it.')).toHaveValue('')
     expect(apiKeys.queryByText('stored-hc-secret')).not.toBeInTheDocument()
-    expect(apiKeys.getByRole('button', { name: 'Save Hardcover API token' })).toBeDisabled()
 
     fireEvent.click(apiKeys.getByRole('button', { name: 'Clear Hardcover API token' }))
     await waitFor(() => {

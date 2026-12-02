@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, waitFor, fireEvent, within } from '@testing-library/react'
 import MetadataTab from './MetadataTab'
 import { api } from '../../api/client'
+import { SettingsToastHost } from './autoSave'
 import type { MetadataProfile } from '../../api/client'
 import { acceptConfirm, cancelConfirm } from '../../test-utils'
 
@@ -170,6 +171,18 @@ describe('MetadataTab library defaults', () => {
     expect(ranobedb).toHaveAttribute('aria-checked', 'true')
     fireEvent.click(ranobedb)
     await waitFor(() => expect(api.setSetting).toHaveBeenCalledWith('metadata.book_enrichment.ranobedb', 'false'))
+  })
+
+  it('puts the RanobeDB switch back and toasts when the save fails, with nothing stored before', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    seedSettings({ 'autoGrab.enabled': 'true', 'recommendations.enabled': 'false' })
+    vi.mocked(api.setSetting).mockRejectedValueOnce(new Error('boom'))
+    render(<><SettingsToastHost /><MetadataTab /></>)
+    await waitFor(() => expect(api.listSettings).toHaveBeenCalled())
+    const ranobedb = screen.getAllByRole('switch')[3]
+    fireEvent.click(ranobedb)
+    expect(await screen.findByRole('alert')).toBeInTheDocument()
+    await waitFor(() => expect(ranobedb).toHaveAttribute('aria-checked', 'false'))
   })
 
   it('toggles auto-grab off and recommendations on', async () => {

@@ -79,11 +79,6 @@ afterEach(() => {
   alertSpy.mockRestore()
 })
 
-// The Save button that sits next to an input in the same row.
-function saveNextTo(input: HTMLElement): HTMLElement {
-  return within(input.parentElement!).getByRole('button')
-}
-
 describe('GeneralTab external import mode', () => {
   it('saves the drop folder and shows a rejected path inline', async () => {
     seedSettings({ 'import.mode': 'external', 'import.drop_folder': '/ingest' })
@@ -92,9 +87,12 @@ describe('GeneralTab external import mode', () => {
 
     const input = await screen.findByPlaceholderText('/cwa-book-ingest')
     await waitFor(() => expect(input).toHaveValue('/ingest'))
-    fireEvent.click(saveNextTo(input))
-    await waitFor(() => expect(m.setSetting).toHaveBeenCalledWith('import.drop_folder', '/ingest'))
+    // Commits on blur; a rejected path is explained inline and the saved path comes back.
+    fireEvent.change(input, { target: { value: '/readonly' } })
+    fireEvent.blur(input)
+    await waitFor(() => expect(m.setSetting).toHaveBeenCalledWith('import.drop_folder', '/readonly'))
     expect(await screen.findByText('drop folder is not writable')).toBeInTheDocument()
+    await waitFor(() => expect(input).toHaveValue('/ingest'))
 
     // Editing clears the error.
     fireEvent.change(input, { target: { value: '/ingest2' } })
@@ -111,7 +109,7 @@ describe('GeneralTab external import mode', () => {
     const input = await screen.findByTestId('import-audiobook-drop-folder')
     await waitFor(() => expect(input).toHaveAttribute('placeholder', '/ingest'))
     fireEvent.change(input, { target: { value: '/abs-ingest' } })
-    fireEvent.click(saveNextTo(input))
+    fireEvent.blur(input)
     await waitFor(() => expect(m.setSetting).toHaveBeenCalledWith('import.audiobook.drop_folder', '/abs-ingest'))
     expect(await screen.findByText('audiobook folder missing')).toBeInTheDocument()
     fireEvent.change(input, { target: { value: '/abs' } })
@@ -208,8 +206,8 @@ describe('GeneralTab preferred language', () => {
     m.setSetting.mockRejectedValueOnce(new Error('invalid language'))
     render(<GeneralTab />)
     const select = await screen.findByDisplayValue('settings.general.preferredLanguageEn')
+    // A select saves the moment it changes.
     fireEvent.change(select, { target: { value: 'any' } })
-    fireEvent.click(saveNextTo(select))
     await waitFor(() => expect(m.setSetting).toHaveBeenCalledWith('search.preferredLanguage', 'any'))
     expect(await screen.findByText('invalid language')).toBeInTheDocument()
   })
@@ -431,7 +429,7 @@ describe('GeneralTab rejected title words (#3416)', () => {
     const box = await screen.findByLabelText('settings.general.rejectWords')
     await waitFor(() => expect(box).toHaveValue('Graphic Audio'))
     fireEvent.change(box, { target: { value: 'Graphic Audio, Full Cast' } })
-    fireEvent.click(screen.getByTestId('search-reject-words-save'))
+    fireEvent.blur(box)
     await waitFor(() => expect(m.setSetting).toHaveBeenCalledWith('search.rejectWords', 'Graphic Audio, Full Cast'))
     expect(await screen.findByText('too long')).toBeInTheDocument()
   })

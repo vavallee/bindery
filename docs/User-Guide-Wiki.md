@@ -1925,18 +1925,44 @@ on that field.
 
 ## How Settings save
 
-Settings save in one of two ways, and both tell you the result. A field with its
-own **Save** button, such as a folder path or a naming template, saves when you
-press the button, which shows Saving, then Saved or Error. Everything else saves
-the moment you change it: a select, a toggle, or a button like the Import Mode
-choices. Those show a short message in the bottom corner, such as "Import Mode
-set to External" or "Telemetry saved", and a red "Couldn't save ..." message if
-the request failed, so you no longer need to reload the page to check that a
-change stuck. Messages stack, up to five at a time, rather than replacing each
-other, so a failure is never hidden by a later success. A failed save also puts
-the control back on the value that is actually saved. A number field such as
-Latest book count saves when you leave the field or press Enter, not on each
-digit, and says so beside the field if the number is not valid.
+Settings follow one rule, and every save tells you the result.
+
+- **Choices save at once.** A select, a toggle, a radio or a button like the
+  Import Mode choices saves the moment you change it.
+- **Text saves when you finish typing.** A folder path, a naming template, an
+  API key, a URL or a list of words has no Save button. It saves when you leave
+  the field or press Enter (Ctrl+Enter in a box that takes several lines),
+  and only if you changed it and it is valid. Nothing is saved while you type,
+  so a half typed path or key is never stored. While the value differs from the
+  saved one the field says "Unsaved" under it. Press Esc to put the saved value
+  back without saving. A naming template that is not valid is not saved and
+  stays marked as unsaved, with the reason shown under it.
+- **Keys and tokens** follow the same rule. They are never shown again after
+  they are saved, the box empties, and an empty box is never sent, so tabbing
+  through it cannot wipe a saved key. If saving a key fails, what you typed stays
+  in the box and is marked unsaved, so you can press Enter to try again. The
+  Test and Clear buttons next to the Hardcover token wait for a token save that
+  is still running, so a click right after pasting is not lost.
+- **Leaving the page.** If you switch tab or page while the cursor is in a field
+  you changed, a valid value is saved on the way out. A value that is not valid
+  is dropped, and so is a key or token: a half pasted secret is not sent.
+- **Screen readers** hear "Unsaved" once when a field starts to differ from the
+  saved value, and "not valid" if it cannot be saved, along with the toast.
+
+Either way a short message appears in the bottom corner, such as "Import Mode
+set to External" or "Drop folder saved", and a red "Couldn't save ..." message
+if the request failed, so you no longer need to reload the page to check that a
+change stuck. The message names the setting and never the value. Messages
+stack, up to five at a time, rather than replacing each other, so a failure is
+never hidden by a later success. A failed save also puts the control back on
+the value that is actually saved, and the reason the server gave stays under
+the field. Latest book count follows the same rule and says so beside the
+field if the number is not valid.
+
+Forms that only make sense as a whole keep a **Save** button: adding or editing
+an indexer, a download client, a notification, a quality or metadata profile, a
+connection to Audiobookshelf, BookOrbit or Grimmory, and an OIDC provider.
+A host, port and credentials are only valid together, so they are saved together.
 
 ## Soulseek results in interactive search
 
@@ -1995,9 +2021,9 @@ moment a save lands and goes back with the control if a save fails. When
 nothing is stored it says "Not set", or "Default (...)" with the value Bindery
 uses instead. Choices show their name and not the stored key, a long folder
 path is cut to one line (hover it to read the whole path), and a secret such as
-an API key or token never shows its value, only "Set" or "Not set". Fields with
-their own Save button are left out on purpose, because what you have typed is
-not saved yet and the line would otherwise show something that is not true. A saved
+an API key or token never shows its value, only "Set" or "Not set". Text fields
+are left out on purpose, because what you have typed is not saved until you
+leave the field and the line would otherwise show something that is not true. A saved
 URL never shows a user name or password, only its host and path. The Edit Author
 dialog has the same line under its profile, root folder and monitor fields, but
 it shows what is saved for that author, not what you are picking: it stays put

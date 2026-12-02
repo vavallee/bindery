@@ -2457,7 +2457,6 @@
       "hardcoverTokenNotConfigured": "No token configured",
       "hardcoverApiTokenConfiguredPlaceholder": "Saved token is hidden. Enter a new token to rotate it.",
       "hardcoverApiTokenPlaceholder": "Paste a Hardcover API token",
-      "hardcoverSaveToken": "Save Hardcover API token",
       "hardcoverClearToken": "Clear Hardcover API token",
       "hardcoverTestApi": "Test Hardcover API",
       "hardcoverApiTokenLink": "Create or copy a Hardcover API token",
@@ -2711,7 +2710,6 @@
       "notSet": "Not set",
       "min": "Minimum",
       "max": "Maximum",
-      "saveKey": "Save {{key}}",
       "reset": "Reset to default",
       "remove": "Remove row",
       "sectionInternal": "Bindery's own bookkeeping",
@@ -2829,6 +2827,13 @@
     },
     "pathRemap": {
       "syntaxHint": "Use comma-separated <code>from:to</code> prefix rewrites."
+    },
+    "commit": {
+      "notSaved": "Not saved. The previous value is back.",
+      "notSavedKept": "Not saved. Your text is still here, press Enter to try again.",
+      "invalid": "Not saved. This value is not valid.",
+      "unsaved": "Unsaved. Press Enter or click away to save, Esc to undo.",
+      "unsavedMultiline": "Unsaved. Click away or press Ctrl+Enter to save, Esc to undo."
     },
     "toast": {
       "saved": "{{name}} saved",
