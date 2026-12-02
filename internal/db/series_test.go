@@ -336,11 +336,21 @@ func TestSeriesBooksInLibrary(t *testing.T) {
 	want := map[int64]bool{}
 	for _, tc := range []struct {
 		title, status string
-		file, owned   bool
+		formats       []string
+		excluded      bool
+		owned         bool
 	}{
-		{"Partial", models.BookStatusWanted, true, true},
-		{"Missing", models.BookStatusWanted, false, false},
-		{"Imported", models.BookStatusImported, false, true},
+		{"Partial", models.BookStatusWanted, []string{"ebook"}, false, true},
+		{"Missing", models.BookStatusWanted, nil, false, false},
+		{"Imported", models.BookStatusImported, nil, false, true},
+		// Dual format book with both files but status not yet flipped: one row, owned.
+		{"Dual", models.BookStatusWanted, []string{"ebook", "audiobook"}, false, true},
+		// Skipped records a user decision, so a stray file does not make it owned.
+		{"Skipped", models.BookStatusSkipped, []string{"ebook"}, false, false},
+		{"SkippedEmpty", models.BookStatusSkipped, nil, false, false},
+		// The flag follows the predicate only; the page filters excluded books itself.
+		{"ExcludedFile", models.BookStatusWanted, []string{"ebook"}, true, true},
+		{"ExcludedEmpty", models.BookStatusWanted, nil, true, false},
 	} {
 		book := &models.Book{ForeignID: "OL-4217-" + tc.title, AuthorID: author.ID, Title: tc.title,
 			SortTitle: tc.title, Status: tc.status, MediaType: models.MediaTypeBoth}
@@ -350,8 +360,13 @@ func TestSeriesBooksInLibrary(t *testing.T) {
 		if err := seriesRepo.LinkBook(ctx, series.ID, book.ID, "", true); err != nil {
 			t.Fatal(err)
 		}
-		if tc.file {
-			if _, err := database.ExecContext(ctx, `INSERT INTO book_files (book_id, format, path) VALUES (?, 'ebook', '/partial.epub')`, book.ID); err != nil {
+		for _, format := range tc.formats {
+			if _, err := database.ExecContext(ctx, `INSERT INTO book_files (book_id, format, path) VALUES (?, ?, ?)`, book.ID, format, "/"+tc.title+"."+format); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if tc.excluded {
+			if _, err := database.ExecContext(ctx, `UPDATE books SET excluded = 1 WHERE id = ?`, book.ID); err != nil {
 				t.Fatal(err)
 			}
 		}

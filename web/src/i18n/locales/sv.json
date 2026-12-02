@@ -732,6 +732,9 @@
     }
   },
   "series": {
+    "partialBadge_one": "{{count}} delvis ägd",
+    "partialBadge_other": "{{count}} delvis ägda",
+    "partialHint": "Ett format finns i biblioteket, det andra är fortfarande önskat. Fyll luckor köar det som saknas.",
     "addFromHardcover": {
       "searchLabel": "Sök efter en serie på Hardcover",
       "searchPlaceholder": "Sök efter en serie på Hardcover",

@@ -96,6 +96,12 @@ function seriesMissingCounts(series: Series, enhancedHardcoverApi: boolean, diff
   const splitParts = new Set(series.splitEditionPartBookIds ?? [])
   const gaps = books.filter(b => b.book && !(b.inLibrary ?? (b.book.status === 'imported')) && !b.book.excluded && !splitParts.has(b.bookId))
   const gapCount = gaps.length
+  // A book with a file in the library whose status is not imported yet: a dual
+  // format book with one format on disk. It is owned, so it is not a gap, but
+  // Fill still treats it as a target (the server tests status, not files) and
+  // would queue the missing format, so the card must neither call the series
+  // complete nor hide Fill while one of these remains (#4217).
+  const partialCount = books.filter(b => b.book && b.inLibrary === true && b.book.status !== 'imported' && !b.book.excluded && !splitParts.has(b.bookId)).length
   const hardcoverMissingEstimate = enhancedHardcoverApi ? Math.max(0, (series.hardcoverLink?.hardcoverBookCount ?? 0) - books.length) : 0
   const hardcoverMissingCount = enhancedHardcoverApi ? (diff?.missingCount ?? hardcoverMissingEstimate) : 0
   const displayMissingCount = Math.max(gapCount, hardcoverMissingCount)
@@ -107,7 +113,7 @@ function seriesMissingCounts(series: Series, enhancedHardcoverApi: boolean, diff
       : 0
     scopedMissingCount = Math.max(scopedGaps, scopedHardcover)
   }
-  return { gapCount, hardcoverMissingCount, displayMissingCount, scopedMissingCount }
+  return { gapCount, partialCount, hardcoverMissingCount, displayMissingCount, scopedMissingCount }
 }
 
 function todayUTC(): string {
@@ -520,8 +526,10 @@ export default function SeriesPage() {
         return seriesMissingCounts(series, enhancedHardcoverApi, diffs[series.id], missingScope, today).scopedMissingCount > 0
       case 'complete':
         // A series with no books is not complete, it is empty.
-        return (series.books?.length ?? 0) > 0 &&
-          seriesMissingCounts(series, enhancedHardcoverApi, diffs[series.id]).displayMissingCount === 0
+        return (series.books?.length ?? 0) > 0 && (() => {
+          const counts = seriesMissingCounts(series, enhancedHardcoverApi, diffs[series.id])
+          return counts.displayMissingCount === 0 && counts.partialCount === 0
+        })()
       case 'unlinked':
         return !series.hardcoverLink
       case 'shortlisted':
@@ -648,8 +656,8 @@ export default function SeriesPage() {
             // so a card listed under "Released" says how many released books
             // it lacks, not a total that includes the ones it was listed for
             // leaving out.
-            const { gapCount, hardcoverMissingCount, scopedMissingCount: displayMissingCount } = seriesMissingCounts(series, enhancedHardcoverApi, diff, missingScope, today)
-            const fillNeeded = gapCount > 0 || hardcoverMissingCount > 0
+            const { gapCount, partialCount, hardcoverMissingCount, scopedMissingCount: displayMissingCount } = seriesMissingCounts(series, enhancedHardcoverApi, diff, missingScope, today)
+            const fillNeeded = gapCount > 0 || partialCount > 0 || hardcoverMissingCount > 0
             const splitPartIds = new Set(series.splitEditionPartBookIds ?? [])
             const splitPartsToUnmonitor = monitoredSplitParts(series)
             const isOpen = expanded === series.id
@@ -681,6 +689,14 @@ export default function SeriesPage() {
                           {missingScope === 'all'
                             ? t('series.missingBadge', { count: displayMissingCount })
                             : t(`series.missingBadgeScope.${missingScope}`, { count: displayMissingCount })}
+                        </span>
+                      )}
+                      {partialCount > 0 && (
+                        <span
+                          className="text-xs text-warning-strong bg-warning-marker/10 px-2 py-0.5 rounded-full"
+                          title={t('series.partialHint')}
+                        >
+                          {t('series.partialBadge', { count: partialCount })}
                         </span>
                       )}
                       <span className="text-xs text-fg-muted bg-slate-200 dark:bg-zinc-800 px-2 py-0.5 rounded-full">
@@ -842,7 +858,9 @@ export default function SeriesPage() {
                         </div>
                         <span className="ml-auto flex items-center gap-1 flex-shrink-0">
                           {entry.book?.status && (
-                            <span className={`text-xs px-2 py-0.5 rounded ${
+                            <span
+                              title={entry.inLibrary && entry.book.status !== 'imported' ? t('series.partialHint') : undefined}
+                              className={`text-xs px-2 py-0.5 rounded ${
                               entry.book.status === 'imported'
                                 ? 'bg-success-marker/20 text-success-strong'
                                 : entry.book.status === 'wanted'

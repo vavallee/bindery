@@ -1747,8 +1747,45 @@ describe('SeriesPage filters', () => {
     })], enhancedOff)
     expect(await screen.findByRole('heading', { name: 'One Format Owned' })).toBeInTheDocument()
     expect(screen.queryByText('1 missing')).not.toBeInTheDocument()
+    // Owned for the count, but the other format is still wanted, so it is
+    // labelled and not listed as complete.
+    expect(screen.getByText('1 partly owned')).toBeInTheDocument()
     fireEvent.click(within(screen.getByRole('group', { name: 'Show series' })).getByRole('button', { name: 'Complete' }))
-    expect(headings()).toEqual(['One Format Owned'])
+    expect(headings()).toEqual([])
+  })
+
+  it('falls back to status imported when the server sends no inLibrary flag (#4217)', async () => {
+    const wanted = book(72, 'wanted')
+    const imported = book(73, 'imported')
+    renderAt([series(7, 'Old Server', [wanted, imported], {})], enhancedOff)
+    expect(await screen.findByText('1 missing')).toBeInTheDocument()
+    expect(screen.queryByText(/partly owned/)).not.toBeInTheDocument()
+  })
+
+  it('keeps Fill gaps and a partly owned label when the only gap is a partly owned book (#4217)', async () => {
+    const partial = book(74, 'wanted')
+    const done = book(75, 'imported')
+    const s = series(8, 'Partial Only', [partial, done], {})
+    s.books![0].inLibrary = true
+    s.books![1].inLibrary = true
+    renderAt([s], enhancedOff)
+    expect(await screen.findByRole('heading', { name: 'Partial Only' })).toBeInTheDocument()
+    expect(screen.queryByText('1 missing')).not.toBeInTheDocument()
+    expect(screen.getByText('1 partly owned')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('heading', { name: 'Partial Only' }))
+    expect(await screen.findByRole('button', { name: 'Fill gaps' })).toBeInTheDocument()
+    // Not complete while a format is still wanted.
+    fireEvent.click(within(screen.getByRole('group', { name: 'Show series' })).getByRole('button', { name: 'Complete' }))
+    expect(headings()).toEqual([])
+  })
+
+  it('does not show Fill gaps for a fully imported series (#4217)', async () => {
+    const s = series(9, 'All Done', [book(76, 'imported')], {})
+    s.books![0].inLibrary = true
+    renderAt([s], enhancedOff)
+    fireEvent.click(await screen.findByRole('heading', { name: 'All Done' }))
+    expect(screen.queryByRole('button', { name: 'Fill gaps' })).not.toBeInTheDocument()
+    expect(screen.queryByText(/partly owned/)).not.toBeInTheDocument()
   })
 
   it('counts missing exactly as the card badge does when Hardcover linking is on', async () => {
