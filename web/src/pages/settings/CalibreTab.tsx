@@ -14,9 +14,8 @@ import {
 import Toggle from './Toggle'
 import FieldValue from './FieldValue'
 import { fieldValueId } from './fieldValueId'
-import SaveButton from './SaveButton'
+import { CommitInput } from './CommitField'
 import CalibreDeliveryPanel from './CalibreDeliveryPanel'
-import { useSaveResult } from './useSaveResult'
 import { secretInputAttrs, urlInputAttrs } from '../../util/inputAttrs'
 import { useModal } from '../../components/useModal'
 import { slateFill } from '../../components/buttons'
@@ -49,7 +48,6 @@ export default function CalibreTab() {
   const { t } = useTranslation()
   const [settings, setSettings] = useState<Record<string, string>>({})
   const [loading, setLoading] = useState(true)
-  const [saving, setSaving] = useState<string | null>(null)
 
   useEffect(() => {
     api.listSettings()
@@ -62,16 +60,13 @@ export default function CalibreTab() {
       .finally(() => setLoading(false))
   }, [])
 
-  const saveSetting = async (key: string, onSaved?: (res: SettingSaveResult | undefined) => void): Promise<string | null> => {
-    setSaving(key)
+  const saveSetting = async (key: string, onSaved?: (res: SettingSaveResult | undefined) => void, value?: string): Promise<string | null> => {
     try {
-      const res = await api.setSetting(key, settings[key] ?? '')
+      const res = await api.setSetting(key, value ?? settings[key] ?? '')
       onSaved?.(res)
       return null
     } catch (err) {
       return errorText(err, t('settings.calibre.errors.save', 'Save failed'))
-    } finally {
-      setSaving(null)
     }
   }
 
@@ -79,7 +74,7 @@ export default function CalibreTab() {
 
   return (
     <div className="space-y-8">
-      <CalibreSection settings={settings} setSettings={setSettings} saveSetting={saveSetting} saving={saving} />
+      <CalibreSection settings={settings} setSettings={setSettings} saveSetting={saveSetting} />
     </div>
   )
 }
@@ -90,12 +85,10 @@ function CalibreSection({
   settings,
   setSettings,
   saveSetting,
-  saving,
 }: {
   settings: Record<string, string>
   setSettings: (fn: (prev: Record<string, string>) => Record<string, string>) => void
-  saveSetting: (key: string, onSaved?: (res: SettingSaveResult | undefined) => void) => Promise<string | null>
-  saving: string | null
+  saveSetting: (key: string, onSaved?: (res: SettingSaveResult | undefined) => void, value?: string) => Promise<string | null>
 }) {
   const fid = useId()
   const { t } = useTranslation()
@@ -103,12 +96,6 @@ function CalibreSection({
   const [testing, setTesting] = useState(false)
   const [testResult, setTestResult] = useState<{ ok: boolean; msg: string; detail?: string; warning?: string } | null>(null)
   const [saveError, setSaveError] = useState<{ key: string; msg: string } | null>(null)
-  const [libraryPathSaveResult, libraryPathSave] = useSaveResult()
-  const [binaryPathSaveResult, binaryPathSave] = useSaveResult()
-  const [pluginUrlSaveResult, pluginUrlSave] = useSaveResult()
-  const [pushRemapSaveResult, pushRemapSave] = useSaveResult()
-  const [pluginKeySaveResult, pluginKeySave] = useSaveResult()
-  const [cwaPathSaveResult, cwaPathSave] = useSaveResult()
   const [importProgress, setImportProgress] = useState<CalibreImportProgress | null>(null)
   const [importError, setImportError] = useState<string | null>(null)
   const [syncProgress, setSyncProgress] = useState<CalibreSyncProgress | null>(null)
@@ -122,10 +109,12 @@ function CalibreSection({
   const [runs, setRuns] = useState<CalibreImportRun[]>([])
   const [rollbackRun, setRollbackRun] = useState<CalibreImportRun | null>(null)
 
-  const saveSettingWithErrorThrowing = async (key: string, onSaved?: (res: SettingSaveResult | undefined) => void) => {
+  // Throws on failure: the commit fields (CommitInput) toast and put the old
+  // value back on a rejected promise, and the message stays inline (#4074).
+  const saveSettingWithErrorThrowing = async (key: string, value: string, onSaved?: (res: SettingSaveResult | undefined) => void) => {
     setSaveError(null)
     setTestResult(null)
-    const err = await saveSetting(key, onSaved)
+    const err = await saveSetting(key, onSaved, value)
     if (err) {
       setSaveError({ key, msg: err })
       throw new Error(err)
@@ -367,16 +356,14 @@ function CalibreSection({
             <RichText text={t('settings.calibre.fields.libraryPathHint', 'Directory containing <code>metadata.db</code>. Used by both the write integration and library import.')} components={{ code: <code className="text-[11px] bg-slate-200 dark:bg-zinc-800 px-1 rounded" /> }} />
           </p>
           <div className="flex flex-wrap gap-2">
-            <input id={`${fid}-1`}
+            <CommitInput id={`${fid}-1`}
+              settingKey="calibre.library_path"
+              name={t('settings.calibre.fields.libraryPath', 'Library path')}
               value={settings['calibre.library_path'] ?? ''}
-              onChange={e => setSettings(s => ({ ...s, 'calibre.library_path': e.target.value }))}
+              onChange={v => setSettings(s => ({ ...s, 'calibre.library_path': v }))}
+              save={v => saveSettingWithErrorThrowing('calibre.library_path', v)}
               placeholder="/data/calibre-library"
-              className="grow basis-48 min-w-0 bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded px-3 py-2 text-sm"
-            />
-            <SaveButton
-              result={libraryPathSaveResult}
-              saving={saving === 'calibre.library_path'}
-              onClick={() => libraryPathSave(() => saveSettingWithErrorThrowing('calibre.library_path'))}
+              className="w-full bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded px-3 py-2 text-sm"
             />
           </div>
           {saveError?.key === 'calibre.library_path' && (
@@ -430,16 +417,14 @@ function CalibreSection({
             <label htmlFor={`${fid}-2`} className="block text-xs text-fg-muted mb-1">{t('settings.calibre.fields.binaryPath', 'Binary path (optional)')}</label>
             <p className="text-xs text-fg-muted mb-2"><RichText text={t('settings.calibre.fields.binaryPathHint', 'Leave blank to resolve <code>calibredb</code> on PATH. Set explicitly when running in a container that bundles Calibre at a pinned location.')} components={{ code: <code className="text-[11px] bg-slate-200 dark:bg-zinc-800 px-1 rounded" /> }} /></p>
             <div className="flex flex-wrap gap-2">
-              <input id={`${fid}-2`}
+              <CommitInput id={`${fid}-2`}
+                settingKey="calibre.binary_path"
+                name={t('settings.calibre.fields.binaryPath', 'Binary path (optional)')}
                 value={settings['calibre.binary_path'] ?? ''}
-                onChange={e => setSettings(s => ({ ...s, 'calibre.binary_path': e.target.value }))}
+                onChange={v => setSettings(s => ({ ...s, 'calibre.binary_path': v }))}
+                save={v => saveSettingWithErrorThrowing('calibre.binary_path', v, applyCalibredbWarning)}
                 placeholder="/usr/bin/calibredb"
-                className="grow basis-48 min-w-0 bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded px-3 py-2 text-sm"
-              />
-              <SaveButton
-                result={binaryPathSaveResult}
-                saving={saving === 'calibre.binary_path'}
-                onClick={() => binaryPathSave(() => saveSettingWithErrorThrowing('calibre.binary_path', applyCalibredbWarning))}
+                className="w-full bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded px-3 py-2 text-sm"
               />
             </div>
             {saveError?.key === 'calibre.binary_path' && (
@@ -483,17 +468,15 @@ function CalibreSection({
               {t('settings.calibre.fields.pluginUrlHint', 'Base URL of the Bindery Bridge plugin’s HTTP server running inside Calibre.')}
             </p>
             <div className="flex flex-wrap gap-2">
-              <input id={`${fid}-3`}
+              <CommitInput id={`${fid}-3`}
                 {...urlInputAttrs}
+                settingKey="calibre.plugin_url"
+                name={t('settings.calibre.fields.pluginUrl', 'Plugin URL')}
                 value={settings['calibre.plugin_url'] ?? ''}
-                onChange={e => setSettings(s => ({ ...s, 'calibre.plugin_url': e.target.value }))}
+                onChange={v => setSettings(s => ({ ...s, 'calibre.plugin_url': v }))}
+                save={v => saveSettingWithErrorThrowing('calibre.plugin_url', v)}
                 placeholder="http://calibre.default.svc:8099"
-                className="grow basis-48 min-w-0 bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded px-3 py-2 text-sm"
-              />
-              <SaveButton
-                result={pluginUrlSaveResult}
-                saving={saving === 'calibre.plugin_url'}
-                onClick={() => pluginUrlSave(() => saveSettingWithErrorThrowing('calibre.plugin_url'))}
+                className="w-full bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded px-3 py-2 text-sm"
               />
             </div>
             {saveError?.key === 'calibre.plugin_url' && (
@@ -511,18 +494,16 @@ function CalibreSection({
                 : t('settings.calibre.fields.apiKeyHint', 'Bearer token configured in the plugin’s Calibre Preferences dialog.')}
             </p>
             <div className="flex flex-wrap gap-2">
-              <input id={`${fid}-4`}
+              <CommitInput id={`${fid}-4`}
                 {...secretInputAttrs}
                 type="password"
+                settingKey="calibre.plugin_api_key"
+                name={t('settings.calibre.fields.apiKey', 'API key')}
                 value={settings['calibre.plugin_api_key'] ?? ''}
-                onChange={e => setSettings(s => ({ ...s, 'calibre.plugin_api_key': e.target.value }))}
+                onChange={v => setSettings(s => ({ ...s, 'calibre.plugin_api_key': v }))}
+                save={v => saveSettingWithErrorThrowing('calibre.plugin_api_key', v)}
                 placeholder={t('settings.calibre.fields.apiKeyPlaceholder', 'plugin api key')}
-                className="grow basis-48 min-w-0 bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded px-3 py-2 text-sm"
-              />
-              <SaveButton
-                result={pluginKeySaveResult}
-                saving={saving === 'calibre.plugin_api_key'}
-                onClick={() => pluginKeySave(() => saveSettingWithErrorThrowing('calibre.plugin_api_key'))}
+                className="w-full bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded px-3 py-2 text-sm"
               />
             </div>
             {saveError?.key === 'calibre.plugin_api_key' && (
@@ -538,16 +519,14 @@ function CalibreSection({
               <RichText text={t('settings.calibre.fields.pushRemapHint', { pair: 'from:to', linux: '/books:/mnt/user/media/books', windows: '/books:\\\\nas\\media\\books', defaultValue: 'Optional. If the Calibre container mounts your library at a different path than Bindery, map Bindery’s prefix to Calibre’s as <code>{{pair}}</code> pairs (comma separated), e.g. <code>{{linux}}</code>. For Calibre on Windows, map to a network share, e.g. <code>{{windows}}</code>; a share address is more reliable than a mapped drive letter, which the running Calibre may not see. Leave empty when both containers see the library at the same path.' })} components={{ code: <code className="font-mono" /> }} />
             </p>
             <div className="flex flex-wrap gap-2">
-              <input id={`${fid}-5`}
+              <CommitInput id={`${fid}-5`}
+                settingKey="calibre.push_path_remap"
+                name={t('settings.calibre.fields.pushRemap', 'Push path remap')}
                 value={settings['calibre.push_path_remap'] ?? ''}
-                onChange={e => setSettings(s => ({ ...s, 'calibre.push_path_remap': e.target.value }))}
+                onChange={v => setSettings(s => ({ ...s, 'calibre.push_path_remap': v }))}
+                save={v => saveSettingWithErrorThrowing('calibre.push_path_remap', v)}
                 placeholder="/books:/mnt/user/media/books"
-                className="grow basis-48 min-w-0 bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded px-3 py-2 text-sm"
-              />
-              <SaveButton
-                result={pushRemapSaveResult}
-                saving={saving === 'calibre.push_path_remap'}
-                onClick={() => pushRemapSave(() => saveSettingWithErrorThrowing('calibre.push_path_remap'))}
+                className="w-full bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded px-3 py-2 text-sm"
               />
             </div>
             {saveError?.key === 'calibre.push_path_remap' && (
@@ -738,16 +717,14 @@ function CalibreSection({
           <label htmlFor={`${fid}-6`} className="block text-xs text-fg-muted mb-1">{t('settings.calibre.cwa.ingestPath', 'Ingest folder path')}</label>
           <p className="text-xs text-fg-muted mb-2"><RichText text={t('settings.calibre.cwa.ingestPathHint', { path: '/cwa-book-ingest', defaultValue: 'Mount the same path into both containers. CWA’s docs use <code>{{path}}</code>.' })} components={{ code: <code className="text-[11px] bg-slate-200 dark:bg-zinc-800 px-1 rounded" /> }} /></p>
           <div className="flex flex-wrap gap-2">
-            <input id={`${fid}-6`}
+            <CommitInput id={`${fid}-6`}
+              settingKey="cwa.ingest_path"
+              name={t('settings.calibre.cwa.ingestPath', 'Ingest folder path')}
               value={settings['cwa.ingest_path'] ?? ''}
-              onChange={e => setSettings(s => ({ ...s, 'cwa.ingest_path': e.target.value }))}
+              onChange={v => setSettings(s => ({ ...s, 'cwa.ingest_path': v }))}
+              save={v => saveSettingWithErrorThrowing('cwa.ingest_path', v)}
               placeholder="/cwa-book-ingest"
-              className="grow basis-48 min-w-0 bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded px-3 py-2 text-sm"
-            />
-            <SaveButton
-              result={cwaPathSaveResult}
-              saving={saving === 'cwa.ingest_path'}
-              onClick={() => cwaPathSave(() => saveSettingWithErrorThrowing('cwa.ingest_path'))}
+              className="w-full bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded px-3 py-2 text-sm"
             />
           </div>
           {saveError?.key === 'cwa.ingest_path' && (
