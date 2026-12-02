@@ -34,12 +34,14 @@ describe('booksApi request shapes', () => {
     const seen = record()
     await booksApi.searchAuthors('le guin')
     await booksApi.searchBooks('a/b')
+    await booksApi.searchBooksWithOutcome('a/b')
     await booksApi.lookupISBN('978-0')
     await booksApi.lookupASIN('B00 X')
     await booksApi.lookupHardcover('howl-of-the-hearthworld')
     expect(seen.map(s => [s.path, Object.fromEntries(new URLSearchParams(s.query))])).toEqual([
       ['/search/author', { term: 'le guin' }],
       ['/search/book', { term: 'a/b' }],
+      ['/search/book', { term: 'a/b', withOutcome: '1' }],
       ['/book/lookup', { isbn: '978-0' }],
       ['/book/lookup', { asin: 'B00 X' }],
       ['/book/lookup', { hardcover: 'howl-of-the-hearthworld' }],
