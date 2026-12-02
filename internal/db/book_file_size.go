@@ -23,17 +23,27 @@ const (
 // DiskSize returns the size of what a book_files path names: the file's length,
 // or for a directory (an audiobook is often recorded as its whole folder) the
 // sum of the regular files below it. ok is false when the path cannot be read,
-// which callers treat as "unknown", never as 0. Symlinks are not followed
-// inside a folder, so a link cannot pull in a tree outside the library.
+// which callers treat as "unknown", never as 0.
+//
+// A symlink at the root is resolved first, because WalkDir does not descend
+// into a root that is itself a link and would report an empty folder. A
+// dangling or looping root fails to resolve and is unknown. Inside the tree
+// symlinks are not followed, so a link cannot pull in a tree outside the
+// library. The size is measured when asked; a folder's row is not refreshed
+// when files are added to it later.
 func DiskSize(path string) (size int64, ok bool) {
-	info, err := os.Stat(path)
+	resolved, err := filepath.EvalSymlinks(path)
+	if err != nil {
+		return 0, false
+	}
+	info, err := os.Stat(resolved)
 	if err != nil {
 		return 0, false
 	}
 	if !info.IsDir() {
 		return info.Size(), true
 	}
-	err = filepath.WalkDir(path, func(_ string, d fs.DirEntry, werr error) error {
+	err = filepath.WalkDir(resolved, func(_ string, d fs.DirEntry, werr error) error {
 		if werr != nil {
 			return werr
 		}
@@ -52,6 +62,70 @@ func DiskSize(path string) (size int64, ok bool) {
 	return size, true
 }
 
+// Synchronous measurement (Track, MoveToBook, UpdatePath) runs on an importer
+// or scan goroutine, so it gets a deadline: a hung network mount makes the
+// size unknown and the backfill picks the row up later. A call that outlives
+// its deadline keeps running in the background; trackStatSlots caps how many
+// can be stuck at once, and when all are taken the measurement is skipped.
+var (
+	trackStatTimeout = 5 * time.Second
+	trackStatSlots   = make(chan struct{}, 16)
+	measureFn        = DiskSize
+)
+
+// measured is the outcome of a synchronous measurement. known false with
+// skipped false means the file could not be read in time; skipped means the
+// caller chose not to measure and the stored size should stay as it is.
+type measured struct {
+	size    int64
+	known   bool
+	skipped bool
+}
+
+// stored is what to write for a measurement: the size when known, else 0 so a
+// stale figure is not left flagged as known.
+func (m measured) stored() int64 {
+	if m.known {
+		return m.size
+	}
+	return 0
+}
+
+func measureWithDeadline(path string) measured {
+	return measureWith(path, measureFn)
+}
+
+// measureWith is measureWithDeadline with the measuring function chosen by the
+// caller. A negative size from fn means "leave the stored size alone".
+func measureWith(path string, fn func(string) (int64, bool)) measured {
+	select {
+	case trackStatSlots <- struct{}{}:
+	default:
+		return measured{}
+	}
+	type out struct {
+		size int64
+		ok   bool
+	}
+	ch := make(chan out, 1)
+	go func() {
+		defer func() { <-trackStatSlots }()
+		s, ok := fn(path)
+		ch <- out{s, ok}
+	}()
+	t := time.NewTimer(trackStatTimeout)
+	defer t.Stop()
+	select {
+	case o := <-ch:
+		if o.ok && o.size < 0 {
+			return measured{skipped: true}
+		}
+		return measured{size: o.size, known: o.ok}
+	case <-t.C:
+		return measured{}
+	}
+}
+
 // SizeBackfillResult counts what one BackfillSizes pass did.
 type SizeBackfillResult struct {
 	Examined int // rows with an unknown size that the pass looked at
@@ -66,6 +140,7 @@ type sizeJob struct {
 
 type sizeResult struct {
 	id   int64
+	path string
 	size int64
 }
 
@@ -126,7 +201,7 @@ func (r *BookFileRepo) backfillSizes(ctx context.Context, batch int, timeout, pa
 				}
 				mu.Lock()
 				if !closed {
-					done = append(done, sizeResult{id: j.id, size: size})
+					done = append(done, sizeResult{id: j.id, path: j.path, size: size})
 				}
 				mu.Unlock()
 			}(j)
@@ -159,7 +234,8 @@ func (r *BookFileRepo) backfillSizes(ctx context.Context, batch int, timeout, pa
 
 // writeSizes stores one batch in a single transaction and updates the counts.
 // The size_known = 0 guard keeps a concurrent Track, which already wrote a
-// fresher size, from being overwritten.
+// fresher size, from being overwritten, and the path guard drops a result for
+// a row that UpdatePath has since moved to another path.
 func (r *BookFileRepo) writeSizes(ctx context.Context, done []sizeResult, res *SizeBackfillResult, batchLen int) error {
 	if len(done) > 0 {
 		tx, err := r.db.BeginTx(ctx, nil)
@@ -169,8 +245,8 @@ func (r *BookFileRepo) writeSizes(ctx context.Context, done []sizeResult, res *S
 		defer func() { _ = tx.Rollback() }()
 		for _, d := range done {
 			if _, err := tx.ExecContext(ctx,
-				`UPDATE book_files SET size_bytes = ?, size_known = 1 WHERE id = ? AND size_known = 0`,
-				d.size, d.id); err != nil {
+				`UPDATE book_files SET size_bytes = ?, size_known = 1 WHERE id = ? AND path = ? AND size_known = 0`,
+				d.size, d.id, d.path); err != nil {
 				return fmt.Errorf("book_files size backfill update: %w", err)
 			}
 		}
