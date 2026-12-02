@@ -6,11 +6,11 @@
 // which mirrors the Go renamer (internal/importer/renamer.go) so the preview
 // matches what the importer actually writes.
 
-import { useRef, useState } from 'react'
+import { useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { inputCls, labelCls } from './formStyles'
-import SaveButton from './SaveButton'
-import { SaveResult } from './useSaveResult'
+import { CommitStatusText } from './CommitField'
+import { useCommitField } from './useCommitField'
 import {
   NAMING_TOKENS,
   TemplateKind,
@@ -25,12 +25,12 @@ export interface NamingTemplateFieldProps {
   placeholder: string
   value: string
   onChange: (value: string) => void
-  onSave: () => void
-  saving: boolean
+  /** Setting key: names the toast and keys the revert bookkeeping. */
+  settingKey: string
+  /** The request. Called on blur or Enter with the committed template; must throw on failure. */
+  save: (value: string) => Promise<unknown>
   /** Anchor id for the Settings search (#3059); the setting key. */
   anchorId?: string
-  /** Save-confirmation state from useSaveResult. Defaults to 'idle'. */
-  saveResult?: SaveResult
 }
 
 export default function NamingTemplateField({
@@ -40,9 +40,8 @@ export default function NamingTemplateField({
   placeholder,
   value,
   onChange,
-  onSave,
-  saving,
-  saveResult = 'idle',
+  settingKey,
+  save,
   anchorId,
 }: NamingTemplateFieldProps) {
   const { t } = useTranslation()
@@ -65,18 +64,33 @@ export default function NamingTemplateField({
   const hasErrors =
     validation.empty || validation.traversal || validation.extInAudiobook || validation.unknownTokens.length > 0
 
+  // Saves on blur or Enter, never mid typing, and never while the template is
+  // invalid (the same rule the Save button used to enforce) (#4074).
+  const statusId = useId()
+  const { bind, status, setValue } = useCommitField({
+    settingKey,
+    name: label,
+    value,
+    onChange,
+    save,
+    validate: v => {
+      const r = validateTemplate(v, kind)
+      return !(r.empty || r.traversal || r.extInAudiobook || r.unknownTokens.length > 0)
+    },
+  })
+
   // Insert a token at the caret (or replace the current selection). Falls back
   // to appending when the input is not focused.
   function insertToken(token: string) {
     const el = inputRef.current
     if (!el) {
-      onChange(value + token)
+      setValue(value + token)
       return
     }
     const start = el.selectionStart ?? value.length
     const end = el.selectionEnd ?? value.length
     const next = value.slice(0, start) + token + value.slice(end)
-    onChange(next)
+    setValue(next)
     // Restore focus and place the caret after the inserted token.
     requestAnimationFrame(() => {
       el.focus()
@@ -98,6 +112,9 @@ export default function NamingTemplateField({
             <button
               key={tok.token}
               type="button"
+              // Keeps focus in the template, so picking a token is not a blur
+              // and does not commit the half built template.
+              onMouseDown={e => e.preventDefault()}
               onClick={() => {
                 setTappedToken(tok.token)
                 if (!greyed) insertToken(tok.token)
@@ -127,20 +144,15 @@ export default function NamingTemplateField({
       <div className="flex flex-wrap gap-2">
         <input
           ref={inputRef}
-          value={value}
-          onChange={e => onChange(e.target.value)}
+          {...bind}
           placeholder={placeholder}
           aria-invalid={hasErrors}
+          aria-describedby={statusId}
+          data-testid={`naming-input-${kind}`}
           className={inputCls + ' grow basis-48 min-w-0 font-mono'}
         />
-        <SaveButton
-          result={saveResult}
-          saving={saving}
-          disabled={hasErrors}
-          onClick={onSave}
-          testId={`naming-save-${kind}`}
-        />
       </div>
+      <CommitStatusText status={status} id={statusId} />
 
       {/* Live preview */}
       {!validation.empty && (
@@ -157,12 +169,12 @@ export default function NamingTemplateField({
         </p>
       )}
 
-      {/* Validation feedback. The empty-template state still blocks Save, so it
+      {/* Validation feedback. The empty-template state still blocks the save, so it
           carries role="alert" (announced to assistive tech) even though it is
           styled as a muted hint rather than a hard error. */}
       {validation.empty && (
         // role="alert" so screen readers announce the still-blocking empty
-        // state (Save stays disabled). Kept visually muted — it's a "required"
+        // state (the template is not saved). Kept visually muted — it's a "required"
         // prompt, not a hard error like traversal — but still announced.
         <p className="text-xs text-fg-muted mt-1.5" role="alert">
           {t('settings.general.naming.hintEmpty', 'Required — enter at least one token or path segment.')}

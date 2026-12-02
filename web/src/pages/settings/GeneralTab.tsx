@@ -13,11 +13,10 @@ import { useAuth } from '../../auth/AuthContext'
 import { inputCls } from './formStyles'
 import RenameFilesModal from '../../components/RenameFilesModal'
 import NamingTemplateField from './NamingTemplateField'
-import SaveButton from './SaveButton'
+import { CommitInput, CommitTextarea } from './CommitField'
 import FieldValue from './FieldValue'
 import { fieldValueId } from './fieldValueId'
 import DatabaseCheckSection from './DatabaseCheckSection'
-import { useSaveResult } from './useSaveResult'
 import { btn, slateFill, primaryFill } from '../../components/buttons'
 import { errorText } from '../../util/errorText'
 import type { GeneralSection } from './generalSections'
@@ -94,7 +93,6 @@ export function GeneralSettings({ sections, onNavigate }: GeneralSettingsProps) 
   const { isAdmin } = useAuth()
   const [settings, setSettings] = useState<Record<string, string>>({})
   const [loading, setLoading] = useState(true)
-  const [saving, setSaving] = useState<string | null>(null)
   const [dropErr, setDropErr] = useState<string | null>(null)
   const [audiobookDropErr, setAudiobookDropErr] = useState<string | null>(null)
   const [sourcesErr, setSourcesErr] = useState<string | null>(null)
@@ -135,14 +133,6 @@ export function GeneralSettings({ sections, onNavigate }: GeneralSettingsProps) 
     scan_error?: string
   } | null>(null)
   const [storage, setStorage] = useState<StorageHealth | null>(null)
-  const [langSaveResult, langSave] = useSaveResult()
-  const [rejectSaveResult, rejectSave] = useSaveResult()
-  const [dropSaveResult, dropSave] = useSaveResult()
-  const [audiobookDropSaveResult, audiobookDropSave] = useSaveResult()
-  const [sourcesSaveResult, sourcesSave] = useSaveResult()
-  const [bookTemplateResult, bookTemplateSave] = useSaveResult()
-  const [audiobookTemplateResult, audiobookTemplateSave] = useSaveResult()
-  const [audiobookFileResult, audiobookFileSave] = useSaveResult()
 
   // The Security section's config is fetched here, alongside the settings,
   // and the tab waits for both. Security used to fetch its own config only
@@ -201,99 +191,18 @@ export function GeneralSettings({ sections, onNavigate }: GeneralSettingsProps) 
     api.libraryScanStatus().then(setLastScan).catch(() => {/* no prior scan yet: 404 */})
   }, [isAdmin, needsScanStatus])
 
-  // Rethrows: the caller wraps this in useSaveResult, which needs a rejected
-  // promise to show "Error" instead of a false "Saved ✓" (#1668).
-  const saveSetting = async (key: string) => {
-    setSaving(key)
+  // The text fields commit on blur or Enter (CommitInput, useCommitField, #4074)
+  // and need a request that throws on failure, so the field can put its old
+  // value back and the toast can say it failed. saveText writes the value the
+  // field committed; the fields that show the server's reason inline pass the
+  // setter for that message.
+  const saveText = async (key: string, value: string, setErr?: (msg: string | null) => void) => {
+    setErr?.(null)
     try {
-      await api.setSetting(key, settings[key] ?? '')
+      await api.setSetting(key, value)
     } catch (err) {
-      console.error(err)
+      setErr?.(errorText(err, t('settings.general.saveFailed', 'Save failed')))
       throw err
-    } finally {
-      setSaving(null)
-    }
-  }
-
-  // saveDropFolder surfaces the server-side path validation error inline (an
-  // unwritable / non-existent drop folder is a common misconfiguration), unlike
-  // saveSetting which only logs.
-  const saveDropFolder = async () => {
-    setSaving('import.drop_folder')
-    setDropErr(null)
-    try {
-      await api.setSetting('import.drop_folder', settings['import.drop_folder'] ?? '')
-    } catch (err) {
-      const msg = errorText(err, t('settings.general.saveFailed', 'Save failed'))
-      setDropErr(msg)
-      throw err
-    } finally {
-      setSaving(null)
-    }
-  }
-
-  // saveAudiobookDropFolder is saveDropFolder for the audiobook drop folder
-  // (#1632): same server-side path check, error shown inline under its input.
-  const saveAudiobookDropFolder = async () => {
-    setSaving('import.audiobook.drop_folder')
-    setAudiobookDropErr(null)
-    try {
-      await api.setSetting('import.audiobook.drop_folder', settings['import.audiobook.drop_folder'] ?? '')
-    } catch (err) {
-      const msg = errorText(err, t('settings.general.saveFailed', 'Save failed'))
-      setAudiobookDropErr(msg)
-      throw err
-    } finally {
-      setSaving(null)
-    }
-  }
-
-  // saveImportSources surfaces the server-side check (absolute, existing
-  // directory) inline, like the drop folders (#2168).
-  const saveImportSources = async () => {
-    setSaving('import.source_folders')
-    setSourcesErr(null)
-    try {
-      await api.setSetting('import.source_folders', settings['import.source_folders'] ?? '')
-    } catch (err) {
-      setSourcesErr(errorText(err, t('settings.general.saveFailed', 'Save failed')))
-      throw err
-    } finally {
-      setSaving(null)
-    }
-  }
-
-  // savePreferredLanguage mirrors saveDropFolder: it sets and clears `saving`
-  // (so the disabled guard fires and "Saving…" shows) and throws on failure so
-  // useSaveResult flips to 'error' AND a visible message is surfaced inline —
-  // instead of routing api.setSetting straight into useSaveResult, which set
-  // neither `saving` nor any error text.
-  const savePreferredLanguage = async () => {
-    setSaving('search.preferredLanguage')
-    setLangErr(null)
-    try {
-      await api.setSetting('search.preferredLanguage', settings['search.preferredLanguage'] ?? '')
-    } catch (err) {
-      const msg = errorText(err, t('settings.general.saveFailed', 'Save failed'))
-      setLangErr(msg)
-      throw err
-    } finally {
-      setSaving(null)
-    }
-  }
-
-  // saveRejectWords follows savePreferredLanguage: it sets `saving`, shows the
-  // server's message inline and throws so useSaveResult flips to 'error'.
-  const saveRejectWords = async () => {
-    setSaving('search.rejectWords')
-    setRejectErr(null)
-    try {
-      await api.setSetting('search.rejectWords', settings['search.rejectWords'] ?? '')
-    } catch (err) {
-      setRejectErr(errorText(err, t('settings.general.saveFailed', 'Save failed')))
-      throw err
-    } finally {
-      setSaving(null)
     }
   }
 
@@ -575,16 +484,16 @@ export function GeneralSettings({ sections, onNavigate }: GeneralSettingsProps) 
                   {t('settings.general.dropFolderHint', 'Optional. In External mode, Bindery renames each finished download into this folder for a watch-folder tool (Calibre-Web-Automated, Storyteller) to ingest, instead of leaving it in the download dir. The source is never moved, so torrents keep seeding. Bindery still reconciles the managed copy on the next library scan. Leave empty to hand off in place.')}
                 </p>
                 <div className="flex gap-2">
-                  <input id={`${fid}-3`}
+                  <CommitInput id={`${fid}-3`}
+                    settingKey="import.drop_folder"
+                    name={t('settings.general.dropFolder', 'Drop folder')}
                     value={settings['import.drop_folder'] ?? ''}
-                    onChange={e => { setSettings(s => ({ ...s, 'import.drop_folder': e.target.value })); setDropErr(null) }}
+                    onChange={v => { setSettings(s => ({ ...s, 'import.drop_folder': v })); setDropErr(null) }}
+                    onRevert={v => setSettings(s => ({ ...s, 'import.drop_folder': v }))}
+                    save={v => saveText('import.drop_folder', v, setDropErr)}
                     placeholder="/cwa-book-ingest"
-                    className={inputCls + ' flex-1'}
-                  />
-                  <SaveButton
-                    result={dropSaveResult}
-                    saving={saving === 'import.drop_folder'}
-                    onClick={() => dropSave(saveDropFolder)}
+                    className={inputCls}
+                    wrapperClassName="flex-1 min-w-0"
                   />
                 </div>
                 {dropErr && <p className="text-xs text-danger mt-1">{dropErr}</p>}
@@ -597,18 +506,18 @@ export function GeneralSettings({ sections, onNavigate }: GeneralSettingsProps) 
                   {t('settings.general.audiobookDropFolderHint')}
                 </p>
                 <div className="flex gap-2">
-                  <input
+                  <CommitInput
                     id="import-audiobook-drop-folder"
                     data-testid="import-audiobook-drop-folder"
+                    settingKey="import.audiobook.drop_folder"
+                    name={t('settings.general.audiobookDropFolder')}
                     value={settings['import.audiobook.drop_folder'] ?? ''}
-                    onChange={e => { setSettings(s => ({ ...s, 'import.audiobook.drop_folder': e.target.value })); setAudiobookDropErr(null) }}
+                    onChange={v => { setSettings(s => ({ ...s, 'import.audiobook.drop_folder': v })); setAudiobookDropErr(null) }}
+                    onRevert={v => setSettings(s => ({ ...s, 'import.audiobook.drop_folder': v }))}
+                    save={v => saveText('import.audiobook.drop_folder', v, setAudiobookDropErr)}
                     placeholder={importMode === 'external' ? (settings['import.drop_folder'] || '/audiobook-ingest') : '/audiobook-ingest'}
-                    className={inputCls + ' flex-1'}
-                  />
-                  <SaveButton
-                    result={audiobookDropSaveResult}
-                    saving={saving === 'import.audiobook.drop_folder'}
-                    onClick={() => audiobookDropSave(saveAudiobookDropFolder)}
+                    className={inputCls}
+                    wrapperClassName="flex-1 min-w-0"
                   />
                 </div>
                 {audiobookDropErr && <p className="text-xs text-danger mt-1">{audiobookDropErr}</p>}
@@ -656,19 +565,19 @@ export function GeneralSettings({ sections, onNavigate }: GeneralSettingsProps) 
               {t('settings.general.importSourcesHint', 'Optional. One absolute folder path per line. Import, From a folder can browse and import from these in addition to your root folders. They are not root folders: no author is filed there and Bindery never scans them as a library. Bindery never writes new files there, but in move mode an import removes the imported files from them. Mount a folder read only to make a move fail instead of delete.')}
             </p>
             <div className="flex gap-2 items-start">
-              <textarea
+              <CommitTextarea
                 id="import-source-folders"
                 data-testid="import-source-folders"
+                settingKey="import.source_folders"
+                name={t('settings.general.importSources', 'Import source folders')}
                 rows={3}
                 value={settings['import.source_folders'] ?? ''}
-                onChange={e => { setSettings(s => ({ ...s, 'import.source_folders': e.target.value })); setSourcesErr(null) }}
+                onChange={v => { setSettings(s => ({ ...s, 'import.source_folders': v })); setSourcesErr(null) }}
+                onRevert={v => setSettings(s => ({ ...s, 'import.source_folders': v }))}
+                save={v => saveText('import.source_folders', v, setSourcesErr)}
                 placeholder="/old-library"
-                className={inputCls + ' flex-1 font-mono'}
-              />
-              <SaveButton
-                result={sourcesSaveResult}
-                saving={saving === 'import.source_folders'}
-                onClick={() => sourcesSave(saveImportSources)}
+                className={inputCls + ' font-mono'}
+                wrapperClassName="flex-1 min-w-0"
               />
             </div>
             {sourcesErr && <p className="text-xs text-danger mt-1">{sourcesErr}</p>}
@@ -702,9 +611,8 @@ export function GeneralSettings({ sections, onNavigate }: GeneralSettingsProps) 
             placeholder="{Author}/{Title} ({Year})/{Title} - {Author}.{ext}"
             value={settings['naming.bookTemplate'] ?? ''}
             onChange={v => setSettings(s => ({ ...s, 'naming.bookTemplate': v }))}
-            onSave={() => bookTemplateSave(() => saveSetting('naming.bookTemplate'))}
-            saving={saving === 'naming.bookTemplate'}
-            saveResult={bookTemplateResult}
+            settingKey="naming.bookTemplate"
+            save={v => saveText('naming.bookTemplate', v)}
           />
           <NamingTemplateField
             anchorId="naming_template_audiobook"
@@ -714,9 +622,8 @@ export function GeneralSettings({ sections, onNavigate }: GeneralSettingsProps) 
             placeholder="{Author}/{Title} ({Year})"
             value={settings['naming_template_audiobook'] ?? ''}
             onChange={v => setSettings(s => ({ ...s, 'naming_template_audiobook': v }))}
-            onSave={() => audiobookTemplateSave(() => saveSetting('naming_template_audiobook'))}
-            saving={saving === 'naming_template_audiobook'}
-            saveResult={audiobookTemplateResult}
+            settingKey="naming_template_audiobook"
+            save={v => saveText('naming_template_audiobook', v)}
           />
           <div id="naming.audiobook_file_template">
             <label htmlFor={`${fid}-4`} className="block text-xs text-fg-muted mb-1">
@@ -726,18 +633,15 @@ export function GeneralSettings({ sections, onNavigate }: GeneralSettingsProps) 
               {t('settings.general.audiobookFileTemplateHint', 'Leave empty to keep the download’s original file layout. Set a template to rename every audiobook track in playback order; it must include {Part}. A single-file audiobook is renamed too, as part 1, unless {Part} sits in a group with its own text, such as {Title}{ - Pt. Part:3}.{ext}, which is left out when there is only one file.')}
             </p>
             <div className="flex flex-wrap gap-2">
-              <input id={`${fid}-4`}
+              <CommitInput id={`${fid}-4`}
                 type="text"
+                settingKey="naming.audiobook_file_template"
+                name={t('settings.general.audiobookFileTemplate', 'Audiobook file naming (per track)')}
                 value={settings['naming.audiobook_file_template'] ?? ''}
-                onChange={e => setSettings(s => ({ ...s, 'naming.audiobook_file_template': e.target.value }))}
+                onChange={v => setSettings(s => ({ ...s, 'naming.audiobook_file_template': v }))}
+                save={v => saveText('naming.audiobook_file_template', v)}
                 placeholder="{Title} - Part {Part:3}.{ext}"
-                className="grow basis-48 min-w-0 bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded px-3 py-2 text-sm font-mono"
-              />
-              <SaveButton
-                result={audiobookFileResult}
-                saving={saving === 'naming.audiobook_file_template'}
-                onClick={() => audiobookFileSave(() => saveSetting('naming.audiobook_file_template'))}
-                testId="naming-save-audiobook-file"
+                className="w-full bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded px-3 py-2 text-sm font-mono"
               />
             </div>
           </div>
@@ -953,17 +857,23 @@ export function GeneralSettings({ sections, onNavigate }: GeneralSettingsProps) 
             <div className="flex flex-wrap gap-2">
               <select id={`${fid}-5`}
                 value={settings['search.preferredLanguage'] ?? 'en'}
-                onChange={e => setSettings(s => ({ ...s, 'search.preferredLanguage': e.target.value }))}
+                onChange={async e => {
+                  const v = e.target.value
+                  const previous = settings['search.preferredLanguage']
+                  setSettings(s => ({ ...s, 'search.preferredLanguage': v }))
+                  setLangErr(null)
+                  await autoSave('search.preferredLanguage', () => saveText('search.preferredLanguage', v, setLangErr), {
+                    name: t('settings.general.preferredLanguage'),
+                    previous,
+                    next: v,
+                    revert: to => restoreSetting(setSettings, 'search.preferredLanguage', to),
+                  })
+                }}
                 className="grow basis-48 min-w-0 bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded px-3 py-2 text-sm"
               >
                 <option value="any">{t('settings.general.preferredLanguageAny')}</option>
                 <option value="en">{t('settings.general.preferredLanguageEn')}</option>
               </select>
-              <SaveButton
-                result={langSaveResult}
-                saving={saving === 'search.preferredLanguage'}
-                onClick={() => langSave(savePreferredLanguage)}
-              />
             </div>
             {langErr && <p className="text-xs text-danger mt-1">{langErr}</p>}
           </div>
@@ -972,18 +882,16 @@ export function GeneralSettings({ sections, onNavigate }: GeneralSettingsProps) 
               <label htmlFor={`${fid}-rejectwords`} className="block text-xs text-fg-muted mb-1">{t('settings.general.rejectWords')}</label>
               <p className="text-xs text-fg-muted mb-2">{t('settings.general.rejectWordsHint')}</p>
               <div className="flex flex-wrap gap-2">
-                <textarea id={`${fid}-rejectwords`}
+                <CommitTextarea id={`${fid}-rejectwords`}
+                  settingKey="search.rejectWords"
+                  name={t('settings.general.rejectWords')}
                   rows={2}
                   value={settings['search.rejectWords'] ?? ''}
-                  onChange={e => setSettings(s => ({ ...s, 'search.rejectWords': e.target.value }))}
+                  onChange={v => { setSettings(s => ({ ...s, 'search.rejectWords': v })); setRejectErr(null) }}
+                  onRevert={v => setSettings(s => ({ ...s, 'search.rejectWords': v }))}
+                  save={v => saveText('search.rejectWords', v, setRejectErr)}
                   placeholder={t('settings.general.rejectWordsPlaceholder')}
-                  className="grow basis-48 min-w-0 bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded px-3 py-2 text-sm"
-                />
-                <SaveButton
-                  result={rejectSaveResult}
-                  saving={saving === 'search.rejectWords'}
-                  onClick={() => rejectSave(saveRejectWords)}
-                  testId="search-reject-words-save"
+                  className="w-full bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded px-3 py-2 text-sm"
                 />
               </div>
               {rejectErr && <p className="text-xs text-danger mt-1">{rejectErr}</p>}

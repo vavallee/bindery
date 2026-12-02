@@ -2,60 +2,63 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { useState } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import NamingTemplateField from './NamingTemplateField'
-import { useSaveResult } from './useSaveResult'
+import { SettingsToastHost } from './autoSave'
 
 // Reproduces the reported case (#1668): saving the Book Naming Template gave no
-// feedback whatsoever, while nearby fields showed "Saved ✓". The field renders
-// a plain button until it is handed a saveResult.
-function Harness({ save }: { save: () => Promise<unknown> }) {
+// feedback whatsoever. It commits on blur or Enter now (#4074) and says so.
+function Harness({ save }: { save: (v: string) => Promise<unknown> }) {
   const [value, setValue] = useState('{Author}/{Title}.{ext}')
-  const [result, run] = useSaveResult()
   return (
-    <NamingTemplateField
-      label="Book naming template"
-      kind="book"
-      placeholder="{Author}/{Title}.{ext}"
-      value={value}
-      onChange={setValue}
-      onSave={() => run(save)}
-      saving={false}
-      saveResult={result}
-    />
+    <>
+      <SettingsToastHost />
+      <NamingTemplateField
+        label="Book naming template"
+        kind="book"
+        placeholder="{Author}/{Title}.{ext}"
+        value={value}
+        onChange={setValue}
+        settingKey="naming.bookTemplate"
+        save={save}
+      />
+    </>
   )
 }
+
+const input = () => screen.getByPlaceholderText('{Author}/{Title}.{ext}')
 
 describe('NamingTemplateField save confirmation', () => {
   it('confirms the save on the template field', async () => {
     const save = vi.fn().mockResolvedValue(undefined)
     render(<Harness save={save} />)
 
-    const btn = screen.getByTestId('naming-save-book')
-    expect(btn).toHaveTextContent(/^common\.save$/)
-
-    fireEvent.click(btn)
-    await waitFor(() => expect(save).toHaveBeenCalled())
-    await waitFor(() => expect(screen.getByTestId('naming-save-book')).toHaveTextContent('Saved ✓'))
+    fireEvent.change(input(), { target: { value: '{Title}.{ext}' } })
+    expect(screen.getByTestId('commit-status')).toHaveAttribute('data-status', 'dirty')
+    fireEvent.keyDown(input(), { key: 'Enter' })
+    await waitFor(() => expect(save).toHaveBeenCalledWith('{Title}.{ext}'))
+    await waitFor(() => expect(screen.getByTestId('commit-status')).toHaveTextContent('Saved'))
+    expect(await screen.findByTestId('settings-toast')).toBeInTheDocument()
   })
 
-  it('shows an error rather than a false confirmation when the save fails', async () => {
+  it('shows an error rather than a false confirmation when the save fails, and restores the template', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
     render(<Harness save={() => Promise.reject(new Error('server said no'))} />)
 
-    fireEvent.click(screen.getByTestId('naming-save-book'))
-    await waitFor(() => expect(screen.getByTestId('naming-save-book')).toHaveTextContent('Error'))
+    fireEvent.change(input(), { target: { value: '{Title}.{ext}' } })
+    fireEvent.blur(input())
+    expect(await screen.findByRole('alert')).toBeInTheDocument()
+    await waitFor(() => expect(input()).toHaveValue('{Author}/{Title}.{ext}'))
   })
 
-  // Save stays blocked on an invalid template, so an unsaved change can never
-  // be mistaken for a saved one.
+  // An invalid template is never sent, so an unsaved change cannot be mistaken
+  // for a saved one.
   it('does not save an invalid template', () => {
     const save = vi.fn()
     render(<Harness save={save} />)
 
-    fireEvent.change(screen.getByPlaceholderText('{Author}/{Title}.{ext}'), {
-      target: { value: '../{Title}.{ext}' },
-    })
-    const btn = screen.getByTestId('naming-save-book')
-    expect(btn).toBeDisabled()
-    fireEvent.click(btn)
+    fireEvent.change(input(), { target: { value: '../{Title}.{ext}' } })
+    fireEvent.blur(input())
+    fireEvent.keyDown(input(), { key: 'Enter' })
     expect(save).not.toHaveBeenCalled()
+    expect(screen.getByTestId('commit-status')).toHaveAttribute('data-status', 'dirty')
   })
 })
