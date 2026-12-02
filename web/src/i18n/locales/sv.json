@@ -786,6 +786,9 @@
     }
   },
   "series": {
+    "partialBadge_one": "{{count}} delvis ägd",
+    "partialBadge_other": "{{count}} delvis ägda",
+    "partialHint": "Ett format finns i biblioteket, det andra är fortfarande önskat. Fyll luckor köar det som saknas.",
     "addFromHardcover": {
       "searchLabel": "Sök efter en serie på Hardcover",
       "searchPlaceholder": "Sök efter en serie på Hardcover",
@@ -872,6 +875,13 @@
     "nextMonth": "Nästa månad"
   },
   "settings": {
+    "commit": {
+      "notSaved": "Det gick inte att spara. Det tidigare värdet är tillbaka.",
+      "notSavedKept": "Det gick inte att spara. Din text finns kvar, tryck Enter för att försöka igen.",
+      "invalid": "Inte sparat. Värdet är inte giltigt.",
+      "unsaved": "Ändringen är inte sparad än. Tryck Enter eller klicka utanför för att spara, Esc för att ångra.",
+      "unsavedMultiline": "Ändringen är inte sparad än. Klicka utanför eller tryck Ctrl+Enter för att spara, Esc för att ångra."
+    },
     "title": "Inställningar",
     "loadingTab": "Läser in…",
     "tabs": {
@@ -1650,7 +1660,6 @@
       "notSet": "Inte angivet",
       "min": "Minsta värde",
       "max": "Högsta värde",
-      "saveKey": "Spara {{key}}",
       "reset": "Återställ till standard",
       "remove": "Ta bort rad",
       "sectionInternal": "Binderys egen bokföring",

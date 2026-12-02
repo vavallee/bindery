@@ -46,10 +46,6 @@ function inputByPlaceholder(placeholder: string): HTMLInputElement {
   return screen.getByPlaceholderText(placeholder) as HTMLInputElement
 }
 
-function saveButtonFor(input: HTMLInputElement): HTMLButtonElement {
-  return within(input.parentElement as HTMLElement).getByRole('button') as HTMLButtonElement
-}
-
 const run = (id: number, status: string, extra: Record<string, unknown> = {}) => ({
   id,
   sourceId: 'calibre',
@@ -136,13 +132,13 @@ describe('CalibreTab coverage', () => {
     render(<CalibreTab />)
     const binary = await screen.findByPlaceholderText('/usr/bin/calibredb') as HTMLInputElement
     fireEvent.change(binary, { target: { value: '/opt/calibre/calibredb' } })
-    fireEvent.click(saveButtonFor(binary))
+    fireEvent.blur(binary)
     await waitFor(() => expect(mocked.setSetting).toHaveBeenCalledWith('calibre.binary_path', '/opt/calibre/calibredb'))
 
     mocked.setSetting.mockRejectedValueOnce(new Error('path does not exist'))
     const library = inputByPlaceholder('/data/calibre-library')
     fireEvent.change(library, { target: { value: '/nope' } })
-    fireEvent.click(saveButtonFor(library))
+    fireEvent.blur(library)
     expect(await screen.findByText('path does not exist')).toBeInTheDocument()
     expect(mocked.setSetting).toHaveBeenCalledWith('calibre.library_path', '/nope')
   })
@@ -157,22 +153,22 @@ describe('CalibreTab coverage', () => {
     expect(pushAllButton()).toHaveAttribute('title', 'settings.calibre.pushAll.needPluginUrl')
 
     fireEvent.change(url, { target: { value: 'http://calibre:8099' } })
-    fireEvent.click(saveButtonFor(url))
+    fireEvent.blur(url)
     await waitFor(() => expect(mocked.setSetting).toHaveBeenCalledWith('calibre.plugin_url', 'http://calibre:8099'))
 
     const key = inputByPlaceholder('plugin api key')
     fireEvent.change(key, { target: { value: 's3cret' } })
-    fireEvent.click(saveButtonFor(key))
+    fireEvent.blur(key)
     await waitFor(() => expect(mocked.setSetting).toHaveBeenCalledWith('calibre.plugin_api_key', 's3cret'))
 
     const remap = inputByPlaceholder('/books:/mnt/user/media/books')
     fireEvent.change(remap, { target: { value: '/books:/mnt/books' } })
-    fireEvent.click(saveButtonFor(remap))
+    fireEvent.blur(remap)
     await waitFor(() => expect(mocked.setSetting).toHaveBeenCalledWith('calibre.push_path_remap', '/books:/mnt/books'))
 
     const cwa = inputByPlaceholder('/cwa-book-ingest')
     fireEvent.change(cwa, { target: { value: '/ingest' } })
-    fireEvent.click(saveButtonFor(cwa))
+    fireEvent.blur(cwa)
     await waitFor(() => expect(mocked.setSetting).toHaveBeenCalledWith('cwa.ingest_path', '/ingest'))
   })
 

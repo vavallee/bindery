@@ -165,7 +165,7 @@ func readBody(resp *http.Response, maxBytes int64) ([]byte, error) {
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
 		body, _ := io.ReadAll(io.LimitReader(resp.Body, errBodyBytes))
-		return nil, fmt.Errorf("fetch torrent: indexer returned HTTP %d: %s", resp.StatusCode, strings.TrimSpace(string(body)))
+		return nil, fmt.Errorf("fetch torrent: indexer returned HTTP %d%s: %s", resp.StatusCode, retryAfterMarker(resp), strings.TrimSpace(string(body)))
 	}
 	data, err := io.ReadAll(io.LimitReader(resp.Body, maxBytes+1))
 	if err != nil {
@@ -178,4 +178,20 @@ func readBody(resp *http.Response, maxBytes int64) ([]byte, error) {
 		return nil, fmt.Errorf("fetch torrent: empty torrent response")
 	}
 	return data, nil
+}
+
+// retryAfterMarker puts the response's Retry-After header in the error prefix,
+// before the body snippet, as " (Retry-After: 3600)". The failure classifier
+// (internal/releasefail) reads it from there and nowhere else, so text in the
+// body can neither supply nor hide it. A value that could end or spoof the
+// marker is replaced by an empty one: the header is still known to be there.
+func retryAfterMarker(resp *http.Response) string {
+	v := strings.TrimSpace(resp.Header.Get("Retry-After"))
+	if v == "" {
+		return ""
+	}
+	if len(v) > 64 || strings.ContainsAny(v, "()\r\n\x00") {
+		v = ""
+	}
+	return " (Retry-After: " + v + ")"
 }

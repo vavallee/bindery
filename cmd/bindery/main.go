@@ -578,6 +578,7 @@ func main() {
 	sched := scheduler.New(appCtx, importScanner, idxSearcher, metaAgg,
 		authorRepo, bookRepo, indexerRepo, downloadRepo, dlClientRepo, settingsRepo, blocklistRepo)
 	sched.WithHistory(historyRepo)
+	sched.WithBookFileSizes(db.NewBookFileRepo(database))
 	sched.WithAliases(authorAliasRepo)
 	sched.WithSeries(seriesRepo)
 	sched.WithMetadataProfiles(metadataProfileRepo)

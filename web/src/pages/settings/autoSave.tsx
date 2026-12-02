@@ -1,8 +1,9 @@
-// One feedback path for settings that save the moment they change (a button
-// click, a select, a toggle). Fields with a Save button keep their inline
-// Save, Saved, Error button (SaveButton); everything else used to save
-// silently and log failures to the console, so a person had to reload the page
-// to learn whether a change had stuck (#3991).
+// One feedback path for every Settings save (#3991, #4074). Discrete controls
+// (a button, a select, a toggle) save the moment they change. Text fields save
+// on blur or Enter through useCommitField, which calls useAutoSave as well, so
+// the toast is the same either way. Before this, some settings saved silently
+// and logged failures to the console, so a person had to reload the page to
+// learn whether a change had stuck.
 //
 // useAutoSave() wraps the request, then shows a toast: "<Field> saved" on
 // success, "Couldn't save <Field>" on failure. The field name comes from the

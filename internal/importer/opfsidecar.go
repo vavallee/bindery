@@ -3,7 +3,10 @@ package importer
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/xml"
+	"errors"
 	"fmt"
 	"log/slog"
 	"os"
@@ -270,7 +273,7 @@ func WriteOPFSidecarFile(dir string, roots []string, book *models.Book, author *
 	// sidecar), so the truncate window is not a one-off. Same temp+rename
 	// shape as calibre.MaterializeCover; the rename is atomic because the temp
 	// file is created in the destination directory.
-	tmp, err := os.CreateTemp(target, ".metadata.opf-*")
+	tmp, err := createTempUmask(target, ".metadata.opf-")
 	if err != nil {
 		return fmt.Errorf("opfsidecar: create temp in %q: %w", target, err)
 	}
@@ -279,14 +282,6 @@ func WriteOPFSidecarFile(dir string, roots []string, book *models.Book, author *
 		_ = tmp.Close()
 		_ = os.Remove(tmpName)
 		return fmt.Errorf("opfsidecar: write %q: %w", tmpName, err)
-	}
-	// CreateTemp makes the file 0600; the sidecar wants the same 0644 the
-	// library files it sits beside get, so it is readable by whatever reads
-	// the book itself.
-	if err := tmp.Chmod(0o644); err != nil {
-		_ = tmp.Close()
-		_ = os.Remove(tmpName)
-		return fmt.Errorf("opfsidecar: chmod %q: %w", tmpName, err)
 	}
 	if err := tmp.Close(); err != nil {
 		_ = os.Remove(tmpName)
@@ -496,4 +491,44 @@ func opfEscape(s string) string {
 // juggling quote characters themselves.
 func opfAttr(s string) string {
 	return "\"" + opfEscape(s) + "\""
+}
+
+// createTempUmask creates a new file in dir with a random name and mode 0o666,
+// so the umask or a parent default ACL decides the final mode, the same as the
+// library files it sits beside. os.CreateTemp makes the file 0600, and a
+// following chmod to 0o644 would collapse a default ACL mask to r-- (#4213).
+//
+// It never calls syscall.Umask, which is process wide: the mode is only a
+// request to open(2), so concurrent imports cannot see each other's state.
+func createTempUmask(dir, prefix string) (*os.File, error) {
+	return createTempMode(dir, prefix, randomSuffix, tempNameAttempts)
+}
+
+// tempNameAttempts bounds the retries when a random name already exists.
+const tempNameAttempts = 10000
+
+func randomSuffix() (string, error) {
+	var b [8]byte
+	// crypto/rand.Read never returns an error since Go 1.24 (it aborts the
+	// process instead), so there is no failure branch to handle here.
+	_, _ = rand.Read(b[:])
+	return hex.EncodeToString(b[:]), nil
+}
+
+// createTempMode is createTempUmask with the name source and the attempt
+// budget injected, so the collision and error branches can be tested.
+func createTempMode(dir, prefix string, suffix func() (string, error), attempts int) (*os.File, error) {
+	for range attempts {
+		sfx, err := suffix()
+		if err != nil {
+			return nil, err
+		}
+		name := filepath.Join(dir, prefix+sfx)
+		f, err := os.OpenFile(name, os.O_RDWR|os.O_CREATE|os.O_EXCL, 0o666) // #nosec G302,G304 -- name is under the already-validated sidecar dir; mode is left to the umask
+		if errors.Is(err, os.ErrExist) {
+			continue
+		}
+		return f, err
+	}
+	return nil, fmt.Errorf("opfsidecar: no free temp name in %q", dir)
 }

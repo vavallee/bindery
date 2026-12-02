@@ -168,8 +168,27 @@ describe('LogsTab retention and telemetry', () => {
     render(<LogsTab />)
     const input = await screen.findByDisplayValue('30')
     fireEvent.change(input, { target: { value: '7' } })
-    fireEvent.click(screen.getByTestId('save-log-retention'))
+    fireEvent.blur(input)
     await waitFor(() => expect(api.setSetting).toHaveBeenCalledWith('log.retention_days', '7'))
+  })
+
+  it.each(['0', '366', '1.5', '', 'abc'])('does not send an out of range or malformed retention of %j', async bad => {
+    vi.mocked(api.listSettings).mockResolvedValue([{ key: 'log.retention_days', value: '30' }] as Awaited<ReturnType<typeof api.listSettings>>)
+    render(<LogsTab />)
+    const input = await screen.findByDisplayValue('30')
+    fireEvent.change(input, { target: { value: bad } })
+    fireEvent.blur(input)
+    fireEvent.keyDown(input, { key: 'Enter' })
+    expect(api.setSetting).not.toHaveBeenCalledWith('log.retention_days', expect.anything())
+  })
+
+  it('sends the ends of the retention range', async () => {
+    vi.mocked(api.listSettings).mockResolvedValue([{ key: 'log.retention_days', value: '30' }] as Awaited<ReturnType<typeof api.listSettings>>)
+    render(<LogsTab />)
+    const input = await screen.findByDisplayValue('30')
+    fireEvent.change(input, { target: { value: '365' } })
+    fireEvent.blur(input)
+    await waitFor(() => expect(api.setSetting).toHaveBeenCalledWith('log.retention_days', '365'))
   })
 
   it('surfaces a failed retention save', async () => {
@@ -177,10 +196,12 @@ describe('LogsTab retention and telemetry', () => {
     vi.mocked(api.setSetting).mockRejectedValue(new Error('nope'))
     vi.mocked(api.listSettings).mockResolvedValue([{ key: 'log.retention_days', value: '21' }] as Awaited<ReturnType<typeof api.listSettings>>)
     render(<LogsTab />)
-    await screen.findByDisplayValue('21')
-    fireEvent.click(screen.getByTestId('save-log-retention'))
-    await waitFor(() => expect(api.setSetting).toHaveBeenCalledWith('log.retention_days', '21'))
-    await waitFor(() => expect(screen.getByTestId('save-log-retention').textContent).toMatch(/error/i))
+    const input = await screen.findByDisplayValue('21')
+    fireEvent.change(input, { target: { value: '45' } })
+    fireEvent.keyDown(input, { key: 'Enter' })
+    await waitFor(() => expect(api.setSetting).toHaveBeenCalledWith('log.retention_days', '45'))
+    await waitFor(() => expect(screen.getByTestId('commit-status').textContent).toMatch(/not saved/i))
+    expect(input).toHaveValue(21)
     err.mockRestore()
   })
 

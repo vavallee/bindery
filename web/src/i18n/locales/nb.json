@@ -1001,6 +1001,9 @@
     "emptyTitle": "Fant ingen serier",
     "noBooks": "Ingen bøker i denne serien ennå",
     "missingBadge": "{{count}} mangler",
+    "partialBadge_one": "{{count}} delvis eid",
+    "partialBadge_other": "{{count}} delvis eide",
+    "partialHint": "Ett format ligger i biblioteket, det andre er fortsatt ønsket. Fyll hull setter det manglende i kø.",
     "bookCount_one": "{{count}} bok",
     "bookCount_other": "{{count}} bøker",
     "bookFallback": "Bok {{id}}",
@@ -1144,6 +1147,13 @@
     "showWholeMonth": "Vis hele måneden"
   },
   "settings": {
+    "commit": {
+      "notSaved": "Lagringen mislyktes. Forrige verdi er tilbake.",
+      "notSavedKept": "Lagringen mislyktes. Teksten din står igjen, trykk Enter for å prøve på nytt.",
+      "invalid": "Ikke lagret. Verdien er ikke gyldig.",
+      "unsaved": "Endringen er ikke lagret ennå. Trykk Enter eller klikk utenfor for å lagre, Esc for å angre.",
+      "unsavedMultiline": "Endringen er ikke lagret ennå. Klikk utenfor eller trykk Ctrl+Enter for å lagre, Esc for å angre."
+    },
     "title": "Innstillinger",
     "loadingTab": "Laster inn…",
     "tabs": {
@@ -2165,7 +2175,6 @@
       "hardcoverTokenNotConfigured": "Ingen token er satt opp",
       "hardcoverApiTokenConfiguredPlaceholder": "Det lagrede tokenet er skjult. Skriv inn et nytt token for å rotere det.",
       "hardcoverApiTokenPlaceholder": "Lim inn et API-token for Hardcover",
-      "hardcoverSaveToken": "Lagre API-tokenet for Hardcover",
       "hardcoverClearToken": "Fjern API-tokenet for Hardcover",
       "hardcoverTestApi": "Test Hardcover-API-et",
       "hardcoverApiTokenLink": "Opprett eller kopier et API-token for Hardcover",
@@ -2403,7 +2412,6 @@
       "notSet": "Ikke satt",
       "min": "Minsteverdi",
       "max": "Maksverdi",
-      "saveKey": "Lagre {{key}}",
       "reset": "Tilbakestill til standard",
       "remove": "Fjern rad",
       "sectionInternal": "Binderys egen bokføring",
