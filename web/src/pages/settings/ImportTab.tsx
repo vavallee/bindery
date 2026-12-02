@@ -305,7 +305,7 @@ function ManualImportSection() {
       )}
 
       {success && (
-        <p className="text-sm text-accent-text">{t('settings.import.manualImportSuccess')}</p>
+        <p className="text-sm text-success">{t('settings.import.manualImportSuccess')}</p>
       )}
       {err && (
         <p className="text-sm text-danger">{err}</p>
@@ -744,7 +744,7 @@ function HardcoverListsSection({ onNavigate }: { onNavigate?: (tab: string) => v
               {/* Live sync line: shown while this list is syncing and left in
                   place afterwards so the run's outcome is visible (#1854). */}
               {il && syncProgress?.listId === il.id && (
-                <p className={`mt-2 text-xs ${syncProgress.error ? 'text-danger' : 'text-accent-text'}`}>
+                <p className={`mt-2 text-xs ${syncProgress.error ? 'text-danger' : 'text-success'}`}>
                   {syncProgress.running
                     ? `${syncProgress.message ?? t('settings.import.hardcoverSyncing', 'Syncing…')}${syncProgress.stats.total > 0 ? ` (${syncProgress.stats.processed}/${syncProgress.stats.total})` : ''}`
                     : syncProgress.error

@@ -1957,7 +1957,7 @@ description under it:
 
 | Tab | What is on it | Who sees it |
 |---|---|---|
-| **General** | Appearance (theme, language and which pages show in the navigation) and Security (sign in mode, API key, password, OIDC) | Everyone |
+| **General** | Appearance (theme, accent colour, language and which pages show in the navigation) and Security (sign in mode, API key, password, OIDC) | Everyone |
 | **File Naming** | Import mode, content checks, drop folders, import source folders, the metadata.opf sidecar and the naming templates | Admins |
 | **Storage** | The download and library folders and their health, the database check, Scan Library, Reorganize Library and the pointer to Root Folders | Admins |
 | **Schedules** | Reject releases by title words, preferred language, the search, Hardcover sync, library scan, release discovery and series check intervals | Admins |
@@ -1966,6 +1966,20 @@ File Naming and Storage sit under Library in the sidebar, Schedules under
 System. An old link such as `/settings?tab=general#import.mode` still works:
 the setting key in the link decides the tab, so it opens File Naming and lands
 on that field.
+
+### Appearance
+
+Appearance has three choices, all kept in your browser rather than on the
+server, so each person and each device can pick their own:
+
+- **Theme**: light or dark. The first visit follows your OS preference.
+- **Accent colour**: emerald (the default), blue, violet or fuchsia. It
+  recolours primary buttons, accent links, selected items, selected table rows
+  and focus rings. Status colours do not follow it: success stays green,
+  warnings amber and errors red, so a colour still means the same thing
+  whatever you pick. That is also why there is no amber, orange or red
+  preset. Every preset is checked for WCAG AA contrast in both themes.
+- **Language**: the interface language, or System to follow the browser.
 
 ## How Settings save
 

@@ -26,7 +26,7 @@ interface Props {
 
 const statusStyles: Record<string, string> = {
   move: 'text-info',
-  moved: 'text-accent-text',
+  moved: 'text-success',
   noop: 'text-fg-muted',
   collision: 'text-warning',
   missing: 'text-warning',

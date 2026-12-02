@@ -151,7 +151,7 @@ export default function AuthSettings() {
               <button
                 onClick={() => { setShowAdd(false); setEditing(p.id) }}
                 disabled={saving}
-                className="text-xs text-link hover:underline disabled:opacity-50 shrink-0"
+                className="text-xs text-accent-text hover:underline disabled:opacity-50 shrink-0"
               >
                 {t('common.edit')}
               </button>
@@ -180,7 +180,7 @@ export default function AuthSettings() {
         ) : (
           <button
             onClick={() => { setEditing(null); setShowAdd(true) }}
-            className="text-sm text-link hover:underline"
+            className="text-sm text-accent-text hover:underline"
           >
             {t('settings.oidc.addButton')}
           </button>
@@ -476,7 +476,7 @@ function DiscoveryResultView({ result, entered }: { result: DiscoveryResult; ent
           {t('settings.oidc.testDiscoveryMismatch', { entered, discovered: discovered.issuer })}
         </p>
       ) : (
-        <p className="text-accent-text">{t('settings.oidc.testDiscoveryOk')}</p>
+        <p className="text-success">{t('settings.oidc.testDiscoveryOk')}</p>
       )}
       <p className="break-all">
         <span className="text-fg-muted">authorize:</span>{' '}

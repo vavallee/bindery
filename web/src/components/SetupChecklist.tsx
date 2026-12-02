@@ -185,7 +185,11 @@ export default function SetupChecklist() {
       </span>
 
       {/* Segmented progress, one segment per step. Carries the count for
-          assistive tech so the bar is not the only way to read it. */}
+          assistive tech so the bar is not the only way to read it. A done
+          segment is accent-text rather than accent-fill: the fill is a 700
+          shade in both themes, under 2:1 from the dark track, while
+          accent-text lightens to a 400 shade in dark, so done and undone stay
+          3:1 apart under every accent (contrast.test.ts). */}
       <span
         className="hidden sm:flex items-center gap-1"
         role="img"
@@ -194,7 +198,7 @@ export default function SetupChecklist() {
         {stepList.map(step => (
           <span
             key={step.key}
-            className={`h-1.5 w-6 rounded-full ${progress[step.key] ? 'bg-success-fill' : 'bg-slate-300 dark:bg-zinc-700'}`}
+            className={`h-1.5 w-6 rounded-full ${progress[step.key] ? 'bg-accent-text' : 'bg-slate-300 dark:bg-zinc-700'}`}
           />
         ))}
       </span>

@@ -69,6 +69,7 @@
   "nav": {
     "account": "Konto",
     "library": "Bibliotek",
+    "dashboard": "Översikt",
     "activity": "Aktivitet",
     "authors": "Författare",
     "books": "Böcker",
@@ -91,6 +92,59 @@
     "myRequests": "Mina förfrågningar",
     "requests": "Förfrågningar",
     "requestsPending": "{{count}} väntande förfrågningar"
+  },
+  "dashboard": {
+    "title": "Översikt",
+    "loading": "Läser in översikten",
+    "loadFailed": "Det gick inte att läsa in översikten",
+    "emptyTitle": "Ditt bibliotek är tomt",
+    "emptyHint": "Lägg till en författare så hämtar Bindery böckerna och håller reda på vad du har och vad som fortfarande saknas.",
+    "addAuthor": "Lägg till en författare",
+    "viewAll": "Visa alla",
+    "tiles": {
+      "inLibrary": "I biblioteket",
+      "wanted": "Önskade",
+      "seriesComplete": "Kompletta serier",
+      "seriesTracked_one": "av {{count}} serie",
+      "seriesTracked_other": "av {{count}} serier",
+      "authors": "Författare",
+      "monitoredAuthors_one": "{{count}} bevakad",
+      "monitoredAuthors_other": "{{count}} bevakade"
+    },
+    "formats": {
+      "title": "Format på disken",
+      "ebook": "Endast e-bok",
+      "audiobook": "Endast ljudbok",
+      "both": "E-bok och ljudbok",
+      "none": "Inga filer på disken än."
+    },
+    "growth": {
+      "title": "Tillagda per månad",
+      "hint": "Böcker efter den månad deras första fil kom, under de senaste 24 månaderna.",
+      "total_one": "{{count}} bok på 24 månader",
+      "total_other": "{{count}} böcker på 24 månader",
+      "barTitle_one": "{{month}}: {{count}} bok",
+      "barTitle_other": "{{month}}: {{count}} böcker",
+      "tableMonth": "Månad",
+      "tableCount": "Tillagda böcker"
+    },
+    "series": {
+      "title": "Nästan kompletta serier",
+      "none": "Ingen serie med böcker i ditt bibliotek saknar något.",
+      "progress": "{{owned}} av {{total}}",
+      "missing_one": "{{count}} saknas",
+      "missing_other": "{{count}} saknas",
+      "progressLabel": "{{title}}: {{owned}} av {{total}} böcker"
+    },
+    "authors": {
+      "title": "Toppförfattare",
+      "none": "Ingen författare har en bok i ditt bibliotek än.",
+      "owned": "{{owned}} av {{total}}"
+    },
+    "recent": {
+      "title": "Nyligen tillagda",
+      "none": "Inget har importerats än."
+    }
   },
   "librarySearch": {
     "label": "Sök i biblioteket",
@@ -1226,9 +1280,18 @@
       "appearance": "Utseende",
       "theme": "Tema",
       "themeHint": "Ljust eller mörkt gränssnitt. Följer operativsystemets inställning vid första besöket.",
+      "accent": "Accentfärg",
+      "accentHint": "Färgen på huvudknappar, länkar, valda objekt och fokusramar. Statusfärger, som för lyckat och fel, förblir desamma.",
+      "accentEmerald": "Smaragd",
+      "accentBlue": "Blå",
+      "accentViolet": "Violett",
+      "accentFuchsia": "Fuchsia",
       "language": "Språk",
       "languageHint": "Välj vilket språk gränssnittet ska visas på.",
       "languageSystem": "System (automatiskt)",
+      "navTitle": "Navigering",
+      "navHint": "Välj vilka valfria sidor som har en länk i navigeringen. En dold sida kan fortfarande öppnas via sin adress. Sparas bara i den här webbläsaren.",
+      "navShow": "Visa i navigeringen",
       "downloads": "Nedladdningar",
       "preferredLanguage": "Föredraget språk",
       "preferredLanguageHint": "Filtrera sökresultat till valt språk. Releaser där titeln har språktaggar för andra språk exkluderas.",
@@ -1602,6 +1665,14 @@
     "addBook": "Lägg till bok",
     "booksDivider": "Böcker",
     "partialError": "Vissa resultat kunde inte läsas in: {{error}}",
+    "providerSkippedHardcover": "Hardcover söktes inte: ingen API-token är angiven.",
+    "providerSkippedHardcoverAdmin": "Hardcover söktes inte: ingen API-token är angiven (Inställningar, API-nycklar).",
+    "providerSkipped": "Söktes inte eftersom de inte är konfigurerade: {{providers}}.",
+    "providerFailedTimeout": "{{provider}} svarade inte i tid.",
+    "providerFailedRateLimited": "{{provider}} begränsar förfrågningar just nu.",
+    "providerFailedTokenRejected": "{{provider}} avvisade API-token.",
+    "providerFailedTokenRejectedAdmin": "{{provider}} avvisade API-token (Inställningar, API-nycklar).",
+    "providerFailed": "{{provider}} kunde inte sökas den här gången.",
     "selectAuthor": "Välj {{name}}",
     "searching": "Söker…",
     "select": "Välj",

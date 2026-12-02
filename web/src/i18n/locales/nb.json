@@ -76,6 +76,7 @@
   "nav": {
     "account": "Konto",
     "library": "Bibliotek",
+    "dashboard": "Oversikt",
     "activity": "Aktivitet",
     "authors": "Forfattere",
     "books": "Bøker",
@@ -101,6 +102,59 @@
     "toggleMenu": "Vis eller skjul menyen",
     "themeLight": "Bytt til lyst tema",
     "themeDark": "Bytt til mørkt tema"
+  },
+  "dashboard": {
+    "title": "Oversikt",
+    "loading": "Laster inn oversikten",
+    "loadFailed": "Kunne ikke laste inn oversikten",
+    "emptyTitle": "Biblioteket ditt er tomt",
+    "emptyHint": "Legg til en forfatter, så henter Bindery bøkene og holder oversikt over hva du har og hva som fortsatt mangler.",
+    "addAuthor": "Legg til en forfatter",
+    "viewAll": "Vis alle",
+    "tiles": {
+      "inLibrary": "I biblioteket",
+      "wanted": "Ønsket",
+      "seriesComplete": "Komplette serier",
+      "seriesTracked_one": "av {{count}} serie",
+      "seriesTracked_other": "av {{count}} serier",
+      "authors": "Forfattere",
+      "monitoredAuthors_one": "{{count}} overvåket",
+      "monitoredAuthors_other": "{{count}} overvåket"
+    },
+    "formats": {
+      "title": "Formater på disken",
+      "ebook": "Bare e-bok",
+      "audiobook": "Bare lydbok",
+      "both": "E-bok og lydbok",
+      "none": "Ingen filer på disken ennå."
+    },
+    "growth": {
+      "title": "Lagt til per måned",
+      "hint": "Bøker etter måneden den første filen kom, de siste 24 månedene.",
+      "total_one": "{{count}} bok på 24 måneder",
+      "total_other": "{{count}} bøker på 24 måneder",
+      "barTitle_one": "{{month}}: {{count}} bok",
+      "barTitle_other": "{{month}}: {{count}} bøker",
+      "tableMonth": "Måned",
+      "tableCount": "Bøker lagt til"
+    },
+    "series": {
+      "title": "Nesten komplette serier",
+      "none": "Ingen serier med bøker i biblioteket ditt mangler noe.",
+      "progress": "{{owned}} av {{total}}",
+      "missing_one": "{{count}} mangler",
+      "missing_other": "{{count}} mangler",
+      "progressLabel": "{{title}}: {{owned}} av {{total}} bøker"
+    },
+    "authors": {
+      "title": "Toppforfattere",
+      "none": "Ingen forfattere har en bok i biblioteket ditt ennå.",
+      "owned": "{{owned}} av {{total}}"
+    },
+    "recent": {
+      "title": "Nylig lagt til",
+      "none": "Ingenting er importert ennå."
+    }
   },
   "librarySearch": {
     "label": "Søk i biblioteket",
@@ -1863,9 +1917,18 @@
       "appearance": "Utseende",
       "theme": "Tema",
       "themeHint": "Lyst eller mørkt grensesnitt. Følger innstillingen i operativsystemet ved første besøk.",
+      "accent": "Aksentfarge",
+      "accentHint": "Fargen på hovedknapper, lenker, valgte elementer og fokusrammer. Statusfarger, som for vellykket og feil, forblir de samme.",
+      "accentEmerald": "Smaragd",
+      "accentBlue": "Blå",
+      "accentViolet": "Fiolett",
+      "accentFuchsia": "Fuksia",
       "language": "Språk",
       "languageHint": "Velg hvilket språk grensesnittet skal vises på.",
       "languageSystem": "System (automatisk)",
+      "navTitle": "Navigasjon",
+      "navHint": "Velg hvilke valgfrie sider som har en lenke i navigasjonen. En skjult side kan fortsatt åpnes fra adressen sin. Lagres bare i denne nettleseren.",
+      "navShow": "Vis i navigasjonen",
       "downloads": "Nedlastinger",
       "preferredLanguage": "Foretrukket språk",
       "preferredLanguageHint": "Filtrer søkeresultater til valgt språk. Utgivelser der tittelen har språkmerker for andre språk, blir ekskludert.",
@@ -2418,6 +2481,14 @@
     "addBook": "Legg til bok",
     "booksDivider": "Bøker",
     "partialError": "Noen resultater kunne ikke lastes inn: {{error}}",
+    "providerSkippedHardcover": "Hardcover ble ikke søkt i: ingen API-token er satt.",
+    "providerSkippedHardcoverAdmin": "Hardcover ble ikke søkt i: ingen API-token er satt (Innstillinger, API-nøkler).",
+    "providerSkipped": "Ikke søkt i fordi de ikke er satt opp: {{providers}}.",
+    "providerFailedTimeout": "{{provider}} svarte ikke i tide.",
+    "providerFailedRateLimited": "{{provider}} begrenser forespørsler akkurat nå.",
+    "providerFailedTokenRejected": "{{provider}} avviste API-tokenet.",
+    "providerFailedTokenRejectedAdmin": "{{provider}} avviste API-tokenet (Innstillinger, API-nøkler).",
+    "providerFailed": "{{provider}} kunne ikke søkes i denne gangen.",
     "selectAuthor": "Velg {{name}}",
     "searching": "Søker…",
     "select": "Velg",

@@ -82,6 +82,12 @@
     --progress-fill: #1447e6;         /* blue-700 */
     --progress-fill-hover: #193cb8;   /* blue-800 */
     --progress-marker: #2b7fff;       /* blue-500 */
+    /* Dashboard format bar: ebook, audiobook, both. Categories in the hues
+       of MediaBadge, fixed so no accent preset can match one. Measured in
+       src/theme/formatColours.test.ts. */
+    --format-ebook:              #009966;  /* emerald-600 */
+    --format-audiobook:          #432dd7;  /* indigo-700 */
+    --format-both:               #8e51ff;  /* violet-500 */
     --on-fill: #ffffff;
     --accent-fill: #007a55;  /* emerald-700 */
     --accent-fill-hover: #006045;  /* emerald-800 */
@@ -104,6 +110,12 @@
     --link-fill-hover:           #1447e6;  /* blue-700 */
     --row-selected:              #ecfdf5;  /* emerald-50 */
     --row-selected-hover:        #d0fae5;  /* emerald-100 */
+    /* Swatches for the accent picker: each preset's accent-fill, which is
+       the same shade in both themes. contrast.test.ts checks they agree. */
+    --accent-swatch-emerald:     #007a55;  /* emerald-700 */
+    --accent-swatch-blue:        #1447e6;  /* blue-700 */
+    --accent-swatch-violet:      #7008e7;  /* violet-700 */
+    --accent-swatch-fuchsia:     #a800b7;  /* fuchsia-700 */
   }
   html.dark {
     --fg-muted: #a1a1aa;     /* zinc-400 */
@@ -143,6 +155,9 @@
     --progress-fill: #1447e6;         /* blue-700 */
     --progress-fill-hover: #193cb8;   /* blue-800 */
     --progress-marker: #2b7fff;       /* blue-500 */
+    --format-ebook:              #00bc7d;  /* emerald-500 */
+    --format-audiobook:          #a3b3ff;  /* indigo-300 */
+    --format-both:               #7f22fe;  /* violet-600 */
     --on-fill: #ffffff;
     --accent-fill: #007a55;  /* emerald-700 */
     --accent-fill-hover: #006045;  /* emerald-800 */
@@ -165,6 +180,72 @@
     --link-fill-hover:           #1447e6;  /* blue-700 */
     --row-selected:              #002c22;  /* emerald-950 */
     --row-selected-hover:        #023a2d;  /* selected row hover, was dark:hover:bg-[#023a2d] */
+  }
+  /* Accent presets (Settings → General → Appearance). Emerald is the default
+     and has no attribute: its values are the ones above. Each preset sets
+     data-accent on <html> and replaces the four accent tokens and the
+     selected table row, nothing else: success-* stays green whatever the
+     accent, so a status colour keeps its meaning. Text that means success
+     uses text-success, not text-accent-text. Every block defines all six
+     tokens, in both themes; src/theme/contrast.test.ts measures each one,
+     fails if a token is missing or the list here drifts from ACCENTS in
+     src/theme.ts, and keeps every accent 30 degrees of hue away from the
+     danger, warning and caution tokens (why there is no amber or rose).
+     The pattern follows emerald: text 700 light and 400 dark, fill 700 with
+     800 on hover, ring 600 light and 500 dark, selected row 50 with 100 on
+     hover light, 950 with 900 at 30% over 950 on hover dark.
+     A preset may share a hue with the success or progress role (emerald is
+     the success green, blue is the progress blue), since neither is an
+     alarm. It never shares one with danger, warning or caution: the clash
+     test in contrast.test.ts enforces that for the accent text, fills and
+     ring. */
+  html[data-accent="blue"] {
+    --accent-text: #1447e6;         /* blue-700 */
+    --accent-fill: #1447e6;         /* blue-700 */
+    --accent-fill-hover: #193cb8;   /* blue-800 */
+    --accent-ring: #155dfc;         /* blue-600 */
+    --row-selected: #eff6ff;        /* blue-50 */
+    --row-selected-hover: #dbeafe;  /* blue-100 */
+  }
+  html.dark[data-accent="blue"] {
+    --accent-text: #51a2ff;         /* blue-400 */
+    --accent-fill: #1447e6;         /* blue-700 */
+    --accent-fill-hover: #193cb8;   /* blue-800 */
+    --accent-ring: #2b7fff;         /* blue-500 */
+    --row-selected: #162456;        /* blue-950 */
+    --row-selected-hover: #182a67;  /* blue-900 at 30% over blue-950 */
+  }
+  html[data-accent="violet"] {
+    --accent-text: #7008e7;         /* violet-700 */
+    --accent-fill: #7008e7;         /* violet-700 */
+    --accent-fill-hover: #5d0ec0;   /* violet-800 */
+    --accent-ring: #7f22fe;         /* violet-600 */
+    --row-selected: #f5f3ff;        /* violet-50 */
+    --row-selected-hover: #ede9fe;  /* violet-100 */
+  }
+  html.dark[data-accent="violet"] {
+    --accent-text: #a684ff;         /* violet-400 */
+    --accent-fill: #7008e7;         /* violet-700 */
+    --accent-fill-hover: #5d0ec0;   /* violet-800 */
+    --accent-ring: #8e51ff;         /* violet-500 */
+    --row-selected: #2f0d68;        /* violet-950 */
+    --row-selected-hover: #381077;  /* violet-900 at 30% over violet-950 */
+  }
+  html[data-accent="fuchsia"] {
+    --accent-text: #a800b7;         /* fuchsia-700 */
+    --accent-fill: #a800b7;         /* fuchsia-700 */
+    --accent-fill-hover: #8a0194;   /* fuchsia-800 */
+    --accent-ring: #c800de;         /* fuchsia-600 */
+    --row-selected: #fdf4ff;        /* fuchsia-50 */
+    --row-selected-hover: #fae8ff;  /* fuchsia-100 */
+  }
+  html.dark[data-accent="fuchsia"] {
+    --accent-text: #ed6aff;         /* fuchsia-400 */
+    --accent-fill: #a800b7;         /* fuchsia-700 */
+    --accent-fill-hover: #8a0194;   /* fuchsia-800 */
+    --accent-ring: #e12afb;         /* fuchsia-500 */
+    --row-selected: #4b004f;        /* fuchsia-950 */
+    --row-selected-hover: #57065b;  /* fuchsia-900 at 30% over fuchsia-950 */
   }
   html { background-color: rgb(248 250 252); } /* slate-50 */
   html.dark { background-color: rgb(9 9 11); } /* zinc-950 */
@@ -208,6 +289,9 @@
   --color-progress-fill: var(--progress-fill);
   --color-progress-fill-hover: var(--progress-fill-hover);
   --color-progress-marker: var(--progress-marker);
+  --color-format-ebook: var(--format-ebook);
+  --color-format-audiobook: var(--format-audiobook);
+  --color-format-both: var(--format-both);
   --color-on-fill: var(--on-fill);
   --color-accent-fill: var(--accent-fill);
   --color-accent-fill-hover: var(--accent-fill-hover);
@@ -327,23 +411,21 @@ select:not([multiple]):not([size]):not(.bg-none) {
    in currentColor, both in its default blue; the per-element focus:border-*,
    focus:ring-* and text-emerald-* overrides had drifted into five versions,
    and the accent-* ones did nothing (the plugin sets appearance: none). This
-   recolours the plugin's own ring and fill to emerald-600 on light and
-   emerald-500 on dark, the pair Settings → Indexers already used, which keeps
-   3:1 against every surface (WCAG 1.4.11). A field's ring is 2px, since the
+   recolours the plugin's own ring and fill to --accent-ring (emerald-600 on
+   light and emerald-500 on dark by default, the pair Settings → Indexers
+   already used), which keeps 3:1 against every surface (WCAG 1.4.11) in every
+   accent preset. A field's ring is 2px, since the
    border keeps its colour (a border utility outranks the base layer). Specific
    enough to beat the plugin's :where() selectors; a utility on an element still
    wins, so a control that means something else (a red destructive checkbox)
    keeps its own colour. */
 @layer base {
   :is(input:not([type='checkbox'], [type='radio']), select, textarea):focus {
-    --tw-ring-color: var(--color-emerald-600);
+    --tw-ring-color: var(--accent-ring);
     --tw-ring-shadow: var(--tw-ring-inset) 0 0 0 calc(2px + var(--tw-ring-offset-width)) var(--tw-ring-color);
   }
-  html.dark :is(input:not([type='checkbox'], [type='radio']), select, textarea):focus {
-    --tw-ring-color: var(--color-emerald-500);
-  }
   input:is([type='checkbox'], [type='radio']) {
-    color: var(--color-emerald-600);
+    color: var(--accent-ring);
   }
   /* An outline with a gap, not the plugin's ring: the ring's offset is
      painted white, a halo on the dark theme, and without the offset an
@@ -353,14 +435,8 @@ select:not([multiple]):not([size]):not(.bg-none) {
     --tw-ring-offset-shadow: 0 0 #0000;
   }
   input:is([type='checkbox'], [type='radio']):focus-visible {
-    outline: 2px solid var(--color-emerald-600);
+    outline: 2px solid var(--accent-ring);
     outline-offset: 2px;
-  }
-  html.dark input:is([type='checkbox'], [type='radio']) {
-    color: var(--color-emerald-500);
-  }
-  html.dark input:is([type='checkbox'], [type='radio']):focus-visible {
-    outline-color: var(--color-emerald-500);
   }
   :disabled {
     cursor: not-allowed;
@@ -373,11 +449,8 @@ select:not([multiple]):not([size]):not(.bg-none) {
    link has keyboard focus, in the same colours as the rule below. */
 @layer base {
   [data-focus-card]:has(> a:focus-visible) {
-    outline: 2px solid var(--color-emerald-600);
+    outline: 2px solid var(--accent-ring);
     outline-offset: 2px;
-  }
-  html.dark [data-focus-card]:has(> a:focus-visible) {
-    outline-color: var(--color-emerald-500);
   }
 }
 
@@ -392,11 +465,8 @@ select:not([multiple]):not([size]):not(.bg-none) {
    library tabs) keeps it: utilities beat the base layer. */
 @layer base {
   :is(button, a[href], [role='button'], [role='tab'], summary):focus-visible {
-    outline: 2px solid var(--color-emerald-600);
+    outline: 2px solid var(--accent-ring);
     outline-offset: 2px;
-  }
-  html.dark :is(button, a[href], [role='button'], [role='tab'], summary):focus-visible {
-    outline-color: var(--color-emerald-500);
   }
 }
 
