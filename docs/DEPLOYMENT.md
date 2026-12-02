@@ -322,6 +322,8 @@ Environment=BINDERY_DIR_MODE=inherit
 UMask=0027
 ```
 
+Files follow the same rule without any setting. The importer creates files with `0666` and leaves the result to the umask or the parent default ACL, so a named ACL entry on a file keeps its rights too (#4213). With the usual `022` umask and no ACL, files still come out `0644`.
+
 Prefer a named user entry for the other service over giving a group write access. Group write widens access to every member of the group, and on a shared host that can be a general group such as `users`. If you do use a group, make it a dedicated group that holds only the services that need the library.
 
 Example for Bindery and Audiobookshelf sharing `/srv/media/audiobooks`, where Audiobookshelf runs as UID `1001` and Bindery as UID `1000`. Set the ACL on the host once, for existing content and as the default for new folders:
@@ -391,6 +393,8 @@ env:
 > **Don't point a library/download dir at an unmounted path.** `BINDERY_LIBRARY_DIR` / `BINDERY_DOWNLOAD_DIR` / `BINDERY_AUDIOBOOK_DIR` must resolve *inside* a mounted volume. A dir that isn't backed by a volume writes to ephemeral container storage and is lost on restart. The chart's stock defaults (`/downloads`, `/books`) are placeholders — override them to subpaths of your real mount.
 
 > **Importing from somewhere else.** To import from a folder that is neither a library root nor a download dir (an old library, an archive disk), mount it into the container and add it under Settings, File Naming, Import source folders (`import.source_folders`). It is not a root folder, never a destination for authors and never scanned as a library, and Bindery never writes new files into it. Importing in move mode (`import.mode=move`) does remove the imported files from it, and an imported audiobook folder is removed whole, so picking the source root as that folder deletes the root. Mount the folder read only if you want a move to fail instead of delete, or use copy or hardlink mode. Admin only, the path must exist inside the container, at most 32 paths, and a path that resolves to `/` or to Bindery's own data or database folder is refused.
+
+> **Bindery writes into the download folder for one thing, and only when you turn it on: ZIP files.** SABnzbd and NZBGet leave a `.zip` alone, so with the setting on, when a usenet job holds only one, Bindery unpacks it in place (setting `import.extract_zip`, **off by default**, Settings, File Naming: an operator opts in). It does so only for a job folder that resolves inside `BINDERY_DOWNLOAD_DIR`, `BINDERY_AUDIOBOOK_DOWNLOAD_DIR` or the Bindery side of a path remap, so the download folder must be writable by Bindery's user for it to work (on a read only mount the extraction fails and the download waits as it does for a RAR). Torrents and Soulseek folders are never written to. RAR and 7z are not unpacked. Limits and details are in [Troubleshooting](Troubleshooting-Wiki.md#waiting-for--to-be-extracted).
 
 If you genuinely can't use a single mount (the download client mounts the share at a different path than Bindery), keep them separate and use [path remapping](#path-remapping-multi-container--multi-pod-setups) below — but note imports will then **`copy`**, not hardlink.
 

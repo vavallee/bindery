@@ -267,13 +267,14 @@ type Scheduler struct {
 	// operatorUserID resolves the user the recommendation job writes under.
 	// Optional; nil falls back to the historical hardcoded admin id (#1725).
 	operatorUserID       func(context.Context) int64
-	users                UserLister      // optional; the nightly recommendation job refreshes each account
-	hcSyncer             HCListSyncer    // optional; syncs Hardcover import lists
-	telemetry            TelemetryPinger // optional; sends daily anonymous install ping
-	logs                 *db.LogRepo     // optional; enables periodic log retention trim
-	notif                eventNotifier   // optional; fires EventGrabbed on auto-grab success (#849)
-	logRetainDays        int             // 0 = use default (14)
-	downloadRetainDays   int             // 0 = never trim finished download rows
+	users                UserLister       // optional; the nightly recommendation job refreshes each account
+	hcSyncer             HCListSyncer     // optional; syncs Hardcover import lists
+	telemetry            TelemetryPinger  // optional; sends daily anonymous install ping
+	logs                 *db.LogRepo      // optional; enables periodic log retention trim
+	fileSizes            *db.BookFileRepo // optional; enables the book_files size backfill (#4216)
+	notif                eventNotifier    // optional; fires EventGrabbed on auto-grab success (#849)
+	logRetainDays        int              // 0 = use default (14)
+	downloadRetainDays   int              // 0 = never trim finished download rows
 	downloadDir          string
 	audiobookDownloadDir string
 	// downloadHealth and downloadPathRemap back the periodic client-health
@@ -588,6 +589,30 @@ func (s *Scheduler) trimFinishedDownloads(ctx context.Context) {
 	}
 }
 
+// WithBookFileSizes enables the size backfill: a pass at startup and then
+// daily that stats book_files rows whose size is still unknown (#4216).
+func (s *Scheduler) WithBookFileSizes(r *db.BookFileRepo) {
+	s.fileSizes = r
+}
+
+// backfillFileSizes runs one BackfillSizes pass and logs the outcome. It is
+// bounded and cancellable (see BookFileRepo.BackfillSizes); a missing file is
+// skipped, not an error.
+func (s *Scheduler) backfillFileSizes(ctx context.Context) {
+	if s.fileSizes == nil {
+		return
+	}
+	res, err := s.fileSizes.BackfillSizes(ctx)
+	if err != nil {
+		slog.Warn("book file size backfill stopped", "error", err,
+			"examined", res.Examined, "updated", res.Updated)
+		return
+	}
+	if res.Examined > 0 {
+		slog.Info("book file size backfill", "examined", res.Examined, "updated", res.Updated, "skipped", res.Skipped)
+	}
+}
+
 // WithNotifier attaches a webhook event notifier so auto-grab successes
 // publish EventGrabbed (issue #849). Manual grabs from the queue page already
 // fire via QueueHandler; without this wiring the auto-grab path (wanted-scan,
@@ -744,6 +769,20 @@ func (s *Scheduler) Start() {
 		go func() {
 			defer s.bgWg.Done()
 			s.telemetry.Ping(s.ctx())
+		}()
+	}
+
+	// Fill in book_files sizes (#4216): once at startup, then daily so a file
+	// that was missing or on an unmounted share gets measured when it returns.
+	// A pass with nothing unknown is one indexed query.
+	if s.fileSizes != nil {
+		s.addJob("@every 24h", "book-file-sizes", func() {
+			s.backfillFileSizes(s.ctx())
+		})
+		s.bgWg.Add(1)
+		go func() {
+			defer s.bgWg.Done()
+			s.backfillFileSizes(s.ctx())
 		}()
 	}
 
