@@ -214,7 +214,7 @@ export default function GrimmoryTab() {
       {saveError && <p className="text-danger text-xs">{saveError}</p>}
       {testError && <p className="text-danger text-xs">{testError}</p>}
       {testResult && (
-        <p className={`text-xs ${testResult.ok ? 'text-accent-text' : 'text-danger'}`}>
+        <p className={`text-xs ${testResult.ok ? 'text-success' : 'text-danger'}`}>
           {testResult.message}
         </p>
       )}

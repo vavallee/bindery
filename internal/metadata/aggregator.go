@@ -80,12 +80,12 @@ func (a *aggregatorCore) SearchAuthorsWithOutcome(ctx context.Context, query str
 	if len(providers) == 0 {
 		return nil, SearchOutcome{Primary: primary}, nil
 	}
-	results, failed, answered, firstErr := searchFanOutWithFailures(ctx, providers, func(c context.Context, p Provider) ([]models.Author, error) {
+	results, report := searchFanOutWithFailures(ctx, providers, func(c context.Context, p Provider) ([]models.Author, error) {
 		return a.searchProviderAuthors(c, p, query)
 	})
-	outcome := newSearchOutcome(primary, failed, answered, firstErr)
-	if len(answered) == 0 && firstErr != nil {
-		return nil, outcome, firstErr
+	outcome := report.outcome(primary)
+	if len(report.answered) == 0 && report.firstErr != nil {
+		return nil, outcome, report.firstErr
 	}
 
 	var all []models.Author
@@ -207,17 +207,38 @@ func (a *aggregatorCore) ResolveCanonicalAuthorLookup(ctx context.Context, name 
 	return &out, lookup, nil
 }
 
+// fanOutReport is what searchFanOutWithFailures learned about each provider
+// it was given, in provider order.
+type fanOutReport struct {
+	// failed errored or timed out; reasons maps each to a FailureReason.
+	failed  []string
+	reasons map[string]string
+	// answered returned without error, match or not.
+	answered []string
+	// skipped returned ErrProviderNotConfigured: never asked (#4212).
+	skipped []string
+	// firstErr is the first error that was not ErrProviderNotConfigured.
+	firstErr error
+}
+
+// outcome turns the report into the SearchOutcome callers see.
+func (r fanOutReport) outcome(primary string) SearchOutcome {
+	o := newSearchOutcome(primary, r.failed, r.answered, r.firstErr)
+	o.Skipped = r.skipped
+	o.FailureReasons = r.reasons
+	return o
+}
+
 // searchFanOutWithFailures runs fn against the primary and every enricher in
 // parallel (with a per-provider timeout), returning each provider's results in
-// provider order (primary first), the providers that dropped out, the ones
-// that returned without error (answered, empty when none did), and the first
-// non-"not configured" error seen. Its former sibling searchFanOut discarded
-// who dropped out, which is the
+// provider order (primary first) and a report of which providers answered,
+// which dropped out and why, and which were skipped for missing credentials.
+// Its former sibling searchFanOut discarded who dropped out, which is the
 // root of #2271: a caller could not tell "the primary provider has no such record" from "the
 // primary provider would not answer", and one of those is a fact about the
 // world while the other is a fact about the last eight seconds. Binding an
 // author permanently on the strength of the second is the bug.
-func searchFanOutWithFailures[T any](ctx context.Context, providers []Provider, fn func(context.Context, Provider) ([]T, error)) (results [][]T, failed, answered []string, firstErr error) {
+func searchFanOutWithFailures[T any](ctx context.Context, providers []Provider, fn func(context.Context, Provider) ([]T, error)) (results [][]T, report fanOutReport) {
 	results = make([][]T, len(providers))
 	errs := make([]error, len(providers))
 	var wg sync.WaitGroup
@@ -240,24 +261,32 @@ func searchFanOutWithFailures[T any](ctx context.Context, providers []Provider, 
 		if p == nil {
 			continue
 		}
+		name := normalizedProviderName(providerName(p))
 		if errs[i] != nil {
 			// A provider with no credentials configured has not FAILED; it
 			// was never in the running. Counting it as a failure would make
 			// every install without a Hardcover token look permanently
-			// degraded.
-			if !errors.Is(errs[i], ErrProviderNotConfigured) {
+			// degraded. It is reported as skipped so a caller can say "not
+			// searched" rather than show a bare empty result (#4212).
+			if errors.Is(errs[i], ErrProviderNotConfigured) {
+				report.skipped = append(report.skipped, name)
+			} else {
 				slog.Warn("metadata search: provider failed", "provider", p.Name(), "error", errs[i])
-				failed = append(failed, normalizedProviderName(providerName(p)))
-				if firstErr == nil {
-					firstErr = errs[i]
+				report.failed = append(report.failed, name)
+				if report.reasons == nil {
+					report.reasons = map[string]string{}
+				}
+				report.reasons[name] = FailureReason(errs[i])
+				if report.firstErr == nil {
+					report.firstErr = errs[i]
 				}
 			}
 			results[i] = nil
 			continue
 		}
-		answered = append(answered, normalizedProviderName(providerName(p)))
+		report.answered = append(report.answered, name)
 	}
-	return results, failed, answered, firstErr
+	return results, report
 }
 
 // canonicalAuthorKey normalizes an author name to a comparison key, treating
@@ -546,14 +575,14 @@ func (a *aggregatorCore) SearchBooksWithOutcome(ctx context.Context, query strin
 	if len(providers) == 0 {
 		return []models.Book{}, SearchOutcome{Primary: primary}, nil
 	}
-	results, failed, answered, firstErr := searchFanOutWithFailures(ctx, providers, func(c context.Context, p Provider) ([]models.Book, error) {
+	results, report := searchFanOutWithFailures(ctx, providers, func(c context.Context, p Provider) ([]models.Book, error) {
 		return a.searchProviderBooks(c, p, query)
 	})
-	outcome := newSearchOutcome(primary, failed, answered, firstErr)
+	outcome := report.outcome(primary)
 	// Only surface an error when no provider succeeded; otherwise return what we
 	// found, even if some providers failed.
-	if len(answered) == 0 && firstErr != nil {
-		return nil, outcome, firstErr
+	if len(report.answered) == 0 && report.firstErr != nil {
+		return nil, outcome, report.firstErr
 	}
 
 	// Non-nil so an empty result JSON-encodes as `[]`, not `null` — a nil slice

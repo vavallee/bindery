@@ -243,8 +243,8 @@ type BookListFilter struct {
 	// Lets the Books page surface unmonitored/unwanted books (#1349).
 	Monitored *bool
 	// Sort is one of "title-az" (default), "title-za", "date-new", "date-old",
-	// "author-az", "author-za", "type-az", "type-za", "status-az", "status-za",
-	// "rating-asc", "rating-desc".
+	// "added-new", "added-old", "author-az", "author-za", "type-az", "type-za",
+	// "status-az", "status-za", "rating-asc", "rating-desc".
 	Sort string
 	// ReleaseFrom / ReleaseBefore bound release_date to [ReleaseFrom, ReleaseBefore)
 	// (ISO date strings; lexical compare works for ISO-8601). Used by the
@@ -324,6 +324,17 @@ func bookSortOrder(sort string) string {
 		return "release_date IS NULL, release_date DESC"
 	case "date-old":
 		return "release_date IS NULL, release_date ASC"
+	// "When Bindery first saw the book" (#4211). books.id is AUTOINCREMENT,
+	// assigned only by BookRepo.Create (no path inserts an explicit id, the
+	// books table has never been rebuilt, and a restore swaps the whole file),
+	// so it is the exact insertion order. created_at would mean the same thing
+	// but sorts wrong as text: RFC3339Nano drops trailing zeros, so a whole
+	// second sorts after its own fractions, and rows written before v1.16.0
+	// use time.String's layout.
+	case "added-new":
+		return "books.id DESC"
+	case "added-old":
+		return "books.id ASC"
 	case "author-az":
 		return "au.sort_name IS NULL, au.sort_key ASC, " + bookTitleOrder
 	case "author-za":

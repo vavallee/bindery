@@ -72,7 +72,7 @@ vi.mock('./api/client', () => ({
   },
 }))
 
-vi.mock('./theme', () => ({ useTheme: () => {} }))
+vi.mock('./theme', () => ({ useTheme: () => {}, useAccent: () => {} }))
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({

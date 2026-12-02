@@ -320,7 +320,7 @@ export default function BookOrbitTab() {
       {saveError && <p className="text-danger text-xs">{saveError}</p>}
       {testError && <p className="text-danger text-xs">{testError}</p>}
       {testResult && (
-        <p className="text-xs text-accent-text">
+        <p className="text-xs text-success">
           {t('settings.bookorbit.testOk', { username: testResult.username, count: testResult.libraryCount })}
         </p>
       )}

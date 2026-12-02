@@ -560,7 +560,7 @@ function CalibreSection({
           <div className="flex items-center justify-between pt-1 border-t border-slate-200 dark:border-zinc-800">
             <div className="text-xs">
               {testResult && (
-                <span className={testResult.ok ? 'text-accent-text' : 'text-danger'}>
+                <span className={testResult.ok ? 'text-success' : 'text-danger'}>
                   {testResult.msg}
                 </span>
               )}
@@ -1018,7 +1018,7 @@ export function CalibreRollbackModal({
               </div>
 
               {applied && (
-                <p className="text-xs text-accent-text">
+                <p className="text-xs text-success">
                   {t('settings.calibre.runs.appliedSummary', {
                     deleted: applied.stats.entitiesDeleted,
                     unlinked: applied.stats.provenanceUnlinked,
@@ -1105,7 +1105,7 @@ export function CalibreSyncModal({
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
                 <div className="rounded border border-slate-200 dark:border-zinc-800 px-2 py-1.5">
                   <div className="text-fg-muted">{t('settings.calibre.pushAll.pushed')}</div>
-                  <div className="font-semibold text-accent-text">{stats?.pushed ?? 0}</div>
+                  <div className="font-semibold text-success">{stats?.pushed ?? 0}</div>
                 </div>
                 <div className="rounded border border-slate-200 dark:border-zinc-800 px-2 py-1.5">
                   <div className="text-fg-muted">{t('settings.calibre.pushAll.alreadyInCalibre')}</div>
@@ -1129,7 +1129,7 @@ export function CalibreSyncModal({
                 <p className="text-xs text-danger">{t('settings.calibre.pushAll.syncFailed', { error: progress.error })}</p>
               )}
               {!running && progress.finishedAt && !progress.error && (
-                <p className="text-xs text-accent-text">
+                <p className="text-xs text-success">
                   {t('settings.calibre.pushAll.done', {
                     pushed: stats?.pushed ?? 0,
                     already: stats?.alreadyInCalibre ?? 0,
