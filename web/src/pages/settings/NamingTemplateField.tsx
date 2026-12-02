@@ -67,7 +67,7 @@ export default function NamingTemplateField({
   // Saves on blur or Enter, never mid typing, and never while the template is
   // invalid (the same rule the Save button used to enforce) (#4074).
   const statusId = useId()
-  const { bind, status, setValue } = useCommitField({
+  const { bind, status, kept, setValue } = useCommitField({
     settingKey,
     name: label,
     value,
@@ -152,7 +152,7 @@ export default function NamingTemplateField({
           className={inputCls + ' grow basis-48 min-w-0 font-mono'}
         />
       </div>
-      <CommitStatusText status={status} id={statusId} />
+      <CommitStatusText status={status} kept={kept} id={statusId} />
 
       {/* Live preview */}
       {!validation.empty && (

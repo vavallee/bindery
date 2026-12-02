@@ -84,6 +84,28 @@ describe('Hardcover token field (#4074)', () => {
     expect(api.setSetting).not.toHaveBeenCalled()
   })
 
+  it('makes Clear wait for a pending token save, then clears, and the cleared token is not saved again', async () => {
+    vi.mocked(api.status).mockResolvedValue({ hardcoverTokenConfigured: true } as Awaited<ReturnType<typeof api.status>>)
+    const release: (() => void)[] = []
+    vi.mocked(api.setSetting).mockImplementation(() => new Promise<never>(res => { release.push(() => res(undefined as never)) }))
+    render(<ApiKeysTab />)
+    const input = await screen.findByPlaceholderText(/Saved token is hidden/)
+    const clear = await screen.findByRole('button', { name: 'Clear Hardcover API token' })
+    fireEvent.change(input, { target: { value: 'new-token' } })
+    fireEvent.blur(input)
+    await waitFor(() => expect(api.setSetting).toHaveBeenCalledWith('hardcover.api_token', 'new-token'))
+    fireEvent.click(clear)
+    // The clear has not been sent while the token save is pending.
+    expect(api.setSetting).toHaveBeenCalledTimes(1)
+    release[0]()
+    await waitFor(() => expect(api.setSetting).toHaveBeenCalledTimes(2))
+    expect(api.setSetting).toHaveBeenLastCalledWith('hardcover.api_token', '')
+    release[1]()
+    await waitFor(() => expect(input).toHaveValue(''))
+    fireEvent.blur(input)
+    expect(api.setSetting).toHaveBeenCalledTimes(2)
+  })
+
   it('lets a click on Test, which blurs the field, run after the token save finishes', async () => {
     vi.mocked(api.status).mockResolvedValue({ hardcoverTokenConfigured: true } as Awaited<ReturnType<typeof api.status>>)
     vi.mocked(api.testHardcover).mockResolvedValue({ ok: true, tokenConfigured: true, searchResults: 1, catalogOk: true } as Awaited<ReturnType<typeof api.testHardcover>>)

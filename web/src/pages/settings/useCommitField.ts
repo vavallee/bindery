@@ -75,6 +75,8 @@ export function useCommitField({
   const autoSave = useAutoSave()
   const [result, runSave] = useSaveResult()
   const [saving, setSaving] = useState(false)
+  // A failed save left the typed text in the box instead of reverting it.
+  const [kept, setKept] = useState(false)
 
   const baseline = useRef(value)
   // True once the person has typed since the baseline was taken. Until then a
@@ -106,6 +108,7 @@ export function useCommitField({
     const previous = baseline.current
     inFlight.current = true
     setSaving(true)
+    setKept(false)
     // Claimed up front, so a blur that follows Enter sees nothing left to save.
     baseline.current = next
     let ok = false
@@ -131,6 +134,8 @@ export function useCommitField({
       if (!secret && latest.current.value === next) {
         touched.current = false
         revertTo(previous)
+      } else {
+        setKept(true)
       }
     }
     // The person left the field, or pressed Enter, while this was in flight:
@@ -195,5 +200,5 @@ export function useCommitField({
     'aria-invalid': invalid ? true : undefined,
   }
 
-  return { bind, status, dirty, setValue, commit: () => commit(latest.current.value) }
+  return { bind, status, dirty, kept, setValue, commit: () => commit(latest.current.value) }
 }

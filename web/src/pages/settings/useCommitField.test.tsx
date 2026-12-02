@@ -189,6 +189,35 @@ describe('useCommitField (#4074)', () => {
     expect(save).toHaveBeenLastCalledWith('s3cret-key')
   })
 
+  it('says the text is kept, and Enter retries, when more was typed during a failing save', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    let fail!: () => void
+    const save = vi.fn()
+      .mockImplementationOnce(() => new Promise<void>((_, rej) => { fail = () => rej(new Error('offline')) }))
+      .mockResolvedValue(undefined)
+    render(<Harness save={save} initial="" />)
+    type('a')
+    fireEvent.keyDown(screen.getByLabelText('field'), { key: 'Enter' })
+    type('ab')
+    fail()
+    await screen.findByRole('alert')
+    expect(screen.getByLabelText('field')).toHaveValue('ab')
+    expect(status()).toHaveTextContent('Your text is still here')
+    expect(status()).not.toHaveTextContent('previous value is back')
+    fireEvent.keyDown(screen.getByLabelText('field'), { key: 'Enter' })
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(2))
+    expect(save).toHaveBeenLastCalledWith('ab')
+  })
+
+  it('still says the previous value is back when a failed save is reverted', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    render(<Harness save={vi.fn().mockRejectedValue(new Error('x'))} />)
+    type('new')
+    fireEvent.blur(screen.getByLabelText('field'))
+    await screen.findByRole('alert')
+    expect(status()).toHaveTextContent('previous value is back')
+  })
+
   it('flushes a valid edit when the field unmounts, but not a secret or an invalid one', async () => {
     const save = vi.fn().mockResolvedValue(undefined)
     const plain = render(<Harness save={save} validate={v => v.startsWith('/')} />)

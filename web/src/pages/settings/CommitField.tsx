@@ -56,7 +56,7 @@ export function CommitInput({
   disabled, className, ...rest
 }: CommitProps & Omit<InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange' | 'onBlur' | 'onKeyDown'>) {
   const statusId = useId()
-  const { bind, status } = useCommitField({ settingKey, name, value, onChange, onRevert, save, validate, saved, disabled, secret: rest.type === 'password' })
+  const { bind, status, kept } = useCommitField({ settingKey, name, value, onChange, onRevert, save, validate, saved, disabled, secret: rest.type === 'password' })
   return (
     <div className={wrapperClassName}>
       <input
@@ -66,7 +66,7 @@ export function CommitInput({
         className={className}
         aria-describedby={[rest['aria-describedby'], status !== 'idle' ? statusId : undefined].filter(Boolean).join(' ') || undefined}
       />
-      <CommitStatusText status={status} kept={rest.type === 'password'} id={statusId} />
+      <CommitStatusText status={status} kept={kept} id={statusId} />
     </div>
   )
 }
@@ -76,7 +76,7 @@ export function CommitTextarea({
   disabled, className, ...rest
 }: CommitProps & Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, 'value' | 'onChange' | 'onBlur' | 'onKeyDown'>) {
   const statusId = useId()
-  const { bind, status } = useCommitField({ settingKey, name, value, onChange, onRevert, save, validate, saved, multiline: true, disabled })
+  const { bind, status, kept } = useCommitField({ settingKey, name, value, onChange, onRevert, save, validate, saved, multiline: true, disabled })
   return (
     <div className={wrapperClassName}>
       <textarea
@@ -86,7 +86,7 @@ export function CommitTextarea({
         className={className}
         aria-describedby={[rest['aria-describedby'], status !== 'idle' ? statusId : undefined].filter(Boolean).join(' ') || undefined}
       />
-      <CommitStatusText status={status} multiline id={statusId} />
+      <CommitStatusText status={status} multiline kept={kept} id={statusId} />
     </div>
   )
 }

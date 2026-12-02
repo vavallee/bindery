@@ -1938,7 +1938,9 @@ Settings follow one rule, and every save tells you the result.
 - **Keys and tokens** follow the same rule. They are never shown again after
   they are saved, the box empties, and an empty box is never sent, so tabbing
   through it cannot wipe a saved key. If saving a key fails, what you typed stays
-  in the box and is marked unsaved, so you can press Enter to try again.
+  in the box and is marked unsaved, so you can press Enter to try again. The
+  Test and Clear buttons next to the Hardcover token wait for a token save that
+  is still running, so a click right after pasting is not lost.
 - **Leaving the page.** If you switch tab or page while the cursor is in a field
   you changed, a valid value is saved on the way out. A value that is not valid
   is dropped, and so is a key or token: a half pasted secret is not sent.
