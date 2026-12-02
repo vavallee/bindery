@@ -111,8 +111,8 @@ func TestZipExtraction_EntryNamedLikeTheMarkerIsNotWritten(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if out.special != 1 {
-		t.Errorf("special = %d, want the forged marker counted as skipped", out.special)
+	if out.marker != 1 {
+		t.Errorf("marker = %d, want the forged marker counted as skipped", out.marker)
 	}
 	if b, _ := os.ReadFile(filepath.Join(folder, zipExtractedMarker)); string(b) != zipExtractedMarkerTx {
 		t.Errorf("marker = %q, want Bindery's own text", b)

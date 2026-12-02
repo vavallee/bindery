@@ -695,7 +695,7 @@ The extraction stops after 10 minutes in all, or when Bindery shuts down, remove
 
 What happens with awkward archives, all of it skipping and never overwriting:
 
-- **An entry named `.bindery-extracted-zip`, in any case or folder, or a name that is a Windows device name (`CON`, `nul.txt`) or ends in a dot or space:** an entry named like the marker is skipped; the other names refuse the whole archive. Extraction on Windows hosts is unverified for these names.
+- **An entry named `.bindery-extracted-zip` (any case, any folder), or with a colon in its name:** skipped, and the Queue message says how many. The rest of the archive still extracts. On a Windows host, an entry that is a device name (`CON`, `nul.txt`) or ends in a dot or space is skipped the same way; on Linux and macOS those names are ordinary and extracted. Extraction on Windows is unverified.
 
 - **Two entries with the same name:** the first copy is kept, the second is skipped.
 - **A directory entry, then a file of the same name:** the file is skipped and the empty directory stays.

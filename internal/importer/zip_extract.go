@@ -13,6 +13,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strings"
 	"time"
@@ -114,7 +115,11 @@ type zipOutcome struct {
 	files     int
 	encrypted int
 	special   int
-	existing  int
+	// marker counts entries named like the extraction marker; unsafeNames those
+	// skipped for a colon or, on Windows, a reserved name.
+	marker      int
+	unsafeNames int
+	existing    int
 	// noBook is set when the extraction yielded no book candidate and was
 	// rolled back.
 	noBook bool
@@ -135,6 +140,12 @@ func (o zipOutcome) note() string {
 	}
 	if o.encrypted > 0 {
 		parts = append(parts, fmt.Sprintf("%d password protected entry(ies) were skipped, as Bindery cannot open them.", o.encrypted))
+	}
+	if o.marker > 0 {
+		parts = append(parts, fmt.Sprintf("%d entry(ies) named like Bindery's own marker file were skipped.", o.marker))
+	}
+	if o.unsafeNames > 0 {
+		parts = append(parts, fmt.Sprintf("%d entry(ies) were skipped because their name has a colon, or on Windows is a reserved device name or ends in a dot or space.", o.unsafeNames))
 	}
 	if o.special > 0 {
 		parts = append(parts, fmt.Sprintf("%d link or special entry(ies) were skipped.", o.special))
@@ -184,11 +195,42 @@ type zipCreated struct {
 	dirs  []string
 }
 
+// zipMarkerPresent reports whether the folder holds the marker, in any case, as
+// the sweep in usenet_extras.go matches it.
+func zipMarkerPresent(root *os.Root) bool {
+	d, err := root.Open(".")
+	if err != nil {
+		return false
+	}
+	defer func() { _ = d.Close() }()
+	names, _ := d.Readdirnames(-1)
+	for _, n := range names {
+		if strings.EqualFold(n, zipExtractedMarker) {
+			return true
+		}
+	}
+	return false
+}
+
 // namesZipMarker reports whether any segment of the slash separated path rel is
 // the marker's name, ignoring case.
 func namesZipMarker(rel string) bool {
 	for seg := range strings.SplitSeq(rel, "/") {
 		if strings.EqualFold(seg, zipExtractedMarker) {
+			return true
+		}
+	}
+	return false
+}
+
+// skipZipEntryName reports whether an entry is left out (the rest of the
+// archive is still extracted): a colon in any segment (a Windows alternate data
+// stream, never a book's name), and, when windows is set, a segment that is a
+// device name or ends in a dot or space. The Windows rules apply only on a
+// Windows host: a name like "Mr./a.epub" or "Con.epub" is fine elsewhere.
+func skipZipEntryName(rel string, windows bool) bool {
+	for seg := range strings.SplitSeq(rel, "/") {
+		if strings.Contains(seg, ":") || (windows && windowsReservedName(seg)) {
 			return true
 		}
 	}
@@ -253,7 +295,7 @@ func cleanZipEntryName(name string) (string, error) {
 		if len(seg) > 255 { // no filesystem takes more, and the open would fail late
 			return "", errZipEntryName
 		}
-		if seg == ".." || windowsReservedName(seg) {
+		if seg == ".." {
 			return "", errZipEntryName
 		}
 	}
@@ -403,12 +445,15 @@ func planZip(zr *zip.Reader, archiveSize int64, b *zipBudget, out *zipOutcome) (
 			continue
 		case rel == "":
 			continue
+		case skipZipEntryName(rel, runtime.GOOS == "windows"):
+			out.unsafeNames++
+			continue
 		case namesZipMarker(rel):
 			// Any entry, file or folder, at any depth, named like the marker
 			// (case folded: SMB, exFAT and Windows treat the spellings as one).
 			// A folder of that name would stop the real marker being written
 			// and make a retry believe the folder was done.
-			out.special++
+			out.marker++
 			continue
 		case mode.IsDir() || strings.HasSuffix(strings.ReplaceAll(f.Name, `\`, "/"), "/"):
 			if !b.addDirs(rel, true) {
@@ -668,7 +713,7 @@ func extractZips(ctx context.Context, folder string, roots []string, hasCandidat
 	if err := confirmOpenedFolder(root, folder, roots); err != nil {
 		return out, err
 	}
-	if _, err := root.Lstat(zipExtractedMarker); err == nil {
+	if zipMarkerPresent(root) {
 		out.done = true
 		return out, nil
 	}
