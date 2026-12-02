@@ -20,7 +20,7 @@ import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 're
 import { useAutoSave } from './useAutoSave'
 import { useSaveResult } from './useSaveResult'
 
-export type CommitStatus = 'idle' | 'dirty' | 'saving' | 'saved' | 'error'
+export type CommitStatus = 'idle' | 'dirty' | 'invalid' | 'saving' | 'saved' | 'error'
 
 export interface UseCommitFieldOptions {
   /** Setting key. It keys the toast name lookup and the revert bookkeeping. */
@@ -51,6 +51,12 @@ export interface UseCommitFieldOptions {
   saved?: string
   /** Blocks commits entirely (a field the person cannot edit right now). */
   disabled?: boolean
+  /**
+   * A secret (API key, token, password). A failed save keeps the typed text
+   * and leaves the field unsaved, so a pasted key survives a network blip, and
+   * leaving the page never flushes it.
+   */
+  secret?: boolean
 }
 
 export function useCommitField({
@@ -64,6 +70,7 @@ export function useCommitField({
   multiline = false,
   saved,
   disabled = false,
+  secret = false,
 }: UseCommitFieldOptions) {
   const autoSave = useAutoSave()
   const [result, runSave] = useSaveResult()
@@ -74,22 +81,26 @@ export function useCommitField({
   // changed value is the page loading or refreshing, and becomes the baseline.
   const touched = useRef(false)
   const inFlight = useRef(false)
-  if (saved !== undefined && !inFlight.current) baseline.current = saved
+  // A commit asked for (blur, Enter) while one was in flight: run it after.
+  const queued = useRef(false)
+  // Set during render, not in an effect, so a value that arrives from the
+  // server is the saved one from its first render and never shows as unsaved.
+  if (!inFlight.current) {
+    if (saved !== undefined) baseline.current = saved
+    else if (!touched.current) baseline.current = value
+  }
 
   // Always the latest props, so a handler that runs from a stale closure (an
   // Enter then a blur in one tick) still reads current values.
   const latest = useRef({ value, onChange, onRevert, save, validate })
   latest.current = { value, onChange, onRevert, save, validate }
 
-  useEffect(() => {
-    if (saved === undefined && !touched.current && !inFlight.current) baseline.current = value
-  }, [value, saved])
-
   const revertTo = (v: string) => (latest.current.onRevert ?? latest.current.onChange)(v)
 
   const commit = useCallback(async (next: string) => {
     const { validate: valid, save: doSave } = latest.current
-    if (disabled || inFlight.current) return
+    if (disabled) return
+    if (inFlight.current) { queued.current = true; return }
     if (next === baseline.current) { touched.current = false; return }
     if (valid && !valid(next)) return
     const previous = baseline.current
@@ -116,12 +127,32 @@ export function useCommitField({
       touched.current = latest.current.value !== next
     } else {
       baseline.current = previous
-      if (latest.current.value === next) {
+      // A secret keeps what was typed, so a pasted key survives a failure.
+      if (!secret && latest.current.value === next) {
         touched.current = false
         revertTo(previous)
       }
     }
-  }, [autoSave, runSave, settingKey, name, disabled])
+    // The person left the field, or pressed Enter, while this was in flight:
+    // what they typed after it started still needs its own save.
+    if (queued.current) {
+      queued.current = false
+      const v = latest.current.value
+      if (ok && v !== baseline.current) void commit(v)
+    }
+  }, [autoSave, runSave, settingKey, name, disabled, secret])
+
+  // Leaving the page (a tab change, a route change) with the cursor in a field
+  // that has an edit must not lose it. Flushed best effort for plain fields
+  // that pass validation. Never for a secret: a half pasted key is not worth
+  // sending on the way out.
+  useEffect(() => () => {
+    const { value: v, validate: valid } = latest.current
+    if (secret || disabled || !touched.current || inFlight.current) return
+    if (v === baseline.current || (valid && !valid(v))) return
+    void commit(v)
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   const setValue = (next: string) => {
     touched.current = true
@@ -129,13 +160,16 @@ export function useCommitField({
   }
 
   const dirty = value !== baseline.current && !saving
+  const invalid = dirty && !!validate && !validate(value)
 
   const status: CommitStatus = saving
     ? 'saving'
     : result === 'error'
       ? 'error'
-      : dirty
-        ? 'dirty'
+      : invalid
+        ? 'invalid'
+        : dirty
+          ? 'dirty'
         : result === 'saved'
           ? 'saved'
           : 'idle'
@@ -158,7 +192,7 @@ export function useCommitField({
       e.preventDefault()
       void commit(e.currentTarget.value)
     },
-    'aria-invalid': validate && value !== baseline.current && !validate(value) ? true : undefined,
+    'aria-invalid': invalid ? true : undefined,
   }
 
   return { bind, status, dirty, setValue, commit: () => commit(latest.current.value) }

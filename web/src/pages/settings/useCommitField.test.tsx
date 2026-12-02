@@ -20,18 +20,22 @@ function Harness({
   save,
   validate,
   multiline = false,
+  type,
+  showField = true,
 }: {
+  type?: 'password'
+  showField?: boolean
   initial?: string
   save: (v: string) => Promise<unknown>
   validate?: (v: string) => boolean
   multiline?: boolean
 }) {
   const [value, setValue] = useState(initial)
-  const common = { settingKey: 'import.drop_folder', name: 'Drop folder', value, onChange: setValue, save, validate, 'aria-label': 'field' }
+  const common = { type, settingKey: 'import.drop_folder', name: 'Drop folder', value, onChange: setValue, save, validate, 'aria-label': 'field' }
   return (
     <>
       <SettingsToastHost />
-      {multiline ? <CommitTextarea {...common} /> : <CommitInput {...common} />}
+      {showField && (multiline ? <CommitTextarea {...common} /> : <CommitInput {...common} />)}
       <button>elsewhere</button>
     </>
   )
@@ -112,7 +116,7 @@ describe('useCommitField (#4074)', () => {
     fireEvent.blur(screen.getByLabelText('field'))
     fireEvent.keyDown(screen.getByLabelText('field'), { key: 'Enter' })
     expect(save).not.toHaveBeenCalled()
-    expect(status()).toHaveAttribute('data-status', 'dirty')
+    expect(status()).toHaveAttribute('data-status', 'invalid')
   })
 
   it('puts the old value back and toasts an alert when the save fails', async () => {
@@ -137,5 +141,111 @@ describe('useCommitField (#4074)', () => {
     expect(save).not.toHaveBeenCalled()
     fireEvent.keyDown(screen.getByLabelText('field'), { key: 'Enter', ctrlKey: true })
     await waitFor(() => expect(save).toHaveBeenCalledWith('a\nb'))
+  })
+
+  // Without the queue, the blur that arrives while the Enter save is in flight
+  // is dropped and "ab" stays unsaved forever.
+  it('saves what was typed after a commit started, once that commit lands', async () => {
+    let release!: () => void
+    const save = vi.fn()
+      .mockImplementationOnce(() => new Promise<void>(res => { release = res }))
+      .mockResolvedValue(undefined)
+    render(<Harness save={save} initial="" />)
+    const el = screen.getByLabelText('field')
+    type('a')
+    fireEvent.keyDown(el, { key: 'Enter' })
+    type('ab')
+    fireEvent.blur(el)
+    expect(save).toHaveBeenCalledTimes(1)
+    release()
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(2))
+    expect(save).toHaveBeenLastCalledWith('ab')
+  })
+
+  it('does not send text typed during a save until the field is left', async () => {
+    let release!: () => void
+    const save = vi.fn().mockImplementationOnce(() => new Promise<void>(res => { release = res })).mockResolvedValue(undefined)
+    render(<Harness save={save} initial="" />)
+    type('a')
+    fireEvent.keyDown(screen.getByLabelText('field'), { key: 'Enter' })
+    type('ab')
+    release()
+    await screen.findByTestId('settings-toast')
+    expect(save).toHaveBeenCalledTimes(1)
+    expect(status()).toHaveAttribute('data-status', 'dirty')
+  })
+
+  it('keeps a secret that failed to save, still unsaved, so a retry works', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const save = vi.fn().mockRejectedValueOnce(new Error('offline')).mockResolvedValue(undefined)
+    render(<Harness save={save} type="password" initial="" />)
+    type('s3cret-key')
+    fireEvent.blur(screen.getByLabelText('field'))
+    expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't save")
+    expect(screen.getByLabelText('field')).toHaveValue('s3cret-key')
+    expect(status()).toHaveTextContent('Your text is still here')
+    fireEvent.keyDown(screen.getByLabelText('field'), { key: 'Enter' })
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(2))
+    expect(save).toHaveBeenLastCalledWith('s3cret-key')
+  })
+
+  it('flushes a valid edit when the field unmounts, but not a secret or an invalid one', async () => {
+    const save = vi.fn().mockResolvedValue(undefined)
+    const plain = render(<Harness save={save} validate={v => v.startsWith('/')} />)
+    type('/kept')
+    plain.unmount()
+    await waitFor(() => expect(save).toHaveBeenCalledWith('/kept'))
+
+    save.mockClear()
+    const bad = render(<Harness save={save} validate={v => v.startsWith('/')} />)
+    type('half')
+    bad.unmount()
+    const secret = render(<Harness save={save} type="password" />)
+    type('pasted-key')
+    secret.unmount()
+    const untouched = render(<Harness save={save} />)
+    untouched.unmount()
+    await new Promise(r => setTimeout(r, 20))
+    expect(save).not.toHaveBeenCalled()
+  })
+
+  it('announces unsaved and invalid in a polite live region, once per state and not per keystroke', () => {
+    render(<Harness save={vi.fn()} validate={v => v.startsWith('/')} />)
+    const live = screen.getByTestId('commit-announce')
+    expect(live).toHaveAttribute('role', 'status')
+    expect(live).toHaveAttribute('aria-live', 'polite')
+    expect(live).toBeEmptyDOMElement()
+    type('/a')
+    const first = live.textContent
+    expect(first).toMatch(/Unsaved/)
+    type('/ab')
+    expect(live.textContent).toBe(first)
+    type('x')
+    expect(live.textContent).toMatch(/not valid/)
+    fireEvent.keyDown(screen.getByLabelText('field'), { key: 'Escape' })
+    expect(live).toBeEmptyDOMElement()
+  })
+
+  it('shows a late loaded value as saved, with no render that says unsaved', () => {
+    const seen: (string | undefined)[] = []
+    function Late() {
+      const [v, setV] = useState('')
+      return (
+        <>
+          <button onClick={() => setV('/loaded')}>load</button>
+          <CommitInput settingKey="k" aria-label="field" value={v} onChange={setV} save={vi.fn()} />
+          <Spy />
+        </>
+      )
+    }
+    function Spy() {
+      seen.push(document.querySelector('[data-testid="commit-status"]')?.getAttribute('data-status') ?? undefined)
+      return null
+    }
+    render(<Late />)
+    fireEvent.click(screen.getByText('load'))
+    expect(screen.getByLabelText('field')).toHaveValue('/loaded')
+    expect(screen.queryByTestId('commit-status')).toBeNull()
+    expect(seen).not.toContain('dirty')
   })
 })

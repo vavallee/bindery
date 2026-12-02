@@ -9,24 +9,40 @@ import { useId, type InputHTMLAttributes, type TextareaHTMLAttributes } from 're
 import { useTranslation } from 'react-i18next'
 import { useCommitField, type CommitStatus, type UseCommitFieldOptions } from './useCommitField'
 
-export function CommitStatusText({ status, multiline = false, id }: { status: CommitStatus; multiline?: boolean; id?: string }) {
+export function CommitStatusText({ status, multiline = false, kept = false, id }: { status: CommitStatus; multiline?: boolean; kept?: boolean; id?: string }) {
   const { t } = useTranslation()
-  if (status === 'idle') return <span id={id} />
   const text =
-    status === 'saving'
-      ? t('common.saving', 'Saving…')
-      : status === 'saved'
-        ? t('common.saved', 'Saved ✓')
-        : status === 'error'
-          ? t('settings.commit.notSaved', 'Not saved. The previous value is back.')
-          : multiline
-            ? t('settings.commit.unsavedMultiline', 'Unsaved. Click away or press Ctrl+Enter to save, Esc to undo.')
-            : t('settings.commit.unsaved', 'Unsaved. Press Enter or click away to save, Esc to undo.')
-  const tone = status === 'error' ? 'text-danger' : status === 'dirty' ? 'text-warning' : 'text-fg-muted'
+    status === 'idle'
+      ? ''
+      : status === 'saving'
+        ? t('common.saving', 'Saving…')
+        : status === 'saved'
+          ? t('common.saved', 'Saved ✓')
+          : status === 'error'
+            ? kept
+              ? t('settings.commit.notSavedKept', 'Not saved. Your text is still here, press Enter to try again.')
+              : t('settings.commit.notSaved', 'Not saved. The previous value is back.')
+            : status === 'invalid'
+              ? t('settings.commit.invalid', 'Not saved. This value is not valid.')
+              : multiline
+                ? t('settings.commit.unsavedMultiline', 'Unsaved. Click away or press Ctrl+Enter to save, Esc to undo.')
+                : t('settings.commit.unsaved', 'Unsaved. Press Enter or click away to save, Esc to undo.')
+  const tone = status === 'error' || status === 'invalid' ? 'text-danger' : status === 'dirty' ? 'text-warning' : 'text-fg-muted'
+  // Saving, Saved and a failed save are announced by the toast. The two states
+  // only the field knows about, an edit that is not saved yet and one that
+  // cannot be, are announced here, once when the state starts. The region is
+  // always in the page and its text does not change per keystroke.
+  const announce = status === 'dirty' || status === 'invalid' ? text : ''
   return (
-    <p id={id} data-testid="commit-status" data-status={status} className={`text-xs mt-1 ${tone}`}>
-      {text}
-    </p>
+    <>
+      {text !== '' && (
+        <p id={id} data-testid="commit-status" data-status={status} className={`text-xs mt-1 ${tone}`}>
+          {text}
+        </p>
+      )}
+      {text === '' && <span id={id} />}
+      <span role="status" aria-live="polite" data-testid="commit-announce" className="sr-only">{announce}</span>
+    </>
   )
 }
 
@@ -40,7 +56,7 @@ export function CommitInput({
   disabled, className, ...rest
 }: CommitProps & Omit<InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange' | 'onBlur' | 'onKeyDown'>) {
   const statusId = useId()
-  const { bind, status } = useCommitField({ settingKey, name, value, onChange, onRevert, save, validate, saved, disabled })
+  const { bind, status } = useCommitField({ settingKey, name, value, onChange, onRevert, save, validate, saved, disabled, secret: rest.type === 'password' })
   return (
     <div className={wrapperClassName}>
       <input
@@ -50,7 +66,7 @@ export function CommitInput({
         className={className}
         aria-describedby={[rest['aria-describedby'], status !== 'idle' ? statusId : undefined].filter(Boolean).join(' ') || undefined}
       />
-      <CommitStatusText status={status} id={statusId} />
+      <CommitStatusText status={status} kept={rest.type === 'password'} id={statusId} />
     </div>
   )
 }

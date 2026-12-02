@@ -59,6 +59,6 @@ describe('NamingTemplateField save confirmation', () => {
     fireEvent.blur(input())
     fireEvent.keyDown(input(), { key: 'Enter' })
     expect(save).not.toHaveBeenCalled()
-    expect(screen.getByTestId('commit-status')).toHaveAttribute('data-status', 'dirty')
+    expect(screen.getByTestId('commit-status')).toHaveAttribute('data-status', 'invalid')
   })
 })
