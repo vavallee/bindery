@@ -743,6 +743,28 @@ describe('SettingsPage', () => {
     })
   })
 
+  // #4074: the text fields have no Save button, so the deep link has to land
+  // the cursor in the field and the field has to save from there.
+  it('lands a deep link on a text field, which then commits on Enter and undoes on Escape (#4074)', async () => {
+    window.history.replaceState(null, '', '/settings?tab=naming#naming.bookTemplate')
+    renderSettings({ settings: [{ key: 'naming.bookTemplate', value: '{OldBook}' }] })
+
+    const input = await screen.findByTestId('naming-input-book')
+    await waitFor(() => expect(input).toHaveFocus())
+    expect(input).toHaveValue('{OldBook}')
+    expect(api.setSetting).not.toHaveBeenCalled()
+
+    fireEvent.change(input, { target: { value: '{Author}/{Title}.{ext}' } })
+    fireEvent.keyDown(input, { key: 'Escape' })
+    expect(input).toHaveValue('{OldBook}')
+    expect(api.setSetting).not.toHaveBeenCalled()
+
+    fireEvent.change(input, { target: { value: '{Author}/{Title}.{ext}' } })
+    fireEvent.keyDown(input, { key: 'Enter' })
+    await waitFor(() => expect(api.setSetting).toHaveBeenCalledWith('naming.bookTemplate', '{Author}/{Title}.{ext}'))
+    expect(api.setSetting).toHaveBeenCalledTimes(1)
+  })
+
   it('defaults the import mode selector to Auto when unset and persists an explicit Auto choice', async () => {
     // The General tab was split (#3990): this control lives on the naming tab.
     window.history.replaceState(null, '', '/settings?tab=naming')
