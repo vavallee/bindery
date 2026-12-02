@@ -54,13 +54,13 @@ func bodyOf(name string) []byte {
 	return []byte("x")
 }
 
-func TestZipExtraction_MoveModeSweepsAfterMarkerFolderAttempt(t *testing.T) {
+func TestZipExtraction_MoveModeKeepsTheFolderAfterMarkerFolderAttempt(t *testing.T) {
 	s, dl, ctx, jobDir := moveModeJob(t, map[string][]byte{
 		"a.zip": buildZip(t, zipEnt{name: "Author - Title.epub", body: testEpubBytes(t)}, zipEnt{name: ".bindery-extracted-zip/", mode: fs.ModeDir | 0o755}),
 	})
 	s.tryImportInternal(ctx, dl, jobDir, "sabnzbd", "nzo-1", "", nil, nil)
 	assertImported(t, ctx, s, dl)
-	assertGone(t, jobDir, "the job folder with its zip and marker")
+	assertKept(t, filepath.Join(jobDir, "a.zip"), "the zip that holds an entry named like the marker")
 }
 
 func TestSweepRecognisesTheMarkerInAnyCase(t *testing.T) {
@@ -99,8 +99,8 @@ func TestSkipZipEntryName(t *testing.T) {
 		{"CON", false, false}, {"Con.epub", false, false}, {"x/nul.epub", false, false}, {"CON.tar.gz", false, false},
 		{"Mr./a.epub", false, false}, {"Vol. 1./a", false, false}, {"A.B.", false, false},
 		{"Tolkien, J.R.R./Hobbit.epub", false, false}, {"Aux.Armes.Citoyens.epub", false, false},
-		// A colon is skipped everywhere.
-		{"file:stream", false, true}, {"dir/a:b.epub", false, true}, {"file:stream", true, true},
+		// A colon is sanitised by cleanZipEntryName, never a skip.
+		{"file:stream", false, false}, {"dir/a:b.epub", true, false},
 	} {
 		if got := skipZipEntryName(c.name, c.windows); got != c.skip {
 			t.Errorf("skipZipEntryName(%q, windows=%v) = %v, want %v", c.name, c.windows, got, c.skip)
@@ -109,26 +109,87 @@ func TestSkipZipEntryName(t *testing.T) {
 }
 
 // An ordinary name with a trailing dot does not refuse the whole archive on
-// this host, and a colon entry is skipped while the book next to it extracts.
+// this host, and a colon name is kept with an underscore, never skipped.
 func TestZipExtraction_OrdinaryNamesDoNotRefuseTheArchive(t *testing.T) {
 	folder, roots := newJobFolder(t)
 	writeZipFile(t, folder, "a.zip", buildZip(t,
 		zipEnt{name: "Tolkien, J.R.R./Hobbit.epub", body: []byte("book")},
 		zipEnt{name: "Con.epub", body: []byte("book")},
-		zipEnt{name: "file:stream", body: []byte("x")}))
+		zipEnt{name: "Dune: Messiah.epub", body: []byte("book")},
+		zipEnt{name: "book.epub:Zone.Identifier", body: []byte("zone")}))
 	out, err := extractZipsInFolder(context.Background(), folder, roots)
 	if err != nil {
 		t.Fatalf("an ordinary archive was refused: %v", err)
 	}
-	if out.unsafeNames != 1 {
-		t.Errorf("skipped names %d, want 1 (the colon)", out.unsafeNames)
+	if out.unsafeNames != 0 || len(out.skipped) != 0 || out.files != 4 {
+		t.Errorf("skipped names %d %v, files %d, want nothing skipped and 4 files", out.unsafeNames, out.skipped, out.files)
 	}
-	if _, err := os.Stat(filepath.Join(folder, "Tolkien, J.R.R.", "Hobbit.epub")); err != nil {
-		t.Errorf("a book in a folder with dots was not extracted: %v", err)
+	for _, rel := range []string{"Tolkien, J.R.R./Hobbit.epub", "Dune_ Messiah.epub", "book.epub_Zone.Identifier", "Con.epub"} {
+		if _, err := os.Stat(filepath.Join(folder, filepath.FromSlash(rel))); err != nil {
+			t.Errorf("%s was not extracted: %v", rel, err)
+		}
 	}
-	if !strings.Contains(out.note(), "colon") {
-		t.Errorf("note %q does not say why", out.note())
+}
+
+func TestCleanZipEntryName_Colons(t *testing.T) {
+	for name, want := range map[string]string{
+		"Dune: Messiah.epub": "Dune_ Messiah.epub", "book.epub:Zone.Identifier": "book.epub_Zone.Identifier",
+		"A: B.epub": "A_ B.epub", "AB: C.epub": "AB_ C.epub", "C:x.epub": "C_x.epub", "d/e: f/g.epub": "d/e_ f/g.epub",
+	} {
+		got, err := cleanZipEntryName(name)
+		if err != nil || got != want {
+			t.Errorf("cleanZipEntryName(%q) = %q, %v, want %q", name, got, err, want)
+		}
 	}
+	for _, name := range []string{"C:/x", `c:\x`, "A:/B.epub"} {
+		if _, err := cleanZipEntryName(name); err == nil {
+			t.Errorf("cleanZipEntryName(%q) was accepted, a drive path is refused", name)
+		}
+	}
+}
+
+// The Windows rules follow onWindows, so a test (and Linux CI) can flip it.
+func TestZipExtraction_WindowsRulesFollowTheHost(t *testing.T) {
+	old := onWindows
+	t.Cleanup(func() { onWindows = old })
+	run := func(windows bool) (zipOutcome, string) {
+		onWindows = windows
+		folder, roots := newJobFolder(t)
+		writeZipFile(t, folder, "a.zip", buildZip(t, zipEnt{name: "ok.epub", body: []byte("b")}, zipEnt{name: "nul.txt", body: []byte("x")}))
+		out, err := extractZipsInFolder(context.Background(), folder, roots)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return out, folder
+	}
+	if out, _ := run(false); out.unsafeNames != 0 || out.files != 2 {
+		t.Errorf("off Windows: skipped %d, files %d, want 0 and 2", out.unsafeNames, out.files)
+	}
+	out, folder := run(true)
+	if out.unsafeNames != 1 || out.files != 1 {
+		t.Fatalf("on Windows: skipped %d, files %d, want 1 and 1", out.unsafeNames, out.files)
+	}
+	if !strings.Contains(out.note(), `"nul.txt"`) || !strings.Contains(out.note(), "Windows") {
+		t.Errorf("note %q does not name the entry and the rule", out.note())
+	}
+	if b, _ := os.ReadFile(filepath.Join(folder, zipExtractedMarker)); !strings.Contains(string(b), zipSkippedTag) || !strings.Contains(string(b), "nul.txt") {
+		t.Errorf("marker %q does not list the skipped entry", b)
+	}
+	onWindows = false
+	if out, _ := run(false); strings.Contains(out.note(), "Windows") {
+		t.Errorf("note %q mentions Windows on another host", out.note())
+	}
+}
+
+// A zip that still holds an entry Bindery left out is not swept in move mode,
+// even though every book came out of it and was imported.
+func TestZipExtraction_MoveModeKeepsTheZipThatHoldsASkippedEntry(t *testing.T) {
+	s, dl, ctx, jobDir := moveModeJob(t, map[string][]byte{
+		"a.zip": buildZip(t, zipEnt{name: "Author - Title.epub", body: testEpubBytes(t)}, zipEnt{name: ".bindery-extracted-zip", body: []byte("x")}),
+	})
+	s.tryImportInternal(ctx, dl, jobDir, "sabnzbd", "nzo-1", "", nil, nil)
+	assertImported(t, ctx, s, dl)
+	assertKept(t, filepath.Join(jobDir, "a.zip"), "the zip that holds a skipped entry")
 }
 
 func TestZipExtraction_MarkerInAnyCaseStopsAnotherExtraction(t *testing.T) {

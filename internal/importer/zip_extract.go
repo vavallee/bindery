@@ -13,8 +13,8 @@ import (
 	"os"
 	"path"
 	"path/filepath"
-	"runtime"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -90,7 +90,12 @@ const (
 
 	// zipExtractedMarker is written once a folder's ZIP files are extracted.
 	// It is a download artifact (see downloadArtifactExts): never imported.
-	zipExtractedMarker   = ".bindery-extracted-zip"
+	zipExtractedMarker = ".bindery-extracted-zip"
+	// zipSkippedTag heads the names of skipped entries in the marker file. A
+	// marker that has it keeps the job folder, and with it the zip that still
+	// holds those entries, out of the move mode sweep.
+	zipSkippedTag        = "Skipped entries (the zip is kept):"
+	zipSkippedNamesShown = 5
 	zipExtractedMarkerTx = "Bindery extracted the ZIP files of this folder once. Delete this file to let it try again.\n"
 )
 
@@ -116,16 +121,35 @@ type zipOutcome struct {
 	encrypted int
 	special   int
 	// marker counts entries named like the extraction marker; unsafeNames those
-	// skipped for a colon or, on Windows, a reserved name.
+	// skipped for a reserved Windows name (only on a Windows host).
 	marker      int
 	unsafeNames int
 	existing    int
+	// skipped holds the first few names of the entries left out for their name
+	// (the marker name, a Windows rule), so the message and the log can say which.
+	skipped []string
 	// noBook is set when the extraction yielded no book candidate and was
 	// rolled back.
 	noBook bool
 	// done is set when the folder was extracted by an earlier attempt, so
 	// nothing was opened this time.
 	done bool
+}
+
+// skip records an entry left out for its name; only the first few are kept.
+func (o *zipOutcome) skip(name string) {
+	if len(o.skipped) < zipSkippedNamesShown {
+		o.skipped = append(o.skipped, shortZipName(name))
+	}
+}
+
+// skippedList is the kept names, quoted and comma separated.
+func (o zipOutcome) skippedList() string {
+	q := make([]string, len(o.skipped))
+	for i, n := range o.skipped {
+		q[i] = strconv.Quote(n)
+	}
+	return strings.Join(q, ", ")
 }
 
 // note describes the outcome in a sentence or two, "" when there is nothing to
@@ -145,7 +169,10 @@ func (o zipOutcome) note() string {
 		parts = append(parts, fmt.Sprintf("%d entry(ies) named like Bindery's own marker file were skipped.", o.marker))
 	}
 	if o.unsafeNames > 0 {
-		parts = append(parts, fmt.Sprintf("%d entry(ies) were skipped because their name has a colon, or on Windows is a reserved device name or ends in a dot or space.", o.unsafeNames))
+		parts = append(parts, fmt.Sprintf("%d entry(ies) were skipped because their name is a reserved Windows device name or ends in a dot or space.", o.unsafeNames))
+	}
+	if len(o.skipped) > 0 {
+		parts = append(parts, "Skipped by name: "+o.skippedList()+".")
 	}
 	if o.special > 0 {
 		parts = append(parts, fmt.Sprintf("%d link or special entry(ies) were skipped.", o.special))
@@ -224,13 +251,13 @@ func namesZipMarker(rel string) bool {
 }
 
 // skipZipEntryName reports whether an entry is left out (the rest of the
-// archive is still extracted): a colon in any segment (a Windows alternate data
-// stream, never a book's name), and, when windows is set, a segment that is a
-// device name or ends in a dot or space. The Windows rules apply only on a
-// Windows host: a name like "Mr./a.epub" or "Con.epub" is fine elsewhere.
+// archive is still extracted): when windows is set, a segment that is a device
+// name or ends in a dot or space. The Windows rules apply only on a Windows
+// host: a name like "Mr./a.epub" or "Con.epub" is fine elsewhere. A colon is not
+// a skip: cleanZipEntryName turns it into an underscore.
 func skipZipEntryName(rel string, windows bool) bool {
 	for seg := range strings.SplitSeq(rel, "/") {
-		if strings.Contains(seg, ":") || (windows && windowsReservedName(seg)) {
+		if windows && windowsReservedName(seg) {
 			return true
 		}
 	}
@@ -288,9 +315,13 @@ func cleanZipEntryName(name string) (string, error) {
 	if strings.HasPrefix(n, "/") {
 		return "", errZipEntryName
 	}
-	if len(n) >= 2 && n[1] == ':' && n[0]|0x20 >= 'a' && n[0]|0x20 <= 'z' {
+	// "C:/x" and "C:\x" name a drive: refused. Any other colon, "Title: Sub.epub"
+	// or "book.epub:Zone.Identifier" (an alternate data stream on Windows), is
+	// sanitised below, so no book is lost for its title.
+	if len(n) >= 3 && n[1] == ':' && n[2] == '/' && n[0]|0x20 >= 'a' && n[0]|0x20 <= 'z' {
 		return "", errZipEntryName
 	}
+	n = strings.ReplaceAll(n, ":", "_")
 	for seg := range strings.SplitSeq(n, "/") {
 		if len(seg) > 255 { // no filesystem takes more, and the open would fail late
 			return "", errZipEntryName
@@ -445,8 +476,9 @@ func planZip(zr *zip.Reader, archiveSize int64, b *zipBudget, out *zipOutcome) (
 			continue
 		case rel == "":
 			continue
-		case skipZipEntryName(rel, runtime.GOOS == "windows"):
+		case skipZipEntryName(rel, onWindows):
 			out.unsafeNames++
+			out.skip(f.Name)
 			continue
 		case namesZipMarker(rel):
 			// Any entry, file or folder, at any depth, named like the marker
@@ -454,6 +486,7 @@ func planZip(zr *zip.Reader, archiveSize int64, b *zipBudget, out *zipOutcome) (
 			// A folder of that name would stop the real marker being written
 			// and make a retry believe the folder was done.
 			out.marker++
+			out.skip(f.Name)
 			continue
 		case mode.IsDir() || strings.HasSuffix(strings.ReplaceAll(f.Name, `\`, "/"), "/"):
 			if !b.addDirs(rel, true) {
@@ -810,6 +843,9 @@ func extractZips(ctx context.Context, folder string, roots []string, hasCandidat
 	}
 	if m, err := root.OpenFile(zipExtractedMarker, os.O_WRONLY|os.O_CREATE|os.O_EXCL, zipFileMode); err == nil {
 		_, _ = m.WriteString(zipExtractedMarkerTx)
+		if len(out.skipped) > 0 {
+			_, _ = m.WriteString(zipSkippedTag + " " + out.skippedList() + "\n")
+		}
 		_ = m.Close()
 	}
 	return out, nil
@@ -1010,6 +1046,7 @@ func (s *Scanner) unpackZipForImport(ctx context.Context, dl *models.Download, d
 		return false, "", false, errZipNoBook
 	}
 	slog.Info("extracted ZIP files of a usenet download", "path", folder, "files", out.files, "archives", out.archives,
-		"encrypted", out.encrypted, "special", out.special, "existing", out.existing)
+		"encrypted", out.encrypted, "special", out.special, "existing", out.existing,
+		"markerNamed", out.marker, "reservedNames", out.unsafeNames, "skippedNames", out.skippedList())
 	return out.files > 0, out.note(), false, nil
 }
