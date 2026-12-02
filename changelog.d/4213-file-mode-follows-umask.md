@@ -1,0 +1,3 @@
+### Fixed
+
+- Files the importer places in the library (folder copies of multi-file audiobooks, and the `metadata.opf` sidecar) were created with an explicit `0644`. With a parent default POSIX ACL that granted another service such as Audiobookshelf write access, that collapsed the file's ACL mask to `r--`, so the other service could read the files but not rewrite them. Bindery now asks for `0666` and leaves the mode to the umask or the ACL, as it already did for single-file imports. With the usual `022` umask and no ACL the result is still `0644`. This is the file-level twin of the folder fix in #4175, so a library shared through a default ACL now works for files and folders alike with `BINDERY_DIR_MODE=inherit`. Thanks to RyoKusnadi for the fix (#4213).
