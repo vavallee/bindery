@@ -1741,17 +1741,14 @@ describe('SeriesPage filters', () => {
   })
 
   it('treats a wanted book with a library file as owned (#4217)', async () => {
-    const partial = book(71, 'wanted')
+    const partial = { ...book(71, 'wanted'), mediaType: 'both' } as Book
     renderAt([series(7, 'One Format Owned', [], {
       books: [{ seriesId: 7, bookId: partial.id, positionInSeries: '1', book: partial, inLibrary: true }],
     })], enhancedOff)
     expect(await screen.findByRole('heading', { name: 'One Format Owned' })).toBeInTheDocument()
     expect(screen.queryByText('1 missing')).not.toBeInTheDocument()
-    // Owned for the count, but the other format is still wanted, so it is
-    // labelled and not listed as complete.
-    expect(screen.getByText('1 partly owned')).toBeInTheDocument()
     fireEvent.click(within(screen.getByRole('group', { name: 'Show series' })).getByRole('button', { name: 'Complete' }))
-    expect(headings()).toEqual([])
+    expect(headings()).toEqual(['One Format Owned'])
   })
 
   it('falls back to status imported when the server sends no inLibrary flag (#4217)', async () => {
@@ -1763,7 +1760,7 @@ describe('SeriesPage filters', () => {
   })
 
   it('keeps Fill gaps and a partly owned label when the only gap is a partly owned book (#4217)', async () => {
-    const partial = book(74, 'wanted')
+    const partial = { ...book(74, 'wanted'), mediaType: 'both' } as Book
     const done = book(75, 'imported')
     const s = series(8, 'Partial Only', [partial, done], {})
     s.books![0].inLibrary = true
@@ -1774,9 +1771,38 @@ describe('SeriesPage filters', () => {
     expect(screen.getByText('1 partly owned')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('heading', { name: 'Partial Only' }))
     expect(await screen.findByRole('button', { name: 'Fill gaps' })).toBeInTheDocument()
-    // Not complete while a format is still wanted.
-    fireEvent.click(within(screen.getByRole('group', { name: 'Show series' })).getByRole('button', { name: 'Complete' }))
+    // One definition of owned: still listed as Complete, never as Missing.
+    const group = within(screen.getByRole('group', { name: 'Show series' }))
+    fireEvent.click(group.getByRole('button', { name: 'Missing books' }))
     expect(headings()).toEqual([])
+    fireEvent.click(group.getByRole('button', { name: 'Complete' }))
+    expect(headings()).toEqual(['Partial Only'])
+  })
+
+  it('does not label a single format wanted book with a file as partly owned (#4217)', async () => {
+    const s = series(10, 'Single Format', [book(77, 'wanted')], {})
+    s.books![0].inLibrary = true
+    renderAt([s], enhancedOff)
+    expect(await screen.findByRole('heading', { name: 'Single Format' })).toBeInTheDocument()
+    expect(screen.queryByText(/partly owned/)).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('heading', { name: 'Single Format' }))
+    expect(screen.queryByRole('button', { name: 'Fill gaps' })).not.toBeInTheDocument()
+  })
+
+  it('disables Fill gaps while a fill runs so a second click cannot double grab (#4217)', async () => {
+    const partial = { ...book(78, 'wanted'), mediaType: 'both' } as Book
+    const s = series(11, 'Fill Once', [partial], {})
+    s.books![0].inLibrary = true
+    let finish: (v: { queued: number }) => void = () => {}
+    vi.mocked(api.fillSeriesAll).mockReturnValue(new Promise(res => { finish = res }))
+    renderAt([s], enhancedOff)
+    fireEvent.click(await screen.findByRole('heading', { name: 'Fill Once' }))
+    const fill = await screen.findByRole('button', { name: 'Fill gaps' })
+    fireEvent.click(fill)
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Queuing…' })).toBeDisabled())
+    fireEvent.click(screen.getByRole('button', { name: 'Queuing…' }))
+    expect(api.fillSeriesAll).toHaveBeenCalledTimes(1)
+    await act(async () => { finish({ queued: 1 }) })
   })
 
   it('does not show Fill gaps for a fully imported series (#4217)', async () => {

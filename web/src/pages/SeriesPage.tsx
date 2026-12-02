@@ -96,12 +96,14 @@ function seriesMissingCounts(series: Series, enhancedHardcoverApi: boolean, diff
   const splitParts = new Set(series.splitEditionPartBookIds ?? [])
   const gaps = books.filter(b => b.book && !(b.inLibrary ?? (b.book.status === 'imported')) && !b.book.excluded && !splitParts.has(b.bookId))
   const gapCount = gaps.length
-  // A book with a file in the library whose status is not imported yet: a dual
-  // format book with one format on disk. It is owned, so it is not a gap, but
+  // A dual format book (mediaType both) with a file in the library whose status
+  // is not imported yet: one format on disk. It is owned, so it is not a gap, and
+  // the series still counts as complete (one definition of owned, #4217), but
   // Fill still treats it as a target (the server tests status, not files) and
-  // would queue the missing format, so the card must neither call the series
-  // complete nor hide Fill while one of these remains (#4217).
-  const partialCount = books.filter(b => b.book && b.inLibrary === true && b.book.status !== 'imported' && !b.book.excluded && !splitParts.has(b.bookId)).length
+  // would queue the missing format, so the card keeps Fill and says so while
+  // one of these remains. A single format book that is wanted again with a file
+  // is not labelled: it has no second format to fetch.
+  const partialCount = books.filter(b => b.book && b.inLibrary === true && b.book.mediaType === 'both' && b.book.status !== 'imported' && !b.book.excluded && !splitParts.has(b.bookId)).length
   const hardcoverMissingEstimate = enhancedHardcoverApi ? Math.max(0, (series.hardcoverLink?.hardcoverBookCount ?? 0) - books.length) : 0
   const hardcoverMissingCount = enhancedHardcoverApi ? (diff?.missingCount ?? hardcoverMissingEstimate) : 0
   const displayMissingCount = Math.max(gapCount, hardcoverMissingCount)
@@ -526,10 +528,8 @@ export default function SeriesPage() {
         return seriesMissingCounts(series, enhancedHardcoverApi, diffs[series.id], missingScope, today).scopedMissingCount > 0
       case 'complete':
         // A series with no books is not complete, it is empty.
-        return (series.books?.length ?? 0) > 0 && (() => {
-          const counts = seriesMissingCounts(series, enhancedHardcoverApi, diffs[series.id])
-          return counts.displayMissingCount === 0 && counts.partialCount === 0
-        })()
+        return (series.books?.length ?? 0) > 0 &&
+          seriesMissingCounts(series, enhancedHardcoverApi, diffs[series.id]).displayMissingCount === 0
       case 'unlinked':
         return !series.hardcoverLink
       case 'shortlisted':
@@ -859,7 +859,7 @@ export default function SeriesPage() {
                         <span className="ml-auto flex items-center gap-1 flex-shrink-0">
                           {entry.book?.status && (
                             <span
-                              title={entry.inLibrary && entry.book.status !== 'imported' ? t('series.partialHint') : undefined}
+                              title={entry.inLibrary && entry.book.mediaType === 'both' && entry.book.status !== 'imported' ? t('series.partialHint') : undefined}
                               className={`text-xs px-2 py-0.5 rounded ${
                               entry.book.status === 'imported'
                                 ? 'bg-success-marker/20 text-success-strong'
