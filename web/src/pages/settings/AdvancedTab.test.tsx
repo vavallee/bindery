@@ -216,7 +216,7 @@ describe('AdvancedTab saving', () => {
     render(<AdvancedTab />)
     const input = await screen.findByLabelText('search.interval')
     fireEvent.change(input, { target: { value: '9000h' } })
-    fireEvent.click(within(await row('search.interval')).getByRole('button', { name: /save/i }))
+    fireEvent.blur(input)
     expect(await screen.findByText(/above the maximum of 168h/)).toBeInTheDocument()
   })
 
