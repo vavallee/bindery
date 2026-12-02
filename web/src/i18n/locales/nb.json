@@ -1090,6 +1090,11 @@
     "showWholeMonth": "Vis hele måneden"
   },
   "settings": {
+    "commit": {
+      "notSaved": "Ikke lagret. Forrige verdi er tilbake.",
+      "unsaved": "Ikke lagret. Trykk Enter eller klikk utenfor for å lagre, Esc for å angre.",
+      "unsavedMultiline": "Ikke lagret. Klikk utenfor eller trykk Ctrl+Enter for å lagre, Esc for å angre."
+    },
     "title": "Innstillinger",
     "loadingTab": "Laster inn…",
     "tabs": {

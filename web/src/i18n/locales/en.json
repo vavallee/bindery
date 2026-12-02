@@ -2825,6 +2825,11 @@
     "pathRemap": {
       "syntaxHint": "Use comma-separated <code>from:to</code> prefix rewrites."
     },
+    "commit": {
+      "notSaved": "Not saved. The previous value is back.",
+      "unsaved": "Unsaved. Press Enter or click away to save, Esc to undo.",
+      "unsavedMultiline": "Unsaved. Click away or press Ctrl+Enter to save, Esc to undo."
+    },
     "toast": {
       "saved": "{{name}} saved",
       "set": "{{name}} set to {{value}}",

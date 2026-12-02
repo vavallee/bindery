@@ -818,6 +818,11 @@
     "nextMonth": "Nästa månad"
   },
   "settings": {
+    "commit": {
+      "notSaved": "Inte sparat. Det tidigare värdet är tillbaka.",
+      "unsaved": "Inte sparat. Tryck Enter eller klicka utanför för att spara, Esc för att ångra.",
+      "unsavedMultiline": "Inte sparat. Klicka utanför eller tryck Ctrl+Enter för att spara, Esc för att ångra."
+    },
     "title": "Inställningar",
     "loadingTab": "Läser in…",
     "tabs": {
