@@ -3,11 +3,10 @@ import { useTranslation } from 'react-i18next'
 import { api, BINDERY_BASE, HardcoverTestResult, SystemStatus } from '../../api/client'
 import ClipboardManualFallback from '../../components/ClipboardManualFallback'
 import { useClipboardCopy } from '../../components/useClipboardCopy'
-import SaveButton from './SaveButton'
+import { CommitInput } from './CommitField'
 import Toggle from './Toggle'
 import FieldValue from './FieldValue'
 import { fieldValueId } from './fieldValueId'
-import { useSaveResult } from './useSaveResult'
 import { secretInputAttrs } from '../../util/inputAttrs'
 import { slateFill } from '../../components/buttons'
 import { errorText } from '../../util/errorText'
@@ -24,8 +23,6 @@ export default function ApiKeysTab() {
   const [hardcoverTestResult, setHardcoverTestResult] = useState<(HardcoverTestResult & { testing?: boolean }) | null>(null)
   const [systemStatus, setSystemStatus] = useState<SystemStatus | null>(null)
   const [saving, setSaving] = useState<string | null>(null)
-  const [googleKeyResult, googleKeySave] = useSaveResult()
-  const [hardcoverTokenResult, hardcoverTokenSave] = useSaveResult()
 
   useEffect(() => {
     api.listSettings()
@@ -47,29 +44,26 @@ export default function ApiKeysTab() {
     }
   }
 
-  // Rethrows so useSaveResult can show "Error" rather than a false
-  // "Saved ✓" on a failed request (#1668).
-  const saveSetting = async (key: string) => {
-    setSaving(key)
+  // The commit requests throw on failure so the field can toast, and put the
+  // old value back (#4074). A saved secret empties its box: the key is write only.
+  const saveGoogleKey = async (value: string) => {
+    setSaving('googlebooks.apiKey')
     try {
-      await api.setSetting(key, settings[key] ?? '')
-    } catch (err) {
-      console.error(err)
-      throw err
+      await api.setSetting('googlebooks.apiKey', value)
+      // Write only: the saved key is never shown, so the box empties (#4074).
+      setSettings(s => ({ ...s, 'googlebooks.apiKey': '' }))
     } finally {
       setSaving(null)
     }
   }
 
-  const saveHardcoverToken = async () => {
+  const saveHardcoverToken = async (value: string) => {
     setSaving('hardcover.api_token')
     setHardcoverTestResult(null)
     try {
-      await api.setSetting('hardcover.api_token', hardcoverToken.trim())
+      await api.setSetting('hardcover.api_token', value.trim())
       setHardcoverToken('')
       await refreshSystemStatus()
-    } catch (err) {
-      console.error(err)
     } finally {
       setSaving(null)
     }
@@ -155,20 +149,20 @@ export default function ApiKeysTab() {
           <div id="googlebooks.apiKey">
             <label htmlFor={`${fid}-1`} className="block text-xs text-fg-muted mb-1">{t('settings.general.googleBooksKey')}</label>
             <div className="flex flex-wrap gap-2">
-              <input id={`${fid}-1`}
+              {/* A typed key commits on blur or Enter. An empty key is never sent
+                  (the saved key is hidden, so empty means no change). */}
+              <CommitInput id={`${fid}-1`}
                 {...secretInputAttrs}
+                settingKey="googlebooks.apiKey"
+                name={t('settings.general.googleBooksKey')}
                 value={settings['googlebooks.apiKey'] ?? ''}
-                onChange={e => setSettings(s => ({ ...s, 'googlebooks.apiKey': e.target.value }))}
+                onChange={v => setSettings(s => ({ ...s, 'googlebooks.apiKey': v }))}
+                save={saveGoogleKey}
+                saved=""
+                validate={v => v.trim() !== ''}
                 placeholder={t('settings.general.googleBooksKeyHiddenPlaceholder', 'Saved key is hidden. Enter a new key to replace it.')}
                 type="password"
-                className="grow basis-48 min-w-0 bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded px-3 py-2 text-sm"
-              />
-              <SaveButton
-                result={googleKeyResult}
-                saving={saving === 'googlebooks.apiKey'}
-                disabled={!(settings['googlebooks.apiKey'] ?? '').trim()}
-                onClick={() => googleKeySave(() => saveSetting('googlebooks.apiKey'))}
-                testId="save-googlebooks-key"
+                className="w-full bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded px-3 py-2 text-sm"
               />
             </div>
           </div>
@@ -196,25 +190,22 @@ export default function ApiKeysTab() {
                 </span>
               </div>
               <div className="flex flex-wrap gap-2">
-                <input
+                <CommitInput
                   {...secretInputAttrs}
                   id={`${fid}-hc-token`}
                   aria-describedby={`${fid}-hc-token-state`}
+                  settingKey="hardcover.api_token"
+                  name={t('settings.general.hardcoverApiToken', 'Hardcover API Token')}
                   value={hardcoverToken}
-                  onChange={e => setHardcoverToken(e.target.value)}
+                  onChange={setHardcoverToken}
+                  save={saveHardcoverToken}
+                  saved=""
+                  validate={v => v.trim() !== ''}
                   placeholder={hardcoverTokenConfigured
                     ? t('settings.general.hardcoverApiTokenConfiguredPlaceholder', 'Saved token is hidden. Enter a new token to rotate it.')
                     : t('settings.general.hardcoverApiTokenPlaceholder', 'Paste a Hardcover API token')}
                   type="password"
-                  className="grow basis-48 min-w-0 bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded px-3 py-2 text-sm"
-                />
-                <SaveButton
-                  result={hardcoverTokenResult}
-                  saving={saving === 'hardcover.api_token'}
-                  disabled={!hardcoverToken.trim()}
-                  onClick={() => hardcoverTokenSave(saveHardcoverToken)}
-                  ariaLabel={t('settings.general.hardcoverSaveToken', 'Save Hardcover API token')}
-                  testId="save-hardcover-token"
+                  className="w-full bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded px-3 py-2 text-sm"
                 />
                 {hardcoverTokenConfigured && (
                   <button

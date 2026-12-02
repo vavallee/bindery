@@ -147,7 +147,7 @@ export default function NamingTemplateField({
           {...bind}
           placeholder={placeholder}
           aria-invalid={hasErrors}
-          aria-describedby={statusId}
+          aria-describedby={status !== 'idle' ? statusId : undefined}
           data-testid={`naming-input-${kind}`}
           className={inputCls + ' grow basis-48 min-w-0 font-mono'}
         />

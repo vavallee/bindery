@@ -48,7 +48,7 @@ export function CommitInput({
         {...bind}
         disabled={disabled}
         className={className}
-        aria-describedby={[rest['aria-describedby'], statusId].filter(Boolean).join(' ')}
+        aria-describedby={[rest['aria-describedby'], status !== 'idle' ? statusId : undefined].filter(Boolean).join(' ') || undefined}
       />
       <CommitStatusText status={status} id={statusId} />
     </div>
@@ -68,7 +68,7 @@ export function CommitTextarea({
         {...bind}
         disabled={disabled}
         className={className}
-        aria-describedby={[rest['aria-describedby'], statusId].filter(Boolean).join(' ')}
+        aria-describedby={[rest['aria-describedby'], status !== 'idle' ? statusId : undefined].filter(Boolean).join(' ') || undefined}
       />
       <CommitStatusText status={status} multiline id={statusId} />
     </div>
