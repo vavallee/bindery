@@ -1,4 +1,4 @@
-import { useEffect, useState, useId } from 'react'
+import { useEffect, useRef, useState, useId } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api, BINDERY_BASE, HardcoverTestResult, SystemStatus } from '../../api/client'
 import ClipboardManualFallback from '../../components/ClipboardManualFallback'
@@ -57,19 +57,28 @@ export default function ApiKeysTab() {
     }
   }
 
-  const saveHardcoverToken = async (value: string) => {
-    setSaving('hardcover.api_token')
-    setHardcoverTestResult(null)
-    try {
-      await api.setSetting('hardcover.api_token', value.trim())
-      setHardcoverToken('')
-      await refreshSystemStatus()
-    } finally {
-      setSaving(null)
-    }
+  // Clear and Test are not disabled while the token saves: a click on them is
+  // what blurs the token box and starts the save, and a button that disables
+  // itself in between loses that click. They wait for the save instead.
+  const tokenSave = useRef<Promise<unknown>>(Promise.resolve())
+  const saveHardcoverToken = (value: string) => {
+    const run = (async () => {
+      setSaving('hardcover.api_token')
+      setHardcoverTestResult(null)
+      try {
+        await api.setSetting('hardcover.api_token', value.trim())
+        setHardcoverToken('')
+        await refreshSystemStatus()
+      } finally {
+        setSaving(null)
+      }
+    })()
+    tokenSave.current = run.catch(() => undefined)
+    return run
   }
 
   const clearHardcoverToken = async () => {
+    await tokenSave.current
     setSaving('hardcover.api_token')
     setHardcoverTestResult(null)
     try {
@@ -84,6 +93,7 @@ export default function ApiKeysTab() {
   }
 
   const testHardcover = async () => {
+    await tokenSave.current
     setHardcoverTestResult({
       ok: false,
       tokenConfigured: hardcoverTokenConfigured,
@@ -210,7 +220,6 @@ export default function ApiKeysTab() {
                 {hardcoverTokenConfigured && (
                   <button
                     onClick={clearHardcoverToken}
-                    disabled={saving === 'hardcover.api_token'}
                     className="px-3 py-2 bg-slate-300 dark:bg-zinc-700 hover:bg-slate-400 dark:hover:bg-zinc-600 rounded text-xs font-medium disabled:opacity-50"
                     aria-label={t('settings.general.hardcoverClearToken', 'Clear Hardcover API token')}
                   >
@@ -219,7 +228,7 @@ export default function ApiKeysTab() {
                 )}
                 <button
                   onClick={testHardcover}
-                  disabled={!hardcoverTokenConfigured || hardcoverTestResult?.testing || saving === 'hardcover.api_token'}
+                  disabled={!hardcoverTokenConfigured || hardcoverTestResult?.testing}
                   className="px-3 py-2 bg-slate-300 dark:bg-zinc-700 hover:bg-slate-400 dark:hover:bg-zinc-600 rounded text-xs font-medium disabled:opacity-50"
                   aria-label={t('settings.general.hardcoverTestApi', 'Test Hardcover API')}
                 >

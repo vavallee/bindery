@@ -1937,7 +1937,13 @@ Settings follow one rule, and every save tells you the result.
   stays marked as unsaved, with the reason shown under it.
 - **Keys and tokens** follow the same rule. They are never shown again after
   they are saved, the box empties, and an empty box is never sent, so tabbing
-  through it cannot wipe a saved key.
+  through it cannot wipe a saved key. If saving a key fails, what you typed stays
+  in the box and is marked unsaved, so you can press Enter to try again.
+- **Leaving the page.** If you switch tab or page while the cursor is in a field
+  you changed, a valid value is saved on the way out. A value that is not valid
+  is dropped, and so is a key or token: a half pasted secret is not sent.
+- **Screen readers** hear "Unsaved" once when a field starts to differ from the
+  saved value, and "not valid" if it cannot be saved, along with the toast.
 
 Either way a short message appears in the bottom corner, such as "Import Mode
 set to External" or "Drop folder saved", and a red "Couldn't save ..." message
@@ -1946,9 +1952,8 @@ change stuck. The message names the setting and never the value. Messages
 stack, up to five at a time, rather than replacing each other, so a failure is
 never hidden by a later success. A failed save also puts the control back on
 the value that is actually saved, and the reason the server gave stays under
-the field. A number field such as Latest book count saves when you leave the
-field or press Enter, not on each digit, and says so beside the field if the
-number is not valid.
+the field. Latest book count follows the same rule and says so beside the
+field if the number is not valid.
 
 Forms that only make sense as a whole keep a **Save** button: adding or editing
 an indexer, a download client, a notification, a quality or metadata profile, a

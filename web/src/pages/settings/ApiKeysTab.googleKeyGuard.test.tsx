@@ -20,7 +20,7 @@ vi.mock('../../api/client', async importOriginal => {
   const actual = await importOriginal<typeof import('../../api/client')>()
   return {
     ...actual,
-    api: { ...actual.api, listSettings: vi.fn(), status: vi.fn(), setSetting: vi.fn() },
+    api: { ...actual.api, listSettings: vi.fn(), status: vi.fn(), setSetting: vi.fn(), testHardcover: vi.fn() },
   }
 })
 
@@ -71,5 +71,35 @@ describe('API key fields on mobile', () => {
     expect(input).toHaveAttribute('autocapitalize', 'none')
     expect(input).toHaveAttribute('autocorrect', 'off')
     expect(input).toHaveAttribute('spellcheck', 'false')
+  })
+})
+
+describe('Hardcover token field (#4074)', () => {
+  it('never sends a blank or whitespace token', async () => {
+    render(<ApiKeysTab />)
+    const input = await screen.findByPlaceholderText('Paste a Hardcover API token')
+    fireEvent.change(input, { target: { value: '   ' } })
+    fireEvent.blur(input)
+    fireEvent.keyDown(input, { key: 'Enter' })
+    expect(api.setSetting).not.toHaveBeenCalled()
+  })
+
+  it('lets a click on Test, which blurs the field, run after the token save finishes', async () => {
+    vi.mocked(api.status).mockResolvedValue({ hardcoverTokenConfigured: true } as Awaited<ReturnType<typeof api.status>>)
+    vi.mocked(api.testHardcover).mockResolvedValue({ ok: true, tokenConfigured: true, searchResults: 1, catalogOk: true } as Awaited<ReturnType<typeof api.testHardcover>>)
+    let release!: () => void
+    vi.mocked(api.setSetting).mockImplementation(() => new Promise<never>(res => { release = () => res(undefined as never) }))
+    render(<ApiKeysTab />)
+    const input = await screen.findByPlaceholderText(/Saved token is hidden/)
+    const test = screen.getByRole('button', { name: 'Test Hardcover API' })
+    await waitFor(() => expect(test).not.toBeDisabled())
+    fireEvent.change(input, { target: { value: 'new-token' } })
+    fireEvent.blur(input)
+    await waitFor(() => expect(api.setSetting).toHaveBeenCalledWith('hardcover.api_token', 'new-token'))
+    expect(test).not.toBeDisabled()
+    fireEvent.click(test)
+    expect(api.testHardcover).not.toHaveBeenCalled()
+    release()
+    await waitFor(() => expect(api.testHardcover).toHaveBeenCalledTimes(1))
   })
 })

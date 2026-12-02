@@ -172,6 +172,25 @@ describe('LogsTab retention and telemetry', () => {
     await waitFor(() => expect(api.setSetting).toHaveBeenCalledWith('log.retention_days', '7'))
   })
 
+  it.each(['0', '366', '1.5', '', 'abc'])('does not send an out of range or malformed retention of %j', async bad => {
+    vi.mocked(api.listSettings).mockResolvedValue([{ key: 'log.retention_days', value: '30' }] as Awaited<ReturnType<typeof api.listSettings>>)
+    render(<LogsTab />)
+    const input = await screen.findByDisplayValue('30')
+    fireEvent.change(input, { target: { value: bad } })
+    fireEvent.blur(input)
+    fireEvent.keyDown(input, { key: 'Enter' })
+    expect(api.setSetting).not.toHaveBeenCalledWith('log.retention_days', expect.anything())
+  })
+
+  it('sends the ends of the retention range', async () => {
+    vi.mocked(api.listSettings).mockResolvedValue([{ key: 'log.retention_days', value: '30' }] as Awaited<ReturnType<typeof api.listSettings>>)
+    render(<LogsTab />)
+    const input = await screen.findByDisplayValue('30')
+    fireEvent.change(input, { target: { value: '365' } })
+    fireEvent.blur(input)
+    await waitFor(() => expect(api.setSetting).toHaveBeenCalledWith('log.retention_days', '365'))
+  })
+
   it('surfaces a failed retention save', async () => {
     const err = vi.spyOn(console, 'error').mockImplementation(() => {})
     vi.mocked(api.setSetting).mockRejectedValue(new Error('nope'))
