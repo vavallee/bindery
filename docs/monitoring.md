@@ -10,6 +10,22 @@ The chart can wire Bindery into a Prometheus Operator and Grafana setup. Everyth
 
 The `ServiceMonitor` and `PrometheusRule` are only rendered when the cluster serves `monitoring.coreos.com/v1`, so turning them on in a cluster without the Prometheus Operator renders nothing rather than failing the install. Argo CD and `helm install` see the cluster's APIs. With `helm template`, pass `--api-versions monitoring.coreos.com/v1`.
 
+## Without Prometheus: the Dashboard health list
+
+Most home installs run no Prometheus, and nothing here is needed for the
+basics. An admin sees a health list at the top of the **Dashboard**, backed by
+`GET /api/v1/system/health`: failing indexers, download clients in error,
+failed downloads in the queue, root folders that are missing or low on space,
+and background jobs that have stopped finishing. Each comes with what to do and
+a link to the place to do it, and when nothing is wrong it is one line, "All N
+checks passing". The thresholds are listed in
+[API.md](API.md#system-health).
+
+The two are complementary. The health list is the current state, read when
+the page opens, with no history and no notifications. `/metrics` and the rules
+below are for trends, alerting while nobody is looking, and charts in Grafana.
+The list does not read `/metrics` and does not change it.
+
 ## What an operator has to set
 
 `/metrics` is served on the same port as the UI with no authentication, and it ignores Bindery's API key, so the `ServiceMonitor` carries no credentials and there is no secret to wire up. What you may need:

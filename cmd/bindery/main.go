@@ -689,6 +689,17 @@ func main() {
 	duplicateReviewHandler := api.NewDuplicateReviewHandler(bookRepo, seriesRepo)
 	// Collection dashboard figures (GET /stats/collection), cached per scope.
 	statsHandler := api.NewStatsHandler(db.NewStatsRepo(database), bookRepo, settingsRepo, cfg.EnhancedHardcoverAPI)
+	// Dashboard health list (GET /system/health), admin only. Reads state
+	// already held in memory and the DB; no network calls.
+	systemHealthHandler := api.NewSystemHealthHandler(api.SystemHealthDeps{
+		Indexers:     indexerRepo,
+		Cooldowns:    idxSearcher,
+		Clients:      dlClientRepo,
+		ClientHealth: downloadHealth,
+		Downloads:    downloadRepo,
+		RootFolders:  rootFolderRepo,
+		Jobs:         schedulerHealthJobs{sched},
+	})
 	// Library-root containment checker (Wave 1 / Bundle B): used by the book
 	// and author delete handlers to refuse on-disk removal of any path that
 	// isn't inside a configured root. Defaults to the legacy single-root env
@@ -1283,6 +1294,9 @@ func main() {
 
 		// Storage paths, admin-only (see registerStorageRoutes).
 		registerStorageRoutes(r, api.NewStorageHandler(cfg))
+
+		// Dashboard health list, admin-only (see registerSystemHealthRoute).
+		registerSystemHealthRoute(r, systemHealthHandler)
 
 		// Foreign key drift report, admin-only and on demand (see
 		// registerDBIntegrityRoutes).

@@ -235,6 +235,10 @@ type Scheduler struct {
 	// run against resources that have already been torn down.
 	bgWg sync.WaitGroup
 
+	// jobs records each job's interval and last clean run for the dashboard
+	// health list (GET /system/health). The zero value is ready to use.
+	jobs jobTracker
+
 	cron     *cron.Cron
 	scanner  *importer.Scanner
 	searcher bookSearcher
@@ -644,6 +648,13 @@ func (s *Scheduler) ctx() context.Context {
 // panic are recovered here so a single buggy job doesn't tear down the
 // scheduler goroutine; the panic is logged and counted with result="panic".
 func runJob(name string, fn func()) func() {
+	return runTrackedJob(name, fn, nil)
+}
+
+// runTrackedJob is runJob that also hands a clean run's completion time to
+// onSuccess, for the in memory last success map the health list reads. A
+// panicking run does not call it, the same rule as the gauge.
+func runTrackedJob(name string, fn func(), onSuccess func(name string, at time.Time)) func() {
 	return func() {
 		start := time.Now()
 		result := "ok"
@@ -653,6 +664,9 @@ func runJob(name string, fn func()) func() {
 				slog.Error("scheduler job panicked", "job", name, "panic", r)
 			}
 			metrics.ObserveSchedulerRun(name, result, time.Since(start))
+			if result == "ok" && onSuccess != nil {
+				onSuccess(name, time.Now())
+			}
 		}()
 		fn()
 	}
@@ -660,6 +674,8 @@ func runJob(name string, fn func()) func() {
 
 // Start registers and runs all background jobs.
 func (s *Scheduler) Start() {
+	s.jobs.markStarted(time.Now())
+
 	// Check downloads every 15 seconds so completed imports land quickly
 	// after SABnzbd finishes post-processing (unrar/par-check). The actual
 	// lag between "100%" and "imported" = SAB post-processing time +
@@ -2627,7 +2643,9 @@ func describeIndexerFailures(payload map[string]any, failed []indexer.IndexerDeb
 // cannot parse is logged with the job name and the job is skipped; it never
 // panics, so one bad interval cannot take the other jobs down with it.
 func (s *Scheduler) addJob(spec, name string, fn func()) {
-	if _, err := s.cron.AddFunc(spec, runJob(name, fn)); err != nil {
+	if _, err := s.cron.AddFunc(spec, runTrackedJob(name, fn, s.jobs.succeeded)); err != nil {
 		slog.Error("scheduler: could not register job", "job", name, "spec", spec, "error", err)
+		return
 	}
+	s.jobs.register(name, everyInterval(spec))
 }
