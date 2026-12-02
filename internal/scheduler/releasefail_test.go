@@ -129,6 +129,18 @@ func failSpaced(t *testing.T, f *regrabFixture, dl *models.Download, msg string,
 
 func failSpacedServed(t *testing.T, f *regrabFixture, dl *models.Download, msg string, n int, served bool) {
 	t.Helper()
+	failSpacedAged(t, f, dl, msg, n, served, 7*time.Hour)
+}
+
+// failSpacedWide is failSpaced with a gap that lets three failures span
+// releasefail.MinSpan, which a run containing a 5xx needs.
+func failSpacedWide(t *testing.T, f *regrabFixture, dl *models.Download, msg string, n int) {
+	t.Helper()
+	failSpacedAged(t, f, dl, msg, n, true, 13*time.Hour)
+}
+
+func failSpacedAged(t *testing.T, f *regrabFixture, dl *models.Download, msg string, n int, served bool, gap time.Duration) {
+	t.Helper()
 	for i := 0; i < n; i++ {
 		if served {
 			serveOther(t, f, *dl.IndexerID) // the indexer is serving when it fails
@@ -138,7 +150,7 @@ func failSpacedServed(t *testing.T, f *regrabFixture, dl *models.Download, msg s
 			serveOther(t, f, *dl.IndexerID)
 		}
 		clearPause(f) // the pause has lapsed by the next retry
-		ageHistory(t, f, 7*time.Hour)
+		ageHistory(t, f, gap)
 	}
 }
 
@@ -585,8 +597,8 @@ func TestRecordSendFailure_RepeatedServerErrorEscalates(t *testing.T) {
 	}
 	serveOther(t, f, *dl.IndexerID)
 	clearPause(f)
-	ageHistory(t, f, 7*time.Hour)
-	failSpaced(t, f, dl, indexer500, releasefail.EscalateAfter-1)
+	ageHistory(t, f, 13*time.Hour)
+	failSpacedWide(t, f, dl, indexer500, releasefail.EscalateAfter-1)
 	entries := blocklistEntries(t, f)
 	if len(entries) != 1 || entries[0].GUID != regrabGUID {
 		t.Fatalf("blocklist = %+v, want the release after %d spaced 500s", entries, releasefail.EscalateAfter)

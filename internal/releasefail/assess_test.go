@@ -180,12 +180,58 @@ func TestAssess_ThirdSpacedFailureBlocks(t *testing.T) {
 // serving indexer block, and a mix of the two is one run.
 func TestAssess_ServerErrorCountsLikeNotFound(t *testing.T) {
 	f := newAssessFixture(t)
-	f.fail(ClassServerError, 20*time.Hour)
-	f.serve(19 * time.Hour)
-	f.fail(ClassRelease, 12*time.Hour)
-	f.serve(11 * time.Hour)
+	f.fail(ClassServerError, 30*time.Hour)
+	f.serve(29 * time.Hour)
+	f.fail(ClassRelease, 15*time.Hour)
+	f.serve(14 * time.Hour)
 	if v := f.assess(ClassServerError); v.Class != ClassServerError || v.Count != 3 || !v.Block {
 		t.Fatalf("verdict = %+v, want 3 and a block", v)
+	}
+}
+
+// A run with a 5xx in it must span MinSpan: three failures 6 hours apart (12
+// hours in all) are a flapping tracker until a day has passed, whichever of
+// the failures is the 5xx, and the first failure after the span blocks.
+func TestAssess_ServerErrorRunNeedsMinSpan(t *testing.T) {
+	for name, classes := range map[string][3]Class{
+		"5xx last":   {ClassRelease, ClassRelease, ClassServerError},
+		"5xx first":  {ClassServerError, ClassRelease, ClassRelease},
+		"all 5xx":    {ClassServerError, ClassServerError, ClassServerError},
+		"5xx middle": {ClassRelease, ClassServerError, ClassRelease},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newAssessFixture(t)
+			f.fail(classes[0], 12*time.Hour)
+			f.serve(11 * time.Hour)
+			f.fail(classes[1], 6*time.Hour)
+			f.serve(5 * time.Hour)
+			v := f.assess(classes[2])
+			if v.Count != 3 || v.Block {
+				t.Fatalf("verdict = %+v, want a count of 3 and no block inside %v", v, MinSpan)
+			}
+			// The same run a day on: the span is covered.
+			g := newAssessFixture(t)
+			g.fail(classes[0], 25*time.Hour)
+			g.serve(24 * time.Hour)
+			g.fail(classes[1], 12*time.Hour)
+			g.serve(11 * time.Hour)
+			if v := g.assess(classes[2]); v.Count != 3 || !v.Block {
+				t.Fatalf("verdict = %+v, want a block once the run spans %v", v, MinSpan)
+			}
+		})
+	}
+}
+
+// A run of only 404 and 410 failures keeps its old rule: three a retry apart
+// block, however short the span (#4119).
+func TestAssess_NotFoundRunIsNotHeldToMinSpan(t *testing.T) {
+	f := newAssessFixture(t)
+	f.fail(ClassRelease, 14*time.Hour)
+	f.serve(13 * time.Hour)
+	f.fail(ClassRelease, 7*time.Hour)
+	f.serve(6 * time.Hour)
+	if v := f.assess(ClassRelease); v.Count != 3 || !v.Block {
+		t.Fatalf("verdict = %+v, want a block at a 14 hour span", v)
 	}
 }
 

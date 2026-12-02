@@ -13,7 +13,8 @@
 // There is no counter column. A failure is written to history as a
 // downloadFailed event carrying the release GUID and a class, and the count is
 // the run of those events since the release last imported, inside Window, at
-// least MinSpacing apart (see HistoryRepo.ReleaseFailureStreak).
+// least MinSpacing apart (see HistoryRepo.ReleaseFailureRun), and, when a 5xx
+// is among them, spanning at least MinSpan.
 // Deleting history only resets a counter, which errs towards retrying.
 package releasefail
 
@@ -21,6 +22,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"net/http"
 	"regexp"
 	"strconv"
 	"strings"
@@ -44,8 +46,9 @@ const (
 	// same from here, so it is never counted: it only makes Bindery leave that
 	// indexer alone for a while.
 	ClassIndexer Class = "indexer"
-	// ClassServerError is the indexer answering the release's link with a
-	// 5xx and no ban notice. Prowlarr answers a rate limit or a ban with 429
+	// ClassServerError is the indexer answering the release's link with an
+	// origin failure (500, 502, 503, 504, 520 to 527) and no ban notice or
+	// Retry-After. Prowlarr answers a rate limit or a ban with 429
 	// and a failed fetch of the release from the tracker with 500, so a lone
 	// release that keeps answering 5xx while its indexer serves others is
 	// evidence about the release. It pauses the indexer like ClassIndexer on
@@ -99,7 +102,8 @@ var failureClasses = []string{
 const (
 	// EscalateAfter is how many consecutive counted failures of one release
 	// blocklist it. One failure is a blip, two can be a bad hour, three
-	// spaced a cooldown apart is the release.
+	// spaced a cooldown apart is the release. A run with a 5xx in it also has
+	// to span MinSpan.
 	EscalateAfter = 3
 	// Window bounds how far back failures count, so a release that failed
 	// twice last month is not one failure from a ban.
@@ -110,6 +114,13 @@ const (
 	// MinSpacing is the least time between two counted failures of one
 	// release. A burst of manual searches or sweeps cannot reach the threshold.
 	MinSpacing = time.Hour
+	// MinSpan is the least time between the first and the last of the counted
+	// failures that blocklist a release when any of them is a 5xx. A flapping
+	// tracker can fail one release three times in a day while a retry runs
+	// every 6 hours, and a blocklist entry has no expiry and applies to every
+	// owner, so a 5xx run must cover a full day. A run of only 404, 410 or
+	// never-arrived failures is not held to it.
+	MinSpan = 24 * time.Hour
 	// IndexerWideWindow is how far back another release's failure from the
 	// same indexer counts as evidence that the indexer, not this release, is
 	// at fault.
@@ -136,6 +147,7 @@ var (
 	indexerStatusRe = regexp.MustCompile(`indexer returned HTTP (\d{3})`)
 	disabledTillRe  = regexp.MustCompile(`(?i)disabled till (\d{1,2}/\d{1,2}/\d{4} \d{1,2}:\d{2}:\d{2})`)
 	retryAfterRe    = regexp.MustCompile(`(?i)retry-after[:= ]+\s*(\d{1,7})\b`)
+	retryAfterDate  = regexp.MustCompile(`(?i)retry-after[:= ]+\s*([A-Za-z]{3}, \d{1,2} [A-Za-z]{3} \d{4} \d{2}:\d{2}:\d{2} GMT)`)
 )
 
 // ClassifySend reads the error text of a failed SendDownload. Only the
@@ -151,12 +163,16 @@ func ClassifySend(msg string, now time.Time) SendFailure {
 	switch {
 	case status == 429 || (status != 0 && disabled != nil):
 		// An indexer failure, below.
-	case status >= 500:
+	case status >= 500 && originFailure(status) && !strings.Contains(strings.ToLower(msg), "retry-after"):
 		return SendFailure{
-			Class:   ClassServerError,
-			Detail:  fmt.Sprintf("indexer HTTP %d fetching the release", status),
-			RetryAt: parseRetryAt(msg, nil, now),
+			Class:  ClassServerError,
+			Detail: fmt.Sprintf("indexer HTTP %d fetching the release", status),
 		}
+	case status >= 500:
+		// A 5xx that says when to come back (Retry-After) is the tracker rate
+		// limiting or in maintenance, the same evidence as a 429, and a 5xx
+		// that does not point at the origin failing (501, 505, 511, ...) says
+		// nothing about this release. Both only pause the indexer.
 	case status == 404 || status == 410:
 		return SendFailure{
 			Class:  ClassRelease,
@@ -175,6 +191,18 @@ func ClassifySend(msg string, now time.Time) SendFailure {
 	return f
 }
 
+// originFailure reports whether a 5xx status says the origin behind the
+// indexer failed to serve the release: 500, 502, 503, 504 and Cloudflare's
+// 520 to 527. 501, 505 and 511 describe the request or the network in
+// between, not the release, so they are never counted.
+func originFailure(status int) bool {
+	switch status {
+	case 500, 502, 503, 504:
+		return true
+	}
+	return status >= 520 && status <= 527
+}
+
 // parseRetryAt reads a time out of an indexer failure, defensively: anything
 // unparsable or in the past yields the zero time and the caller's default.
 // "disabled till" is read as UTC because the indexer does not name a zone; if
@@ -183,6 +211,11 @@ func ClassifySend(msg string, now time.Time) SendFailure {
 func parseRetryAt(msg string, disabled []string, now time.Time) time.Time {
 	if disabled != nil {
 		if t, err := time.Parse("1/2/2006 15:04:05", disabled[1]); err == nil && t.After(now) {
+			return t
+		}
+	}
+	if m := retryAfterDate.FindStringSubmatch(msg); m != nil {
+		if t, err := http.ParseTime(m[1]); err == nil && t.After(now) {
 			return t
 		}
 	}
@@ -245,7 +278,9 @@ type Verdict struct {
 //     since this release last failed (or in the last IndexerWideWindow for the
 //     first failure): an indexer that serves nothing else proves nothing;
 //   - one inside MinSpacing of the last counted failure is recorded but adds
-//     nothing (see HistoryRepo.ReleaseFailureStreak).
+//     nothing (see HistoryRepo.ReleaseFailureRun);
+//   - when any counted failure of the run is a 5xx, the first and the last
+//     must be at least MinSpan apart, whatever the count.
 //
 // A history error counts as no failure: it fails towards a retry.
 func Assess(ctx context.Context, history *db.HistoryRepo, dl *models.Download, class Class, now time.Time) Verdict {
@@ -266,14 +301,15 @@ func Assess(ctx context.Context, history *db.HistoryRepo, dl *models.Download, c
 		wide.OtherReleasesFailing = true
 		return wide
 	}
-	prior, last, pending, err := history.ReleaseFailureStreak(ctx, dl.GUID, dl.Title, dl.BookID, now.Add(-Window),
-		CountedClasses, string(ClassNeverArrived), MinSpacing)
+	run, err := history.ReleaseFailureRun(ctx, dl.GUID, dl.Title, dl.BookID, now.Add(-Window),
+		CountedClasses, string(ClassNeverArrived), string(ClassServerError), MinSpacing)
+	prior, last, first, pending, hasServerError := run.Count, run.Last, run.First, run.Pending, run.MarkSeen
 	if err != nil {
 		slog.Warn("could not count prior failures of a release", "guid", dl.GUID, "error", err)
 		return wide
 	}
 	if pending && class != ClassNeverArrived {
-		prior, last = 0, time.Time{}
+		prior, last, first, hasServerError = 0, time.Time{}, time.Time{}, false
 	}
 	servedSince := now.Add(-IndexerWideWindow)
 	if !last.IsZero() {
@@ -293,6 +329,14 @@ func Assess(ctx context.Context, history *db.HistoryRepo, dl *models.Download, c
 		v.Count = prior + 1
 	}
 	v.Block = v.Count >= EscalateAfter
+	if v.Block && (hasServerError || class == ClassServerError) {
+		// A run with a 5xx in it must span MinSpan, so a flapping tracker
+		// cannot blocklist a good release inside a day. A run of only 404,
+		// 410 and never-arrived failures is not held to it.
+		if first.IsZero() || now.Sub(first) < MinSpan {
+			v.Block = false
+		}
+	}
 	return v
 }
 

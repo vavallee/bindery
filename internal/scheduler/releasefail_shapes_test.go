@@ -105,6 +105,13 @@ func newShapesFixture(t *testing.T, indexerStatus int, qbAdd string) *shapesFixt
 // returns how many sweeps failed the first release.
 func (f *shapesFixture) sweepUntilBlocklisted(t *testing.T, maxSweeps int) int {
 	t.Helper()
+	return f.sweepUntilBlocklistedEvery(t, maxSweeps, 7*time.Hour)
+}
+
+// sweepUntilBlocklistedEvery is sweepUntilBlocklisted with the time between
+// two sweeps chosen: a run with a 5xx in it needs releasefail.MinSpan.
+func (f *shapesFixture) sweepUntilBlocklistedEvery(t *testing.T, maxSweeps int, gap time.Duration) int {
+	t.Helper()
 	ctx := context.Background()
 	serveOther(t, f.regrabFixture, f.indexerID)
 	failures := 0
@@ -120,10 +127,10 @@ func (f *shapesFixture) sweepUntilBlocklisted(t *testing.T, maxSweeps int) int {
 		if row.Status == models.StateFailed {
 			failures++
 		}
-		f.backdate(t, row.ID, "dead_at", time.Now().Add(-7*time.Hour))
+		f.backdate(t, row.ID, "dead_at", time.Now().Add(-gap))
 		serveOther(t, f.regrabFixture, f.indexerID)
 		clearPause(f.regrabFixture)
-		ageHistory(t, f.regrabFixture, 7*time.Hour)
+		ageHistory(t, f.regrabFixture, gap)
 	}
 	return failures
 }
@@ -173,11 +180,24 @@ func TestShape4111_Indexer5xxBlocklistsAndMovesOn(t *testing.T) {
 	for _, status := range []int{http.StatusInternalServerError, http.StatusBadGateway, http.StatusServiceUnavailable} {
 		t.Run(strconv.Itoa(status), func(t *testing.T) {
 			f := newShapesFixture(t, status, "Ok.")
-			if n := f.sweepUntilBlocklisted(t, 2*releasefail.EscalateAfter); n != releasefail.EscalateAfter {
+			if n := f.sweepUntilBlocklistedEvery(t, 2*releasefail.EscalateAfter, 13*time.Hour); n != releasefail.EscalateAfter {
 				t.Errorf("%d failed sweeps before the search moved on, want %d", n, releasefail.EscalateAfter)
 			}
 			f.assertMovesOn(t, "HTTP "+strconv.Itoa(status))
 		})
+	}
+}
+
+// Shape 1b at the 6 hour cadence of the real cooldown: three failures span 14
+// hours, under releasefail.MinSpan, so a flapping tracker blocklists nothing
+// yet; the fifth, 28 hours in, does.
+func TestShape4111_Indexer5xxAtSixHourCadenceWaitsForTheSpan(t *testing.T) {
+	f := newShapesFixture(t, http.StatusInternalServerError, "Ok.")
+	if n := f.sweepUntilBlocklistedEvery(t, 3, 7*time.Hour); n != 3 {
+		t.Fatalf("%d failed sweeps, want 3", n)
+	}
+	if n := len(blocklistEntries(t, f.regrabFixture)); n != 0 {
+		t.Fatalf("three 5xx inside 14 hours blocklisted the release (%d entries)", n)
 	}
 }
 
