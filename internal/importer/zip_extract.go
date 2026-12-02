@@ -125,6 +125,9 @@ type zipOutcome struct {
 	marker      int
 	unsafeNames int
 	existing    int
+	// colonClash counts entries skipped because their name, with the colon
+	// replaced, matched a file that was already there.
+	colonClash int
 	// skipped holds the first few names of the entries left out for their name
 	// (the marker name, a Windows rule), so the message and the log can say which.
 	skipped []string
@@ -176,6 +179,9 @@ func (o zipOutcome) note() string {
 	}
 	if o.special > 0 {
 		parts = append(parts, fmt.Sprintf("%d link or special entry(ies) were skipped.", o.special))
+	}
+	if o.colonClash > 0 {
+		parts = append(parts, fmt.Sprintf("%d entry(ies) were skipped because, once the colon in the name was replaced with an underscore, the name matched an earlier entry or a file already in the folder.", o.colonClash))
 	}
 	if o.existing > 0 {
 		parts = append(parts, fmt.Sprintf("%d entry(ies) were skipped because a file of that name was already in the folder.", o.existing))
@@ -829,6 +835,8 @@ func extractZips(ctx context.Context, folder string, roots []string, hasCandidat
 				}
 				if wrote {
 					out.files++
+				} else if strings.Contains(e.file.Name, ":") {
+					out.colonClash++
 				} else {
 					out.existing++
 				}

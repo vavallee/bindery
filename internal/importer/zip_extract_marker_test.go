@@ -204,3 +204,18 @@ func TestZipExtraction_MarkerInAnyCaseStopsAnotherExtraction(t *testing.T) {
 		t.Error("a folder with an upper case marker was extracted again")
 	}
 }
+
+func TestZipExtraction_ColonNameThatClashesAfterSanitisingSaysSo(t *testing.T) {
+	folder, roots := newJobFolder(t)
+	writeZipFile(t, folder, "a.zip", buildZip(t, zipEnt{name: "a_b.epub", body: []byte("first")}, zipEnt{name: "a:b.epub", body: []byte("second")}))
+	out, err := extractZipsInFolder(context.Background(), folder, roots)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := os.ReadFile(filepath.Join(folder, "a_b.epub")); string(b) != "first" {
+		t.Errorf("a_b.epub = %q, want the first copy kept", b)
+	}
+	if out.colonClash != 1 || out.existing != 0 || !strings.Contains(out.note(), "colon in the name was replaced") {
+		t.Errorf("clash %d existing %d note %q", out.colonClash, out.existing, out.note())
+	}
+}
