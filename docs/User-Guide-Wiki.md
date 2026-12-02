@@ -212,6 +212,8 @@ Consequences:
 
 ### 4. Naming templates are for output, not input
 
+> **Zipped usenet releases.** Settings, File Naming, **Extract ZIP archives of usenet downloads** (off by default) lets Bindery unpack the `.zip` that SABnzbd and NZBGet leave behind, inside its own download folders only. With it off, such a download shows *waiting for ... to be extracted* in the Queue. Limits and details: [Troubleshooting](Troubleshooting-Wiki.md#waiting-for--to-be-extracted).
+
 The templates in Settings → File Naming control how Bindery names
 and organises files **it imports itself**. The Library Scan does **not** use
 them — it reads existing files with a fixed parser that prefers an
