@@ -420,7 +420,7 @@ export default function AuthorsPage() {
               </div>
             }
           />
-          <span className="text-slate-800 dark:text-zinc-200 truncate hover:text-success">{author.authorName}</span>
+          <span className="text-slate-800 dark:text-zinc-200 truncate hover:text-accent-text">{author.authorName}</span>
         </Link>
       ),
     },

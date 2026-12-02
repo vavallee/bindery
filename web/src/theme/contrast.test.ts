@@ -6,6 +6,7 @@ import { bookStatusBadge } from '../components/bookStatus'
 import dataTableSource from '../components/DataTable.tsx?raw'
 import postcss from 'postcss'
 import tailwindcss from '@tailwindcss/postcss'
+import { ACCENTS, DEFAULT_ACCENT } from '../theme'
 
 // WCAG 2.1 relative-luminance + contrast ratio for sRGB hex colors.
 function srgbToLinear(c: number): number {
@@ -45,6 +46,10 @@ const TOKENS = new Map<Token, Record<Theme, string>>()
 // Every `--name: #rrggbb` in each theme's block, for the status tokens (#3994).
 const ALL_TOKENS: Record<Theme, Map<string, string>> = { light: new Map(), dark: new Map() }
 const token = (name: Token, theme: Theme) => (theme === 'dark' ? TOKENS.get(name)?.dark : TOKENS.get(name)?.light) ?? ''
+// The accent preset blocks, html[data-accent="blue"] and
+// html.dark[data-accent="blue"], as written in index.css: only the tokens each
+// block sets, keyed by preset name.
+const PRESET_BLOCKS: Record<Theme, Map<string, Map<string, string>>> = { light: new Map(), dark: new Map() }
 
 beforeAll(async () => {
   const { css } = await postcss([tailwindcss()]).process('@import "./index.css";', { from: 'src/contrast.test.css' })
@@ -53,6 +58,9 @@ beforeAll(async () => {
   const dark = values(css.match(/(?:^|[}\s])html\.dark\s*\{([^}]*)\}/)?.[1])
   ALL_TOKENS.light = light
   ALL_TOKENS.dark = dark
+  for (const [, dark, name, body] of css.matchAll(/(?:^|[}\s])html(\.dark)?\[data-accent=["']?([\w-]+)["']?\]\s*\{([^}]*)\}/g)) {
+    PRESET_BLOCKS[dark ? 'dark' : 'light'].set(name, values(body))
+  }
   for (const name of TOKEN_NAMES) {
     TOKENS.set(name, { light: light.get(name) ?? '', dark: dark.get(name) ?? '' })
   }
@@ -142,26 +150,41 @@ describe('tokens on the backgrounds the source puts them on', () => {
       if (/\.test\.tsx?$/.test(file)) continue
       for (const [, str] of source.matchAll(/["'`]([^"'`]*\btext-(?:fg-muted|accent-text)\b[^"'`]*)["'`]/g)) {
         const classes = str.split(/\s+/)
-        const tokenName = classes.find(c => c === 'text-fg-muted' || c === 'text-accent-text')!.slice(5) as Token
-        for (const theme of ['light', 'dark'] as const) {
-          const { bg: bgPattern, text: textPattern } = theme === 'dark' ? CLASSES.dark : CLASSES.light
-          const ownBg = classes.find(c => bgPattern.test(c.split('/')[0]))
-          const sharedBg = theme === 'dark' && !classes.some(c => c.startsWith('dark:bg-'))
-            ? classes.find(c => CLASSES.light.bg.test(c.split('/')[0]))
-            : undefined
-          const bgClass = ownBg ?? sharedBg
-          const [bgBase, opacity] = bgClass?.split('/') ?? []
-          const ground = bgBase && PALETTE.get(bgBase.match(ownBg ? bgPattern : CLASSES.light.bg)![1])
-          if (!bgClass || !ground) continue
-          const card = theme === 'dark' ? SURFACES.darkCard : SURFACES.lightCard
-          const bg = opacity ? mix(ground, card, Number(opacity) / 100) : ground
-          const overrideMatch = classes.map(c => c.match(textPattern)).find(m => m)
-          const override = overrideMatch?.[0]
-          const fg = overrideMatch ? TEXT_OVERRIDE.get(overrideMatch[1]) : token(tokenName, theme)
-          if (!fg) continue
-          checked++
-          const ratio = contrast(fg, bg)
-          if (ratio < AA_NORMAL) failures.push(`${file}: ${theme} ${override ?? 'text-' + tokenName} on ${bgClass} is ${ratio.toFixed(2)}:1 in "${str.trim()}"`)
+        // Every class that sets a token is measured, a variant one
+        // (hover:text-accent-text) like a resting one: it sits on the same
+        // background. A string that mentions a token but spells it in a form
+        // this scan does not parse (an opacity, a template fragment) is a
+        // failure rather than a silent skip, so nothing goes unmeasured.
+        const tokenClasses = classes.filter(c => /^(?:[a-z-]+:)*text-(?:fg-muted|accent-text)$/.test(c))
+        if (tokenClasses.length === 0) {
+          failures.push(`${file}: a token class this scan cannot measure in "${str.trim()}"`)
+          continue
+        }
+        for (const tokenClass of tokenClasses) {
+          const variant = tokenClass.slice(0, tokenClass.lastIndexOf('text-'))
+          const tokenName = tokenClass.slice(variant.length + 'text-'.length) as Token
+          for (const theme of ['light', 'dark'] as const) {
+            const { bg: bgPattern, text: textPattern } = theme === 'dark' ? CLASSES.dark : CLASSES.light
+            const ownBg = classes.find(c => bgPattern.test(c.split('/')[0]))
+            const sharedBg = theme === 'dark' && !classes.some(c => c.startsWith('dark:bg-'))
+              ? classes.find(c => CLASSES.light.bg.test(c.split('/')[0]))
+              : undefined
+            const bgClass = ownBg ?? sharedBg
+            const [bgBase, opacity] = bgClass?.split('/') ?? []
+            const ground = bgBase && PALETTE.get(bgBase.match(ownBg ? bgPattern : CLASSES.light.bg)![1])
+            if (!bgClass || !ground) continue
+            const card = theme === 'dark' ? SURFACES.darkCard : SURFACES.lightCard
+            const bg = opacity ? mix(ground, card, Number(opacity) / 100) : ground
+            // An override of the resting colour (dark:text-zinc-300) applies to
+            // the resting token only; a hover token keeps its own colour.
+            const overrideMatch = variant && variant !== 'dark:' ? undefined : classes.map(c => c.match(textPattern)).find(m => m)
+            const override = overrideMatch?.[0]
+            const fg = overrideMatch ? TEXT_OVERRIDE.get(overrideMatch[1]) : token(tokenName, theme)
+            if (!fg) continue
+            checked++
+            const ratio = contrast(fg, bg)
+            if (ratio < AA_NORMAL) failures.push(`${file}: ${theme} ${override ?? tokenClass} on ${bgClass} is ${ratio.toFixed(2)}:1 in "${str.trim()}"`)
+          }
         }
       }
     }
@@ -653,15 +676,19 @@ describe('status colour tokens (#3994)', () => {
   // matching a family. So the family names come from one list, every token
   // class in the source has to be recognised, each family has to be measured at
   // least this many times, and so does the total. The floors sit just under the
-  // counts today (1760 pairs, 148 hover, 76 with a hover text colour); they rise when a family gains users and
-  // never need to fall.
+  // counts today (1844 pairs, 112 hover, 40 with a hover text colour); they rise
+  // when a family gains users, and fall only when users move on purpose. They
+  // fell once: the link hovers that were hover:text-success, and the text links
+  // that were text-link, moved to the accent (accentRoles.test.ts), whose
+  // text-accent-text is measured by the first scan in this file. text-link has
+  // no users left, so it has no floor; the scan still recognises it.
   const TEXT_FAMILIES = ['danger', 'warning', 'success', 'info', 'progress', 'caution', 'link'] as const
   const FAMILY_FLOOR: Record<string, number> = {
-    danger: 725, warning: 510, success: 210, info: 70, progress: 19, caution: 3, link: 11, 'on-fill': 185,
+    danger: 725, warning: 510, success: 210, info: 70, progress: 19, caution: 3, 'on-fill': 185,
   }
   const TOTAL_FLOOR = 1750
-  const HOVER_FLOOR = 145
-  const HOVER_TEXT_FLOOR = 74
+  const HOVER_FLOOR = 110
+  const HOVER_TEXT_FLOOR = 38
   const TEXT_RE = new RegExp(`^(?:hover:)?text-(?:(?:${TEXT_FAMILIES.join('|')})(?:-strong)?|on-fill)$`)
   const TEXT_IN_STRING = new RegExp(`\\b(?:hover:)?text-(?:${[...TEXT_FAMILIES, 'on-fill'].join('|')})`)
   const familyOf = (textClass: string) => textClass.replace(/^hover:/, '').replace(/^text-/, '').replace(/-strong$/, '')
@@ -774,6 +801,161 @@ describe('book status badges on greys', () => {
         const ground = TAILWIND.get(bg!)
         expect(fg && ground, `${text} on ${bg}`).toBeTruthy()
         expect(contrast(fg!, ground!)).toBeGreaterThanOrEqual(AA_NORMAL)
+      })
+    }
+  }
+})
+
+// Accent presets (Settings → General → Appearance). Each one replaces the
+// accent tokens and the selected row through a data-accent block in index.css,
+// over the base theme blocks; emerald is the default and has no block. Every
+// preset is measured in both themes with the same rules as the default: accent
+// text AA on the page, the card and a selected row, white on-fill AA on the
+// fill and its hover, the ring 3:1 on the page and card, and the row's own
+// text (primary, muted) AA on the selected row and its hover.
+describe('accent presets', () => {
+  const ACCENT_TOKENS = ['accent-text', 'accent-fill', 'accent-fill-hover', 'accent-ring']
+  const PRESET_TOKENS = [...ACCENT_TOKENS, 'row-selected', 'row-selected-hover']
+  const ROW_TEXT: Record<Theme, string> = { light: '#1d293d', dark: '#e4e4e7' } // slate-800, zinc-200
+  const presetNames = (theme: Theme) => [...PRESET_BLOCKS[theme].keys()].sort()
+  const accentTokens = (accent: string, theme: Theme): Map<string, string> =>
+    new Map([...ALL_TOKENS[theme], ...(PRESET_BLOCKS[theme].get(accent) ?? [])])
+
+  it('the preset blocks in index.css are exactly ACCENTS in src/theme.ts, in both themes', () => {
+    const expected = ACCENTS.filter(a => a !== DEFAULT_ACCENT).sort()
+    expect(presetNames('light')).toEqual(expected)
+    expect(presetNames('dark')).toEqual(expected)
+    expect(ACCENTS).toContain(DEFAULT_ACCENT)
+  })
+
+  it('every preset block defines the four accent tokens and the selected row', () => {
+    const missing: string[] = []
+    for (const theme of ['light', 'dark'] as const) {
+      for (const [accent, block] of PRESET_BLOCKS[theme]) {
+        for (const name of PRESET_TOKENS) if (!/^#[0-9a-f]{6}$/i.test(block.get(name) ?? '')) missing.push(`${accent} ${theme}: --${name}`)
+      }
+    }
+    expect(missing, 'a preset block without one of its tokens').toEqual([])
+  })
+
+  it('a preset sets nothing else: the success and other status tokens keep their colour', () => {
+    for (const theme of ['light', 'dark'] as const) {
+      for (const [accent, block] of PRESET_BLOCKS[theme]) {
+        const extra = [...block.keys()].filter(name => !PRESET_TOKENS.includes(name))
+        expect(extra, `${accent} ${theme}`).toEqual([])
+      }
+    }
+  })
+
+  it('each swatch in the picker is its preset\'s fill, in both themes', () => {
+    for (const accent of ACCENTS) {
+      for (const theme of ['light', 'dark'] as const) {
+        expect(tok(`accent-swatch-${accent}`, 'light'), `${accent} ${theme}`).toBe(accentTokens(accent, theme).get('accent-fill'))
+      }
+    }
+  })
+
+  // An accent must not pass for a status. A primary button the colour of the
+  // warning fill, or accent text the red of an error, says something it does
+  // not mean (the first cut had amber, equal to the warning tokens, and rose,
+  // 1.05:1 from danger). So the accent text, fills and ring of every preset, in both
+  // themes, must differ from every danger, warning and caution token in either
+  // theme, and sit at least 30 degrees of HSL hue away from each of them.
+  // Thirty degrees is about the step between neighbouring Tailwind hue
+  // families (red, orange, amber, yellow sit 15 to 25 degrees apart), so it
+  // keeps an accent out of the warm status cluster without ruling out a hue
+  // family of its own. Near grey tokens carry no usable hue and are skipped.
+  function hsl(hex: string): { h: number; s: number } {
+    const [r, g, b] = [0, 1, 2].map(i => parseInt(hex.slice(1 + 2 * i, 3 + 2 * i), 16) / 255)
+    const max = Math.max(r, g, b)
+    const min = Math.min(r, g, b)
+    const d = max - min
+    const l = (max + min) / 2
+    if (d === 0) return { h: 0, s: 0 }
+    const s = d / (1 - Math.abs(2 * l - 1))
+    const h = max === r ? ((g - b) / d) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4
+    return { h: (h * 60 + 360) % 360, s }
+  }
+  const hueGap = (a: number, b: number) => Math.min(Math.abs(a - b), 360 - Math.abs(a - b))
+  const MIN_HUE_GAP = 30
+  const STATUS_ROLES = /^(?:danger|warning|caution)(?:-|$)/
+
+  it(`no preset's accent text, fill or ring matches or sits within ${MIN_HUE_GAP} degrees of hue of a danger, warning or caution token`, () => {
+    const status = (['light', 'dark'] as const).flatMap(theme =>
+      [...ALL_TOKENS[theme]].filter(([name]) => STATUS_ROLES.test(name)).map(([name, hex]) => ({ name: `${name} ${theme}`, hex })))
+    expect(status.length).toBeGreaterThan(40)
+    const clashes: string[] = []
+    for (const accent of ACCENTS) {
+      for (const theme of ['light', 'dark'] as const) {
+        for (const name of ['accent-text', 'accent-fill', 'accent-fill-hover', 'accent-ring']) {
+          const hex = accentTokens(accent, theme).get(name) ?? ''
+          const own = hsl(hex)
+          for (const st of status) {
+            const other = hsl(st.hex)
+            if (hex.toLowerCase() === st.hex.toLowerCase()) clashes.push(`${accent} ${theme} --${name} ${hex} equals --${st.name}`)
+            else if (other.s >= 0.2 && hueGap(own.h, other.h) < MIN_HUE_GAP) clashes.push(`${accent} ${theme} --${name} ${hex} is ${hueGap(own.h, other.h).toFixed(0)} degrees from --${st.name} ${st.hex}`)
+          }
+        }
+      }
+    }
+    expect(clashes, clashes.join('\n')).toEqual([])
+  })
+
+  it('regression: accent-fill as the done segment is under 3:1 from the dark track', () => {
+    const track = TAILWIND.get('zinc-700')!
+    const below = ACCENTS.filter(accent => contrast(accentTokens(accent, 'dark').get('accent-fill')!, track) < AA_NON_TEXT)
+    expect(below).toEqual([...ACCENTS])
+  })
+
+  it('regression: the dropped amber preset would clash with the warning tokens', () => {
+    const amberText = '#973c00' // amber-800, the old light accent-text
+    expect(amberText).toBe(tok('warning-strong', 'light'))
+    expect(hueGap(hsl(amberText).h, hsl(tok('caution', 'light')).h)).toBeLessThan(MIN_HUE_GAP)
+  })
+
+  for (const accent of ACCENTS) {
+    for (const theme of ['light', 'dark'] as const) {
+      const get = (name: string) => accentTokens(accent, theme).get(name) ?? ''
+      it(`${accent} ${theme}: accent-text is AA on the page, the card and a selected row`, () => {
+        const grounds: Array<[string, string]> = [
+          ...SURFACE_LIST(theme),
+          ['row-selected', get('row-selected')],
+          ['row-selected-hover', get('row-selected-hover')],
+        ]
+        for (const [what, bg] of grounds) {
+          expect(contrast(get('accent-text'), bg), `${accent} ${theme} accent-text on ${what}`).toBeGreaterThanOrEqual(AA_NORMAL)
+        }
+      })
+      it(`${accent} ${theme}: on-fill is AA on accent-fill and accent-fill-hover`, () => {
+        for (const fill of ['accent-fill', 'accent-fill-hover']) {
+          expect(contrast(get('on-fill'), get(fill)), `${accent} ${theme} on-fill on ${fill}`).toBeGreaterThanOrEqual(AA_NORMAL)
+        }
+      })
+      it(`${accent} ${theme}: accent-ring is a visible focus ring (>= ${AA_NON_TEXT}:1) on the page and card`, () => {
+        for (const [surface, bg] of SURFACE_LIST(theme)) {
+          expect(contrast(get('accent-ring'), bg), `${accent} ${theme} accent-ring on the ${surface}`).toBeGreaterThanOrEqual(AA_NON_TEXT)
+        }
+      })
+      // The setup checklist's segmented bar: a done segment next to an undone
+      // one is the only visual sign of progress, so the two are a non-text
+      // pair (WCAG 1.4.11). The classes are read from the component.
+      it(`${accent} ${theme}: the setup checklist's done and undone segments are >= ${AA_NON_TEXT}:1 apart`, () => {
+        const source = sources['../components/SetupChecklist.tsx']
+        const m = source.match(/progress\[step\.key\] \? 'bg-([\w-]+)' : 'bg-([\w-]+) dark:bg-([\w-]+)'/)
+        expect(m, 'the segment classes in SetupChecklist.tsx').toBeTruthy()
+        const [, doneToken, lightTrack, darkTrack] = m!
+        const done = get(doneToken)
+        const undone = TAILWIND.get(theme === 'dark' ? darkTrack : lightTrack) ?? ''
+        expect(done, `--${doneToken}`).toMatch(/^#[0-9a-f]{6}$/i)
+        expect(undone).toMatch(/^#[0-9a-f]{6}$/i)
+        expect(contrast(done, undone), `${accent} ${theme} ${doneToken} ${done} on ${undone}`).toBeGreaterThanOrEqual(AA_NON_TEXT)
+      })
+      // DataTable's selected row (bg-row-selected hover:bg-row-selected-hover).
+      it(`${accent} ${theme}: row text and muted text are AA on the selected row and its hover`, () => {
+        for (const name of ['row-selected', 'row-selected-hover']) {
+          expect(contrast(ROW_TEXT[theme], get(name)), `${accent} ${theme} row text on ${name}`).toBeGreaterThanOrEqual(AA_NORMAL)
+          expect(contrast(get('fg-muted'), get(name)), `${accent} ${theme} fg-muted on ${name}`).toBeGreaterThanOrEqual(AA_NORMAL)
+        }
       })
     }
   }

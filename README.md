@@ -194,7 +194,7 @@ Being upfront saves everyone time. These are tracked, and the [roadmap](docs/ROA
 <details>
 <summary><strong>Interface</strong></summary>
 
-- React 19 and TypeScript, light and dark themes, a mobile friendly layout, and installable as an app on phones and desktops.
+- React 19 and TypeScript, light and dark themes with a choice of accent colour, a mobile friendly layout, and installable as an app on phones and desktops.
 - Library search in the header with an Add to library dialog that takes a title, author, ISBN or ASIN.
 - Sorting, filtering and pagination on every list, with preferences remembered.
 - Translations: English and Norwegian (Bokmål) complete, Swedish mostly, and Korean, French, German, Dutch, Spanish, Indonesian and Filipino in progress. [Translators welcome](CONTRIBUTING.md).
