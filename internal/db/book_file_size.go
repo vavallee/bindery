@@ -74,8 +74,10 @@ var (
 )
 
 // measured is the outcome of a synchronous measurement. known false with
-// skipped false means the file could not be read in time; skipped means the
-// caller chose not to measure and the stored size should stay as it is.
+// skipped false means the file really could not be read, which clears a stored
+// size. skipped means nothing was learned (a folder row kept on purpose, a
+// timeout, or no free slot while a mount hangs) and an existing row keeps its
+// size and flag; a new row is then inserted as unknown.
 type measured struct {
 	size    int64
 	known   bool
@@ -84,6 +86,15 @@ type measured struct {
 
 // stored is what to write for a measurement: the size when known, else 0 so a
 // stale figure is not left flagged as known.
+// keepSQL is the SET fragment for an UPDATE of an existing row: the size and
+// flag stay put when the measurement was skipped, else take the measured value.
+// Its four arguments are keepArgs.
+const keepSQL = `size_bytes = CASE WHEN ? THEN size_bytes ELSE ? END, size_known = CASE WHEN ? THEN size_known ELSE ? END`
+
+func (m measured) keepArgs() []any {
+	return []any{m.skipped, m.stored(), m.skipped, m.known}
+}
+
 func (m measured) stored() int64 {
 	if m.known {
 		return m.size
@@ -101,7 +112,7 @@ func measureWith(path string, fn func(string) (int64, bool)) measured {
 	select {
 	case trackStatSlots <- struct{}{}:
 	default:
-		return measured{}
+		return measured{skipped: true} // pool full: say nothing about the row
 	}
 	type out struct {
 		size int64
@@ -122,7 +133,7 @@ func measureWith(path string, fn func(string) (int64, bool)) measured {
 		}
 		return measured{size: o.size, known: o.ok}
 	case <-t.C:
-		return measured{}
+		return measured{skipped: true} // timed out: say nothing about the row
 	}
 }
 

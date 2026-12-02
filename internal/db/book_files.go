@@ -182,8 +182,8 @@ func (r *BookFileRepo) Track(ctx context.Context, bookID int64, format, path str
 		return TrackResult{Outcome: TrackAlreadyTracked}, nil
 	case !ownerTitle.Valid:
 		if _, err := tx.ExecContext(ctx,
-			`UPDATE book_files SET book_id = ?, format = ?, size_bytes = ?, size_known = ? WHERE path = ?`,
-			bookID, format, m.stored(), m.known, path); err != nil {
+			`UPDATE book_files SET book_id = ?, format = ?, `+keepSQL+` WHERE path = ?`,
+			append(append([]any{bookID, format}, m.keepArgs()...), path)...); err != nil {
 			return TrackResult{}, fmt.Errorf("book_files reclaim orphaned row: %w", err)
 		}
 		if err := tx.Commit(); err != nil {
@@ -255,8 +255,8 @@ func (r *BookFileRepo) MoveToBook(ctx context.Context, bookID int64, format, pat
 		return prev, nil
 	default:
 		if _, err := tx.ExecContext(ctx,
-			`UPDATE book_files SET book_id = ?, format = ?, size_bytes = ?, size_known = ? WHERE path = ?`,
-			bookID, format, m.stored(), m.known, path); err != nil {
+			`UPDATE book_files SET book_id = ?, format = ?, `+keepSQL+` WHERE path = ?`,
+			append(append([]any{bookID, format}, m.keepArgs()...), path)...); err != nil {
 			return 0, fmt.Errorf("book_files move update: %w", err)
 		}
 	}
@@ -276,8 +276,8 @@ func (r *BookFileRepo) UpdatePath(ctx context.Context, id int64, newPath string)
 	// new location also fills a row the backfill has not reached yet.
 	m := measureWithDeadline(newPath)
 	res, err := r.db.ExecContext(ctx,
-		`UPDATE book_files SET path = ?, size_bytes = ?, size_known = ? WHERE id = ?`,
-		newPath, m.stored(), m.known, id)
+		`UPDATE book_files SET path = ?, `+keepSQL+` WHERE id = ?`,
+		append(append([]any{newPath}, m.keepArgs()...), id)...)
 	if err != nil {
 		return fmt.Errorf("book_files update path: %w", err)
 	}
