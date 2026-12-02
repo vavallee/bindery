@@ -1741,7 +1741,7 @@ describe('SeriesPage filters', () => {
   })
 
   it('treats a wanted book with a library file as owned (#4217)', async () => {
-    const partial = { ...book(71, 'wanted'), mediaType: 'both' } as Book
+    const partial = book(71, 'wanted')
     renderAt([series(7, 'One Format Owned', [], {
       books: [{ seriesId: 7, bookId: partial.id, positionInSeries: '1', book: partial, inLibrary: true }],
     })], enhancedOff)
@@ -1777,6 +1777,21 @@ describe('SeriesPage filters', () => {
     expect(headings()).toEqual([])
     fireEvent.click(group.getByRole('button', { name: 'Complete' }))
     expect(headings()).toEqual(['Partial Only'])
+  })
+
+  it('shows the row hint only for a dual format book that is in the library but not imported (#4217)', async () => {
+    const both = { ...book(79, 'wanted'), mediaType: 'both' } as Book
+    const single = book(80, 'wanted')
+    const s = series(12, 'Row Hints', [both, single], {})
+    s.books![0].inLibrary = true
+    s.books![1].inLibrary = true
+    renderAt([s], enhancedOff)
+    fireEvent.click(await screen.findByRole('heading', { name: 'Row Hints' }))
+    const badges = await screen.findAllByText('Wanted')
+    expect(badges).toHaveLength(2)
+    const hint = 'One format is in the library, the other is still wanted. Fill gaps queues the missing one.'
+    expect(badges[0]).toHaveAttribute('title', hint)
+    expect(badges[1]).not.toHaveAttribute('title')
   })
 
   it('does not label a single format wanted book with a file as partly owned (#4217)', async () => {
