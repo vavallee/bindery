@@ -184,6 +184,37 @@ type zipCreated struct {
 	dirs  []string
 }
 
+// namesZipMarker reports whether any segment of the slash separated path rel is
+// the marker's name, ignoring case.
+func namesZipMarker(rel string) bool {
+	for seg := range strings.SplitSeq(rel, "/") {
+		if strings.EqualFold(seg, zipExtractedMarker) {
+			return true
+		}
+	}
+	return false
+}
+
+// windowsReservedName reports whether a path segment is a Windows device name
+// (CON, nul.txt, COM1 ...) or ends in a dot or space, which Windows strips. A
+// folder on a Windows or SMB share would open the device or a different name.
+func windowsReservedName(seg string) bool {
+	if seg == "." || seg == ".." {
+		return false
+	}
+	if strings.HasSuffix(seg, ".") || strings.HasSuffix(seg, " ") {
+		return true
+	}
+	base, _, _ := strings.Cut(seg, ".")
+	switch strings.ToUpper(strings.TrimRight(base, " ")) {
+	case "CON", "PRN", "AUX", "NUL",
+		"COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9",
+		"LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9":
+		return true
+	}
+	return false
+}
+
 // cleanZipEntryName turns an entry name into a slash separated path relative to
 // the folder, or says why it is not safe. A backslash is a separator (a zip
 // made on Windows may use one, and on Linux it would otherwise be a file name
@@ -222,7 +253,7 @@ func cleanZipEntryName(name string) (string, error) {
 		if len(seg) > 255 { // no filesystem takes more, and the open would fail late
 			return "", errZipEntryName
 		}
-		if seg == ".." {
+		if seg == ".." || windowsReservedName(seg) {
 			return "", errZipEntryName
 		}
 	}
@@ -372,14 +403,18 @@ func planZip(zr *zip.Reader, archiveSize int64, b *zipBudget, out *zipOutcome) (
 			continue
 		case rel == "":
 			continue
+		case namesZipMarker(rel):
+			// Any entry, file or folder, at any depth, named like the marker
+			// (case folded: SMB, exFAT and Windows treat the spellings as one).
+			// A folder of that name would stop the real marker being written
+			// and make a retry believe the folder was done.
+			out.special++
+			continue
 		case mode.IsDir() || strings.HasSuffix(strings.ReplaceAll(f.Name, `\`, "/"), "/"):
 			if !b.addDirs(rel, true) {
 				return nil, fmt.Errorf("it would create more than %d folders: %w", zipMaxDirs, errZipShape)
 			}
 			plan = append(plan, zipPlanEntry{file: f, rel: rel, kind: zipEntryDir})
-			continue
-		case rel == zipExtractedMarker:
-			out.special++
 			continue
 		}
 		if f.UncompressedSize64 > uint64(zipEntryCap(f.CompressedSize64)) { //nolint:gosec // the cap is positive (at least the 1 MiB floor)
@@ -691,7 +726,7 @@ func extractZips(ctx context.Context, folder string, roots []string, hasCandidat
 			}
 		}
 	}
-	if free, ok := zipFreeSpaceFn(folder); ok && need > free-zipFreeSpaceMargin {
+	if free, ok := zipFreeSpaceFn(folder); ok && need > 0 && need > free-zipFreeSpaceMargin {
 		return out, errZipNoSpace
 	}
 

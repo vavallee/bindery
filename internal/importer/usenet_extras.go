@@ -168,8 +168,8 @@ func (s *Scanner) sweepUsenetJobExtras(ctx context.Context, downloadPath string,
 		case d.IsDir():
 			dirs = append(dirs, path)
 		case d.Type().IsRegular() && filepath.Dir(path) == pruneRoot &&
-			(d.Name() == zipExtractedMarker || strings.EqualFold(filepath.Ext(d.Name()), ".zip")):
-			markerSeen = markerSeen || d.Name() == zipExtractedMarker
+			(strings.EqualFold(d.Name(), zipExtractedMarker) || strings.EqualFold(filepath.Ext(d.Name()), ".zip")):
+			markerSeen = markerSeen || strings.EqualFold(d.Name(), zipExtractedMarker)
 			zipCands = append(zipCands, path)
 		case d.Type().IsRegular() && isReleaseExtra(d.Name()) && !unplaced[filepath.Clean(path)] && !plausibleBookFile(path, d):
 			extras = append(extras, path)
