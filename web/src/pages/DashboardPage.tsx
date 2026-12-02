@@ -9,6 +9,7 @@ import CoverPlaceholder from '../components/CoverPlaceholder'
 import StatTile from '../components/stats/StatTile'
 import ProgressBar from '../components/stats/ProgressBar'
 import BarChart from '../components/stats/BarChart'
+import YearRecap from '../components/dashboard/YearRecap'
 import { btn } from '../components/buttons'
 
 // The collection at a glance. Bindery has no reader, so this is
@@ -288,6 +289,9 @@ export default function DashboardPage() {
           </ul>
         )}
       </section>
+
+      {/* 7. The year in collecting, with a share image made in the browser. */}
+      <YearRecap />
     </div>
   )
 }

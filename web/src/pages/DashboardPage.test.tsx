@@ -159,7 +159,10 @@ describe('DashboardPage', () => {
 
   it('says when loading fails and retries', async () => {
     let calls = 0
-    server.use(http.get(apiUrl('/stats/collection'), () => {
+    server.use(http.get(apiUrl('/stats/collection'), ({ request }) => {
+      // The year card asks the same route with ?year= once the page is up;
+      // only the page's own requests are counted.
+      if (new URL(request.url).searchParams.has('year')) return HttpResponse.json(populated)
       calls++
       if (calls === 1) return HttpResponse.json({ error: 'boom' }, { status: 500 })
       return HttpResponse.json(populated)
