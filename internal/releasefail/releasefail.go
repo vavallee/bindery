@@ -144,10 +144,12 @@ type SendFailure struct {
 }
 
 var (
-	indexerStatusRe = regexp.MustCompile(`indexer returned HTTP (\d{3})`)
+	// indexerStatusRe reads the status, and the Retry-After header value when
+	// torrentfetch put it in the prefix ("indexer returned HTTP 503
+	// (Retry-After: 3600): body"). The leftmost match is the prefix, which
+	// precedes any body text, so a body cannot supply or hide the marker.
+	indexerStatusRe = regexp.MustCompile(`indexer returned HTTP (\d{3})(?: \(Retry-After: ([^)]{0,64})\))?`)
 	disabledTillRe  = regexp.MustCompile(`(?i)disabled till (\d{1,2}/\d{1,2}/\d{4} \d{1,2}:\d{2}:\d{2})`)
-	retryAfterRe    = regexp.MustCompile(`(?i)retry-after[:= ]+\s*(\d{1,7})\b`)
-	retryAfterDate  = regexp.MustCompile(`(?i)retry-after[:= ]+\s*([A-Za-z]{3}, \d{1,2} [A-Za-z]{3} \d{4} \d{2}:\d{2}:\d{2} GMT)`)
 )
 
 // ClassifySend reads the error text of a failed SendDownload. Only the
@@ -156,14 +158,17 @@ var (
 // has the same digits and means something else.
 func ClassifySend(msg string, now time.Time) SendFailure {
 	status := 0
+	hasRetryAfter, retryAfter := false, ""
 	if m := indexerStatusRe.FindStringSubmatch(msg); m != nil {
 		status, _ = strconv.Atoi(m[1])
+		hasRetryAfter = strings.Contains(m[0], "(Retry-After:")
+		retryAfter = m[2]
 	}
 	disabled := disabledTillRe.FindStringSubmatch(msg)
 	switch {
 	case status == 429 || (status != 0 && disabled != nil):
 		// An indexer failure, below.
-	case status >= 500 && originFailure(status) && !strings.Contains(strings.ToLower(msg), "retry-after"):
+	case status >= 500 && originFailure(status) && !hasRetryAfter:
 		return SendFailure{
 			Class:  ClassServerError,
 			Detail: fmt.Sprintf("indexer HTTP %d fetching the release", status),
@@ -187,7 +192,7 @@ func ClassifySend(msg string, now time.Time) SendFailure {
 	if status != 0 {
 		f.Detail = fmt.Sprintf("indexer HTTP %d", status)
 	}
-	f.RetryAt = parseRetryAt(msg, disabled, now)
+	f.RetryAt = parseRetryAt(retryAfter, disabled, now)
 	return f
 }
 
@@ -203,26 +208,28 @@ func originFailure(status int) bool {
 	return status >= 520 && status <= 527
 }
 
-// parseRetryAt reads a time out of an indexer failure, defensively: anything
-// unparsable or in the past yields the zero time and the caller's default.
+// parseRetryAt reads when an indexer failure says to come back, defensively:
+// anything unparsable or in the past yields the zero time and the caller's
+// default. retryAfter is the Retry-After header value torrentfetch carried in
+// the error prefix (seconds or an HTTP date); body text is never read for it.
 // "disabled till" is read as UTC because the indexer does not name a zone; if
 // the real zone is ahead the time is early, and MinIndexerBackoff keeps
 // Bindery from retrying right away.
-func parseRetryAt(msg string, disabled []string, now time.Time) time.Time {
+func parseRetryAt(retryAfter string, disabled []string, now time.Time) time.Time {
 	if disabled != nil {
 		if t, err := time.Parse("1/2/2006 15:04:05", disabled[1]); err == nil && t.After(now) {
 			return t
 		}
 	}
-	if m := retryAfterDate.FindStringSubmatch(msg); m != nil {
-		if t, err := http.ParseTime(m[1]); err == nil && t.After(now) {
-			return t
-		}
-	}
-	if m := retryAfterRe.FindStringSubmatch(msg); m != nil {
-		if secs, err := strconv.Atoi(m[1]); err == nil && secs > 0 {
+	retryAfter = strings.TrimSpace(retryAfter)
+	if secs, err := strconv.Atoi(retryAfter); err == nil {
+		if secs > 0 && secs <= 10000000 {
 			return now.Add(time.Duration(secs) * time.Second)
 		}
+		return time.Time{}
+	}
+	if t, err := http.ParseTime(retryAfter); err == nil && t.After(now) {
+		return t
 	}
 	return time.Time{}
 }

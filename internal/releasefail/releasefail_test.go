@@ -28,10 +28,10 @@ func TestClassifySend(t *testing.T) {
 		{"505 is not the release", "fetch torrent: indexer returned HTTP 505", ClassIndexer},
 		{"511 is not the release", "fetch torrent: indexer returned HTTP 511", ClassIndexer},
 		{"528 is not an origin failure", "fetch torrent: indexer returned HTTP 528", ClassIndexer},
-		{"503 with Retry-After seconds", "fetch torrent: indexer returned HTTP 503: Retry-After: 3600", ClassIndexer},
-		{"503 with Retry-After date", "fetch torrent: indexer returned HTTP 503: Retry-After: Wed, 21 Oct 2037 07:28:00 GMT", ClassIndexer},
-		{"503 with a past Retry-After date", "fetch torrent: indexer returned HTTP 503: Retry-After: Wed, 21 Oct 2015 07:28:00 GMT", ClassIndexer},
-		{"500 with Retry-After 0", "fetch torrent: indexer returned HTTP 500: retry-after=0", ClassIndexer},
+		{"503 with Retry-After seconds", "fetch torrent: indexer returned HTTP 503 (Retry-After: 3600): ", ClassIndexer},
+		{"503 with Retry-After date", "fetch torrent: indexer returned HTTP 503 (Retry-After: Wed, 21 Oct 2037 07:28:00 GMT): ", ClassIndexer},
+		{"503 with a past Retry-After date", "fetch torrent: indexer returned HTTP 503 (Retry-After: Wed, 21 Oct 2015 07:28:00 GMT): ", ClassIndexer},
+		{"500 with Retry-After 0", "fetch torrent: indexer returned HTTP 500 (Retry-After: 0): ", ClassIndexer},
 		{"404", "fetch torrent content: fetch torrent: indexer returned HTTP 404: not found", ClassRelease},
 		{"410", "fetch torrent content: fetch torrent: indexer returned HTTP 410", ClassRelease},
 		{"401 is a credential, not the release", "fetch torrent: indexer returned HTTP 401", ClassLocal},
@@ -77,7 +77,7 @@ func TestIndexerBackoffUntil(t *testing.T) {
 	if got := IndexerBackoffUntil(ClassifySend("indexer returned HTTP 500", now), now); !got.Equal(now.Add(DefaultIndexerBackoff)) {
 		t.Errorf("a bare 500: backoff until %v, want the default", got)
 	}
-	if got := IndexerBackoffUntil(ClassifySend("indexer returned HTTP 503: Retry-After: 600", now), now); !got.Equal(now.Add(10 * time.Minute)) {
+	if got := IndexerBackoffUntil(ClassifySend("indexer returned HTTP 503 (Retry-After: 600): ", now), now); !got.Equal(now.Add(10 * time.Minute)) {
 		t.Errorf("a 503 with Retry-After: backoff until %v, want +10m", got)
 	}
 
@@ -86,7 +86,7 @@ func TestIndexerBackoffUntil(t *testing.T) {
 		t.Errorf("an absurd ban: backoff until %v, want the cap", got)
 	}
 
-	ra := "indexer returned HTTP 429: Retry-After: 1800"
+	ra := "indexer returned HTTP 429 (Retry-After: 1800): "
 	if got := IndexerBackoffUntil(ClassifySend(ra, now), now); !got.Equal(now.Add(30 * time.Minute)) {
 		t.Errorf("Retry-After: backoff until %v, want +30m", got)
 	}
@@ -101,12 +101,14 @@ func TestIndexerBackoffUntil(t *testing.T) {
 
 func TestParseRetryAtGarbage(t *testing.T) {
 	for _, msg := range []string{
-		"disabled till 99/99/2026 99:99:99",
-		"disabled till",
-		"Retry-After: soon",
-		"Retry-After: 0",
+		"indexer returned HTTP 429: disabled till 99/99/2026 99:99:99",
+		"indexer returned HTTP 429: disabled till",
+		"indexer returned HTTP 429 (Retry-After: soon): x",
+		"indexer returned HTTP 429 (Retry-After: 0): x",
+		"indexer returned HTTP 429 (Retry-After: -5): x",
+		"indexer returned HTTP 429: Retry-After: 3600 in the body",
 	} {
-		if got := ClassifySend("indexer returned HTTP 429: "+msg, now).RetryAt; !got.IsZero() {
+		if got := ClassifySend(msg, now).RetryAt; !got.IsZero() {
 			t.Errorf("%q parsed to %v, want none", msg, got)
 		}
 	}
@@ -115,11 +117,11 @@ func TestParseRetryAtGarbage(t *testing.T) {
 // A 5xx with a Retry-After pauses the indexer until then (seconds or HTTP
 // date form) and never counts.
 func TestClassifySend_ServerErrorRetryAfter(t *testing.T) {
-	f := ClassifySend("fetch torrent: indexer returned HTTP 503: Retry-After: 3600", now)
+	f := ClassifySend("fetch torrent: indexer returned HTTP 503 (Retry-After: 3600): ", now)
 	if f.Class.Counts() || !f.RetryAt.Equal(now.Add(time.Hour)) {
 		t.Errorf("seconds form = %+v, want an uncounted pause of an hour", f)
 	}
-	f = ClassifySend("fetch torrent: indexer returned HTTP 503: Retry-After: Wed, 21 Oct 2037 07:28:00 GMT", now)
+	f = ClassifySend("fetch torrent: indexer returned HTTP 503 (Retry-After: Wed, 21 Oct 2037 07:28:00 GMT): ", now)
 	want := time.Date(2037, 10, 21, 7, 28, 0, 0, time.UTC)
 	if f.Class.Counts() || !f.RetryAt.Equal(want) {
 		t.Errorf("date form = %+v, want an uncounted pause until %v", f, want)
@@ -129,5 +131,21 @@ func TestClassifySend_ServerErrorRetryAfter(t *testing.T) {
 	}
 	if g := ClassifySend("fetch torrent: indexer returned HTTP 503", now); !g.Class.Counts() {
 		t.Errorf("a bare 503 = %+v, want it to count", g)
+	}
+}
+
+// Retry-After text in the body, after the prefix, is never read: a tracker
+// echoing a release title like "Retry-After-Anything.epub" must not exempt a
+// genuinely bad release, and a body cannot fake a pause.
+func TestClassifySend_RetryAfterInTheBodyIsIgnored(t *testing.T) {
+	for _, msg := range []string{
+		"fetch torrent: indexer returned HTTP 500: Retry-After-Anything.epub not found",
+		"fetch torrent: indexer returned HTTP 503: Retry-After: 3600",
+		"fetch torrent: indexer returned HTTP 500: indexer returned HTTP 503 (Retry-After: 3600): x",
+	} {
+		f := ClassifySend(msg, now)
+		if f.Class != ClassServerError || !f.RetryAt.IsZero() {
+			t.Errorf("%q = %+v, want a counted server error with no pause time", msg, f)
+		}
 	}
 }

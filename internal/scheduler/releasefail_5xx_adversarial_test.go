@@ -77,8 +77,8 @@ func TestRecordSendFailure_ServerErrorAndNotFoundShareOneCount(t *testing.T) {
 // the indexer, however often it repeats.
 func TestRecordSendFailure_ServerErrorWithRetryAfterNeverBlocklists(t *testing.T) {
 	for _, msg := range []string{
-		"fetch torrent content: fetch torrent: indexer returned HTTP 503: Retry-After: 3600",
-		"fetch torrent content: fetch torrent: indexer returned HTTP 503: Retry-After: Wed, 21 Oct 2037 07:28:00 GMT",
+		"fetch torrent content: fetch torrent: indexer returned HTTP 503 (Retry-After: 3600): ",
+		"fetch torrent content: fetch torrent: indexer returned HTTP 503 (Retry-After: Wed, 21 Oct 2037 07:28:00 GMT): ",
 	} {
 		f, dl := failureFixture(t)
 		failSpacedWide(t, f, dl, msg, 3*releasefail.EscalateAfter)

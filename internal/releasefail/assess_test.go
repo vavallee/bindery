@@ -246,3 +246,27 @@ func TestAssess_ServerErrorElsewhereIsIndexerWide(t *testing.T) {
 		t.Fatalf("verdict = %+v, want indexer wide with the burst flag", v)
 	}
 }
+
+// The span is inclusive: a run whose first and last counted failures are
+// exactly MinSpan apart blocks, one a minute short does not.
+func TestAssess_MinSpanBoundaryIsInclusive(t *testing.T) {
+	for name, tc := range map[string]struct {
+		first time.Duration
+		block bool
+	}{
+		"exactly MinSpan": {MinSpan, true},
+		"a minute short":  {MinSpan - time.Minute, false},
+		"a minute beyond": {MinSpan + time.Minute, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newAssessFixture(t)
+			f.fail(ClassServerError, tc.first)
+			f.serve(tc.first - time.Hour)
+			f.fail(ClassServerError, tc.first/2)
+			f.serve(tc.first/2 - time.Hour)
+			if v := f.assess(ClassServerError); v.Count != 3 || v.Block != tc.block {
+				t.Fatalf("verdict = %+v, want a count of 3 and block = %v", v, tc.block)
+			}
+		})
+	}
+}
