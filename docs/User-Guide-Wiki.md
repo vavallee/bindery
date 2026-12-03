@@ -1930,7 +1930,8 @@ Settings follow one rule, and every save tells you the result.
 - **Choices save at once.** A select, a toggle, a radio or a button like the
   Import Mode choices saves the moment you change it.
 - **Text saves when you finish typing.** A folder path, a naming template, an
-  API key, a URL or a list of words has no Save button. It saves when you leave
+  API key, a URL or a list of words has no Save button (the Calibre plugin
+  connection, below, is the exception). It saves when you leave
   the field or press Enter (Ctrl+Enter in a box that takes several lines),
   and only if you changed it and it is valid. Nothing is saved while you type,
   so a half typed path or key is never stored. While the value differs from the
@@ -1939,10 +1940,30 @@ Settings follow one rule, and every save tells you the result.
   stays marked as unsaved, with the reason shown under it.
 - **Keys and tokens** follow the same rule. They are never shown again after
   they are saved, the box empties, and an empty box is never sent, so tabbing
-  through it cannot wipe a saved key. If saving a key fails, what you typed stays
-  in the box and is marked unsaved, so you can press Enter to try again. The
-  Test and Clear buttons next to the Hardcover token wait for a token save that
-  is still running, so a click right after pasting is not lost.
+  through it cannot wipe a saved key. The Hardcover token and the Google Books
+  key each show whether one is saved, with a **Clear** button when it is.
+- **Test and Clear do not save what you typed.** A token or key box and its
+  **Test** and **Clear** buttons count as one: moving onto a button saves
+  nothing, and the text saves when you move on past all of them (or press Enter
+  in the box). **Test** on the Hardcover token tries the typed value without
+  storing it. If the test fails, or a Clear is refused, the saved one is
+  untouched and only Enter in the box saves what you typed. With an empty box
+  the saved value is tested.
+- **The Calibre plugin connection has a Save button.** Plugin URL, API key and
+  Push path remap are the exception to saving as you go: nothing there is saved
+  until you press **Save** (or Enter in one of the three boxes). Save sends only
+  what you changed, one at a time, the URL first, and stops at the first one
+  that fails. Saving a new URL removes the saved API key, so enter the key with
+  it. An empty key box keeps the saved key. A key cannot be saved or tested with
+  an empty URL box, and saving an emptied URL removes the saved key too. Esc
+  does nothing in these three boxes: **Cancel** drops what you typed, and so
+  does changing the mode or transport, or leaving the tab, as in the indexer and
+  download client forms. **Test connection** tries the typed URL and key without
+  storing them. It does not try a typed path remap.
+- **The saved plugin key stays with the saved URL.** Test connection on a
+  Plugin URL you have typed but not saved does not send the saved API key
+  there. Type the key in the API key box to test that URL with it, then press
+  **Save** to keep both.
 - **Leaving the page.** If you switch tab or page while the cursor is in a field
   you changed, a valid value is saved on the way out. A value that is not valid
   is dropped, and so is a key or token: a half pasted secret is not sent.
@@ -1954,9 +1975,17 @@ set to External" or "Drop folder saved", and a red "Couldn't save ..." message
 if the request failed, so you no longer need to reload the page to check that a
 change stuck. The message names the setting and never the value. Messages
 stack, up to five at a time, rather than replacing each other, so a failure is
-never hidden by a later success. A failed save also puts the control back on
-the value that is actually saved, and the reason the server gave stays under
-the field. Latest book count follows the same rule and says so beside the
+never hidden by a later success. Clear, Reset to default and removing an
+unrecognised key on the Advanced tab confirm the same way.
+
+When a choice fails to save, the control goes back to the value that is actually
+saved. When a text field fails to save, because the request failed or the server
+refused the value, what you typed stays in the box and is marked unsaved: press
+Enter to try again, or Esc to go back to the saved value. Bindery does not send
+that same text again just because you leave the field or the page. A field that
+is hidden while its text is unsaved shows the saved value when it comes back.
+The reason
+the server gave stays under the field where it has one. Latest book count follows the same rule and says so beside the
 field if the number is not valid.
 
 A value Bindery would refuse says why under the box and is not sent: a number

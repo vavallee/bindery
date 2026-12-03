@@ -841,13 +841,18 @@
       "notSavedKept": "Det gick inte att spara. Din text finns kvar, tryck Enter för att försöka igen.",
       "invalid": "Inte sparat. Värdet är inte giltigt.",
       "unsaved": "Ändringen är inte sparad än. Tryck Enter eller klicka utanför för att spara, Esc för att ångra.",
-      "unsavedMultiline": "Ändringen är inte sparad än. Klicka utanför eller tryck Ctrl+Enter för att spara, Esc för att ångra."
+      "unsavedMultiline": "Ändringen är inte sparad än. Klicka utanför eller tryck Ctrl+Enter för att spara, Esc för att ångra.",
+      "unsavedGroup": "Inte sparat. Tryck Enter i fältet, eller gå vidare förbi det och knapparna, för att spara. Esc ångrar.",
+      "unsavedHeld": "Inte sparat. Bara Enter i fältet sparar den här texten. Esc ångrar."
     },
     "toast": {
       "saved": "{{name}} har sparats",
       "set": "{{name}} är satt till {{value}}",
       "failed": "Kunde inte spara {{name}}",
-      "genericName": "Inställningen"
+      "genericName": "Inställningen",
+      "cleared": "{{name}} har rensats",
+      "reset": "{{name}} har återställts till standard",
+      "removed": "{{name}} har tagits bort"
     },
     "currentValue": {
       "current": "Nuvarande: {{value}}",
@@ -986,6 +991,23 @@
         "actionFailed": "Det fungerade inte: {{error}}",
         "lastCheckIn": "Calibre hörde senast av sig {{time}}",
         "neverCheckedIn": "Calibre har inte hört av sig sedan Bindery startade"
+      },
+      "test": {
+        "typedKeyPassed": "Nyckeln du skrev är inte sparad än. Tryck Spara för att behålla den.",
+        "typedKeyFailed": "Den sparade nyckeln är inte ändrad.",
+        "typedUrlPassed": "Adressen du skrev är inte sparad än. Tryck Spara för att behålla den.",
+        "typedUrlFailed": "Den sparade adressen är inte ändrad.",
+        "emptyUrl": "Fältet för plugin-adressen är tomt, så den sparade adressen testades.",
+        "savedKeyWithheld": "Den sparade API-nyckeln skickas bara till den sparade adressen, så ingen nyckel skickades. Skriv nyckeln i fältet för API-nyckel för att testa adressen med den.",
+        "unsavedRemap": "Sökvägsomskrivningen du skrev är inte sparad, så den sparade testades."
+      },
+      "form": {
+        "unsaved": "Du har osparade ändringar. Inget här sparas förrän du trycker Spara.",
+        "keyNeedsUrl": "Ange en plugin-adress, eller töm det här fältet. En nyckel sparas och testas bara tillsammans med adressen den hör till.",
+        "emptyUrlRemoves": "Sparar du med tom plugin-adress tas den sparade adressen och API-nyckeln bort.",
+        "enterKeyAgain": "Sparar du en ny plugin-adress tas den sparade API-nyckeln bort. Ange nyckeln igen innan du trycker Spara.",
+        "keyNotSent": "API-nyckeln skickades inte.",
+        "keyLost": "Den nya adressen sparades, vilket tog bort den gamla nyckeln. Tryck Spara för att prova den nya nyckeln igen."
       }
     },
     "indexers": {
@@ -1557,7 +1579,13 @@
         "minutes_other": "{{count}} minuter"
       },
       "themeDark": "Mörkt",
-      "themeLight": "Ljust"
+      "themeLight": "Ljust",
+      "googleBooksKeyPlaceholder": "Klistra in en API-nyckel för Google Books",
+      "googleBooksKeyConfigured": "Nyckel är konfigurerad",
+      "googleBooksKeyNotConfigured": "Ingen nyckel är konfigurerad",
+      "googleBooksClearKey": "Rensa API-nyckeln för Google Books",
+      "hardcoverTokenConfigured": "Token är konfigurerad",
+      "hardcoverTokenNotConfigured": "Ingen token är konfigurerad"
     },
     "import": {
       "csvHeading": "CSV med författarnamn",
@@ -1792,6 +1820,11 @@
         "newer": "Nyare",
         "older": "Äldre"
       }
+    },
+    "apiKeys": {
+      "clearFailed": "Det sparade värdet rensades inte.",
+      "candidatePassed": "Token du skrev fungerar men är inte sparad än. Tryck Enter i fältet för att spara den.",
+      "candidateFailed": "Den sparade token är inte ändrad."
     }
   },
   "addToLibrary": {

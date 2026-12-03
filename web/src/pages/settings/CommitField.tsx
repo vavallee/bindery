@@ -8,8 +8,9 @@
 import { useId, type InputHTMLAttributes, type ReactNode, type TextareaHTMLAttributes } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useCommitField, type CommitStatus, type UseCommitFieldOptions } from './useCommitField'
+import type { DraftGuard } from './draftActions'
 
-export function CommitStatusText({ status, multiline = false, kept = false, id, invalidMessage }: { status: CommitStatus; multiline?: boolean; kept?: boolean; id?: string; invalidMessage?: string }) {
+export function CommitStatusText({ status, multiline = false, kept = false, id, invalidMessage, unsavedText }: { status: CommitStatus; multiline?: boolean; kept?: boolean; id?: string; invalidMessage?: string; unsavedText?: string }) {
   const { t } = useTranslation()
   const text =
     status === 'idle'
@@ -24,7 +25,9 @@ export function CommitStatusText({ status, multiline = false, kept = false, id, 
               : t('settings.commit.notSaved', 'Not saved. The previous value is back.')
             : status === 'invalid'
               ? invalidMessage ?? t('settings.commit.invalid', 'Not saved. This value is not valid.')
-              : multiline
+              : unsavedText
+                ? unsavedText
+                : multiline
                 ? t('settings.commit.unsavedMultiline', 'Unsaved. Click away or press Ctrl+Enter to save, Esc to undo.')
                 : t('settings.commit.unsaved', 'Unsaved. Press Enter or click away to save, Esc to undo.')
   const tone = status === 'error' || status === 'invalid' ? 'text-danger' : status === 'dirty' ? 'text-warning' : 'text-fg-muted'
@@ -56,9 +59,11 @@ type CommitProps = Pick<
 }
 
 export function CommitInput({
-  settingKey, name, value, onChange, onRevert, save, validate, saved, wrapperClassName = 'grow basis-48 min-w-0',
+  settingKey, name, value, onChange, onRevert, save, validate, saved, draft, wrapperClassName = 'grow basis-48 min-w-0',
   invalidMessage, suffix, disabled, className, ...rest
 }: CommitProps & {
+  /** The box and its Test and Clear buttons, see draftActions.ts. */
+  draft?: DraftGuard
   /**
    * For a field in a horizontal row: the unit drawn beside the box. Giving one
    * also reserves two lines for the status, so with a fixed width wrapper
@@ -67,17 +72,18 @@ export function CommitInput({
   suffix?: ReactNode
 } & Omit<InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange' | 'onBlur' | 'onKeyDown'>) {
   const statusId = useId()
-  const { bind, status, kept } = useCommitField({ settingKey, name, value, onChange, onRevert, save, validate, saved, disabled, secret: rest.type === 'password' })
+  const { bind, status, kept } = useCommitField({ settingKey, name, value, onChange, onRevert, save, validate, saved, disabled, secret: rest.type === 'password', keepDraft: draft?.keepDraft, leaveRef: draft?.leaveRef })
   const input = (
     <input
       {...rest}
       {...bind}
+      {...draft?.fieldProps}
       disabled={disabled}
       className={className}
       aria-describedby={[rest['aria-describedby'], status !== 'idle' ? statusId : undefined].filter(Boolean).join(' ') || undefined}
     />
   )
-  const statusText = <CommitStatusText status={status} kept={kept} id={statusId} invalidMessage={invalidMessage} />
+  const statusText = <CommitStatusText status={status} kept={kept} id={statusId} invalidMessage={invalidMessage} unsavedText={draft?.hint(value)} />
   return (
     <div className={wrapperClassName}>
       {suffix === undefined ? <>{input}{statusText}</> : (

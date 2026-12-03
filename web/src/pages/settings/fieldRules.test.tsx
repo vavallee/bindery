@@ -147,6 +147,26 @@ describe('absolute paths', () => {
     expect(api.setSetting).not.toHaveBeenCalled()
   })
 
+  it.each([
+    ['calibredb', 'Library path', '/books/library'],
+    ['calibredb', 'Binary path (optional)', '/usr/bin/calibredb'],
+    ['off', 'Ingest folder path', '/books/ingest'],
+  ])('in %s mode, Escape after a refused %s drops the server reason', async (mode, label, value) => {
+    stored({ 'calibre.mode': mode })
+    vi.mocked(api.setSetting).mockRejectedValue(new Error('the server says why'))
+    vi.spyOn(api, 'calibreImportStatus').mockResolvedValue({ running: false } as never)
+    vi.spyOn(api, 'calibreSyncStatus').mockResolvedValue({ running: false } as never)
+    vi.spyOn(api, 'calibreRuns').mockResolvedValue([])
+    vi.spyOn(api, 'testCalibre').mockResolvedValue({} as never)
+    render(<CalibreTab />)
+    const input = await screen.findByLabelText(label)
+    commit(input, value)
+    expect(await screen.findByText('the server says why')).toBeInTheDocument()
+    fireEvent.keyDown(input, { key: 'Escape' })
+    expect(input).toHaveValue('')
+    expect(screen.queryByText('the server says why')).not.toBeInTheDocument()
+  })
+
   it('the add root folder form refuses a relative path', async () => {
     const add = vi.spyOn(api, 'addRootFolder')
     vi.spyOn(api, 'listRootFolders').mockResolvedValue([])
@@ -171,6 +191,17 @@ describe('audiobook file naming', () => {
     commit(field(), '{Title} {Part:2}.{ext}')
     expect(screen.getByTestId('naming-preview-audiobook-file')).toHaveTextContent('Sample Book 01.m4b')
     await waitFor(() => expect(api.setSetting).toHaveBeenCalled())
+  })
+
+  it('drops the server reason when Escape undoes a refused template', async () => {
+    vi.mocked(api.setSetting).mockRejectedValue(new Error('the server says why'))
+    render(<NamingTab />)
+    await waitFor(() => expect(field()).toBeInTheDocument())
+    commit(field(), '{Part}.{ext}')
+    expect(await screen.findByText('the server says why')).toBeInTheDocument()
+    fireEvent.keyDown(field(), { key: 'Escape' })
+    expect(field()).toHaveValue('')
+    expect(screen.queryByText('the server says why')).not.toBeInTheDocument()
   })
 
   it('shows the reason the server gives under the box', async () => {

@@ -1720,12 +1720,27 @@
         "save": "Save failed",
         "importStart": "Import failed to start"
       },
+      "form": {
+        "unsaved": "Unsaved changes. Nothing here is saved until you press Save.",
+        "keyNeedsUrl": "Enter a Plugin URL, or empty this box. A key is only saved or tested with the URL it belongs to.",
+        "emptyUrlRemoves": "Saving with an empty Plugin URL removes the saved URL and its API key.",
+        "enterKeyAgain": "Saving a new Plugin URL removes the saved API key. Enter the key again before you press Save.",
+        "keyNotSent": "The API key was not sent.",
+        "keyLost": "The new URL was saved, which removed the old key. Press Save to try the new key again."
+      },
       "test": {
         "pluginReachable": "✓ Plugin reachable",
         "calibredbReachable": "✓ calibredb reachable",
         "failed": "Test failed",
         "pluginUnreachable": "✗ Could not reach plugin",
         "calibredbUnreachable": "✗ calibredb unreachable",
+        "typedKeyPassed": "The typed key is not saved yet. Press Save to keep it.",
+        "unsavedRemap": "The typed push path remap is not saved, so the saved one was tested.",
+        "typedKeyFailed": "The saved key was not changed.",
+        "typedUrlPassed": "The typed URL is not saved yet. Press Save to keep it.",
+        "typedUrlFailed": "The saved URL was not changed.",
+        "emptyUrl": "The Plugin URL box is empty, so the saved URL was tested.",
+        "savedKeyWithheld": "The saved API key is only sent to the saved URL, so no key was sent. Type the key in the API key box to test this URL with it.",
         "button": "Test connection"
       },
       "intro": "Calibre only knows about books recorded in its <code>metadata.db</code>; a file placed in its library folder is invisible to Calibre and to CWA. There are three ways to hand a book over: register it with Calibre after import (Write integration below), copy it into a CWA ingest folder (the CWA section below), or let CWA or Calibre own the library and feed it from a drop folder (Import Mode External, on the File Naming tab). Neither the write integration nor the CWA mirror runs in External import mode. The <guide>Calibre integration guide</guide> compares them.",
@@ -2283,6 +2298,10 @@
       "apiKeys": "External API Keys",
       "googleBooksKey": "Google Books API Key",
       "googleBooksKeyHiddenPlaceholder": "Saved key is hidden. Enter a new key to replace it.",
+      "googleBooksKeyPlaceholder": "Paste a Google Books API key",
+      "googleBooksKeyConfigured": "Key configured",
+      "googleBooksKeyNotConfigured": "No key configured",
+      "googleBooksClearKey": "Clear Google Books API key",
       "storage": "Storage",
       "storageHint": "Paths Bindery reads from and writes to. The download directories are where your download client leaves finished files: the client decides that, and Bindery only reads there. The library directories are where Bindery moves or copies each import: only Bindery writes there. Set them with the BINDERY_* environment variables shown below, then restart Bindery: it reads them once, at startup.",
       "downloadDir": "Download directory",
@@ -2826,12 +2845,17 @@
       "addFailed": "Failed to add folder"
     },
     "apiKeys": {
-      "hardcoverTestFailed": "Hardcover API test failed"
+      "hardcoverTestFailed": "Hardcover API test failed",
+      "clearFailed": "The saved value was not cleared.",
+      "candidatePassed": "The typed token works but is not saved yet. Press Enter in the box to save it.",
+      "candidateFailed": "The saved token was not changed."
     },
     "pathRemap": {
       "syntaxHint": "Use comma-separated <code>from:to</code> prefix rewrites."
     },
     "commit": {
+      "unsavedGroup": "Unsaved. Press Enter in the box, or move on past it and its buttons, to save. Esc undoes.",
+      "unsavedHeld": "Unsaved. Only Enter in the box saves this text. Esc undoes.",
       "invalidRange": "Not saved. Enter a whole number from {{min}} to {{max}}.",
       "invalidMin": "Not saved. Enter a whole number of {{min}} or more.",
       "invalidInt": "Not saved. Enter a whole number.",
@@ -2848,7 +2872,10 @@
       "saved": "{{name}} saved",
       "set": "{{name}} set to {{value}}",
       "failed": "Couldn't save {{name}}",
-      "genericName": "Setting"
+      "genericName": "Setting",
+      "cleared": "{{name}} cleared",
+      "reset": "{{name}} reset to default",
+      "removed": "{{name}} removed"
     },
     "currentValue": {
       "current": "Current: {{value}}",

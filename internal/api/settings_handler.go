@@ -3,7 +3,10 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"os"
@@ -20,6 +23,7 @@ import (
 	"github.com/vavallee/bindery/internal/db"
 	"github.com/vavallee/bindery/internal/httpsec"
 	"github.com/vavallee/bindery/internal/importer"
+	"github.com/vavallee/bindery/internal/metadata"
 	"github.com/vavallee/bindery/internal/metadata/audnex"
 	"github.com/vavallee/bindery/internal/metadata/hardcover"
 	"github.com/vavallee/bindery/internal/models"
@@ -511,6 +515,9 @@ type SettingsHandler struct {
 	// protectedDirs are Bindery's own data and database folders; an import
 	// source folder may not be, contain or resolve into one (#2168).
 	protectedDirs []string
+	// hardcoverTransport replaces the Hardcover test client's transport in
+	// tests; nil in the running server.
+	hardcoverTransport http.RoundTripper
 }
 
 // WithProtectedDirs names the folders an import source folder must not cover.
@@ -866,6 +873,12 @@ func (h *SettingsHandler) Set(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	value := normalizeSettingValue(key, req.Value)
+	// "Bearer" or a pair of quotes normalises to nothing. Storing that would
+	// wipe the saved token; only an empty value clears it.
+	if key == SettingHardcoverAPIToken && value == "" && strings.TrimSpace(req.Value) != "" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": errNoTokenInValue})
+		return
+	}
 	if err := validateSettingValue(key, value); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 		return
@@ -884,6 +897,14 @@ func (h *SettingsHandler) Set(w http.ResponseWriter, r *http.Request) {
 	if err := h.settings.Set(r.Context(), key, value); err != nil {
 		writeServerError(w, r, err)
 		return
+	}
+	// Clearing the Google Books key removes the old spelling too, or the
+	// credential the user removed would stay in the database.
+	if key == SettingGoogleBooksAPIKey && value == "" {
+		if err := h.settings.Delete(r.Context(), LegacySettingGoogleBooksAPIKey); err != nil {
+			writeServerError(w, r, err)
+			return
+		}
 	}
 	appliedLive := h.runChangeHook(r.Context(), key)
 	if isSecretSetting(key) {
@@ -1024,9 +1045,57 @@ type HardcoverTestResponse struct {
 	Error            string `json:"error,omitempty"`
 }
 
+// errNoTokenInValue refuses a non blank value with no token left in it.
+const errNoTokenInValue = "that text holds no Hardcover token"
+
+// maxTestCredentialBody bounds the optional candidate credential a test
+// request may carry.
+const maxTestCredentialBody = 8 << 10
+
+// decodeTestBody reads the optional JSON body of a connection test. No body at
+// all is the plain "test what is saved" request.
+func decodeTestBody(w http.ResponseWriter, r *http.Request, into any) bool {
+	if r.Body == nil {
+		return true
+	}
+	err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxTestCredentialBody)).Decode(into)
+	if err != nil && !errors.Is(err, io.EOF) {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid request body"})
+		return false
+	}
+	return true
+}
+
+// TestHardcover probes Hardcover with the saved token, or with the token in the
+// optional body ({"token": "..."}). A candidate token is tried without being
+// stored, logged or echoed, and without the shared hold store, so a bad one
+// records no pause and the saved token keeps working.
 func (h *SettingsHandler) TestHardcover(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Token string `json:"token"`
+	}
+	if !decodeTestBody(w, r, &req) {
+		return
+	}
 	token := GetHardcoverAPIToken(r.Context(), h.settings)
 	result := HardcoverTestResponse{TokenConfigured: token != ""}
+	candidate := hardcover.NormalizeAPIToken(req.Token)
+	// Falling back to the saved token here would report the typed text as
+	// working.
+	if candidate == "" && strings.TrimSpace(req.Token) != "" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": errNoTokenInValue})
+		return
+	}
+	if candidate == hardcover.NormalizeAPIToken(token) {
+		candidate = ""
+	}
+	if candidate != "" {
+		if err := validateSettingValue(SettingHardcoverAPIToken, candidate); err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+			return
+		}
+		token = candidate
+	}
 	if token == "" {
 		result.Error = "Hardcover API token is not configured"
 		writeJSON(w, http.StatusOK, result)
@@ -1040,10 +1109,34 @@ func (h *SettingsHandler) TestHardcover(w http.ResponseWriter, r *http.Request) 
 	// hold still answers without a request.
 	ctx = hardcover.WithRejectedTokenProbe(ctx)
 
-	client := hardcover.New().WithDailyQuota(h.dailyQuota).WithToken(token)
+	client := hardcover.New().WithToken(token)
+	if h.hardcoverTransport != nil {
+		client = client.WithTransport(h.hardcoverTransport)
+	}
+	if candidate == "" {
+		client = client.WithDailyQuota(h.dailyQuota)
+	}
+	// An upstream error body must not hand a candidate token back.
+	// A refused candidate also pauses nothing, so it gets Hardcover's answer
+	// without the "requests are paused" sentence a refused saved token carries.
+	redact := func(err error) string {
+		if candidate == "" {
+			return err.Error()
+		}
+		msg := err.Error()
+		var rejected *metadata.TokenRejectedError
+		if candidate != GetHardcoverAPIToken(r.Context(), h.settings) && errors.As(err, &rejected) {
+			if rejected.Cause != nil {
+				msg = rejected.Cause.Error()
+			} else {
+				msg = "Hardcover rejected the API token"
+			}
+		}
+		return strings.ReplaceAll(msg, candidate, "[redacted]")
+	}
 	series, err := client.SearchSeries(ctx, "Dune", 3)
 	if err != nil {
-		result.Error = err.Error()
+		result.Error = redact(err)
 		writeJSON(w, http.StatusOK, result)
 		return
 	}
@@ -1058,7 +1151,7 @@ func (h *SettingsHandler) TestHardcover(w http.ResponseWriter, r *http.Request) 
 	result.SampleTitle = series[0].Title
 	catalog, err := client.GetSeriesCatalog(ctx, series[0].ForeignID)
 	if err != nil {
-		result.Error = err.Error()
+		result.Error = redact(err)
 		writeJSON(w, http.StatusOK, result)
 		return
 	}
@@ -1068,11 +1161,43 @@ func (h *SettingsHandler) TestHardcover(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
+	if candidate != "" {
+		// Hardcover accepted it, so a pause left from an earlier rejection of
+		// this same token is stale; saving it must not start out paused.
+		if err := h.dailyQuota.ForgetRejection(r.Context(), candidate); err != nil {
+			slog.Warn("clear Hardcover rejected token hold", "error", err)
+		}
+	}
 	result.CatalogOK = true
 	result.CatalogBookCount = len(catalog.Books)
 	result.OK = true
 	result.Message = fmt.Sprintf("Found %d series; catalog %q has %d books", result.SearchResults, catalog.Title, len(catalog.Books))
 	writeJSON(w, http.StatusOK, result)
+}
+
+// validateCalibrePluginURL is the rule for a plugin URL, whether it is being
+// saved or only tried by Test connection. Empty is valid: it clears the setting.
+func validateCalibrePluginURL(value string) error {
+	if value == "" {
+		return nil
+	}
+	u, err := url.Parse(value)
+	if err != nil {
+		return fmt.Errorf("plugin_url %q: %w", value, err)
+	}
+	if u.Scheme != "http" && u.Scheme != "https" {
+		return fmt.Errorf("plugin_url %q must use http or https scheme", value)
+	}
+	if u.Host == "" {
+		return fmt.Errorf("plugin_url %q is missing a host", value)
+	}
+	// Block link-local and cloud-metadata so the Calibre plugin URL can't
+	// be used as an admin-only SSRF foot-gun (mirrors ABS / Grimmory /
+	// indexer / prowlarr / downloadclient validation).
+	if err := httpsec.ValidateOutboundURL(value, httpsec.PolicyService); err != nil {
+		return fmt.Errorf("plugin_url %q: %w", value, err)
+	}
+	return nil
 }
 
 // validateSettingValue enforces per-key invariants on writes. We run this
@@ -1332,25 +1457,7 @@ func validateSettingValue(key, value string) error {
 			return fmt.Errorf("push_path_remap: %w", err)
 		}
 	case SettingCalibrePluginURL:
-		if value == "" {
-			return nil
-		}
-		u, err := url.Parse(value)
-		if err != nil {
-			return fmt.Errorf("plugin_url %q: %w", value, err)
-		}
-		if u.Scheme != "http" && u.Scheme != "https" {
-			return fmt.Errorf("plugin_url %q must use http or https scheme", value)
-		}
-		if u.Host == "" {
-			return fmt.Errorf("plugin_url %q is missing a host", value)
-		}
-		// Block link-local and cloud-metadata so the Calibre plugin URL can't
-		// be used as an admin-only SSRF foot-gun (mirrors ABS / Grimmory /
-		// indexer / prowlarr / downloadclient validation).
-		if err := httpsec.ValidateOutboundURL(value, httpsec.PolicyService); err != nil {
-			return fmt.Errorf("plugin_url %q: %w", value, err)
-		}
+		return validateCalibrePluginURL(value)
 	case SettingABSBaseURL:
 		if value == "" {
 			return nil

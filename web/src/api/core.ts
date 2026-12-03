@@ -68,10 +68,13 @@ export class ApiError extends Error {
     // Some endpoints report failures under `message` instead of `error`
     // (e.g. POST /grimmory/test) — without this fallback the user sees the
     // bare HTTP status text ("Bad Gateway") instead of the diagnostic (#1431).
-    super(body.error || body.message || fallback)
+    // The message is never empty: statusText is always '' over HTTP/2 and 3, so
+    // a proxy's HTML error page would otherwise leave nothing, and callers that
+    // test the message for truth would take the failure for a success.
+    super(body?.error || body?.message || fallback || `HTTP ${status}`)
     this.name = 'ApiError'
     this.status = status
-    this.body = body
+    this.body = body ?? {}
   }
 }
 
