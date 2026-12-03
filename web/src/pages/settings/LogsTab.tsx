@@ -6,6 +6,7 @@ import { useConfirmDialog } from '../../components/useConfirmDialog'
 import { api, LogEntry, LogQuery } from '../../api/client'
 import { formatBytesZero } from '../../util/format'
 import { CommitInput } from './CommitField'
+import { isIntInRange } from './fieldRules'
 import FieldValue from './FieldValue'
 import { fieldValueId } from './fieldValueId'
 import Toggle from './Toggle'
@@ -13,6 +14,10 @@ import { usePolling } from '../../components/usePolling'
 import { BELOW_SM, useMediaQuery } from '../../components/useMediaQuery'
 import { primaryFill } from '../../components/buttons'
 import { errorText } from '../../util/errorText'
+
+// The bounds of the log.retention_days descriptor in settings_registry.go.
+const RETENTION_MIN = 1
+const RETENTION_MAX = 365
 
 // <input type="datetime-local"> produces "2026-08-12T14:03" — no zone, which
 // the API's RFC3339 parse rejects, so the range was silently ignored. The
@@ -57,6 +62,7 @@ export default function LogsTab() {
   const logBottomRef = useRef<HTMLDivElement>(null)
   const [settings, setSettings] = useState<Record<string, string>>({})
   const [backups, setBackups] = useState<Array<{ name: string; size: number; modTime: string }>>([])
+  const [storedRetention, setStoredRetention] = useState('')
   const [creatingBackup, setCreatingBackup] = useState(false)
   const [deletingBackup, setDeletingBackup] = useState<string | null>(null)
   const [backupLabel, setBackupLabel] = useState('')
@@ -92,7 +98,12 @@ export default function LogsTab() {
 
   // Throws on failure: the retention field toasts and puts the old value back
   // (#4074).
-  const saveRetention = (value: string) => api.setSetting('log.retention_days', value)
+  const saveRetention = async (value: string) => {
+    await api.setSetting('log.retention_days', value)
+    setStoredRetention(value)
+  }
+  // A value saved before the range was enforced is shown as it is, with a note.
+  const retentionOutOfRange = storedRetention !== '' && !isIntInRange(storedRetention, RETENTION_MIN, RETENTION_MAX)
 
   const handleBackup = async () => {
     setCreatingBackup(true)
@@ -132,6 +143,7 @@ export default function LogsTab() {
       const map: Record<string, string> = {}
       list.forEach(s => { map[s.key] = s.value })
       setSettings(map)
+      setStoredRetention(map['log.retention_days'] ?? '')
     }).catch(console.error)
     api.listBackups().then(setBackups).catch(console.error)
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
@@ -386,24 +398,28 @@ export default function LogsTab() {
               <label htmlFor={`${fid}-retention`} className="block text-sm font-medium text-slate-800 dark:text-zinc-200">{t('settings.general.logRetentionLabel')}</label>
               <p className="text-xs text-fg-muted mt-0.5">{t('settings.general.logRetentionHint')}</p>
             </div>
-            <div className="flex items-center gap-2 flex-shrink-0">
-              <CommitInput
-                id={`${fid}-retention`}
-                type="number"
-                min={1}
-                max={365}
-                settingKey="log.retention_days"
-                name={t('settings.general.logRetentionLabel')}
-                value={settings['log.retention_days'] ?? '14'}
-                onChange={v => setSettings(s => ({ ...s, 'log.retention_days': v }))}
-                save={saveRetention}
-                validate={v => /^\d+$/.test(v.trim()) && Number(v) >= 1 && Number(v) <= 365}
-                wrapperClassName="shrink-0 max-w-[14rem]"
-                className="w-20 bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded px-2 py-1 text-sm text-right"
-              />
-              <span className="text-sm text-fg-muted">{t('settings.general.days')}</span>
-            </div>
+            <CommitInput
+              id={`${fid}-retention`}
+              type="number"
+              min={1}
+              max={365}
+              settingKey="log.retention_days"
+              name={t('settings.general.logRetentionLabel')}
+              value={settings['log.retention_days'] ?? '14'}
+              onChange={v => setSettings(s => ({ ...s, 'log.retention_days': v }))}
+              save={saveRetention}
+              validate={v => isIntInRange(v, RETENTION_MIN, RETENTION_MAX)}
+              invalidMessage={t('settings.commit.invalidRange', { min: RETENTION_MIN, max: RETENTION_MAX })}
+              suffix={<span className="text-sm text-fg-muted">{t('settings.general.days')}</span>}
+              wrapperClassName="w-56 shrink-0 sm:text-right"
+              className="w-20 bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded px-2 py-1 text-sm text-right"
+            />
           </div>
+          {retentionOutOfRange && (
+            <p className="text-xs text-warning mt-1">
+              {t('settings.commit.storedOutOfRange', { value: storedRetention, min: RETENTION_MIN, max: RETENTION_MAX })}
+            </p>
+          )}
         </div>
       </section>
 
