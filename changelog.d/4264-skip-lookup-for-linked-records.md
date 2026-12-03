@@ -1,0 +1,2 @@
+### Fixed
+- **BookOrbit and Audiobookshelf re-imports no longer look up finished items again** (#4264). A re-run skips the Hardcover lookup for an author or book that is already linked to the primary metadata provider, so a library too big for one day's quota spends the next day's quota on new items instead of the ones it already did. Send `"full": true` with the import request to look everything up again (the BookOrbit import now accepts it too).

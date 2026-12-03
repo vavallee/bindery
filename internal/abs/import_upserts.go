@@ -392,6 +392,13 @@ func (i *Importer) enrichAuthor(ctx context.Context, cfg ImportConfig, item Norm
 	if i.meta == nil || author == nil || len(item.Authors) == 0 {
 		return metadataMergeResult{}, nil
 	}
+	// An author already linked to the primary provider has nothing to be
+	// linked, and the lookup below spends an upstream request to find that out
+	// again. A re-run of a large import would pay that for every author it had
+	// finished before the quota ran out (#4264). cfg.Full runs it anyway.
+	if !cfg.Full && i.authorLinkedToPrimary(author) {
+		return metadataMergeResult{}, nil
+	}
 
 	full, ambiguous, err := i.lookupUpstreamAuthor(ctx, item.Authors[0].Name)
 	if err != nil {
@@ -643,6 +650,27 @@ func bookWantsProviderIdentity(book *models.Book) bool {
 		provider == "calibre"
 }
 
+// authorLinkedToPrimary reports whether author already has the identity the
+// configured primary metadata provider gave it. A lookup would find that same
+// record again. An author on another provider still goes through it, since it
+// can pick up the primary's identifier or relink.
+func (i *Importer) authorLinkedToPrimary(author *models.Author) bool {
+	if i.meta == nil || author == nil || models.CanReplaceAuthorIdentity(author) {
+		return false
+	}
+	primary := i.meta.PrimaryProviderName()
+	return primary != "" && models.AuthorProviderFromForeignID(author.ForeignID) == primary
+}
+
+// bookLinkedToPrimary is authorLinkedToPrimary for a book.
+func (i *Importer) bookLinkedToPrimary(book *models.Book) bool {
+	if i.meta == nil || book == nil || bookWantsProviderIdentity(book) {
+		return false
+	}
+	primary := i.meta.PrimaryProviderName()
+	return primary != "" && models.BookProviderFromForeignID(book.ForeignID) == primary
+}
+
 func (i *Importer) enrichBook(ctx context.Context, cfg ImportConfig, item NormalizedLibraryItem, author *models.Author, book *models.Book) (metadataMergeResult, error) {
 	if i.meta == nil || book == nil {
 		return metadataMergeResult{}, nil
@@ -653,6 +681,11 @@ func (i *Importer) enrichBook(ctx context.Context, cfg ImportConfig, item Normal
 	// finds. Re-bind does that when the user wants it.
 	if models.IsManualForeignID(book.ForeignID) || strings.EqualFold(strings.TrimSpace(book.MetadataProvider), models.ManualMetadataProvider) {
 		slog.Debug("abs import: book was added by hand, left on its own identity", "title", item.Title, "bookId", book.ID)
+		return metadataMergeResult{}, nil
+	}
+	// As for authors: a book already linked to the primary provider is not
+	// looked up again on a re-run (#4264). cfg.Full runs the lookup anyway.
+	if !cfg.Full && i.bookLinkedToPrimary(book) {
 		return metadataMergeResult{}, nil
 	}
 

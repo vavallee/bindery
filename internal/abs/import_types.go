@@ -61,7 +61,8 @@ type ImportConfig struct {
 	Enabled    bool
 	DryRun     bool
 	// Full forces every item through the Hardcover series match again,
-	// ignoring recorded outcomes (#2173).
+	// ignoring recorded outcomes (#2173), and looks up authors and books that
+	// already have a provider identity again (#4264).
 	Full bool
 }
 
