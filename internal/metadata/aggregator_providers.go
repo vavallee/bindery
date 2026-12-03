@@ -7,6 +7,7 @@ import (
 	"net"
 	"strings"
 
+	"github.com/vavallee/bindery/internal/metadata/providererr"
 	"github.com/vavallee/bindery/internal/models"
 )
 
@@ -172,7 +173,7 @@ const (
 // include a request URL or the provider's own words.
 func FailureReason(err error) string {
 	var rejected *TokenRejectedError
-	if errors.As(err, &rejected) {
+	if errors.As(err, &rejected) || errors.Is(err, providererr.ErrKeyRejected) {
 		return FailureTokenRejected
 	}
 	var daily *DailyQuotaError

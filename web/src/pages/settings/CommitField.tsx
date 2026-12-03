@@ -5,11 +5,12 @@
 // or Not saved. The toast carries the announcement, so the line is not a live
 // region.
 
-import { useId, type InputHTMLAttributes, type TextareaHTMLAttributes } from 'react'
+import { useId, type InputHTMLAttributes, type ReactNode, type TextareaHTMLAttributes } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useCommitField, type CommitStatus, type UseCommitFieldOptions } from './useCommitField'
+import type { DraftGuard } from './draftActions'
 
-export function CommitStatusText({ status, multiline = false, kept = false, id }: { status: CommitStatus; multiline?: boolean; kept?: boolean; id?: string }) {
+export function CommitStatusText({ status, multiline = false, kept = false, id, invalidMessage, unsavedText }: { status: CommitStatus; multiline?: boolean; kept?: boolean; id?: string; invalidMessage?: string; unsavedText?: string }) {
   const { t } = useTranslation()
   const text =
     status === 'idle'
@@ -23,8 +24,10 @@ export function CommitStatusText({ status, multiline = false, kept = false, id }
               ? t('settings.commit.notSavedKept', 'Not saved. Your text is still here, press Enter to try again.')
               : t('settings.commit.notSaved', 'Not saved. The previous value is back.')
             : status === 'invalid'
-              ? t('settings.commit.invalid', 'Not saved. This value is not valid.')
-              : multiline
+              ? invalidMessage ?? t('settings.commit.invalid', 'Not saved. This value is not valid.')
+              : unsavedText
+                ? unsavedText
+                : multiline
                 ? t('settings.commit.unsavedMultiline', 'Unsaved. Click away or press Ctrl+Enter to save, Esc to undo.')
                 : t('settings.commit.unsaved', 'Unsaved. Press Enter or click away to save, Esc to undo.')
   const tone = status === 'error' || status === 'invalid' ? 'text-danger' : status === 'dirty' ? 'text-warning' : 'text-fg-muted'
@@ -49,31 +52,53 @@ export function CommitStatusText({ status, multiline = false, kept = false, id }
 type CommitProps = Pick<
   UseCommitFieldOptions,
   'settingKey' | 'name' | 'value' | 'onChange' | 'onRevert' | 'save' | 'validate' | 'saved'
-> & { wrapperClassName?: string }
+> & {
+  wrapperClassName?: string
+  /** Says what a value that fails validate should look like. */
+  invalidMessage?: string
+}
 
 export function CommitInput({
-  settingKey, name, value, onChange, onRevert, save, validate, saved, wrapperClassName = 'grow basis-48 min-w-0',
-  disabled, className, ...rest
-}: CommitProps & Omit<InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange' | 'onBlur' | 'onKeyDown'>) {
+  settingKey, name, value, onChange, onRevert, save, validate, saved, draft, wrapperClassName = 'grow basis-48 min-w-0',
+  invalidMessage, suffix, disabled, className, ...rest
+}: CommitProps & {
+  /** The box and its Test and Clear buttons, see draftActions.ts. */
+  draft?: DraftGuard
+  /**
+   * For a field in a horizontal row: the unit drawn beside the box. Giving one
+   * also reserves two lines for the status, so with a fixed width wrapper
+   * nothing in the row moves when the status appears.
+   */
+  suffix?: ReactNode
+} & Omit<InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange' | 'onBlur' | 'onKeyDown'>) {
   const statusId = useId()
-  const { bind, status, kept } = useCommitField({ settingKey, name, value, onChange, onRevert, save, validate, saved, disabled, secret: rest.type === 'password' })
+  const { bind, status, kept } = useCommitField({ settingKey, name, value, onChange, onRevert, save, validate, saved, disabled, secret: rest.type === 'password', keepDraft: draft?.keepDraft, leaveRef: draft?.leaveRef })
+  const input = (
+    <input
+      {...rest}
+      {...bind}
+      {...draft?.fieldProps}
+      disabled={disabled}
+      className={className}
+      aria-describedby={[rest['aria-describedby'], status !== 'idle' ? statusId : undefined].filter(Boolean).join(' ') || undefined}
+    />
+  )
+  const statusText = <CommitStatusText status={status} kept={kept} id={statusId} invalidMessage={invalidMessage} unsavedText={draft?.hint(value)} />
   return (
     <div className={wrapperClassName}>
-      <input
-        {...rest}
-        {...bind}
-        disabled={disabled}
-        className={className}
-        aria-describedby={[rest['aria-describedby'], status !== 'idle' ? statusId : undefined].filter(Boolean).join(' ') || undefined}
-      />
-      <CommitStatusText status={status} kept={kept} id={statusId} />
+      {suffix === undefined ? <>{input}{statusText}</> : (
+        <>
+          <div className="flex items-center gap-2 sm:justify-end">{input}{suffix}</div>
+          <div data-testid="commit-status-slot" className="min-h-9">{statusText}</div>
+        </>
+      )}
     </div>
   )
 }
 
 export function CommitTextarea({
   settingKey, name, value, onChange, onRevert, save, validate, saved, wrapperClassName = 'grow basis-48 min-w-0',
-  disabled, className, ...rest
+  invalidMessage, disabled, className, ...rest
 }: CommitProps & Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, 'value' | 'onChange' | 'onBlur' | 'onKeyDown'>) {
   const statusId = useId()
   const { bind, status, kept } = useCommitField({ settingKey, name, value, onChange, onRevert, save, validate, saved, multiline: true, disabled })
@@ -86,7 +111,7 @@ export function CommitTextarea({
         className={className}
         aria-describedby={[rest['aria-describedby'], status !== 'idle' ? statusId : undefined].filter(Boolean).join(' ') || undefined}
       />
-      <CommitStatusText status={status} multiline kept={kept} id={statusId} />
+      <CommitStatusText status={status} multiline kept={kept} id={statusId} invalidMessage={invalidMessage} />
     </div>
   )
 }

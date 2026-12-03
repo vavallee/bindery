@@ -39,14 +39,16 @@ describe('NamingTemplateField save confirmation', () => {
     expect(await screen.findByTestId('settings-toast')).toBeInTheDocument()
   })
 
-  it('shows an error rather than a false confirmation when the save fails, and restores the template', async () => {
+  it('shows an error rather than a false confirmation when the save fails, and keeps the typed template', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
     render(<Harness save={() => Promise.reject(new Error('server said no'))} />)
 
     fireEvent.change(input(), { target: { value: '{Title}.{ext}' } })
     fireEvent.blur(input())
     expect(await screen.findByRole('alert')).toBeInTheDocument()
-    await waitFor(() => expect(input()).toHaveValue('{Author}/{Title}.{ext}'))
+    expect(input()).toHaveValue('{Title}.{ext}')
+    fireEvent.keyDown(input(), { key: 'Escape' })
+    expect(input()).toHaveValue('{Author}/{Title}.{ext}')
   })
 
   // An invalid template is never sent, so an unsaved change cannot be mistaken
