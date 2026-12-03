@@ -68,7 +68,8 @@ export default function CalibreTab() {
       onSaved?.(res)
       return null
     } catch (err) {
-      return errorText(err, t('settings.calibre.errors.save', 'Save failed'))
+      const fallback = t('settings.calibre.errors.save', 'Save failed')
+      return errorText(err, fallback) || fallback
     }
   }
 
@@ -107,6 +108,9 @@ function CalibreSection({
   // Set when calibredb mode is on and there is no calibredb where Bindery
   // runs, as on the official image (#1940). Holds the server's reason.
   const [calibredbMissing, setCalibredbMissing] = useState<string | null>(null)
+  // Whether a plugin API key is saved. The key is never sent to the browser,
+  // so /system/status says. null is unknown, which still warns.
+  const [keySaved, setKeySaved] = useState<boolean | null>(null)
   // Recent imports + rollback (issue #643).
   const [runs, setRuns] = useState<CalibreImportRun[]>([])
   const [rollbackRun, setRollbackRun] = useState<CalibreImportRun | null>(null)
@@ -122,7 +126,7 @@ function CalibreSection({
       setSaveError(e => (e?.key === key ? null : e))
       setTestResult(null)
       const err = await saveSetting(key, onSaved, value)
-      if (err) {
+      if (err !== null) {
         setSaveError({ key, msg: err })
         throw new Error(err)
       }
@@ -209,6 +213,18 @@ function CalibreSection({
       .catch(() => { if (!cancelled) setBridgeReachable(false) })
     return () => { cancelled = true }
   }, [mode, pulling, savedURL, savedKeyRevision])
+
+  useEffect(() => {
+    if (mode !== 'plugin') return
+    const load = async () => {
+      try {
+        const configured = (await api.status())?.calibrePluginKeyConfigured
+        // A save made meanwhile knows better than this answer.
+        if (configured !== undefined) setKeySaved(current => current ?? configured)
+      } catch { /* unknown: keep warning */ }
+    }
+    void load()
+  }, [mode])
 
   // calibredb mode on a Bindery with no calibredb saves and then drops every
   // import without a word (#1940), so check whenever the tab shows that mode,
@@ -310,11 +326,12 @@ function CalibreSection({
   const remapDirty = !pulling && bridge.remap !== null && bridge.remap !== savedRemap
   const dirty = urlDirty || keyDirty || remapDirty
   // A key belongs to a URL, so it is never saved without one.
-  const keyWithoutURL = !pulling && keyDirty && urlValue.trim() === ''
+  const keyWithoutURL = mode === 'plugin' && !pulling && keyDirty && urlValue.trim() === ''
   const urlMoves = urlDirty && !sameServiceURL(savedURL, urlValue)
 
   const runTest = async () => {
-    if (testing || savingRef.current) return
+    // A typed key with an emptied URL box must not go to the saved URL.
+    if (testing || savingRef.current || keyWithoutURL) return
     setTesting(true)
     if (pendingSaves.current) await pendingSaves.current
     setTestResult(null)
@@ -390,12 +407,12 @@ function CalibreSection({
     for (const step of steps) {
       const value = step.value
       if (value === null) continue
-      let error = ''
+      let error: string | null = null
       await autoSave(step.key, async () => {
-        error = await saveSetting(step.key, undefined, value) ?? ''
-        if (error) throw new Error(error)
+        error = await saveSetting(step.key, undefined, value)
+        if (error !== null) throw new Error(error)
       }, { name: step.name })
-      if (error) {
+      if (error !== null) {
         const after = step.key === 'calibre.plugin_url' && keyDirty
           ? t('settings.calibre.form.keyNotSent', 'The API key was not sent.')
           : step.key === 'calibre.plugin_api_key' && moved
@@ -404,8 +421,15 @@ function CalibreSection({
         setSaveError({ key: step.key, msg: [error, after].filter(Boolean).join(' ') })
         break
       }
-      if (step.key === 'calibre.plugin_url') moved = urlMoves
-      if (step.key === 'calibre.plugin_api_key') setSavedKeyRevision(n => n + 1)
+      // A moved URL takes the saved key with it, if there was one.
+      if (step.key === 'calibre.plugin_url' && urlMoves) {
+        moved = keySaved !== false
+        setKeySaved(false)
+      }
+      if (step.key === 'calibre.plugin_api_key') {
+        setKeySaved(true)
+        setSavedKeyRevision(n => n + 1)
+      }
       else setSettings(current => ({ ...current, [step.key]: value }))
       setBridge(current => ({ ...current, [step.field]: step.field === 'key' ? '' : null }))
     }
@@ -420,6 +444,8 @@ function CalibreSection({
   }
 
   const setMode = async (next: 'off' | 'calibredb' | 'plugin') => {
+    // Typed connection fields belong to the form they were typed into.
+    setBridge({ url: null, key: '', remap: null })
     setSaveError(null)
     setSettings(s => ({ ...s, 'calibre.mode': next }))
     setCalibredbMissing(null)
@@ -438,6 +464,8 @@ function CalibreSection({
   }
 
   const setTransport = async (next: 'push' | 'pull') => {
+    // A key typed for one transport must not be saved under the other.
+    setBridge({ url: null, key: '', remap: null })
     setTestResult(null)
     setSaveError(null)
     setSettings(s => ({ ...s, 'calibre.plugin_transport': next }))
@@ -614,10 +642,10 @@ function CalibreSection({
                 />
               </div>
               {keyWithoutURL ? (
-                <p role="alert" className="text-xs text-danger mt-1">{t('settings.calibre.form.keyNeedsUrl', 'Enter a Plugin URL, or empty this box. A key is only saved with the URL it belongs to.')}</p>
-              ) : urlDirty && urlValue.trim() === '' ? (
+                <p role="alert" className="text-xs text-danger mt-1">{t('settings.calibre.form.keyNeedsUrl', 'Enter a Plugin URL, or empty this box. A key is only saved or tested with the URL it belongs to.')}</p>
+              ) : keySaved !== false && urlDirty && urlValue.trim() === '' ? (
                 <p className="text-xs text-warning mt-1">{t('settings.calibre.form.emptyUrlRemoves', 'Saving with an empty Plugin URL removes the saved URL and its API key.')}</p>
-              ) : urlMoves && !keyDirty ? (
+              ) : keySaved !== false && urlMoves && !keyDirty ? (
                 <p className="text-xs text-warning mt-1">{t('settings.calibre.form.enterKeyAgain', 'Saving a new Plugin URL removes the saved API key. Enter the key again before you press Save.')}</p>
               ) : null}
               {saveError?.key === 'calibre.plugin_api_key' && (
@@ -680,7 +708,7 @@ function CalibreSection({
               <button
                 type="button"
                 onClick={runTest}
-                disabled={testing || saving}
+                disabled={testing || saving || keyWithoutURL}
                 className={`px-4 py-2 ${slateFill} rounded text-sm font-medium disabled:opacity-50`}
               >
                 {testing ? t('common.testing', 'Testing…') : t('settings.calibre.test.button', 'Test connection')}

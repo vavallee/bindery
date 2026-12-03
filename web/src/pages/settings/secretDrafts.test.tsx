@@ -424,6 +424,68 @@ describe('Calibre Bridge connection form', () => {
     expect(puts).toEqual([])
   })
 
+  it('will not send a typed key to the saved URL when the URL box is emptied', async () => {
+    const f = await open()
+    await typeURL(f, '')
+    await f.user.type(f.key, 'new-key')
+    expect(f.test).toBeDisabled()
+    await f.user.click(f.test)
+    await settle()
+    expect(api.testCalibre).not.toHaveBeenCalled()
+  })
+
+  it('treats a failure with no message as a failure', async () => {
+    vi.mocked(api.setSetting).mockImplementation(async (key, value) => {
+      puts.push(`${key}=${value}`)
+      throw new Error('')
+    })
+    const f = await open()
+    await typeAll(f)
+    await f.user.click(f.save)
+    await settle()
+    expect(puts).toEqual([URL_PUT])
+    expect(screen.getByText('Save failed The API key was not sent.')).toBeInTheDocument()
+    expect(f.key).toHaveValue('new-key')
+  })
+
+  it.each([
+    ['the transport', [/transport\.pull/, /transport\.push/]],
+    ['the mode', [/calibredb CLI/, /Calibre Bridge plugin/]],
+  ])('drops what was typed when %s changes', async (_, away) => {
+    const f = await open()
+    await typeAll(f)
+    vi.mocked(api.setSetting).mockImplementation(async (key, value) => { puts.push(`${key}=${value}`); return undefined as never })
+    // There and back, so the same boxes are on screen again.
+    for (const name of away) {
+      await f.user.click(screen.getByRole('radio', { name }))
+      await settle()
+    }
+    expect(screen.getByPlaceholderText('plugin api key')).toHaveValue('')
+    expect(screen.getByDisplayValue('http://calibre:8099')).toBeInTheDocument()
+    expect(unsaved()).not.toBeInTheDocument()
+    expect(puts.join()).not.toContain('new-key')
+  })
+
+  it('warns about removing a saved key only when one is saved', async () => {
+    vi.mocked(api.status).mockResolvedValue({ calibrePluginKeyConfigured: false } as Awaited<ReturnType<typeof api.status>>)
+    const f = await open()
+    await typeURL(f)
+    expect(screen.queryByText(/removes the saved API key/)).not.toBeInTheDocument()
+    await typeURL(f, '')
+    expect(screen.queryByText(/removes the saved URL and its API key/)).not.toBeInTheDocument()
+  })
+
+  it('does not say an old key was removed when there was none', async () => {
+    vi.mocked(api.status).mockResolvedValue({ calibrePluginKeyConfigured: false } as Awaited<ReturnType<typeof api.status>>)
+    const f = await open()
+    await typeAll(f)
+    await f.user.click(f.save)
+    await reply(true)
+    await reply(false)
+    expect(screen.getByText('refused by server')).toBeInTheDocument()
+    expect(screen.queryByText(/removed the old key/)).not.toBeInTheDocument()
+  })
+
   it('says what saving an empty URL removes, and then sends only that', async () => {
     const f = await open()
     await typeURL(f, '')
@@ -478,12 +540,15 @@ describe('Calibre Bridge connection form', () => {
     expect(puts).toEqual([])
   })
 
-  it('in pull saves only the key, even with a URL typed before the switch', async () => {
+  it('in pull saves only the key typed after the switch', async () => {
     const f = await open()
     await typeAll(f)
     vi.mocked(api.setSetting).mockImplementation(async (key, value) => { puts.push(`${key}=${value}`); return undefined as never })
     await f.user.click(screen.getByRole('radio', { name: /settings\.calibre\.transport\.pull/ }))
     await settle()
+    // The switch dropped what was typed for push.
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
+    await f.user.type(screen.getByPlaceholderText('plugin api key'), 'new-key')
     await f.user.click(screen.getByRole('button', { name: 'Save' }))
     await settle()
     expect(puts).toEqual(['calibre.plugin_transport=pull', KEY_PUT])

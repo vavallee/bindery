@@ -1551,7 +1551,7 @@
       },
       "form": {
         "unsaved": "Du har endringer som ikke er lagret. Ingenting her lagres før du trykker Lagre.",
-        "keyNeedsUrl": "Skriv inn en plugin-adresse, eller tøm dette feltet. En nøkkel lagres bare sammen med adressen den hører til.",
+        "keyNeedsUrl": "Skriv inn en plugin-adresse, eller tøm dette feltet. En nøkkel lagres og testes bare sammen med adressen den hører til.",
         "emptyUrlRemoves": "Lagrer du med tom plugin-adresse, fjernes den lagrede adressen og API-nøkkelen.",
         "enterKeyAgain": "Lagrer du en ny plugin-adresse, fjernes den lagrede API-nøkkelen. Skriv inn nøkkelen på nytt før du trykker Lagre.",
         "keyNotSent": "API-nøkkelen ble ikke sendt.",

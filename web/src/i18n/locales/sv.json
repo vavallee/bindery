@@ -1003,7 +1003,7 @@
       },
       "form": {
         "unsaved": "Du har osparade ändringar. Inget här sparas förrän du trycker Spara.",
-        "keyNeedsUrl": "Ange en plugin-adress, eller töm det här fältet. En nyckel sparas bara tillsammans med adressen den hör till.",
+        "keyNeedsUrl": "Ange en plugin-adress, eller töm det här fältet. En nyckel sparas och testas bara tillsammans med adressen den hör till.",
         "emptyUrlRemoves": "Sparar du med tom plugin-adress tas den sparade adressen och API-nyckeln bort.",
         "enterKeyAgain": "Sparar du en ny plugin-adress tas den sparade API-nyckeln bort. Ange nyckeln igen innan du trycker Spara.",
         "keyNotSent": "API-nyckeln skickades inte.",

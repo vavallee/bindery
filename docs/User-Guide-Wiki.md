@@ -1930,7 +1930,8 @@ Settings follow one rule, and every save tells you the result.
 - **Choices save at once.** A select, a toggle, a radio or a button like the
   Import Mode choices saves the moment you change it.
 - **Text saves when you finish typing.** A folder path, a naming template, an
-  API key, a URL or a list of words has no Save button. It saves when you leave
+  API key, a URL or a list of words has no Save button (the Calibre plugin
+  connection, below, is the exception). It saves when you leave
   the field or press Enter (Ctrl+Enter in a box that takes several lines),
   and only if you changed it and it is valid. Nothing is saved while you type,
   so a half typed path or key is never stored. While the value differs from the
@@ -1953,15 +1954,16 @@ Settings follow one rule, and every save tells you the result.
   until you press **Save** (or Enter in one of the three boxes). Save sends only
   what you changed, one at a time, the URL first, and stops at the first one
   that fails. Saving a new URL removes the saved API key, so enter the key with
-  it. An empty key box keeps the saved key. A key cannot be saved with an empty
-  URL box, and saving an emptied URL removes the saved key too. **Cancel**
-  drops what you typed, and so does leaving the tab, as in the indexer and
+  it. An empty key box keeps the saved key. A key cannot be saved or tested with
+  an empty URL box, and saving an emptied URL removes the saved key too. Esc
+  does nothing in these three boxes: **Cancel** drops what you typed, and so
+  does changing the mode or transport, or leaving the tab, as in the indexer and
   download client forms. **Test connection** tries the typed URL and key without
   storing them. It does not try a typed path remap.
 - **The saved plugin key stays with the saved URL.** Test connection on a
   Plugin URL you have typed but not saved does not send the saved API key
-  there. Type the key in the API key box to test that URL with it, or save the
-  URL first.
+  there. Type the key in the API key box to test that URL with it, then press
+  **Save** to keep both.
 - **Leaving the page.** If you switch tab or page while the cursor is in a field
   you changed, a valid value is saved on the way out. A value that is not valid
   is dropped, and so is a key or token: a half pasted secret is not sent.

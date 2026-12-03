@@ -1722,7 +1722,7 @@
       },
       "form": {
         "unsaved": "Unsaved changes. Nothing here is saved until you press Save.",
-        "keyNeedsUrl": "Enter a Plugin URL, or empty this box. A key is only saved with the URL it belongs to.",
+        "keyNeedsUrl": "Enter a Plugin URL, or empty this box. A key is only saved or tested with the URL it belongs to.",
         "emptyUrlRemoves": "Saving with an empty Plugin URL removes the saved URL and its API key.",
         "enterKeyAgain": "Saving a new Plugin URL removes the saved API key. Enter the key again before you press Save.",
         "keyNotSent": "The API key was not sent.",
