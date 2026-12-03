@@ -7,6 +7,8 @@ import { api, ApiError } from '../api/client'
 import type { Book, Series, SeriesHardcoverLink, SeriesHardcoverSearchResult, SystemStatus } from '../api/client'
 import i18n from '../i18n'
 import { acceptConfirm } from '../test-utils'
+// What GET /series really sends, held to it by series_partly_owned_test.go.
+import partlyOwnedResponse from './__fixtures__/seriesPartlyOwned.json'
 
 vi.mock('../api/client', async importOriginal => {
   const actual = await importOriginal<typeof import('../api/client')>()
@@ -1777,6 +1779,15 @@ describe('SeriesPage filters', () => {
     expect(headings()).toEqual([])
     fireEvent.click(group.getByRole('button', { name: 'Complete' }))
     expect(headings()).toEqual(['Partial Only'])
+  })
+
+  it('shows partly owned and Fill gaps for the response the server sends (#4217)', async () => {
+    renderAt(partlyOwnedResponse as unknown as Series[], enhancedOff)
+    expect(await screen.findByRole('heading', { name: 'Fixture Partly Owned' })).toBeInTheDocument()
+    expect(screen.getByText('1 partly owned')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('heading', { name: 'Fixture Partly Owned' }))
+    expect(await screen.findByRole('button', { name: 'Fill gaps' })).toBeInTheDocument()
+    expect(screen.getByText('Wanted')).toHaveAttribute('title')
   })
 
   it('shows the row hint only for a dual format book that is in the library but not imported (#4217)', async () => {
