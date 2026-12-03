@@ -450,6 +450,10 @@
     "signInWith": "Sign in with {{name}}",
     "orLocal": "or",
     "contactAdmin": "Contact your administrator for access",
+    "ssoUnavailable": "Single sign on is temporarily unavailable.",
+    "ssoStillUnavailable": "The sign in provider could not be reached. Wait a few seconds, then try again.",
+    "ssoTryAgain": "Try again with {{name}}",
+    "providersLoadFailed": "Could not load the sign in options.",
     "hostNotAllowedTitle": "Sign in is required at this address",
     "hostNotAllowed": "Bindery is in {{mode}} mode, which skips sign in only for local addresses. {{host}} is not one of them, as a guard against DNS rebinding. Sign in below, or ask the operator to add {{host}} to BINDERY_ALLOWED_HOSTS and restart Bindery.",
     "hostNotAllowedDocs": "How host names are checked"

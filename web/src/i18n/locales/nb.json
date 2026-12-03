@@ -385,6 +385,10 @@
     "signInWith": "Logg inn med {{name}}",
     "orLocal": "eller",
     "contactAdmin": "Kontakt administratoren din for å få tilgang",
+    "ssoUnavailable": "Innlogging med SSO er midlertidig utilgjengelig.",
+    "ssoStillUnavailable": "Fikk ikke kontakt med SSO-leverandøren. Vent noen sekunder og prøv igjen.",
+    "ssoTryAgain": "Prøv igjen med {{name}}",
+    "providersLoadFailed": "Kunne ikke laste inn innloggingsvalgene.",
     "hostNotAllowedTitle": "Du må logge inn på denne adressen",
     "hostNotAllowed": "Bindery kjører i modusen {{mode}}, som bare hopper over innlogging for lokale adresser. {{host}} er ikke en lokal adresse, så innlogging kreves som vern mot DNS rebinding. Logg inn nedenfor, eller be den som drifter Bindery om å legge til {{host}} i BINDERY_ALLOWED_HOSTS og starte Bindery på nytt.",
     "hostNotAllowedDocs": "Slik kontrolleres vertsnavn"
