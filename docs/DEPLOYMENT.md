@@ -194,6 +194,12 @@ bindery.exe
 
 SmartScreen will warn about the unsigned binary on first launch — choose **More info → Run anyway**. Signed Windows builds are on the roadmap.
 
+Folders and file paths typed into Settings, and new root folders, need a drive
+letter or a UNC share, such as `C:\books` or `\\server\books`. A rooted path
+without one, such as `\books` or `/books`, is no longer accepted there. Values
+already saved keep working, and the environment variables are not checked this
+way.
+
 #### Setting environment variables on Windows
 
 Paths without a drive letter, such as the `/books` default, resolve against whichever drive Bindery started on. Set `BINDERY_LIBRARY_DIR` (and `BINDERY_AUDIOBOOK_DIR` if you keep audiobooks apart) to real folders before your first import. If editing environment variables is a hassle, you can instead add your folders under Settings > Root Folders and pick them as the **Default root folder** and **Default audiobook root folder**; those UI defaults take priority over the env vars. The Windows binary has no default `BINDERY_DOWNLOAD_DIR`. Left unset, Bindery sends no save path with a grab, so the client uses its category or default folder, and the qBittorrent health check only asks that the category's folder exists on this machine. Set it when you want Bindery to check that the client saves where you expect, or to bulk import from that folder.

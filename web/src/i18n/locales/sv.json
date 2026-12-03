@@ -831,6 +831,12 @@
   },
   "settings": {
     "commit": {
+      "invalidRange": "Inte sparat. Ange ett heltal från {{min}} till {{max}}.",
+      "invalidMin": "Inte sparat. Ange ett heltal som är {{min}} eller högre.",
+      "invalidInt": "Inte sparat. Ange ett heltal.",
+      "invalidPath": "Inte sparat. Ange en absolut sökväg, till exempel /books. I Windows anger du en enhetsbeteckning eller UNC-sökväg, till exempel C:\\books eller \\\\server\\books.",
+      "invalidPathLines": "Inte sparat. Varje rad måste vara en absolut sökväg, till exempel /books. I Windows anger du en enhetsbeteckning eller UNC-sökväg, till exempel C:\\books eller \\\\server\\books.",
+      "storedOutOfRange": "Det sparade värdet {{value}} ligger utanför {{min}} till {{max}}. Ange ett nytt.",
       "notSaved": "Det gick inte att spara. Det tidigare värdet är tillbaka.",
       "notSavedKept": "Det gick inte att spara. Din text finns kvar, tryck Enter för att försöka igen.",
       "invalid": "Inte sparat. Värdet är inte giltigt.",
@@ -1275,6 +1281,7 @@
       "saveFail": "Kunde inte spara profilen"
     },
     "rootfolders": {
+      "notAbsolute": "Ange en absolut sökväg, till exempel /books. I Windows anger du en enhetsbeteckning eller UNC-sökväg, till exempel C:\\books eller \\\\server\\books.",
       "heading": "Rotmappar",
       "description": "Rotmappar är bibliotekets mappar på översta nivån dit Bindery flyttar färdiga nedladdningar. Varje författare kan tilldelas en egen rotmapp; författare utan en sådan använder standardsökvägen som angavs vid start.",
       "free": "{{size}} ledigt",
@@ -1310,6 +1317,7 @@
       "deleteBackupTitle": "Ta bort säkerhetskopia"
     },
     "general": {
+      "audiobookFileTemplateNeedsPart": "Inte sparat. Mallen måste innehålla {Part} så att varje spår får ett unikt namn.",
       "desc": {
         "general": "Tema, språk och vem som får logga in.",
         "naming": "Hur importerade böcker namnges och arkiveras, och hur Bindery plockar upp färdiga nedladdningar.",
@@ -1690,6 +1698,7 @@
       "testDiscoveryUnknown": "okänt fel"
     },
     "advanced": {
+      "storedNotAllowed": "Det sparade värdet {{value}} är inte tillåtet. Ange ett nytt värde eller återställ till standard.",
       "title": "Avancerat",
       "intro": "Alla inställningar som Bindery sparar, direkt från dess nyckel/värde-lager. Inställningarna som de flesta behöver har egna flikar; den här sidan är för de ovanliga, och för att se vad en nyckel faktiskt innehåller. Beskrivningarna kommer från servern och är inte översatta.",
       "filterLabel": "Filtrera inställningar",
