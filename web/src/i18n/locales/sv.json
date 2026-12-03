@@ -2135,6 +2135,8 @@
     "excludeFailed": "Det gick inte att ändra exkludering",
     "publishedDate": "Utgiven {{date}}",
     "narratedBy": "Uppläst av {{narrator}}",
+    "openInBookOrbit": "Öppna i BookOrbit",
+    "openInBookOrbitLabel": "Öppna den här boken i BookOrbit (öppnas i en ny flik)",
     "excludedBadge": "Exkluderad",
     "excludedFromSearches": "Exkluderad från sökningar",
     "languageUnknown": "Okänt språk",
