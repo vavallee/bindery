@@ -436,9 +436,9 @@ Bindery caches the IdP's JWKS (public keys) to avoid a round-trip to the identit
 - Token validation is fast and does not hit the IdP per-request.
 - If you rotate IdP signing keys, Bindery will re-fetch on the next cache miss (typically within minutes).
 
-## Provider load status and on-demand recovery
+## Provider load status and recovery
 
-Bindery performs OIDC discovery (`<issuer>/.well-known/openid-configuration`) when providers are loaded — at startup and whenever an admin saves the provider list. If discovery fails for a provider (e.g. the IdP is briefly unreachable while Bindery's pod is starting), the provider is recorded as **failed** instead of being dropped silently. Two consequences:
+Bindery performs OIDC discovery (`<issuer>/.well-known/openid-configuration`) when providers are loaded — at startup, whenever an admin saves the provider list, and again for any provider that failed (see below). If discovery fails for a provider (e.g. the IdP is briefly unreachable while Bindery's pod is starting), the provider is recorded as **failed** instead of being dropped silently. Two consequences:
 
 1. `GET /api/v1/auth/oidc/providers` returns a `status` block per provider:
 
@@ -467,9 +467,15 @@ Bindery performs OIDC discovery (`<issuer>/.well-known/openid-configuration`) wh
     ]
     ```
 
-2. The **first login attempt** for a failed provider triggers an on-demand re-discovery, rate-limited to once per 30 seconds per provider. If discovery now succeeds, the provider transitions to `ok` and the login flow continues normally. If it still fails, the user gets the same `unknown oidc provider` error as before, and the failed entry's `last_error` and `last_attempt` are updated for the admin to inspect.
+2. A failed provider recovers by itself. No restart and no settings save is needed:
 
-The login page only renders **Sign in with X** buttons for providers in `ok` state — failed providers are intentionally hidden so users don't click into a flow that's guaranteed to error.
+    - Bindery retries discovery in the background, 5 seconds after the first failure and then with a delay that doubles up to 2 minutes, until it succeeds.
+    - Reading the provider list (which the login page does) and following a sign in button also start a retry. Neither starts one within 10 seconds of the previous attempt, and only one attempt per provider runs at a time, so these unauthenticated routes cannot be used to hammer the identity provider. The list does not wait for the retry. The sign in button does.
+    - Each discovery attempt gives up after 15 seconds, including the ones at startup.
+
+    `last_error` and `last_attempt` are updated by each attempt for the admin to inspect.
+
+On the login page a provider in `ok` state has a **Sign in with X** button. A failed one is listed under "Single sign on is temporarily unavailable" with a **Try again with X** button. If the identity provider is still unreachable, `GET /api/v1/auth/oidc/<id>/login` redirects back to `/login?sso=unavailable`, which shows a message and carries no error detail. This applies in SSO only mode too: "Contact your administrator for access" appears only when no sign in method is configured at all.
 
 `GET /api/v1/auth/oidc/providers` is public so the login page can draw its buttons, and what it returns depends on who asks. An admin (a session, the API key, or an auth mode that admits the caller as the admin) gets everything shown above. Anyone else gets `id`, `name`, `issuer`, `client_id`, `scopes` and `status.state` only: no `allowed_groups`, and no `last_error` or `last_attempt`, because the error text is a raw lookup or connect failure that can name internal hosts. Read the discovery error from the settings screen, or call the endpoint with the API key.
 
