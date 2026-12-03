@@ -1308,7 +1308,7 @@ POST   /api/v1/backup                             snapshot the SQLite database (
 GET    /api/v1/backup                             list stored backups (admin)
 DELETE /api/v1/backup/{filename}                  delete one backup (admin)
 POST   /api/v1/backup/{filename}/restore          stage a backup for the next restart (admin, X-Confirm-Restore: true)
-GET    /api/v1/system/status                      version, commit, build date, newest published release, image cache size (`imageCacheBytes`) and its ceiling (`imageCacheMaxBytes`, both in bytes as counted on disk; the cache is full when they are close), Hardcover feature state; `hardcoverPausedUntil` while the daily quota holds, `hardcoverTokenRejected` while Hardcover has refused the saved token; `features` lists optional API behaviour an integration can detect (`requestsForUser`)
+GET    /api/v1/system/status                      version, commit, build date, newest published release, image cache size (`imageCacheBytes`) and its ceiling (`imageCacheMaxBytes`, both in bytes as counted on disk; the cache is full when they are close), Hardcover feature state; `googleBooksKeyConfigured` (never the key); `hardcoverPausedUntil` while the daily quota holds, `hardcoverTokenRejected` while Hardcover has refused the saved token; `features` lists optional API behaviour an integration can detect (`requestsForUser`)
 GET    /api/v1/system/setup-state                 first run checklist state (indexer, client, author, grab, import, complete); admins also get `blocked`, `blockedArea`, `blockedReason` and `hasLibraryFolder` (a root folder exists, or BINDERY_LIBRARY_DIR is writable; left out while the storage probe has no answer)
 POST   /api/v1/library/scan                       start a library scan in the background (admin; 202; {"queued": true} when one is already running)
 GET    /api/v1/library/duplicate-candidates      read-only duplicate title groups across every author, paginated (#2999)
@@ -1653,7 +1653,7 @@ or ntfy message-templating headers (`X-Title`, `X-Message`) instead.
 ### Calibre
 
 ```
-POST   /api/v1/calibre/test                       probe calibredb or the Bindery Bridge plugin (admin)
+POST   /api/v1/calibre/test                       probe calibredb or the Bindery Bridge plugin (admin); optional {"apiKey": "..."} tries that plugin key against the saved URL without storing it
 POST   /api/v1/calibre/import                     start a library import from Calibre (admin)
 GET    /api/v1/calibre/import/status              library import progress (admin)
 POST   /api/v1/calibre/sync                       Push all: queue every eligible book for delivery (admin, plugin mode)
@@ -2008,6 +2008,11 @@ before it answers, so the next lookup already uses the new set, with no restart
 rebuilt; the previous providers stay in use and the new value applies at the
 next restart. Every other key answers without the field.
 
+A secret cannot be removed with `DELETE` (it answers `403`). To remove a
+writable one, `PUT` an empty value. An empty `googlebooks.apiKey` also removes
+the older `google_books_api_key` row, which is otherwise still read when the
+newer key was never stored.
+
 Other keys the Settings screens manage, with their defaults (the descriptors
 say the rest):
 
@@ -2297,7 +2302,7 @@ POST   /api/v1/recommendations/refresh            rebuild them
 POST   /api/v1/recommendations/{id}/add           add the author and book, mark it wanted and search
 POST   /api/v1/recommendations/{id}/dismiss       dismiss one; DELETE /recommendations/dismissals clears them all
 GET    /api/v1/recommendations/exclude-author     excluded authors; POST adds one, DELETE /recommendations/exclude-author/{name} removes it
-POST   /api/v1/hardcover/test                     probe the saved Hardcover token (admin)
+POST   /api/v1/hardcover/test                     probe the saved Hardcover token, or the one in an optional {"token": "..."} body without storing it (admin)
 GET    /api/v1/abs/config                         Audiobookshelf connection (admin); PUT saves it
 POST   /api/v1/abs/test                           probe the connection (admin)
 POST   /api/v1/abs/libraries                      list its libraries (admin)

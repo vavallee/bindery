@@ -220,6 +220,18 @@ func (h *CalibreHandler) Test(w http.ResponseWriter, r *http.Request) {
 	// surprising extra step.
 	cfg.Enabled = true
 
+	// The settings page can test a typed plugin key before it is saved. Only
+	// the key: it always goes to the saved plugin URL, and nothing stores it.
+	var req struct {
+		APIKey string `json:"apiKey"`
+	}
+	if !decodeTestBody(w, r, &req) {
+		return
+	}
+	if req.APIKey != "" {
+		cfg.PluginAPIKey = req.APIKey
+	}
+
 	if LoadCalibreMode(r.Context(), h.settings) == calibre.ModePlugin {
 		if cfg.PluginURL == "" {
 			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "plugin_url is not configured"})

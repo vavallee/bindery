@@ -68,7 +68,7 @@ describe('GeneralTab file-naming save confirmation', () => {
     await waitFor(() => expect(screen.getByText('Saved ✓')).toBeInTheDocument())
   })
 
-  it('reports a failed template save as an error and brings the saved template back', async () => {
+  it('reports a failed template save as an error and keeps the typed template', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
     vi.mocked(api.setSetting).mockRejectedValue(new Error('disk full'))
     render(<GeneralTab />)
@@ -78,7 +78,7 @@ describe('GeneralTab file-naming save confirmation', () => {
     fireEvent.keyDown(input, { key: 'Enter' })
 
     await waitFor(() => expect(screen.getByText(/Not saved/)).toBeInTheDocument())
-    expect(input).toHaveValue('{Author}/{Title}.{ext}')
+    expect(input).toHaveValue('{Title}.{ext}')
     expect(screen.queryByText('Saved ✓')).not.toBeInTheDocument()
   })
 })

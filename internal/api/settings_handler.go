@@ -3,7 +3,10 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"os"
@@ -465,6 +468,9 @@ type SettingsHandler struct {
 	// protectedDirs are Bindery's own data and database folders; an import
 	// source folder may not be, contain or resolve into one (#2168).
 	protectedDirs []string
+	// hardcoverTransport replaces the Hardcover test client's transport in
+	// tests; nil in the running server.
+	hardcoverTransport http.RoundTripper
 }
 
 // WithProtectedDirs names the folders an import source folder must not cover.
@@ -839,6 +845,14 @@ func (h *SettingsHandler) Set(w http.ResponseWriter, r *http.Request) {
 		writeServerError(w, r, err)
 		return
 	}
+	// Clearing the Google Books key removes the old spelling too, or the
+	// credential the user removed would stay in the database.
+	if key == SettingGoogleBooksAPIKey && value == "" {
+		if err := h.settings.Delete(r.Context(), LegacySettingGoogleBooksAPIKey); err != nil {
+			writeServerError(w, r, err)
+			return
+		}
+	}
 	appliedLive := h.runChangeHook(r.Context(), key)
 	if isSecretSetting(key) {
 		resp := map[string]any{"key": key, "value": ""}
@@ -978,9 +992,48 @@ type HardcoverTestResponse struct {
 	Error            string `json:"error,omitempty"`
 }
 
+// maxTestCredentialBody bounds the optional candidate credential a test
+// request may carry.
+const maxTestCredentialBody = 8 << 10
+
+// decodeTestBody reads the optional JSON body of a connection test. No body at
+// all is the plain "test what is saved" request.
+func decodeTestBody(w http.ResponseWriter, r *http.Request, into any) bool {
+	if r.Body == nil {
+		return true
+	}
+	err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxTestCredentialBody)).Decode(into)
+	if err != nil && !errors.Is(err, io.EOF) {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid request body"})
+		return false
+	}
+	return true
+}
+
+// TestHardcover probes Hardcover with the saved token, or with the token in the
+// optional body ({"token": "..."}). A candidate token is tried without being
+// stored, logged or echoed, and without the shared hold store, so a bad one
+// records no pause and the saved token keeps working.
 func (h *SettingsHandler) TestHardcover(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Token string `json:"token"`
+	}
+	if !decodeTestBody(w, r, &req) {
+		return
+	}
 	token := GetHardcoverAPIToken(r.Context(), h.settings)
 	result := HardcoverTestResponse{TokenConfigured: token != ""}
+	candidate := hardcover.NormalizeAPIToken(req.Token)
+	if candidate == hardcover.NormalizeAPIToken(token) {
+		candidate = ""
+	}
+	if candidate != "" {
+		if err := validateSettingValue(SettingHardcoverAPIToken, candidate); err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+			return
+		}
+		token = candidate
+	}
 	if token == "" {
 		result.Error = "Hardcover API token is not configured"
 		writeJSON(w, http.StatusOK, result)
@@ -994,10 +1047,23 @@ func (h *SettingsHandler) TestHardcover(w http.ResponseWriter, r *http.Request) 
 	// hold still answers without a request.
 	ctx = hardcover.WithRejectedTokenProbe(ctx)
 
-	client := hardcover.New().WithDailyQuota(h.dailyQuota).WithToken(token)
+	client := hardcover.New().WithToken(token)
+	if h.hardcoverTransport != nil {
+		client = client.WithTransport(h.hardcoverTransport)
+	}
+	if candidate == "" {
+		client = client.WithDailyQuota(h.dailyQuota)
+	}
+	// An upstream error body must not hand a candidate token back.
+	redact := func(err error) string {
+		if candidate == "" {
+			return err.Error()
+		}
+		return strings.ReplaceAll(err.Error(), candidate, "[redacted]")
+	}
 	series, err := client.SearchSeries(ctx, "Dune", 3)
 	if err != nil {
-		result.Error = err.Error()
+		result.Error = redact(err)
 		writeJSON(w, http.StatusOK, result)
 		return
 	}
@@ -1012,7 +1078,7 @@ func (h *SettingsHandler) TestHardcover(w http.ResponseWriter, r *http.Request) 
 	result.SampleTitle = series[0].Title
 	catalog, err := client.GetSeriesCatalog(ctx, series[0].ForeignID)
 	if err != nil {
-		result.Error = err.Error()
+		result.Error = redact(err)
 		writeJSON(w, http.StatusOK, result)
 		return
 	}
@@ -1022,6 +1088,13 @@ func (h *SettingsHandler) TestHardcover(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
+	if candidate != "" {
+		// Hardcover accepted it, so a pause left from an earlier rejection of
+		// this same token is stale; saving it must not start out paused.
+		if err := h.dailyQuota.ForgetRejection(r.Context(), candidate); err != nil {
+			slog.Warn("clear Hardcover rejected token hold", "error", err)
+		}
+	}
 	result.CatalogOK = true
 	result.CatalogBookCount = len(catalog.Books)
 	result.OK = true

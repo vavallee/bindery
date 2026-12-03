@@ -226,7 +226,8 @@ export interface BookCalibreState {
 
 export const calibreApi = {
   // Calibre
-  testCalibre: () => request<CalibreTestResult>('/calibre/test', { method: 'POST' }),
+  // With a plugin key, that one is tried against the saved URL and not saved.
+  testCalibre: (apiKey?: string) => request<CalibreTestResult>('/calibre/test', { method: 'POST', ...(apiKey ? { body: JSON.stringify({ apiKey }) } : {}) }),
   calibreImportStart: () => request<CalibreImportProgress>('/calibre/import', { method: 'POST' }),
   calibreImportStatus: () => request<CalibreImportProgress>('/calibre/import/status'),
   calibreSyncStart: () => request<CalibreSyncProgress>('/calibre/sync', { method: 'POST' }),

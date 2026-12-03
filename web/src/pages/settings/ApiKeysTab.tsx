@@ -10,6 +10,7 @@ import { fieldValueId } from './fieldValueId'
 import { secretInputAttrs } from '../../util/inputAttrs'
 import { slateFill } from '../../components/buttons'
 import { errorText } from '../../util/errorText'
+import { draftActionProps, useDraftGuard } from './draftActions'
 import { restoreSetting, useAutoSave } from './useAutoSave'
 
 export default function ApiKeysTab() {
@@ -20,7 +21,17 @@ export default function ApiKeysTab() {
   const [settings, setSettings] = useState<Record<string, string>>({})
   const [loading, setLoading] = useState(true)
   const [hardcoverToken, setHardcoverToken] = useState('')
-  const [hardcoverTestResult, setHardcoverTestResult] = useState<(HardcoverTestResult & { testing?: boolean }) | null>(null)
+  // What the token box holds right now, for handlers that resume after a save.
+  const hardcoverDraft = useRef('')
+  const setHardcoverDraft = (value: string) => {
+    hardcoverDraft.current = value
+    setHardcoverToken(value)
+  }
+  const hardcoverGuard = useDraftGuard('hardcover.api_token')
+  const googleGuard = useDraftGuard('googlebooks.apiKey')
+  const [clearError, setClearError] = useState<{ key: string; msg: string } | null>(null)
+  // candidate: the result is for a typed token that is not saved.
+  const [hardcoverTestResult, setHardcoverTestResult] = useState<(HardcoverTestResult & { testing?: boolean; candidate?: boolean }) | null>(null)
   const [systemStatus, setSystemStatus] = useState<SystemStatus | null>(null)
   const [saving, setSaving] = useState<string | null>(null)
 
@@ -44,30 +55,37 @@ export default function ApiKeysTab() {
     }
   }
 
-  // The commit requests throw on failure so the field can toast, and put the
-  // old value back (#4074). A saved secret empties its box: the key is write only.
-  const saveGoogleKey = async (value: string) => {
-    setSaving('googlebooks.apiKey')
-    try {
-      await api.setSetting('googlebooks.apiKey', value)
-      // Write only: the saved key is never shown, so the box empties (#4074).
-      setSettings(s => ({ ...s, 'googlebooks.apiKey': '' }))
-    } finally {
-      setSaving(null)
-    }
+  // The commit requests throw on failure so the field can toast and keep the
+  // typed text (#4074). A saved secret empties its box: the key is write only.
+  // Clear and Test are not disabled while a key saves: they wait for it.
+  const googleSave = useRef<Promise<unknown>>(Promise.resolve())
+  const saveGoogleKey = (value: string) => {
+    const run = (async () => {
+      setSaving('googlebooks.apiKey')
+      setClearError(null)
+      try {
+        await api.setSetting('googlebooks.apiKey', value)
+        // Write only: the saved key is never shown, so the box empties (#4074).
+        setSettings(s => ({ ...s, 'googlebooks.apiKey': '' }))
+        await refreshSystemStatus()
+      } finally {
+        setSaving(null)
+      }
+    })()
+    googleSave.current = run.catch(() => undefined)
+    return run
   }
 
-  // Clear and Test are not disabled while the token saves: a click on them is
-  // what blurs the token box and starts the save, and a button that disables
-  // itself in between loses that click. They wait for the save instead.
   const tokenSave = useRef<Promise<unknown>>(Promise.resolve())
   const saveHardcoverToken = (value: string) => {
     const run = (async () => {
       setSaving('hardcover.api_token')
       setHardcoverTestResult(null)
+      setClearError(null)
       try {
         await api.setSetting('hardcover.api_token', value.trim())
-        setHardcoverToken('')
+        setHardcoverDraft('')
+        hardcoverGuard.release()
         await refreshSystemStatus()
       } finally {
         setSaving(null)
@@ -77,43 +95,59 @@ export default function ApiKeysTab() {
     return run
   }
 
-  const clearHardcoverToken = async () => {
-    await tokenSave.current
-    setSaving('hardcover.api_token')
-    setHardcoverTestResult(null)
+  // The server refuses a DELETE of a secret, so clearing is a write of "".
+  const clearKey = async (key: string, name: string, empty: () => void) => {
+    setSaving(key)
+    setClearError(null)
     try {
-      await api.setSetting('hardcover.api_token', '')
-      setHardcoverToken('')
+      await autoSave(key, () => api.setSetting(key, ''), {
+        name,
+        rethrow: true,
+        success: field => t('settings.toast.cleared', '{{name}} cleared', { name: field }),
+      })
+      empty()
       await refreshSystemStatus()
     } catch (err) {
-      console.error(err)
+      setClearError({ key, msg: errorText(err, t('settings.apiKeys.clearFailed', 'The saved value was not cleared.')) })
     } finally {
       setSaving(null)
     }
   }
 
-  const testHardcover = async () => {
+  const clearHardcoverToken = async () => {
     await tokenSave.current
-    setHardcoverTestResult({
-      ok: false,
-      tokenConfigured: hardcoverTokenConfigured,
-      searchResults: 0,
-      catalogOk: false,
-      testing: true,
-    })
+    setHardcoverTestResult(null)
+    await clearKey('hardcover.api_token', t('settings.general.hardcoverApiToken', 'Hardcover API Token'), () => { setHardcoverDraft(''); hardcoverGuard.release() })
+  }
+
+  const clearGoogleKey = async () => {
+    await googleSave.current
+    await clearKey('googlebooks.apiKey', t('settings.general.googleBooksKey'), () => setSettings(s => ({ ...s, 'googlebooks.apiKey': '' })))
+  }
+
+  // A typed token is tested as it is, without saving it, and a blur does not
+  // save it until it has passed. With an empty box the saved token is tested.
+  const testHardcover = async () => {
+    hardcoverGuard.hold(hardcoverDraft.current)
+    await tokenSave.current
+    const typed = hardcoverDraft.current
+    const candidate = typed.trim()
+    const base = { ok: false, tokenConfigured: hardcoverTokenConfigured, searchResults: 0, catalogOk: false, candidate: candidate !== '' }
+    setHardcoverTestResult({ ...base, testing: true })
+    let result: typeof base & Partial<HardcoverTestResult>
     try {
-      const result = await api.testHardcover()
-      setHardcoverTestResult(result)
-      await refreshSystemStatus()
+      result = { ...base, ...await api.testHardcover(candidate || undefined) }
     } catch (err) {
-      setHardcoverTestResult({
-        ok: false,
-        tokenConfigured: hardcoverTokenConfigured,
-        searchResults: 0,
-        catalogOk: false,
-        error: errorText(err, t('settings.apiKeys.hardcoverTestFailed', 'Hardcover API test failed')),
-      })
+      result = { ...base, error: errorText(err, t('settings.apiKeys.hardcoverTestFailed', 'Hardcover API test failed')) }
     }
+    // The box changed while this ran: the answer is about something else.
+    if (hardcoverDraft.current !== typed) {
+      setHardcoverTestResult(null)
+      return
+    }
+    if (result.ok) hardcoverGuard.release()
+    setHardcoverTestResult(result)
+    await refreshSystemStatus()
   }
 
   const toggleEnhancedHardcover = async () => {
@@ -139,6 +173,7 @@ export default function ApiKeysTab() {
   if (loading) return <div className="text-fg-muted">{t('common.loading')}</div>
 
   const hardcoverTokenConfigured = systemStatus?.hardcoverTokenConfigured ?? false
+  const googleKeyConfigured = systemStatus?.googleBooksKeyConfigured ?? false
   const enhancedHardcoverAdminEnabled = (settings['hardcover.enhanced_series_enabled'] ?? 'false').toLowerCase() === 'true'
   const enhancedHardcoverEnabled = systemStatus?.enhancedHardcoverApi ?? false
   const enhancedHardcoverReason = systemStatus?.enhancedHardcoverDisabledReason
@@ -157,12 +192,21 @@ export default function ApiKeysTab() {
         <h3 className="text-base font-semibold mb-3 text-slate-800 dark:text-zinc-200">{t('settings.general.apiKeys')}</h3>
         <div className="p-4 border border-slate-200 dark:border-zinc-800 rounded-lg bg-slate-100 dark:bg-zinc-900 space-y-4">
           <div id="googlebooks.apiKey">
-            <label htmlFor={`${fid}-1`} className="block text-xs text-fg-muted mb-1">{t('settings.general.googleBooksKey')}</label>
+            <div className="flex items-center justify-between gap-3 mb-1">
+              <label htmlFor={`${fid}-1`} className="block text-xs text-fg-muted">{t('settings.general.googleBooksKey')}</label>
+              <span id={`${fid}-gb-key-state`} className={`text-[11px] font-medium ${googleKeyConfigured ? 'text-accent-text' : 'text-fg-muted'}`}>
+                {googleKeyConfigured
+                  ? t('settings.general.googleBooksKeyConfigured', 'Key configured')
+                  : t('settings.general.googleBooksKeyNotConfigured', 'No key configured')}
+              </span>
+            </div>
             <div className="flex flex-wrap gap-2">
               {/* A typed key commits on blur or Enter. An empty key is never sent
                   (the saved key is hidden, so empty means no change). */}
               <CommitInput id={`${fid}-1`}
                 {...secretInputAttrs}
+                aria-describedby={`${fid}-gb-key-state`}
+                keepDraft={googleGuard.keepDraft}
                 settingKey="googlebooks.apiKey"
                 name={t('settings.general.googleBooksKey')}
                 value={settings['googlebooks.apiKey'] ?? ''}
@@ -170,11 +214,25 @@ export default function ApiKeysTab() {
                 save={saveGoogleKey}
                 saved=""
                 validate={v => v.trim() !== ''}
-                placeholder={t('settings.general.googleBooksKeyHiddenPlaceholder', 'Saved key is hidden. Enter a new key to replace it.')}
+                // Until the status is known, assume a key may be saved.
+                placeholder={systemStatus?.googleBooksKeyConfigured === false
+                  ? t('settings.general.googleBooksKeyPlaceholder', 'Paste a Google Books API key')
+                  : t('settings.general.googleBooksKeyHiddenPlaceholder', 'Saved key is hidden. Enter a new key to replace it.')}
                 type="password"
                 className="w-full bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded px-3 py-2 text-sm"
               />
+              {googleKeyConfigured && (
+                <button
+                  {...draftActionProps('googlebooks.apiKey')}
+                  onClick={clearGoogleKey}
+                  className="px-3 py-2 bg-slate-300 dark:bg-zinc-700 hover:bg-slate-400 dark:hover:bg-zinc-600 rounded text-xs font-medium disabled:opacity-50"
+                  aria-label={t('settings.general.googleBooksClearKey', 'Clear Google Books API key')}
+                >
+                  {t('common.clear', 'Clear')}
+                </button>
+              )}
             </div>
+            {clearError?.key === 'googlebooks.apiKey' && <p className="mt-1 text-xs text-danger">{clearError.msg}</p>}
           </div>
 
           <div className="border-t border-slate-200 dark:border-zinc-800 pt-4 space-y-3">
@@ -206,8 +264,9 @@ export default function ApiKeysTab() {
                   aria-describedby={`${fid}-hc-token-state`}
                   settingKey="hardcover.api_token"
                   name={t('settings.general.hardcoverApiToken', 'Hardcover API Token')}
+                  keepDraft={hardcoverGuard.keepDraft}
                   value={hardcoverToken}
-                  onChange={setHardcoverToken}
+                  onChange={v => { setHardcoverDraft(v); setHardcoverTestResult(null) }}
                   save={saveHardcoverToken}
                   saved=""
                   validate={v => v.trim() !== ''}
@@ -219,6 +278,7 @@ export default function ApiKeysTab() {
                 />
                 {hardcoverTokenConfigured && (
                   <button
+                    {...draftActionProps('hardcover.api_token')}
                     onClick={clearHardcoverToken}
                     className="px-3 py-2 bg-slate-300 dark:bg-zinc-700 hover:bg-slate-400 dark:hover:bg-zinc-600 rounded text-xs font-medium disabled:opacity-50"
                     aria-label={t('settings.general.hardcoverClearToken', 'Clear Hardcover API token')}
@@ -227,8 +287,9 @@ export default function ApiKeysTab() {
                   </button>
                 )}
                 <button
+                  {...draftActionProps('hardcover.api_token')}
                   onClick={testHardcover}
-                  disabled={!hardcoverTokenConfigured || hardcoverTestResult?.testing}
+                  disabled={(!hardcoverTokenConfigured && !hardcoverToken.trim()) || hardcoverTestResult?.testing}
                   className="px-3 py-2 bg-slate-300 dark:bg-zinc-700 hover:bg-slate-400 dark:hover:bg-zinc-600 rounded text-xs font-medium disabled:opacity-50"
                   aria-label={t('settings.general.hardcoverTestApi', 'Test Hardcover API')}
                 >
@@ -250,6 +311,14 @@ export default function ApiKeysTab() {
                     : (hardcoverTestResult.error || t('settings.general.hardcoverTestFailed', 'Hardcover API test failed.'))}
                 </p>
               )}
+              {hardcoverTestResult?.candidate && !hardcoverTestResult.testing && (
+                <p className="mt-1 text-xs text-fg-muted">
+                  {hardcoverTestResult.ok
+                    ? t('settings.apiKeys.candidatePassed', 'The typed token works but is not saved yet. Press Enter in the box to save it.')
+                    : t('settings.apiKeys.candidateFailed', 'The saved token was not changed.')}
+                </p>
+              )}
+              {clearError?.key === 'hardcover.api_token' && <p className="mt-1 text-xs text-danger">{clearError.msg}</p>}
             </div>
 
             <div id="hardcover.enhanced_series_enabled" className="flex items-center justify-between gap-4">

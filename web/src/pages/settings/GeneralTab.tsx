@@ -489,7 +489,6 @@ export function GeneralSettings({ sections, onNavigate }: GeneralSettingsProps) 
                     name={t('settings.general.dropFolder', 'Drop folder')}
                     value={settings['import.drop_folder'] ?? ''}
                     onChange={v => { setSettings(s => ({ ...s, 'import.drop_folder': v })); setDropErr(null) }}
-                    onRevert={v => setSettings(s => ({ ...s, 'import.drop_folder': v }))}
                     save={v => saveText('import.drop_folder', v, setDropErr)}
                     placeholder="/cwa-book-ingest"
                     className={inputCls}
@@ -513,7 +512,6 @@ export function GeneralSettings({ sections, onNavigate }: GeneralSettingsProps) 
                     name={t('settings.general.audiobookDropFolder')}
                     value={settings['import.audiobook.drop_folder'] ?? ''}
                     onChange={v => { setSettings(s => ({ ...s, 'import.audiobook.drop_folder': v })); setAudiobookDropErr(null) }}
-                    onRevert={v => setSettings(s => ({ ...s, 'import.audiobook.drop_folder': v }))}
                     save={v => saveText('import.audiobook.drop_folder', v, setAudiobookDropErr)}
                     placeholder={importMode === 'external' ? (settings['import.drop_folder'] || '/audiobook-ingest') : '/audiobook-ingest'}
                     className={inputCls}
@@ -573,7 +571,6 @@ export function GeneralSettings({ sections, onNavigate }: GeneralSettingsProps) 
                 rows={3}
                 value={settings['import.source_folders'] ?? ''}
                 onChange={v => { setSettings(s => ({ ...s, 'import.source_folders': v })); setSourcesErr(null) }}
-                onRevert={v => setSettings(s => ({ ...s, 'import.source_folders': v }))}
                 save={v => saveText('import.source_folders', v, setSourcesErr)}
                 placeholder="/old-library"
                 className={inputCls + ' font-mono'}
@@ -910,7 +907,6 @@ export function GeneralSettings({ sections, onNavigate }: GeneralSettingsProps) 
                   rows={2}
                   value={settings['search.rejectWords'] ?? ''}
                   onChange={v => { setSettings(s => ({ ...s, 'search.rejectWords': v })); setRejectErr(null) }}
-                  onRevert={v => setSettings(s => ({ ...s, 'search.rejectWords': v }))}
                   save={v => saveText('search.rejectWords', v, setRejectErr)}
                   placeholder={t('settings.general.rejectWordsPlaceholder')}
                   className="w-full bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded px-3 py-2 text-sm"

@@ -983,6 +983,7 @@ func main() {
 				HardcoverTokenConfigured        bool   `json:"hardcoverTokenConfigured"`
 				HardcoverPausedUntil            string `json:"hardcoverPausedUntil,omitempty"`
 				HardcoverTokenRejected          bool   `json:"hardcoverTokenRejected,omitempty"`
+				GoogleBooksKeyConfigured        bool   `json:"googleBooksKeyConfigured"`
 				EnhancedHardcoverDisabledReason string `json:"enhancedHardcoverDisabledReason,omitempty"`
 				// Features is optional API behaviour integrations detect
 				// before relying on it (requestsForUser: #3337).
@@ -998,6 +999,7 @@ func main() {
 				HardcoverTokenConfigured:        hardcoverState.HardcoverTokenConfigured,
 				HardcoverPausedUntil:            pausedUntil,
 				HardcoverTokenRejected:          tokenRejected,
+				GoogleBooksKeyConfigured:        googleBooksAPIKey(r.Context(), settingsRepo) != "",
 				EnhancedHardcoverDisabledReason: hardcoverState.EnhancedHardcoverDisabledReason,
 				Features:                        api.CurrentSystemFeatures(),
 			})

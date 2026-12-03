@@ -48,15 +48,15 @@ export function CommitStatusText({ status, multiline = false, kept = false, id }
 
 type CommitProps = Pick<
   UseCommitFieldOptions,
-  'settingKey' | 'name' | 'value' | 'onChange' | 'onRevert' | 'save' | 'validate' | 'saved'
+  'settingKey' | 'name' | 'value' | 'onChange' | 'onRevert' | 'save' | 'validate' | 'saved' | 'keepDraft'
 > & { wrapperClassName?: string }
 
 export function CommitInput({
-  settingKey, name, value, onChange, onRevert, save, validate, saved, wrapperClassName = 'grow basis-48 min-w-0',
+  settingKey, name, value, onChange, onRevert, save, validate, saved, keepDraft, wrapperClassName = 'grow basis-48 min-w-0',
   disabled, className, ...rest
 }: CommitProps & Omit<InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange' | 'onBlur' | 'onKeyDown'>) {
   const statusId = useId()
-  const { bind, status, kept } = useCommitField({ settingKey, name, value, onChange, onRevert, save, validate, saved, disabled, secret: rest.type === 'password' })
+  const { bind, status, kept } = useCommitField({ settingKey, name, value, onChange, onRevert, save, validate, saved, keepDraft, disabled, secret: rest.type === 'password' })
   return (
     <div className={wrapperClassName}>
       <input
