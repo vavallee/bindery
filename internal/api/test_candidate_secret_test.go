@@ -132,13 +132,6 @@ func TestCalibreTestUsesTypedKeyWithoutStoringIt(t *testing.T) {
 		w.WriteHeader(http.StatusUnauthorized)
 	}))
 	defer bridge.Close()
-	// A request must not be able to send the saved key somewhere else.
-	other := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		t.Error("the test probed a URL from the request body")
-		w.WriteHeader(http.StatusUnauthorized)
-	}))
-	defer other.Close()
-	elsewhere := `"url":"` + other.URL + `","pluginUrl":"` + other.URL + `"`
 	h, settings, ctx := calibreFixture(t)
 	for k, v := range map[string]string{SettingCalibreMode: "plugin", SettingCalibrePluginURL: bridge.URL, SettingCalibrePluginAPIKey: "saved-key"} {
 		if err := settings.Set(ctx, k, v); err != nil {
@@ -147,9 +140,10 @@ func TestCalibreTestUsesTypedKeyWithoutStoringIt(t *testing.T) {
 	}
 
 	for _, tc := range []struct{ body, want string }{
-		{`{"apiKey":" typed-key ",` + elsewhere + `}`, "Bearer typed-key"},
+		{`{"apiKey":" typed-key "}`, "Bearer typed-key"},
 		{`{"apiKey":"   "}`, "Bearer saved-key"},
-		{`{` + elsewhere + `}`, "Bearer saved-key"},
+		{`{"pluginUrl":" ` + bridge.URL + `/ "}`, "Bearer saved-key"},
+		{`{"url":"http://elsewhere.invalid"}`, "Bearer saved-key"},
 		{``, "Bearer saved-key"},
 	} {
 		auth = nil
@@ -164,6 +158,91 @@ func TestCalibreTestUsesTypedKeyWithoutStoringIt(t *testing.T) {
 	}
 	if s, _ := settings.Get(ctx, SettingCalibrePluginAPIKey); s == nil || s.Value != "saved-key" {
 		t.Fatalf("saved key changed: %+v", s)
+	}
+}
+
+// A typed plugin URL can be tried, but the saved key never follows it: only a
+// key typed with it is sent there.
+func TestCalibreTestNeverSendsTheSavedKeyToAnotherURL(t *testing.T) {
+	record := func(into *[]string) *httptest.Server {
+		return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			*into = append(*into, r.Header.Get("Authorization"))
+			_, _ = io.WriteString(w, `{"status":"ok","plugin_version":"9.9.9","calibre_version":"7.0"}`)
+		}))
+	}
+	var atSaved, atOther []string
+	saved, other := record(&atSaved), record(&atOther)
+	defer saved.Close()
+	defer other.Close()
+	h, settings, ctx := calibreFixture(t)
+	for k, v := range map[string]string{SettingCalibreMode: "plugin", SettingCalibrePluginURL: saved.URL, SettingCalibrePluginAPIKey: "saved-key"} {
+		if err := settings.Set(ctx, k, v); err != nil {
+			t.Fatal(err)
+		}
+	}
+	test := func(body string) *httptest.ResponseRecorder {
+		atSaved, atOther = nil, nil
+		rec := httptest.NewRecorder()
+		h.Test(rec, httptest.NewRequest(http.MethodPost, "/api/v1/calibre/test", strings.NewReader(body)))
+		return rec
+	}
+
+	for _, tc := range []struct {
+		body, want string
+		withheld   bool
+	}{
+		{`{"pluginUrl":"` + other.URL + `"}`, "", true},
+		{`{"pluginUrl":"` + other.URL + `","apiKey":"  "}`, "", true},
+		// The same host under a path is a different URL too.
+		{`{"pluginUrl":"` + saved.URL + `/elsewhere"}`, "", true},
+		{`{"pluginUrl":"` + other.URL + `","apiKey":"typed-key"}`, "typed-key", false},
+	} {
+		rec := test(tc.body)
+		sent := append(append([]string{}, atSaved...), atOther...)
+		if len(sent) == 0 {
+			t.Fatalf("%s: the typed URL was not tried: %s", tc.body, rec.Body.String())
+		}
+		for _, auth := range sent {
+			if got := strings.TrimSpace(strings.TrimPrefix(auth, "Bearer")); got != tc.want {
+				t.Errorf("%s: sent key %q, want %q", tc.body, got, tc.want)
+			}
+		}
+		if got := strings.Contains(rec.Body.String(), `"savedKeyWithheld":"true"`); got != tc.withheld {
+			t.Errorf("%s: savedKeyWithheld = %v: %s", tc.body, got, rec.Body.String())
+		}
+	}
+
+	// The same rule as saving refuses these, and nothing is dialled.
+	for _, bad := range []string{"http://127.0.0.1:9abc", "ftp://calibre", "http://169.254.169.254/latest"} {
+		rec := test(`{"pluginUrl":"` + bad + `"}`)
+		if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "plugin_url") {
+			t.Errorf("%s: %d %s", bad, rec.Code, rec.Body.String())
+		}
+		if len(atSaved)+len(atOther) != 0 {
+			t.Errorf("%s: a request was still sent", bad)
+		}
+	}
+	if s, _ := settings.Get(ctx, SettingCalibrePluginURL); s == nil || s.Value != saved.URL {
+		t.Fatalf("saved URL changed: %+v", s)
+	}
+}
+
+// A refused candidate pauses nothing, so its message must not say it did.
+func TestHardcoverRefusedCandidateDoesNotClaimAPause(t *testing.T) {
+	h, settings, ctx := settingsFixture(t)
+	if err := settings.Set(ctx, SettingHardcoverAPIToken, "saved-token"); err != nil {
+		t.Fatal(err)
+	}
+	h.hardcoverTransport = fakeHardcover(func(string) (int, string) {
+		return http.StatusUnauthorized, `{"error":"Invalid or expired token"}`
+	})
+
+	candidate := testHardcoverWith(h, `{"token":"typed-bad-token"}`).Body.String()
+	if !strings.Contains(candidate, "token rejected") || strings.Contains(candidate, "paused") {
+		t.Errorf("candidate: %s", candidate)
+	}
+	if body := testHardcoverWith(h, ``).Body.String(); !strings.Contains(body, "paused") {
+		t.Errorf("saved token: %s", body)
 	}
 }
 

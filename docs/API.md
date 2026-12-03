@@ -1654,7 +1654,7 @@ or ntfy message-templating headers (`X-Title`, `X-Message`) instead.
 ### Calibre
 
 ```
-POST   /api/v1/calibre/test                       probe calibredb or the Bindery Bridge plugin (admin); optional {"apiKey": "..."} tries that plugin key against the saved URL without storing it
+POST   /api/v1/calibre/test                       probe calibredb or the Bindery Bridge plugin (admin); optional {"pluginUrl": "...", "apiKey": "..."} tries a plugin URL or key without storing it. The saved key is only sent to the saved URL: a different URL gets the key in the request or none, and the response then carries "savedKeyWithheld": "true"
 POST   /api/v1/calibre/import                     start a library import from Calibre (admin)
 GET    /api/v1/calibre/import/status              library import progress (admin)
 POST   /api/v1/calibre/sync                       Push all: queue every eligible book for delivery (admin, plugin mode)

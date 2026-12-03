@@ -1728,7 +1728,10 @@
         "calibredbUnreachable": "✗ calibredb unreachable",
         "typedKeyPassed": "The typed key is not saved yet. Press Enter in the API key box to save it.",
         "typedKeyFailed": "The saved key was not changed.",
-        "savedUrlTested": "The typed plugin URL was not saved, so the saved URL was tested.",
+        "typedUrlPassed": "The typed URL is not saved yet. Press Enter in the Plugin URL box to save it.",
+        "typedUrlFailed": "The saved URL was not changed.",
+        "emptyUrl": "The Plugin URL box is empty, so the saved URL was tested.",
+        "savedKeyWithheld": "The saved API key is only sent to the saved URL, so no key was sent. Type the key in the API key box to test this URL with it, or save the URL first.",
         "button": "Test connection"
       },
       "intro": "Calibre only knows about books recorded in its <code>metadata.db</code>; a file placed in its library folder is invisible to Calibre and to CWA. There are three ways to hand a book over: register it with Calibre after import (Write integration below), copy it into a CWA ingest folder (the CWA section below), or let CWA or Calibre own the library and feed it from a drop folder (Import Mode External, on the File Naming tab). Neither the write integration nor the CWA mirror runs in External import mode. The <guide>Calibre integration guide</guide> compares them.",

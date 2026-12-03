@@ -23,6 +23,7 @@ import (
 	"github.com/vavallee/bindery/internal/db"
 	"github.com/vavallee/bindery/internal/httpsec"
 	"github.com/vavallee/bindery/internal/importer"
+	"github.com/vavallee/bindery/internal/metadata"
 	"github.com/vavallee/bindery/internal/metadata/audnex"
 	"github.com/vavallee/bindery/internal/metadata/hardcover"
 	"github.com/vavallee/bindery/internal/models"
@@ -1116,11 +1117,22 @@ func (h *SettingsHandler) TestHardcover(w http.ResponseWriter, r *http.Request) 
 		client = client.WithDailyQuota(h.dailyQuota)
 	}
 	// An upstream error body must not hand a candidate token back.
+	// A refused candidate also pauses nothing, so it gets Hardcover's answer
+	// without the "requests are paused" sentence a refused saved token carries.
 	redact := func(err error) string {
 		if candidate == "" {
 			return err.Error()
 		}
-		return strings.ReplaceAll(err.Error(), candidate, "[redacted]")
+		msg := err.Error()
+		var rejected *metadata.TokenRejectedError
+		if candidate != GetHardcoverAPIToken(r.Context(), h.settings) && errors.As(err, &rejected) {
+			if rejected.Cause != nil {
+				msg = rejected.Cause.Error()
+			} else {
+				msg = "Hardcover rejected the API token"
+			}
+		}
+		return strings.ReplaceAll(msg, candidate, "[redacted]")
 	}
 	series, err := client.SearchSeries(ctx, "Dune", 3)
 	if err != nil {
@@ -1161,6 +1173,31 @@ func (h *SettingsHandler) TestHardcover(w http.ResponseWriter, r *http.Request) 
 	result.OK = true
 	result.Message = fmt.Sprintf("Found %d series; catalog %q has %d books", result.SearchResults, catalog.Title, len(catalog.Books))
 	writeJSON(w, http.StatusOK, result)
+}
+
+// validateCalibrePluginURL is the rule for a plugin URL, whether it is being
+// saved or only tried by Test connection. Empty is valid: it clears the setting.
+func validateCalibrePluginURL(value string) error {
+	if value == "" {
+		return nil
+	}
+	u, err := url.Parse(value)
+	if err != nil {
+		return fmt.Errorf("plugin_url %q: %w", value, err)
+	}
+	if u.Scheme != "http" && u.Scheme != "https" {
+		return fmt.Errorf("plugin_url %q must use http or https scheme", value)
+	}
+	if u.Host == "" {
+		return fmt.Errorf("plugin_url %q is missing a host", value)
+	}
+	// Block link-local and cloud-metadata so the Calibre plugin URL can't
+	// be used as an admin-only SSRF foot-gun (mirrors ABS / Grimmory /
+	// indexer / prowlarr / downloadclient validation).
+	if err := httpsec.ValidateOutboundURL(value, httpsec.PolicyService); err != nil {
+		return fmt.Errorf("plugin_url %q: %w", value, err)
+	}
+	return nil
 }
 
 // validateSettingValue enforces per-key invariants on writes. We run this
@@ -1420,25 +1457,7 @@ func validateSettingValue(key, value string) error {
 			return fmt.Errorf("push_path_remap: %w", err)
 		}
 	case SettingCalibrePluginURL:
-		if value == "" {
-			return nil
-		}
-		u, err := url.Parse(value)
-		if err != nil {
-			return fmt.Errorf("plugin_url %q: %w", value, err)
-		}
-		if u.Scheme != "http" && u.Scheme != "https" {
-			return fmt.Errorf("plugin_url %q must use http or https scheme", value)
-		}
-		if u.Host == "" {
-			return fmt.Errorf("plugin_url %q is missing a host", value)
-		}
-		// Block link-local and cloud-metadata so the Calibre plugin URL can't
-		// be used as an admin-only SSRF foot-gun (mirrors ABS / Grimmory /
-		// indexer / prowlarr / downloadclient validation).
-		if err := httpsec.ValidateOutboundURL(value, httpsec.PolicyService); err != nil {
-			return fmt.Errorf("plugin_url %q: %w", value, err)
-		}
+		return validateCalibrePluginURL(value)
 	case SettingABSBaseURL:
 		if value == "" {
 			return nil

@@ -261,7 +261,7 @@ describe('Calibre Test connection', () => {
     fireEvent.change(input, { target: { value: 'typed-key' } })
     pointerClick(screen.getByRole('button', { name: 'Test connection' }))
     await screen.findByText('The saved key was not changed.')
-    expect(api.testCalibre).toHaveBeenLastCalledWith('typed-key')
+    expect(api.testCalibre).toHaveBeenLastCalledWith({ apiKey: 'typed-key' })
     fireEvent.blur(input)
     expect(api.setSetting).not.toHaveBeenCalled()
   })
@@ -286,34 +286,120 @@ describe('Calibre Test connection', () => {
     expect(screen.queryByText('bad url')).not.toBeInTheDocument()
   })
 
-  it('says the saved URL was tested when the typed one failed to save', async () => {
-    vi.spyOn(console, 'error').mockImplementation(() => {})
-    vi.mocked(api.setSetting).mockRejectedValue(new Error('bad url'))
+  async function urlBox() {
     render(<CalibreTab />)
     const input = await screen.findByDisplayValue('http://calibre:8099')
+    await settle()
+    // The one silent probe of the saved pair.
+    expect(api.testCalibre).toHaveBeenCalledTimes(1)
+    vi.mocked(api.testCalibre).mockClear()
     focus(input)
-    fireEvent.change(input, { target: { value: 'nonsense' } })
-    pointerClick(screen.getByRole('button', { name: 'Test connection' }))
-    expect(await screen.findByText(/the saved URL was tested/)).toBeInTheDocument()
+    return input
+  }
+  const type = (input: HTMLElement, value: string) => {
+    for (let n = 1; n <= value.length; n++) fireEvent.change(input, { target: { value: value.slice(0, n) } })
+  }
+  const testButton = () => screen.getByRole('button', { name: 'Test connection' })
+
+  it('sends no test request while the URL or key is typed, and one after a URL is saved', async () => {
+    const input = await urlBox()
+    type(input, 'http://other:8099')
+    type(screen.getByPlaceholderText('plugin api key'), 'abc')
+    await settle()
+    expect(api.testCalibre).not.toHaveBeenCalled()
+    fireEvent.keyDown(input, { key: 'Enter' })
+    await waitFor(() => expect(api.testCalibre).toHaveBeenCalledTimes(1))
+    expect(api.testCalibre).toHaveBeenCalledWith()
   })
 
-  it('waits for a URL save that the click on Test started', async () => {
+  it('tests the typed URL from the button further down without saving it', async () => {
+    const input = await urlBox()
+    type(input, 'http://other:8099')
+    pointerClick(testButton())
+    await screen.findByText(/The saved URL was not changed/)
+    expect(api.testCalibre).toHaveBeenCalledTimes(1)
+    expect(api.testCalibre).toHaveBeenCalledWith({ pluginUrl: 'http://other:8099' })
+    // Leaving the box after a failure does not save it either.
+    fireEvent.blur(input)
+    await settle()
+    expect(api.setSetting).not.toHaveBeenCalled()
+    expect(input).toHaveValue('http://other:8099')
+    fireEvent.keyDown(input, { key: 'Enter' })
+    await waitFor(() => expect(api.setSetting).toHaveBeenCalledWith('calibre.plugin_url', 'http://other:8099'))
+  })
+
+  it('does not save when the keyboard moves focus from the URL box to Test', async () => {
+    const input = await urlBox()
+    type(input, 'http://other:8099')
+    fireEvent.blur(input, { relatedTarget: testButton() })
+    await settle()
+    expect(api.setSetting).not.toHaveBeenCalled()
+    // Anywhere else is still a commit.
+    fireEvent.blur(input)
+    await waitFor(() => expect(api.setSetting).toHaveBeenCalledTimes(1))
+  })
+
+  it('says the typed URL is not saved when it passes, and then lets a click away save it', async () => {
+    vi.mocked(api.testCalibre).mockResolvedValue({ ok: 'true', version: 'v1', message: 'plugin reachable' })
+    const input = await urlBox()
+    type(input, 'http://other:8099')
+    pointerClick(testButton())
+    await screen.findByText(/The typed URL is not saved yet/)
+    expect(api.setSetting).not.toHaveBeenCalled()
+    fireEvent.blur(input)
+    await waitFor(() => expect(api.setSetting).toHaveBeenCalledWith('calibre.plugin_url', 'http://other:8099'))
+  })
+
+  it('says the saved key was not sent to the typed URL, then sends a typed URL and key together', async () => {
+    vi.mocked(api.testCalibre).mockRejectedValue(Object.assign(new Error('401 from the bridge'), { body: { savedKeyWithheld: 'true' } }))
+    const input = await urlBox()
+    type(input, 'http://other:8099')
+    pointerClick(testButton())
+    await screen.findByText(/The saved API key is only sent to the saved URL/)
+    const key = screen.getByPlaceholderText('plugin api key')
+    act(() => key.focus())
+    type(key, 'typed-key')
+    pointerClick(testButton())
+    await settle()
+    expect(api.testCalibre).toHaveBeenLastCalledWith({ pluginUrl: 'http://other:8099', apiKey: 'typed-key' })
+    expect(api.setSetting).not.toHaveBeenCalled()
+  })
+
+  it('does not save a tested URL when its field goes away', async () => {
+    const input = await urlBox()
+    type(input, 'http://other:8099')
+    pointerClick(testButton())
+    await screen.findByText(/The saved URL was not changed/)
+    fireEvent.click(screen.getByRole('radio', { name: /settings\.calibre\.transport\.pull/ }))
+    await settle()
+    expect(vi.mocked(api.setSetting).mock.calls.map(c => c[0])).toEqual(['calibre.plugin_transport'])
+  })
+
+  it('tests a URL that failed to save as typed', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    vi.mocked(api.setSetting).mockRejectedValue(new Error('bad url'))
+    const input = await urlBox()
+    type(input, 'nonsense')
+    fireEvent.keyDown(input, { key: 'Enter' })
+    await screen.findByText('bad url')
+    pointerClick(testButton())
+    await screen.findByText(/The saved URL was not changed/)
+    expect(api.testCalibre).toHaveBeenLastCalledWith({ pluginUrl: 'nonsense' })
+    expect(api.setSetting).toHaveBeenCalledTimes(1)
+  })
+
+  it('waits for a URL save already in flight before testing', async () => {
     let release!: () => void
     vi.mocked(api.setSetting).mockImplementation(() => new Promise<never>(res => { release = () => res(undefined as never) }))
-    render(<CalibreTab />)
-    const input = await screen.findByDisplayValue('http://calibre:8099')
-    await waitFor(() => expect(api.testCalibre).toHaveBeenCalled())
-    focus(input)
-    fireEvent.change(input, { target: { value: 'http://other:8099' } })
-    // The silent reachability probe runs on each URL change, not after this.
-    vi.mocked(api.testCalibre).mockClear()
-    const probes = 0
-    // The click itself must blur the URL box, which starts its save.
-    pointerClick(screen.getByRole('button', { name: 'Test connection' }))
+    const input = await urlBox()
+    type(input, 'http://other:8099')
+    fireEvent.keyDown(input, { key: 'Enter' })
+    pointerClick(testButton())
     await act(async () => {})
-    expect(api.setSetting).toHaveBeenCalledWith('calibre.plugin_url', 'http://other:8099')
-    expect(api.testCalibre).toHaveBeenCalledTimes(probes)
+    expect(api.testCalibre).not.toHaveBeenCalled()
     await act(async () => { release() })
-    await waitFor(() => expect(api.testCalibre).toHaveBeenCalledTimes(probes + 1))
+    // The probe of the newly saved URL and the Test itself, neither with a candidate.
+    await waitFor(() => expect(api.testCalibre).toHaveBeenCalledTimes(2))
+    expect(vi.mocked(api.testCalibre).mock.calls).toEqual([[], [undefined]])
   })
 })

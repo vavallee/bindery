@@ -159,12 +159,12 @@ export function useCommitField({
   // Leaving the page (a tab change, a route change) with the cursor in a field
   // that has an edit must not lose it. Flushed best effort for plain fields
   // that pass validation. Never for a secret: a half pasted key is not worth
-  // sending on the way out. What is not flushed is put back to the saved value,
+  // sending on the way out, nor a value held by a test. What is not flushed is put back to the saved value,
   // because the parent may keep it and a remounted field would show it as saved.
   useEffect(() => () => {
     const { value: v, validate: valid } = latest.current
     if (disabled || !touched.current || inFlight.current || v === baseline.current) return
-    if (secret || v === failedValue.current || (valid && !valid(v))) revertTo(baseline.current)
+    if (secret || v === failedValue.current || keepDraft?.(v, null) || (valid && !valid(v))) revertTo(baseline.current)
     else void commit(v)
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])

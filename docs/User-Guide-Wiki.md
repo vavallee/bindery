@@ -1945,10 +1945,14 @@ Settings follow one rule, and every save tells you the result.
   **Test** and **Clear** buttons count as one: moving onto a button saves
   nothing, and the text saves when you move on past all of them (or press Enter
   in the box). **Test** on the Hardcover token, or **Test connection** on the
-  Calibre tab for the plugin API key, tries the typed value without storing it.
-  If the test fails, or a Clear is refused, the saved one is untouched and only
-  Enter in the box saves what you typed. With an empty box the saved value is
-  tested.
+  Calibre tab for the plugin URL and API key, tries the typed values without
+  storing them. If the test fails, or a Clear is refused, the saved one is
+  untouched and only Enter in the box saves what you typed. With an empty box
+  the saved value is tested.
+- **The saved plugin key stays with the saved URL.** Test connection on a
+  Plugin URL you have typed but not saved does not send the saved API key
+  there. Type the key in the API key box to test that URL with it, or save the
+  URL first.
 - **Leaving the page.** If you switch tab or page while the cursor is in a field
   you changed, a valid value is saved on the way out. A value that is not valid
   is dropped, and so is a key or token: a half pasted secret is not sent.

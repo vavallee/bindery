@@ -220,21 +220,44 @@ func (h *CalibreHandler) Test(w http.ResponseWriter, r *http.Request) {
 	// surprising extra step.
 	cfg.Enabled = true
 
-	// The settings page can test a typed plugin key before it is saved. Only
-	// the key: it always goes to the saved plugin URL, and nothing stores it.
+	// The settings page can test a typed plugin URL and key before they are
+	// saved. Nothing here stores them.
 	var req struct {
-		APIKey string `json:"apiKey"`
+		APIKey    string `json:"apiKey"`
+		PluginURL string `json:"pluginUrl"`
 	}
 	if !decodeTestBody(w, r, &req) {
 		return
 	}
-	if key := strings.TrimSpace(req.APIKey); key != "" {
-		cfg.PluginAPIKey = key
+	typedKey := strings.TrimSpace(req.APIKey)
+	if typedKey != "" {
+		cfg.PluginAPIKey = typedKey
 	}
 
 	if LoadCalibreMode(r.Context(), h.settings) == calibre.ModePlugin {
+		// The saved key belongs to the saved URL and is never sent anywhere
+		// else: a different URL gets the typed key, or none. Any difference
+		// beyond a trailing slash counts as different.
+		savedKeyWithheld := false
+		if typed := strings.TrimSpace(req.PluginURL); typed != "" && strings.TrimRight(typed, "/") != strings.TrimRight(strings.TrimSpace(cfg.PluginURL), "/") {
+			if err := validateCalibrePluginURL(typed); err != nil {
+				writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+				return
+			}
+			cfg.PluginURL = typed
+			if typedKey == "" {
+				savedKeyWithheld = cfg.PluginAPIKey != ""
+				cfg.PluginAPIKey = ""
+			}
+		}
+		reply := func(status int, body map[string]string) {
+			if savedKeyWithheld {
+				body["savedKeyWithheld"] = "true"
+			}
+			writeJSON(w, status, body)
+		}
 		if cfg.PluginURL == "" {
-			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "plugin_url is not configured"})
+			reply(http.StatusBadRequest, map[string]string{"error": "plugin_url is not configured"})
 			return
 		}
 		pc := calibre.NewPluginClient(cfg.PluginURL, cfg.PluginAPIKey).WithPushPathRemap(cfg.PushPathRemap)
@@ -244,7 +267,7 @@ func (h *CalibreHandler) Test(w http.ResponseWriter, r *http.Request) {
 			slog.Warn("calibre test failed: plugin health", "plugin_url", cfg.PluginURL, "error", err)
 			// Timeout against a LAN host is likely a VPN container
 			// killswitch dropping LAN traffic; name it (#1474).
-			writeJSON(w, http.StatusBadGateway, map[string]string{"error": lanTimeoutHint(cfg.PluginURL, err)})
+			reply(http.StatusBadGateway, map[string]string{"error": lanTimeoutHint(cfg.PluginURL, err)})
 			return
 		}
 		if health.Degraded {
@@ -252,7 +275,7 @@ func (h *CalibreHandler) Test(w http.ResponseWriter, r *http.Request) {
 			// this as reachable is the false green that made the fail closed
 			// api_key change look like a network fault.
 			slog.Warn("calibre test failed: plugin is degraded", "plugin_url", cfg.PluginURL, "reason", health.Reason)
-			writeJSON(w, http.StatusBadGateway, map[string]string{
+			reply(http.StatusBadGateway, map[string]string{
 				"error": "the plugin answered but is not serving the API: " + health.Reason,
 			})
 			return
@@ -271,7 +294,7 @@ func (h *CalibreHandler) Test(w http.ResponseWriter, r *http.Request) {
 			if warning != "" {
 				body["warning"] = warning
 			}
-			writeJSON(w, http.StatusBadGateway, body)
+			reply(http.StatusBadGateway, body)
 			return
 		}
 		body := map[string]string{
@@ -285,7 +308,7 @@ func (h *CalibreHandler) Test(w http.ResponseWriter, r *http.Request) {
 		if warning != "" {
 			body["warning"] = warning
 		}
-		writeJSON(w, http.StatusOK, body)
+		reply(http.StatusOK, body)
 		return
 	}
 

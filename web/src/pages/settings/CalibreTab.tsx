@@ -15,7 +15,7 @@ import Toggle from './Toggle'
 import FieldValue from './FieldValue'
 import { fieldValueId } from './fieldValueId'
 import { CommitInput } from './CommitField'
-import { useDraftGuard } from './draftActions'
+import { joinActionProps, useDraftGuard } from './draftActions'
 import { isAbsolutePathOrEmpty } from './fieldRules'
 import CalibreDeliveryPanel from './CalibreDeliveryPanel'
 import { secretInputAttrs, urlInputAttrs } from '../../util/inputAttrs'
@@ -121,11 +121,12 @@ function CalibreSection({
       setSaveError(null)
       setTestResult(null)
       const err = await saveSetting(key, onSaved, value)
-      if (key === 'calibre.plugin_url') urlNotSaved.current = !!err
       if (err) {
         setSaveError({ key, msg: err })
         throw new Error(err)
       }
+      if (key === 'calibre.plugin_url') setSavedURL(value)
+      if (key === 'calibre.plugin_api_key') setSavedKeyRevision(n => n + 1)
     })()
     const pending: Promise<unknown> = Promise.all([pendingSaves.current, run.catch(() => undefined)])
       .then(() => { if (pendingSaves.current === pending) pendingSaves.current = null })
@@ -137,12 +138,17 @@ function CalibreSection({
     setSaveError(e => (e?.key === key ? null : e))
     setSettings(s => ({ ...s, [key]: value }))
   }
-  // The plugin key typed and not saved yet. Test sends it to be tried as it
-  // is, and focus moving to Test does not save it.
+  // The plugin URL and key typed and not saved yet (null and '' when there is
+  // no edit). Test sends them to be tried as they are, and focus moving to Test
+  // does not save them.
+  const urlDraft = useRef<string | null>(null)
   const keyDraft = useRef('')
-  // The box shows a URL that failed to save, so Test says which one it probed.
-  const urlNotSaved = useRef(false)
+  const urlGuard = useDraftGuard('calibre.plugin_url')
   const keyGuard = useDraftGuard('calibre.plugin_api_key')
+  // What the server holds, for the silent reachability probe: it must follow
+  // saves, never typing.
+  const [savedURL, setSavedURL] = useState(() => settings['calibre.plugin_url'] ?? '')
+  const [savedKeyRevision, setSavedKeyRevision] = useState(0)
 
   // Legacy fallback: a pre-migration DB with `calibre.enabled=true` but no
   // mode set should still render as 'calibredb' so the user's existing
@@ -192,11 +198,10 @@ function CalibreSection({
 
   // Silently probe plugin reachability so the "Push all to Calibre"
   // button can enable/disable without the user having to click Test
-  // first. Re-probes whenever mode, url, or api key changes.
+  // first. Re-probes when the mode changes or a URL or key is saved.
   const pluginURL = settings['calibre.plugin_url'] ?? ''
-  const pluginKey = settings['calibre.plugin_api_key'] ?? ''
   useEffect(() => {
-    if (mode !== 'plugin' || pulling || !pluginURL) {
+    if (mode !== 'plugin' || pulling || !savedURL) {
       setBridgeReachable(null)
       return
     }
@@ -205,7 +210,7 @@ function CalibreSection({
       .then(() => { if (!cancelled) setBridgeReachable(true) })
       .catch(() => { if (!cancelled) setBridgeReachable(false) })
     return () => { cancelled = true }
-  }, [mode, pulling, pluginURL, pluginKey])
+  }, [mode, pulling, savedURL, savedKeyRevision])
 
   // calibredb mode on a Bindery with no calibredb saves and then drops every
   // import without a word (#1940), so check whenever the tab shows that mode,
@@ -300,8 +305,11 @@ function CalibreSection({
   }
 
   const runTest = async () => {
-    // Only a push test tries the key, so only then must a blur leave it alone.
-    if (mode === 'plugin' && !pulling) keyGuard.hold(keyDraft.current)
+    // Only a push test tries what is typed, so only then must a blur leave it.
+    if (mode === 'plugin' && !pulling) {
+      urlGuard.hold(urlDraft.current ?? '')
+      keyGuard.hold(keyDraft.current)
+    }
     setTesting(true)
     if (pendingSaves.current) await pendingSaves.current
     setTestResult(null)
@@ -311,14 +319,23 @@ function CalibreSection({
       return
     }
     const isPlugin = mode === 'plugin'
-    const candidate = isPlugin ? keyDraft.current.trim() : ''
-    const notes = (typed: string) => [
-      isPlugin && urlNotSaved.current ? t('settings.calibre.test.savedUrlTested', 'The typed plugin URL was not saved, so the saved URL was tested.') : '',
-      candidate ? typed : '',
+    const typedURL = isPlugin ? urlDraft.current : null
+    const url = typedURL !== null && typedURL.trim() !== savedURL ? typedURL.trim() : ''
+    const key = isPlugin ? keyDraft.current.trim() : ''
+    const typed = url !== '' || key !== ''
+    const emptyURL = typedURL !== null && typedURL.trim() === '' && savedURL !== ''
+    const notes = (passed: boolean, withheld: unknown) => [
+      emptyURL ? t('settings.calibre.test.emptyUrl', 'The Plugin URL box is empty, so the saved URL was tested.') : '',
+      withheld ? t('settings.calibre.test.savedKeyWithheld', 'The saved API key is only sent to the saved URL, so no key was sent. Type the key in the API key box to test this URL with it, or save the URL first.') : '',
+      url && passed ? t('settings.calibre.test.typedUrlPassed', 'The typed URL is not saved yet. Press Enter in the Plugin URL box to save it.') : '',
+      url && !passed ? t('settings.calibre.test.typedUrlFailed', 'The saved URL was not changed.') : '',
+      key && passed ? t('settings.calibre.test.typedKeyPassed', 'The typed key is not saved yet. Press Enter in the API key box to save it.') : '',
+      key && !passed ? t('settings.calibre.test.typedKeyFailed', 'The saved key was not changed.') : '',
     ].filter(Boolean).join(' ') || undefined
     try {
-      const r = await api.testCalibre(candidate || undefined)
-      if (candidate) keyGuard.release()
+      const r = await api.testCalibre(typed ? { ...(url ? { pluginUrl: url } : {}), ...(key ? { apiKey: key } : {}) } : undefined)
+      if (url) urlGuard.release()
+      if (key) keyGuard.release()
       const prefix = isPlugin ? t('settings.calibre.test.pluginReachable', '✓ Plugin reachable') : t('settings.calibre.test.calibredbReachable', '✓ calibredb reachable')
       const detail = r.version || r.message
       setTestResult({
@@ -329,13 +346,13 @@ function CalibreSection({
         // when the probe says only the root was (#2831).
         detail: r.version && r.message && r.message !== 'plugin reachable' ? r.message : undefined,
         warning: r.warning || undefined,
-        note: notes(t('settings.calibre.test.typedKeyPassed', 'The typed key is not saved yet. Press Enter in the API key box to save it.')),
+        note: notes(true, r.savedKeyWithheld),
       })
       // Mirror into bridgeReachable so the Push-all button flips to enabled
       // on a successful manual test, without waiting for the silent probe
-      // to re-fire (which only triggers on mode/url/key *changes*).
-      // A typed key says nothing about whether the saved one reaches it.
-      if (isPlugin) { if (!candidate) setBridgeReachable(true) }
+      // to re-fire (which only follows mode changes and saves).
+      // A typed URL or key says nothing about whether the saved pair works.
+      if (isPlugin) { if (!typed) setBridgeReachable(true) }
       // calibredb answered, so whatever the banner said no longer holds.
       else setCalibredbMissing(null)
     } catch (err) {
@@ -343,11 +360,11 @@ function CalibreSection({
       const missing = calibredbMissingReason(err)
       if (missing) setCalibredbMissing(missing)
       const prefix = isPlugin ? t('settings.calibre.test.pluginUnreachable', '✗ Could not reach plugin') : t('settings.calibre.test.calibredbUnreachable', '✗ calibredb unreachable')
-      const body = (err as { body?: { warning?: unknown } } | null)?.body
+      const body = (err as { body?: { warning?: unknown; savedKeyWithheld?: unknown } } | null)?.body
       const warning = typeof body?.warning === 'string' && body.warning ? body.warning : undefined
-      const note = notes(t('settings.calibre.test.typedKeyFailed', 'The saved key was not changed.'))
+      const note = notes(false, body?.savedKeyWithheld)
       setTestResult({ ok: false, msg: `${prefix} — ${reason}`, warning, note })
-      if (isPlugin && !candidate) setBridgeReachable(false)
+      if (isPlugin && !typed) setBridgeReachable(false)
     } finally {
       setTesting(false)
     }
@@ -516,9 +533,14 @@ function CalibreSection({
                 settingKey="calibre.plugin_url"
                 name={t('settings.calibre.fields.pluginUrl', 'Plugin URL')}
                 value={settings['calibre.plugin_url'] ?? ''}
-                onChange={v => setSettings(s => ({ ...s, 'calibre.plugin_url': v }))}
-                onRevert={v => { urlNotSaved.current = false; undoEdit('calibre.plugin_url', v) }}
-                save={v => saveSettingWithErrorThrowing('calibre.plugin_url', v)}
+                draft={urlGuard}
+                onChange={v => { urlDraft.current = v; setSettings(s => ({ ...s, 'calibre.plugin_url': v })) }}
+                onRevert={v => { urlDraft.current = null; urlGuard.release(); undoEdit('calibre.plugin_url', v) }}
+                save={async v => {
+                  await saveSettingWithErrorThrowing('calibre.plugin_url', v)
+                  if (urlDraft.current === v) urlDraft.current = null
+                  urlGuard.release()
+                }}
                 placeholder="http://calibre.default.svc:8099"
                 className="w-full bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded px-3 py-2 text-sm"
               />
@@ -545,7 +567,7 @@ function CalibreSection({
                 name={t('settings.calibre.fields.apiKey', 'API key')}
                 draft={keyGuard}
                 validate={v => v === '' || v.trim() !== ''}
-                onRevert={v => { keyDraft.current = ''; undoEdit('calibre.plugin_api_key', v) }}
+                onRevert={v => { keyDraft.current = ''; keyGuard.release(); undoEdit('calibre.plugin_api_key', v) }}
                 value={settings['calibre.plugin_api_key'] ?? ''}
                 onChange={v => { keyDraft.current = v; setSettings(s => ({ ...s, 'calibre.plugin_api_key': v })) }}
                 save={async v => {
@@ -608,7 +630,7 @@ function CalibreSection({
               )}
             </div>
             <button
-              {...keyGuard.actionProps}
+              {...joinActionProps(urlGuard, keyGuard)}
               onClick={testing ? undefined : runTest}
               aria-disabled={testing || undefined}
               className={`px-4 py-2 ${slateFill} rounded text-sm font-medium aria-disabled:opacity-50 flex-shrink-0`}

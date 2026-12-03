@@ -22,6 +22,8 @@ export interface CalibreTestResult {
   // warning names an outdated Bindery Bridge. Also present on a failed
   // test's error body.
   warning?: string
+  /** The tested URL is not the saved one, so the saved key was not sent. */
+  savedKeyWithheld?: string
 }
 
 // CalibreImportStats summarises one completed library import. Present
@@ -226,8 +228,9 @@ export interface BookCalibreState {
 
 export const calibreApi = {
   // Calibre
-  // With a plugin key, that one is tried against the saved URL and not saved.
-  testCalibre: (apiKey?: string) => request<CalibreTestResult>('/calibre/test', { method: 'POST', ...(apiKey ? { body: JSON.stringify({ apiKey }) } : {}) }),
+  // A candidate URL or key is tried and not saved. The saved key only ever goes
+  // to the saved URL.
+  testCalibre: (candidate?: { pluginUrl?: string; apiKey?: string }) => request<CalibreTestResult>('/calibre/test', { method: 'POST', ...(candidate ? { body: JSON.stringify(candidate) } : {}) }),
   calibreImportStart: () => request<CalibreImportProgress>('/calibre/import', { method: 'POST' }),
   calibreImportStatus: () => request<CalibreImportProgress>('/calibre/import/status'),
   calibreSyncStart: () => request<CalibreSyncProgress>('/calibre/sync', { method: 'POST' }),
