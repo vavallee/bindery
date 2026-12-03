@@ -15,6 +15,7 @@ import Toggle from './Toggle'
 import FieldValue from './FieldValue'
 import { fieldValueId } from './fieldValueId'
 import { CommitInput } from './CommitField'
+import { isAbsolutePathOrEmpty } from './fieldRules'
 import CalibreDeliveryPanel from './CalibreDeliveryPanel'
 import { secretInputAttrs, urlInputAttrs } from '../../util/inputAttrs'
 import { useModal } from '../../components/useModal'
@@ -362,6 +363,8 @@ function CalibreSection({
               value={settings['calibre.library_path'] ?? ''}
               onChange={v => setSettings(s => ({ ...s, 'calibre.library_path': v }))}
               save={v => saveSettingWithErrorThrowing('calibre.library_path', v)}
+              validate={isAbsolutePathOrEmpty}
+              invalidMessage={t('settings.commit.invalidPath')}
               placeholder="/data/calibre-library"
               className="w-full bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded px-3 py-2 text-sm"
             />
@@ -423,6 +426,8 @@ function CalibreSection({
                 value={settings['calibre.binary_path'] ?? ''}
                 onChange={v => setSettings(s => ({ ...s, 'calibre.binary_path': v }))}
                 save={v => saveSettingWithErrorThrowing('calibre.binary_path', v, applyCalibredbWarning)}
+                validate={isAbsolutePathOrEmpty}
+                invalidMessage={t('settings.commit.invalidPath')}
                 placeholder="/usr/bin/calibredb"
                 className="w-full bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded px-3 py-2 text-sm"
               />
@@ -723,6 +728,8 @@ function CalibreSection({
               value={settings['cwa.ingest_path'] ?? ''}
               onChange={v => setSettings(s => ({ ...s, 'cwa.ingest_path': v }))}
               save={v => saveSettingWithErrorThrowing('cwa.ingest_path', v)}
+              validate={isAbsolutePathOrEmpty}
+              invalidMessage={t('settings.commit.invalidPath')}
               placeholder="/cwa-book-ingest"
               className="w-full bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded px-3 py-2 text-sm"
             />

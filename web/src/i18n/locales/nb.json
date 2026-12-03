@@ -1103,6 +1103,12 @@
   },
   "settings": {
     "commit": {
+      "invalidRange": "Ikke lagret. Skriv inn et heltall fra {{min}} til {{max}}.",
+      "invalidMin": "Ikke lagret. Skriv inn et heltall som er {{min}} eller høyere.",
+      "invalidInt": "Ikke lagret. Skriv inn et heltall.",
+      "invalidPath": "Ikke lagret. Skriv inn en absolutt sti, for eksempel /books. I Windows bruker du en stasjonsbokstav eller UNC-sti, for eksempel C:\\books eller \\\\server\\books.",
+      "invalidPathLines": "Ikke lagret. Hver linje må være en absolutt sti, for eksempel /books. I Windows bruker du en stasjonsbokstav eller UNC-sti, for eksempel C:\\books eller \\\\server\\books.",
+      "storedOutOfRange": "Den lagrede verdien {{value}} er utenfor {{min}} til {{max}}. Skriv inn en ny.",
       "notSaved": "Lagringen mislyktes. Forrige verdi er tilbake.",
       "notSavedKept": "Lagringen mislyktes. Teksten din står igjen, trykk Enter for å prøve på nytt.",
       "invalid": "Ikke lagret. Verdien er ikke gyldig.",
@@ -1894,6 +1900,7 @@
       "libraryDefaults": "Standarder for biblioteket"
     },
     "rootfolders": {
+      "notAbsolute": "Skriv inn en absolutt sti, for eksempel /books. I Windows bruker du en stasjonsbokstav eller UNC-sti, for eksempel C:\\books eller \\\\server\\books.",
       "heading": "Rotmapper",
       "description": "Rotmapper er bibliotekmappene på øverste nivå som Bindery flytter fullførte nedlastinger til. Hver forfatter kan knyttes til en bestemt rotmappe; forfattere uten en egen bruker standardstien som ble satt ved oppstart.",
       "free": "{{size}} ledig",
@@ -1945,6 +1952,7 @@
       "runtimeLevelHint": "Bestemmer hvilke loggnivåer som skrives til databasen"
     },
     "general": {
+      "audiobookFileTemplateNeedsPart": "Ikke lagret. Malen må inneholde {Part} slik at hvert spor får et unikt navn.",
       "desc": {
         "general": "Tema, språk og hvem som kan logge inn.",
         "naming": "Hvordan importerte bøker navngis og arkiveres, og hvordan Bindery plukker opp ferdige nedlastinger.",
@@ -2438,6 +2446,7 @@
       "testDiscoveryUnknown": "ukjent feil"
     },
     "advanced": {
+      "storedNotAllowed": "Den lagrede verdien {{value}} er ikke tillatt. Skriv inn en ny verdi eller tilbakestill til standard.",
       "title": "Avansert",
       "intro": "Alle innstillinger Bindery lagrer, rett fra nøkkel/verdi-lageret. Innstillingene de fleste trenger, har egne faner; denne siden er for de sjeldne, og for å se hva en nøkkel faktisk inneholder. Beskrivelsene kommer fra serveren og er ikke oversatt.",
       "filterLabel": "Filtrer innstillinger",

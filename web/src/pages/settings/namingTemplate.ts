@@ -120,6 +120,7 @@ export function renderTemplate(
   template: string,
   kind: TemplateKind,
   sample: SampleBook = SAMPLE_BOOK,
+  extra: Record<string, string> = {},
 ): string {
   const ext = kind === 'audiobook' ? '' : sample.ext
   const values: Record<string, string> = {
@@ -134,6 +135,7 @@ export function renderTemplate(
     Lang: sanitizePath(sample.lang),
     Narrator: sanitizePath(sample.narrator),
     ext,
+    ...extra,
   }
   return template
     .split(SEP)
@@ -274,6 +276,21 @@ function renderSegment(seg: string, values: Record<string, string>): string {
   for (let i = 0; i < vals.length; i++) out += lits[i] + vals[i]
   out += lits[lits.length - 1]
   return out.trim()
+}
+
+// renderAudiobookFileName mirrors Renamer.AudiobookFileName for the first track
+// of a multi file audiobook: {Part} is the playback position, {ext} is real
+// (this template names a file), and only the last path segment is kept.
+export function renderAudiobookFileName(template: string): string {
+  const rendered = renderTemplate(template, 'book', { ...SAMPLE_BOOK, ext: 'm4b' }, { Part: '1' })
+  return rendered.slice(rendered.lastIndexOf(SEP) + 1)
+}
+
+// audiobookFileTemplateHasPart mirrors AudiobookTemplateHasPart in renamer.go,
+// the rule the server saves naming.audiobook_file_template by. Empty is the
+// caller's case: it turns per track renaming off.
+export function audiobookFileTemplateHasPart(template: string): boolean {
+  return templateUsesToken(template, 'Part')
 }
 
 export interface ValidationResult {
