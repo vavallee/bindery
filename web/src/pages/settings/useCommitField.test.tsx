@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest'
-import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+import { render, screen, fireEvent, waitFor, act } from '@testing-library/react'
 import { useState } from 'react'
 import { SettingsToastHost } from './autoSave'
 import { CommitInput, CommitTextarea } from './CommitField'
@@ -162,6 +162,55 @@ describe('useCommitField (#4074)', () => {
     view.unmount()
     await new Promise(r => setTimeout(r, 20))
     expect(save).toHaveBeenCalledTimes(1)
+  })
+
+  // The parent keeps the value, so a field hidden and shown again would take
+  // the rejected text for the stored one.
+  function Toggled(props: Parameters<typeof Harness>[0]) {
+    const [value, setValue] = useState('old')
+    const [shown, setShown] = useState(true)
+    return (
+      <>
+        <button onClick={() => setShown(s => !s)}>toggle</button>
+        {shown && <CommitInput type={props.type} settingKey="k" aria-label="field" value={value} onChange={setValue} save={props.save} validate={props.validate} />}
+      </>
+    )
+  }
+  const remount = () => {
+    fireEvent.click(screen.getByText('toggle'))
+    fireEvent.click(screen.getByText('toggle'))
+  }
+
+  it.each([
+    ['a failed save', undefined],
+    ['a failed secret save', 'password' as const],
+  ])('shows the stored value when remounted after %s', async (_, inputType) => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    render(<Toggled type={inputType} save={vi.fn().mockRejectedValue(new Error('x'))} />)
+    type('bad')
+    fireEvent.blur(screen.getByLabelText('field'))
+    await waitFor(() => expect(status()).toHaveAttribute('data-status', 'error'))
+    remount()
+    expect(screen.getByLabelText('field')).toHaveValue('old')
+    expect(status()).toBeNull()
+  })
+
+  it('shows the stored value when remounted after an invalid edit', () => {
+    render(<Toggled save={vi.fn()} validate={v => v !== 'bad'} />)
+    type('bad')
+    remount()
+    expect(screen.getByLabelText('field')).toHaveValue('old')
+  })
+
+  it('shows the stored value when a save fails after the field is hidden', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    let fail!: () => void
+    render(<Toggled save={() => new Promise<void>((_, rej) => { fail = () => rej(new Error('x')) })} />)
+    type('bad')
+    fireEvent.click(screen.getByText('toggle'))
+    await act(async () => { fail() })
+    fireEvent.click(screen.getByText('toggle'))
+    expect(screen.getByLabelText('field')).toHaveValue('old')
   })
 
   it('sends a changed value on blur again after a failure', async () => {

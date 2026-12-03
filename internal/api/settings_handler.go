@@ -826,6 +826,12 @@ func (h *SettingsHandler) Set(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	value := normalizeSettingValue(key, req.Value)
+	// "Bearer" or a pair of quotes normalises to nothing. Storing that would
+	// wipe the saved token; only an empty value clears it.
+	if key == SettingHardcoverAPIToken && value == "" && strings.TrimSpace(req.Value) != "" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": errNoTokenInValue})
+		return
+	}
 	if err := validateSettingValue(key, value); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 		return
@@ -992,6 +998,9 @@ type HardcoverTestResponse struct {
 	Error            string `json:"error,omitempty"`
 }
 
+// errNoTokenInValue refuses a non blank value with no token left in it.
+const errNoTokenInValue = "that text holds no Hardcover token"
+
 // maxTestCredentialBody bounds the optional candidate credential a test
 // request may carry.
 const maxTestCredentialBody = 8 << 10
@@ -1024,6 +1033,12 @@ func (h *SettingsHandler) TestHardcover(w http.ResponseWriter, r *http.Request) 
 	token := GetHardcoverAPIToken(r.Context(), h.settings)
 	result := HardcoverTestResponse{TokenConfigured: token != ""}
 	candidate := hardcover.NormalizeAPIToken(req.Token)
+	// Falling back to the saved token here would report the typed text as
+	// working.
+	if candidate == "" && strings.TrimSpace(req.Token) != "" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": errNoTokenInValue})
+		return
+	}
 	if candidate == hardcover.NormalizeAPIToken(token) {
 		candidate = ""
 	}

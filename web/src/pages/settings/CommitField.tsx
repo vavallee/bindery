@@ -8,8 +8,9 @@
 import { useId, type InputHTMLAttributes, type TextareaHTMLAttributes } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useCommitField, type CommitStatus, type UseCommitFieldOptions } from './useCommitField'
+import type { DraftGuard } from './draftActions'
 
-export function CommitStatusText({ status, multiline = false, kept = false, id }: { status: CommitStatus; multiline?: boolean; kept?: boolean; id?: string }) {
+export function CommitStatusText({ status, multiline = false, kept = false, id, unsavedText }: { status: CommitStatus; multiline?: boolean; kept?: boolean; id?: string; unsavedText?: string }) {
   const { t } = useTranslation()
   const text =
     status === 'idle'
@@ -24,7 +25,9 @@ export function CommitStatusText({ status, multiline = false, kept = false, id }
               : t('settings.commit.notSaved', 'Not saved. The previous value is back.')
             : status === 'invalid'
               ? t('settings.commit.invalid', 'Not saved. This value is not valid.')
-              : multiline
+              : unsavedText
+                ? unsavedText
+                : multiline
                 ? t('settings.commit.unsavedMultiline', 'Unsaved. Click away or press Ctrl+Enter to save, Esc to undo.')
                 : t('settings.commit.unsaved', 'Unsaved. Press Enter or click away to save, Esc to undo.')
   const tone = status === 'error' || status === 'invalid' ? 'text-danger' : status === 'dirty' ? 'text-warning' : 'text-fg-muted'
@@ -48,25 +51,26 @@ export function CommitStatusText({ status, multiline = false, kept = false, id }
 
 type CommitProps = Pick<
   UseCommitFieldOptions,
-  'settingKey' | 'name' | 'value' | 'onChange' | 'onRevert' | 'save' | 'validate' | 'saved' | 'keepDraft'
+  'settingKey' | 'name' | 'value' | 'onChange' | 'onRevert' | 'save' | 'validate' | 'saved'
 > & { wrapperClassName?: string }
 
 export function CommitInput({
-  settingKey, name, value, onChange, onRevert, save, validate, saved, keepDraft, wrapperClassName = 'grow basis-48 min-w-0',
+  settingKey, name, value, onChange, onRevert, save, validate, saved, draft, wrapperClassName = 'grow basis-48 min-w-0',
   disabled, className, ...rest
-}: CommitProps & Omit<InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange' | 'onBlur' | 'onKeyDown'>) {
+}: CommitProps & { draft?: DraftGuard } & Omit<InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange' | 'onBlur' | 'onKeyDown'>) {
   const statusId = useId()
-  const { bind, status, kept } = useCommitField({ settingKey, name, value, onChange, onRevert, save, validate, saved, keepDraft, disabled, secret: rest.type === 'password' })
+  const { bind, status, kept } = useCommitField({ settingKey, name, value, onChange, onRevert, save, validate, saved, disabled, secret: rest.type === 'password', keepDraft: draft?.keepDraft, leaveRef: draft?.leaveRef })
   return (
     <div className={wrapperClassName}>
       <input
         {...rest}
         {...bind}
+        {...draft?.fieldProps}
         disabled={disabled}
         className={className}
         aria-describedby={[rest['aria-describedby'], status !== 'idle' ? statusId : undefined].filter(Boolean).join(' ') || undefined}
       />
-      <CommitStatusText status={status} kept={kept} id={statusId} />
+      <CommitStatusText status={status} kept={kept} id={statusId} unsavedText={draft?.hint(value)} />
     </div>
   )
 }

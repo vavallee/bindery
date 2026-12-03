@@ -1941,13 +1941,14 @@ Settings follow one rule, and every save tells you the result.
   they are saved, the box empties, and an empty box is never sent, so tabbing
   through it cannot wipe a saved key. The Hardcover token and the Google Books
   key each show whether one is saved, with a **Clear** button when it is.
-- **Test and Clear do not save what you typed.** Moving to the **Test** or
-  **Clear** button beside a token or key leaves the box unsaved. **Test** on the
-  Hardcover token, or **Test connection** on the Calibre tab for the plugin API
-  key, tries the typed value without storing it. If it fails, the saved one is
-  untouched and leaving the box does not replace it (Enter still saves it). If it
-  passes, press Enter or leave the box to save it. With an empty box the saved
-  value is tested.
+- **Test and Clear do not save what you typed.** A token or key box and its
+  **Test** and **Clear** buttons count as one: moving onto a button saves
+  nothing, and the text saves when you move on past all of them (or press Enter
+  in the box). **Test** on the Hardcover token, or **Test connection** on the
+  Calibre tab for the plugin API key, tries the typed value without storing it.
+  If the test fails, or a Clear is refused, the saved one is untouched and only
+  Enter in the box saves what you typed. With an empty box the saved value is
+  tested.
 - **Leaving the page.** If you switch tab or page while the cursor is in a field
   you changed, a valid value is saved on the way out. A value that is not valid
   is dropped, and so is a key or token: a half pasted secret is not sent.
@@ -1966,7 +1967,9 @@ When a choice fails to save, the control goes back to the value that is actually
 saved. When a text field fails to save, because the request failed or the server
 refused the value, what you typed stays in the box and is marked unsaved: press
 Enter to try again, or Esc to go back to the saved value. Bindery does not send
-that same text again just because you leave the field or the page. The reason
+that same text again just because you leave the field or the page. A field that
+is hidden while its text is unsaved, for example by switching the Calibre
+transport, shows the saved value when it comes back. The reason
 the server gave stays under the field where it has one. Latest book count follows the same rule and says so beside the
 field if the number is not valid.
 

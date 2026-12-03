@@ -228,8 +228,8 @@ func (h *CalibreHandler) Test(w http.ResponseWriter, r *http.Request) {
 	if !decodeTestBody(w, r, &req) {
 		return
 	}
-	if req.APIKey != "" {
-		cfg.PluginAPIKey = req.APIKey
+	if key := strings.TrimSpace(req.APIKey); key != "" {
+		cfg.PluginAPIKey = key
 	}
 
 	if LoadCalibreMode(r.Context(), h.settings) == calibre.ModePlugin {

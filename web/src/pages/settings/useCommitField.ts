@@ -17,8 +17,8 @@
 //
 // The value is never put into a toast or a log: only the field name is.
 
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react'
-import { useAutoSave } from './useAutoSave'
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type MutableRefObject } from 'react'
+import { useAutoSave, useMounted } from './useAutoSave'
 import { useSaveResult } from './useSaveResult'
 
 export type CommitStatus = 'idle' | 'dirty' | 'invalid' | 'saving' | 'saved' | 'error'
@@ -59,6 +59,8 @@ export interface UseCommitFieldOptions {
    * button that tests or clears it (see draftActions.ts). Enter still saves.
    */
   keepDraft?: (value: string, focusTarget: EventTarget | null) => boolean
+  /** Filled with "focus has left the field and its buttons": commit as a blur. */
+  leaveRef?: MutableRefObject<(() => void) | null>
 }
 
 export function useCommitField({
@@ -74,8 +76,10 @@ export function useCommitField({
   disabled = false,
   secret = false,
   keepDraft,
+  leaveRef,
 }: UseCommitFieldOptions) {
   const autoSave = useAutoSave()
+  const mounted = useMounted()
   const [result, runSave] = useSaveResult()
   const [saving, setSaving] = useState(false)
   // The last save failed and nothing has been typed or undone since.
@@ -140,6 +144,8 @@ export function useCommitField({
       touched.current = true
       failedValue.current = next
       setFailed(true)
+      // Nobody is left to see it as unsaved: show what is stored next time.
+      if (!mounted.current) revertTo(previous)
     }
     // The person left the field, or pressed Enter, while this was in flight:
     // what they typed after it started still needs its own save.
@@ -148,17 +154,18 @@ export function useCommitField({
       const v = latest.current.value
       if (ok && v !== baseline.current) void commit(v)
     }
-  }, [autoSave, runSave, settingKey, name, disabled])
+  }, [autoSave, runSave, settingKey, name, disabled, mounted])
 
   // Leaving the page (a tab change, a route change) with the cursor in a field
   // that has an edit must not lose it. Flushed best effort for plain fields
   // that pass validation. Never for a secret: a half pasted key is not worth
-  // sending on the way out.
+  // sending on the way out. What is not flushed is put back to the saved value,
+  // because the parent may keep it and a remounted field would show it as saved.
   useEffect(() => () => {
     const { value: v, validate: valid } = latest.current
-    if (secret || disabled || !touched.current || inFlight.current) return
-    if (v === baseline.current || v === failedValue.current || (valid && !valid(v))) return
-    void commit(v)
+    if (disabled || !touched.current || inFlight.current || v === baseline.current) return
+    if (secret || v === failedValue.current || (valid && !valid(v))) revertTo(baseline.current)
+    else void commit(v)
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
@@ -183,13 +190,18 @@ export function useCommitField({
           ? 'saved'
           : 'idle'
 
+  // A blur, from the box or from the last of its buttons.
+  const leave = (v: string, focusTarget: EventTarget | null) => {
+    if (v === failedValue.current || keepDraft?.(v, focusTarget)) return
+    void commit(v)
+  }
+  if (leaveRef) leaveRef.current = () => leave(latest.current.value, null)
+
   const bind = {
     value,
     onChange: (e: { target: { value: string } }) => setValue(e.target.value),
     onBlur: (e: { currentTarget: { value: string }; relatedTarget?: EventTarget | null }) => {
-      const v = e.currentTarget.value
-      if (v === failedValue.current || keepDraft?.(v, e.relatedTarget ?? null)) return
-      void commit(v)
+      leave(e.currentTarget.value, e.relatedTarget ?? null)
     },
     onKeyDown: (e: KeyboardEvent<HTMLInputElement | HTMLTextAreaElement>) => {
       if (e.key === 'Escape') {

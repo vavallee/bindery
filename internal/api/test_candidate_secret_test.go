@@ -93,6 +93,37 @@ func TestHardcoverCandidateRejectsBadInput(t *testing.T) {
 	}
 }
 
+// Text with no token in it must neither test the saved token in its place nor
+// wipe it when saved.
+func TestHardcoverValueWithNoTokenIsRefused(t *testing.T) {
+	h, settings, ctx := settingsFixture(t)
+	if err := settings.Set(ctx, SettingHardcoverAPIToken, "saved-token"); err != nil {
+		t.Fatal(err)
+	}
+	calls := 0
+	h.hardcoverTransport = fakeHardcover(func(string) (int, string) {
+		calls++
+		return http.StatusOK, `{}`
+	})
+	for _, typed := range []string{`Bearer`, `Authorization:`, `\"\"`, `Authorization: Bearer `} {
+		if rec := testHardcoverWith(h, `{"token":"`+typed+`"}`); rec.Code != http.StatusBadRequest {
+			t.Errorf("test %q: status %d, want 400: %s", typed, rec.Code, rec.Body.String())
+		}
+		if code, body := putSettingWithHook(t, h, SettingHardcoverAPIToken, typed); code != http.StatusBadRequest {
+			t.Errorf("put %q: status %d, want 400: %v", typed, code, body)
+		}
+		if got := GetHardcoverAPIToken(ctx, settings); got != "saved-token" {
+			t.Fatalf("after %q the saved token is %q", typed, got)
+		}
+	}
+	if calls != 0 {
+		t.Errorf("Hardcover was asked %d times", calls)
+	}
+	if code, body := putSettingWithHook(t, h, SettingHardcoverAPIToken, ""); code != http.StatusOK {
+		t.Fatalf("an empty value must still clear: %d %v", code, body)
+	}
+}
+
 // The typed plugin key goes to the saved plugin URL and is not stored.
 func TestCalibreTestUsesTypedKeyWithoutStoringIt(t *testing.T) {
 	var auth []string
@@ -101,6 +132,13 @@ func TestCalibreTestUsesTypedKeyWithoutStoringIt(t *testing.T) {
 		w.WriteHeader(http.StatusUnauthorized)
 	}))
 	defer bridge.Close()
+	// A request must not be able to send the saved key somewhere else.
+	other := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		t.Error("the test probed a URL from the request body")
+		w.WriteHeader(http.StatusUnauthorized)
+	}))
+	defer other.Close()
+	elsewhere := `"url":"` + other.URL + `","pluginUrl":"` + other.URL + `"`
 	h, settings, ctx := calibreFixture(t)
 	for k, v := range map[string]string{SettingCalibreMode: "plugin", SettingCalibrePluginURL: bridge.URL, SettingCalibrePluginAPIKey: "saved-key"} {
 		if err := settings.Set(ctx, k, v); err != nil {
@@ -109,7 +147,9 @@ func TestCalibreTestUsesTypedKeyWithoutStoringIt(t *testing.T) {
 	}
 
 	for _, tc := range []struct{ body, want string }{
-		{`{"apiKey":"typed-key"}`, "Bearer typed-key"},
+		{`{"apiKey":" typed-key ",` + elsewhere + `}`, "Bearer typed-key"},
+		{`{"apiKey":"   "}`, "Bearer saved-key"},
+		{`{` + elsewhere + `}`, "Bearer saved-key"},
 		{``, "Bearer saved-key"},
 	} {
 		auth = nil

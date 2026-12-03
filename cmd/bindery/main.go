@@ -999,7 +999,7 @@ func main() {
 				HardcoverTokenConfigured:        hardcoverState.HardcoverTokenConfigured,
 				HardcoverPausedUntil:            pausedUntil,
 				HardcoverTokenRejected:          tokenRejected,
-				GoogleBooksKeyConfigured:        googleBooksAPIKey(r.Context(), settingsRepo) != "",
+				GoogleBooksKeyConfigured:        googleBooksKeyConfigured(r.Context(), settingsRepo),
 				EnhancedHardcoverDisabledReason: hardcoverState.EnhancedHardcoverDisabledReason,
 				Features:                        api.CurrentSystemFeatures(),
 			})
@@ -1499,6 +1499,12 @@ func main() {
 func injectBaseHTML(raw, urlBase string) string {
 	injection := fmt.Sprintf(`<base href="%s/"><script src="%s/__bindery_base.js"></script>`, urlBase, urlBase)
 	return strings.Replace(raw, "<head>", "<head>"+injection, 1)
+}
+
+// googleBooksKeyConfigured is what /system/status says about the key, which is
+// never returned itself.
+func googleBooksKeyConfigured(ctx context.Context, settings *db.SettingsRepo) bool {
+	return googleBooksAPIKey(ctx, settings) != ""
 }
 
 func googleBooksAPIKey(ctx context.Context, settings *db.SettingsRepo) string {

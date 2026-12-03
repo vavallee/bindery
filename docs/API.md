@@ -2009,7 +2009,9 @@ rebuilt; the previous providers stay in use and the new value applies at the
 next restart. Every other key answers without the field.
 
 A secret cannot be removed with `DELETE` (it answers `403`). To remove a
-writable one, `PUT` an empty value. An empty `googlebooks.apiKey` also removes
+writable one, `PUT` an empty value. A `hardcover.api_token` that is not blank
+but holds no token (`Bearer` on its own, a pair of quotes) is refused with
+`400`, here and by `POST /api/v1/hardcover/test`. An empty `googlebooks.apiKey` also removes
 the older `google_books_api_key` row, which is otherwise still read when the
 newer key was never stored.
 

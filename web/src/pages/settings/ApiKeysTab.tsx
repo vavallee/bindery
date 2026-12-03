@@ -10,7 +10,7 @@ import { fieldValueId } from './fieldValueId'
 import { secretInputAttrs } from '../../util/inputAttrs'
 import { slateFill } from '../../components/buttons'
 import { errorText } from '../../util/errorText'
-import { draftActionProps, useDraftGuard } from './draftActions'
+import { useDraftGuard } from './draftActions'
 import { restoreSetting, useAutoSave } from './useAutoSave'
 
 export default function ApiKeysTab() {
@@ -67,6 +67,7 @@ export default function ApiKeysTab() {
         await api.setSetting('googlebooks.apiKey', value)
         // Write only: the saved key is never shown, so the box empties (#4074).
         setSettings(s => ({ ...s, 'googlebooks.apiKey': '' }))
+        googleGuard.release()
         await refreshSystemStatus()
       } finally {
         setSaving(null)
@@ -114,15 +115,19 @@ export default function ApiKeysTab() {
     }
   }
 
+  // Clear holds the typed text first, so a blur while it runs, or after it is
+  // refused, does not save that text over the stored value.
   const clearHardcoverToken = async () => {
+    hardcoverGuard.hold(hardcoverDraft.current)
     await tokenSave.current
     setHardcoverTestResult(null)
     await clearKey('hardcover.api_token', t('settings.general.hardcoverApiToken', 'Hardcover API Token'), () => { setHardcoverDraft(''); hardcoverGuard.release() })
   }
 
   const clearGoogleKey = async () => {
+    googleGuard.hold(settings['googlebooks.apiKey'] ?? '')
     await googleSave.current
-    await clearKey('googlebooks.apiKey', t('settings.general.googleBooksKey'), () => setSettings(s => ({ ...s, 'googlebooks.apiKey': '' })))
+    await clearKey('googlebooks.apiKey', t('settings.general.googleBooksKey'), () => { setSettings(s => ({ ...s, 'googlebooks.apiKey': '' })); googleGuard.release() })
   }
 
   // A typed token is tested as it is, without saving it, and a blur does not
@@ -206,7 +211,7 @@ export default function ApiKeysTab() {
               <CommitInput id={`${fid}-1`}
                 {...secretInputAttrs}
                 aria-describedby={`${fid}-gb-key-state`}
-                keepDraft={googleGuard.keepDraft}
+                draft={googleGuard}
                 settingKey="googlebooks.apiKey"
                 name={t('settings.general.googleBooksKey')}
                 value={settings['googlebooks.apiKey'] ?? ''}
@@ -223,7 +228,7 @@ export default function ApiKeysTab() {
               />
               {googleKeyConfigured && (
                 <button
-                  {...draftActionProps('googlebooks.apiKey')}
+                  {...googleGuard.actionProps}
                   onClick={clearGoogleKey}
                   className="px-3 py-2 bg-slate-300 dark:bg-zinc-700 hover:bg-slate-400 dark:hover:bg-zinc-600 rounded text-xs font-medium disabled:opacity-50"
                   aria-label={t('settings.general.googleBooksClearKey', 'Clear Google Books API key')}
@@ -264,7 +269,7 @@ export default function ApiKeysTab() {
                   aria-describedby={`${fid}-hc-token-state`}
                   settingKey="hardcover.api_token"
                   name={t('settings.general.hardcoverApiToken', 'Hardcover API Token')}
-                  keepDraft={hardcoverGuard.keepDraft}
+                  draft={hardcoverGuard}
                   value={hardcoverToken}
                   onChange={v => { setHardcoverDraft(v); setHardcoverTestResult(null) }}
                   save={saveHardcoverToken}
@@ -278,7 +283,7 @@ export default function ApiKeysTab() {
                 />
                 {hardcoverTokenConfigured && (
                   <button
-                    {...draftActionProps('hardcover.api_token')}
+                    {...hardcoverGuard.actionProps}
                     onClick={clearHardcoverToken}
                     className="px-3 py-2 bg-slate-300 dark:bg-zinc-700 hover:bg-slate-400 dark:hover:bg-zinc-600 rounded text-xs font-medium disabled:opacity-50"
                     aria-label={t('settings.general.hardcoverClearToken', 'Clear Hardcover API token')}
@@ -287,10 +292,13 @@ export default function ApiKeysTab() {
                   </button>
                 )}
                 <button
-                  {...draftActionProps('hardcover.api_token')}
-                  onClick={testHardcover}
-                  disabled={(!hardcoverTokenConfigured && !hardcoverToken.trim()) || hardcoverTestResult?.testing}
-                  className="px-3 py-2 bg-slate-300 dark:bg-zinc-700 hover:bg-slate-400 dark:hover:bg-zinc-600 rounded text-xs font-medium disabled:opacity-50"
+                  {...hardcoverGuard.actionProps}
+                  // aria-disabled while testing: a disabled button drops focus,
+                  // and focus leaving the group is what saves the box.
+                  onClick={hardcoverTestResult?.testing ? undefined : testHardcover}
+                  aria-disabled={hardcoverTestResult?.testing || undefined}
+                  disabled={!hardcoverTokenConfigured && !hardcoverToken.trim()}
+                  className="px-3 py-2 bg-slate-300 dark:bg-zinc-700 hover:bg-slate-400 dark:hover:bg-zinc-600 rounded text-xs font-medium disabled:opacity-50 aria-disabled:opacity-50"
                   aria-label={t('settings.general.hardcoverTestApi', 'Test Hardcover API')}
                 >
                   {hardcoverTestResult?.testing ? t('common.testing', 'Testing…') : t('common.test', 'Test')}

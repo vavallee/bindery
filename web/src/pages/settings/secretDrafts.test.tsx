@@ -132,7 +132,96 @@ describe('Hardcover token beside Test and Clear', () => {
   })
 })
 
+// The keyboard: each focus() is one Tab, with the blur a browser sends.
+const focus = (el: HTMLElement) => act(() => el.focus())
+const settle = () => act(async () => { await new Promise(r => setTimeout(r, 0)) })
+
+describe('Hardcover token box and buttons as one group', () => {
+  const outside = () => screen.getByRole('link', { name: 'Create or copy a Hardcover API token' })
+
+  it('saves once when Tab goes through the buttons and out', async () => {
+    const { test, clear } = await hardcover()
+    focus(clear)
+    focus(test)
+    expect(api.setSetting).not.toHaveBeenCalled()
+    focus(outside())
+    await settle()
+    expect(api.setSetting).toHaveBeenCalledTimes(1)
+    expect(api.setSetting).toHaveBeenCalledWith('hardcover.api_token', 'typed-token')
+  })
+
+  it('tests before saving when Test is reached by Tab and pressed, and a failure stays unsaved on the way out', async () => {
+    const { test, clear } = await hardcover()
+    focus(clear)
+    focus(test)
+    fireEvent.click(test)
+    await screen.findByText('token rejected (HTTP 401)')
+    expect(api.testHardcover).toHaveBeenCalledWith('typed-token')
+    focus(outside())
+    await settle()
+    expect(api.setSetting).not.toHaveBeenCalled()
+  })
+
+  it('says only Enter saves once a test has failed', async () => {
+    const { input, test } = await hardcover()
+    expect(screen.getByTestId('commit-status')).toHaveTextContent('move on past it and its buttons')
+    pointerClick(test)
+    await screen.findByText('token rejected (HTTP 401)')
+    expect(screen.getByTestId('commit-status')).toHaveTextContent('Only Enter in the box saves this text')
+    fireEvent.change(input, { target: { value: 'another' } })
+    expect(screen.getByTestId('commit-status')).toHaveTextContent('move on past it and its buttons')
+  })
+
+  it('does not save the typed text when a blur lands while Clear runs, or after it is refused', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    let refuse!: (e: Error) => void
+    vi.mocked(api.setSetting).mockImplementationOnce(() => new Promise<never>((_, rej) => { refuse = rej }))
+    const { input, clear } = await hardcover()
+    pointerClick(clear)
+    await settle()
+    focus(outside())
+    await act(async () => { refuse(new Error('switch the primary provider first')) })
+    focus(input)
+    focus(outside())
+    await settle()
+    expect(api.setSetting).toHaveBeenCalledTimes(1)
+    expect(api.setSetting).toHaveBeenCalledWith('hardcover.api_token', '')
+    expect(input).toHaveValue('typed-token')
+  })
+})
+
 describe('Google Books key', () => {
+  async function google() {
+    render(<><SettingsToastHost /><ApiKeysTab /></>)
+    const clear = await screen.findByRole('button', { name: 'Clear Google Books API key' })
+    const input = screen.getByPlaceholderText(/Saved key is hidden/)
+    focus(input)
+    fireEvent.change(input, { target: { value: 'half-typed' } })
+    return { input, clear, outside: screen.getByRole('link', { name: 'Create or copy a Hardcover API token' }) }
+  }
+
+  it('saves once when Tab goes through Clear and out', async () => {
+    const { clear, outside } = await google()
+    focus(clear)
+    expect(api.setSetting).not.toHaveBeenCalled()
+    focus(outside)
+    await settle()
+    expect(api.setSetting).toHaveBeenCalledTimes(1)
+    expect(api.setSetting).toHaveBeenCalledWith('googlebooks.apiKey', 'half-typed')
+  })
+
+  it('does not save the typed text after a refused Clear', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    vi.mocked(api.setSetting).mockRejectedValueOnce(new Error('no'))
+    const { input, clear, outside } = await google()
+    pointerClick(clear)
+    await screen.findByText('no')
+    focus(input)
+    focus(outside)
+    await settle()
+    expect(api.setSetting).toHaveBeenCalledTimes(1)
+  })
+
   it('shows it is configured and clears it with one request and a toast', async () => {
     render(<><SettingsToastHost /><ApiKeysTab /></>)
     const clear = await screen.findByRole('button', { name: 'Clear Google Books API key' })
@@ -177,19 +266,52 @@ describe('Calibre Test connection', () => {
     expect(api.setSetting).not.toHaveBeenCalled()
   })
 
+  // The box showed the rejected URL as saved after it was hidden and shown.
+  it('shows the stored URL again after a rejected one is hidden', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    vi.mocked(api.setSetting).mockImplementation(async key => {
+      if (key === 'calibre.plugin_url') throw new Error('bad url')
+      return undefined as never
+    })
+    render(<CalibreTab />)
+    const input = await screen.findByDisplayValue('http://calibre:8099')
+    fireEvent.change(input, { target: { value: 'nonsense' } })
+    fireEvent.blur(input)
+    await screen.findByText('bad url')
+    fireEvent.click(screen.getByRole('radio', { name: /settings\.calibre\.transport\.pull/ }))
+    await settle()
+    fireEvent.click(screen.getByRole('radio', { name: /settings\.calibre\.transport\.push/ }))
+    expect(await screen.findByDisplayValue('http://calibre:8099')).toBeInTheDocument()
+    expect(screen.queryByDisplayValue('nonsense')).not.toBeInTheDocument()
+    expect(screen.queryByText('bad url')).not.toBeInTheDocument()
+  })
+
+  it('says the saved URL was tested when the typed one failed to save', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    vi.mocked(api.setSetting).mockRejectedValue(new Error('bad url'))
+    render(<CalibreTab />)
+    const input = await screen.findByDisplayValue('http://calibre:8099')
+    focus(input)
+    fireEvent.change(input, { target: { value: 'nonsense' } })
+    pointerClick(screen.getByRole('button', { name: 'Test connection' }))
+    expect(await screen.findByText(/the saved URL was tested/)).toBeInTheDocument()
+  })
+
   it('waits for a URL save that the click on Test started', async () => {
     let release!: () => void
     vi.mocked(api.setSetting).mockImplementation(() => new Promise<never>(res => { release = () => res(undefined as never) }))
     render(<CalibreTab />)
     const input = await screen.findByDisplayValue('http://calibre:8099')
     await waitFor(() => expect(api.testCalibre).toHaveBeenCalled())
+    focus(input)
     fireEvent.change(input, { target: { value: 'http://other:8099' } })
+    // The silent reachability probe runs on each URL change, not after this.
     vi.mocked(api.testCalibre).mockClear()
-    fireEvent.blur(input)
-    // The silent reachability probe also runs on a URL change.
-    const probes = vi.mocked(api.testCalibre).mock.calls.length
-    fireEvent.click(screen.getByRole('button', { name: 'Test connection' }))
+    const probes = 0
+    // The click itself must blur the URL box, which starts its save.
+    pointerClick(screen.getByRole('button', { name: 'Test connection' }))
     await act(async () => {})
+    expect(api.setSetting).toHaveBeenCalledWith('calibre.plugin_url', 'http://other:8099')
     expect(api.testCalibre).toHaveBeenCalledTimes(probes)
     await act(async () => { release() })
     await waitFor(() => expect(api.testCalibre).toHaveBeenCalledTimes(probes + 1))
