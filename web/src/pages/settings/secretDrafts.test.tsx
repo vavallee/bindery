@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, fireEvent, waitFor, act } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import ApiKeysTab from './ApiKeysTab'
 import CalibreTab from './CalibreTab'
 import { SettingsToastHost } from './autoSave'
@@ -328,17 +329,6 @@ describe('Calibre Test connection', () => {
     await waitFor(() => expect(api.setSetting).toHaveBeenCalledWith('calibre.plugin_url', 'http://other:8099'))
   })
 
-  it('does not save when the keyboard moves focus from the URL box to Test', async () => {
-    const input = await urlBox()
-    type(input, 'http://other:8099')
-    fireEvent.blur(input, { relatedTarget: testButton() })
-    await settle()
-    expect(api.setSetting).not.toHaveBeenCalled()
-    // Anywhere else is still a commit.
-    fireEvent.blur(input)
-    await waitFor(() => expect(api.setSetting).toHaveBeenCalledTimes(1))
-  })
-
   it('says the typed URL is not saved when it passes, and then lets a click away save it', async () => {
     vi.mocked(api.testCalibre).mockResolvedValue({ ok: 'true', version: 'v1', message: 'plugin reachable' })
     const input = await urlBox()
@@ -401,5 +391,174 @@ describe('Calibre Test connection', () => {
     // The probe of the newly saved URL and the Test itself, neither with a candidate.
     await waitFor(() => expect(api.testCalibre).toHaveBeenCalledTimes(2))
     expect(vi.mocked(api.testCalibre).mock.calls).toEqual([[], [undefined]])
+  })
+})
+
+// The URL, the key it issued, the remap and Test are one draft. Leaving used to
+// send the key alone, or both at once, and the URL save dropped the new key.
+describe('Calibre connection fields save together', () => {
+  // Every PUT, and whether it had answered when the next one was sent.
+  let puts: string[]
+  let answer: Array<(ok: boolean) => void>
+
+  beforeEach(() => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    puts = []
+    answer = []
+    vi.mocked(api.listSettings).mockResolvedValue([
+      { key: 'calibre.mode', value: 'plugin' },
+      { key: 'calibre.plugin_url', value: 'http://calibre:8099' },
+    ] as Awaited<ReturnType<typeof api.listSettings>>)
+    vi.mocked(api.calibreImportStatus).mockResolvedValue({ running: false } as never)
+    vi.mocked(api.calibreSyncStatus).mockResolvedValue({ running: false } as never)
+    vi.mocked(api.calibreRuns).mockResolvedValue([])
+    vi.mocked(api.calibreDeliverySummary).mockResolvedValue({ pending: 0, delivered: 0, failed: 0, skipped: 0, mode: 'plugin', target: {} } as never)
+    vi.mocked(api.calibreDeliveries).mockResolvedValue({ items: [], total: 0 } as never)
+    vi.mocked(api.testCalibre).mockResolvedValue({ ok: 'true', version: 'v1', message: 'plugin reachable' })
+    vi.mocked(api.setSetting).mockImplementation((key, value) => {
+      puts.push(`${key}=${value}`)
+      return new Promise<never>((res, rej) => { answer.push(ok => ok ? res(undefined as never) : rej(new Error('bad url'))) })
+    })
+  })
+
+  const URL_PUT = 'calibre.plugin_url=http://other:8099'
+  const KEY_PUT = 'calibre.plugin_api_key=new-key'
+
+  async function open() {
+    const user = userEvent.setup()
+    const view = render(<><CalibreTab /><button type="button">elsewhere</button></>)
+    const url = await screen.findByDisplayValue('http://calibre:8099')
+    const key = screen.getByPlaceholderText('plugin api key')
+    const test = screen.getByRole('button', { name: 'Test connection' })
+    const outside = screen.getByRole('button', { name: 'elsewhere' })
+    await settle()
+    vi.mocked(api.testCalibre).mockClear()
+    return { user, view, url, key, test, outside }
+  }
+  async function typeBoth(o: Awaited<ReturnType<typeof open>>) {
+    await o.user.clear(o.url)
+    await o.user.type(o.url, 'http://other:8099')
+    await o.user.tab()
+    expect(o.key).toHaveFocus()
+    await o.user.type(o.key, 'new-key')
+  }
+  const reply = async (ok: boolean) => { await act(async () => { answer.shift()!(ok) }); await settle() }
+  // The URL goes first, and the key only after it has answered.
+  async function expectUrlThenKey() {
+    await settle()
+    expect(puts).toEqual([URL_PUT])
+    await reply(true)
+    expect(puts).toEqual([URL_PUT, KEY_PUT])
+    await reply(true)
+  }
+
+  it('Tab through URL, key, remap and Test, then Enter on Test, saves nothing', async () => {
+    const o = await open()
+    await typeBoth(o)
+    await o.user.tab()
+    await o.user.tab()
+    expect(o.test).toHaveFocus()
+    await o.user.keyboard('{Enter}')
+    await settle()
+    expect(api.testCalibre).toHaveBeenCalledWith({ pluginUrl: 'http://other:8099', apiKey: 'new-key' })
+    expect(puts).toEqual([])
+  })
+
+  it('leaving from the key box after a passed test saves the URL then the key', async () => {
+    const o = await open()
+    await typeBoth(o)
+    await o.user.click(o.test)
+    expect(o.key).toHaveFocus()
+    await settle()
+    expect(puts).toEqual([])
+    await o.user.click(o.outside)
+    await expectUrlThenKey()
+  })
+
+  it('leaving from Test after a passed test saves the URL then the key', async () => {
+    const o = await open()
+    await typeBoth(o)
+    await o.user.tab()
+    await o.user.tab()
+    await o.user.keyboard('{Enter}')
+    await settle()
+    await o.user.tab()
+    expect(o.test).not.toHaveFocus()
+    await expectUrlThenKey()
+  })
+
+  it('Enter in the key box saves the URL first', async () => {
+    const o = await open()
+    await typeBoth(o)
+    await o.user.keyboard('{Enter}')
+    await expectUrlThenKey()
+  })
+
+  it('never saves the key when the URL save fails, and says so', async () => {
+    const o = await open()
+    await typeBoth(o)
+    await o.user.click(o.outside)
+    await settle()
+    await reply(false)
+    expect(puts).toEqual([URL_PUT])
+    expect(o.url).toHaveValue('http://other:8099')
+    expect(o.key).toHaveValue('new-key')
+    expect(screen.getAllByText(/The key is only saved once the Plugin URL is/).length).toBeGreaterThan(0)
+    await o.user.click(o.key)
+    await o.user.click(o.outside)
+    await settle()
+    expect(puts).toEqual([URL_PUT])
+  })
+
+  it('keeps the order when the page is left while the URL is saving', async () => {
+    const o = await open()
+    await typeBoth(o)
+    await o.user.click(o.outside)
+    await settle()
+    o.view.unmount()
+    await expectUrlThenKey()
+  })
+
+  it('does not send the key when the page is left and the URL then fails', async () => {
+    const o = await open()
+    await typeBoth(o)
+    await o.user.click(o.outside)
+    await settle()
+    o.view.unmount()
+    await reply(false)
+    expect(puts).toEqual([URL_PUT])
+  })
+
+  it('saves neither when the page goes away with focus still inside', async () => {
+    const o = await open()
+    await typeBoth(o)
+    await o.user.click(o.test)
+    await settle()
+    o.view.unmount()
+    await settle()
+    expect(puts).toEqual([])
+  })
+
+  it('does not save a corrected URL on leaving while the key that failed with it stays unsaved', async () => {
+    vi.mocked(api.testCalibre).mockRejectedValue(new Error('401 from the bridge'))
+    const o = await open()
+    await typeBoth(o)
+    await o.user.click(o.test)
+    await settle()
+    await o.user.click(o.url)
+    await o.user.type(o.url, '9')
+    await o.user.click(o.outside)
+    await settle()
+    expect(puts).toEqual([])
+  })
+
+  it('does not let a blur save the key once its typed URL is undone', async () => {
+    const o = await open()
+    await typeBoth(o)
+    await o.user.tab({ shift: true })
+    await o.user.keyboard('{Escape}')
+    await o.user.click(o.outside)
+    await settle()
+    expect(puts).toEqual([])
   })
 })

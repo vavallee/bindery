@@ -1,8 +1,7 @@
 // A text field saves on blur, and a click on the Test or Clear button beside it
 // blurs it first. For a secret that is wrong: the typed string would replace the
 // working one before anyone knew it was any good. So the box and its buttons are
-// one group: focus moving inside it saves nothing, focus leaving it saves. A
-// button can act for several boxes (joinActionProps), wherever it sits.
+// one group: focus moving inside it saves nothing, focus leaving it saves.
 
 import { useCallback, useRef, useState, type FocusEvent, type MouseEvent } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -25,9 +24,8 @@ export function useDraftGuard(settingKey: string) {
   // CommitInput's "focus has left, commit as a blur would".
   const leaveRef = useRef<(() => void) | null>(null)
 
-  // The attribute lists every group an element belongs to.
   const inGroup = useCallback((el: EventTarget | null) =>
-    el instanceof Element && (el.getAttribute(ATTR)?.split(' ').includes(settingKey) ?? false), [settingKey])
+    el instanceof Element && el.getAttribute(ATTR) === settingKey, [settingKey])
   const keepDraft = useCallback((value: string, focusTarget: EventTarget | null) =>
     (heldRef.current !== '' && value === heldRef.current) || inGroup(focusTarget), [inGroup])
   const hold = useCallback((value: string) => { heldRef.current = value; setHeld(value) }, [])
@@ -47,13 +45,4 @@ export function useDraftGuard(settingKey: string) {
     : t('settings.commit.unsavedGroup', 'Unsaved. Press Enter in the box, or move on past it and its buttons, to save. Esc undoes.')
 
   return { keepDraft, hold, release, leaveRef, fieldProps, actionProps, hint }
-}
-
-/** actionProps for one button that tests several boxes. */
-export function joinActionProps(...guards: DraftGuard[]) {
-  return {
-    [ATTR]: guards.map(g => g.fieldProps[ATTR]).join(' '),
-    onMouseDown: (e: MouseEvent) => guards.forEach(g => g.actionProps.onMouseDown(e)),
-    onBlur: (e: FocusEvent) => guards.forEach(g => g.actionProps.onBlur(e)),
-  }
 }

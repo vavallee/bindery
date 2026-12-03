@@ -2,7 +2,9 @@ package api
 
 import (
 	"context"
+	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -224,6 +226,37 @@ func TestCalibreTestNeverSendsTheSavedKeyToAnotherURL(t *testing.T) {
 	}
 	if s, _ := settings.Get(ctx, SettingCalibrePluginURL); s == nil || s.Value != saved.URL {
 		t.Fatalf("saved URL changed: %+v", s)
+	}
+}
+
+// A typed host can answer with the key it was sent, and a typed URL can carry
+// a password. Neither may come back or reach the log.
+func TestCalibreTestRedactsTheTypedKeyAndURLUserinfo(t *testing.T) {
+	var logs strings.Builder
+	prev := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
+	defer slog.SetDefault(prev)
+	echo := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		key := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
+		_, _ = fmt.Fprintf(w, `{"status":"degraded","error":"bad token %s","plugin_version":"9.9.9"}`, key)
+	}))
+	defer echo.Close()
+	h, settings, ctx := calibreFixture(t)
+	if err := settings.Set(ctx, SettingCalibreMode, "plugin"); err != nil {
+		t.Fatal(err)
+	}
+	withUserinfo := strings.Replace(echo.URL, "http://", "http://someone:url-password@", 1)
+
+	rec := httptest.NewRecorder()
+	h.Test(rec, httptest.NewRequest(http.MethodPost, "/api/v1/calibre/test",
+		strings.NewReader(`{"pluginUrl":"`+withUserinfo+`","apiKey":"typed-secret-key"}`)))
+
+	body := rec.Body.String()
+	if !strings.Contains(body, "bad token") || strings.Contains(body, "typed-secret-key") {
+		t.Errorf("response: %d %s", rec.Code, body)
+	}
+	if out := logs.String(); !strings.Contains(out, "plugin_url") || strings.Contains(out, "typed-secret-key") || strings.Contains(out, "url-password") {
+		t.Errorf("log: %s", out)
 	}
 }
 

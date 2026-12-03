@@ -9,6 +9,7 @@ import { useId, type InputHTMLAttributes, type ReactNode, type TextareaHTMLAttri
 import { useTranslation } from 'react-i18next'
 import { useCommitField, type CommitStatus, type UseCommitFieldOptions } from './useCommitField'
 import type { DraftGuard } from './draftActions'
+import type { SectionField } from './draftSection'
 
 export function CommitStatusText({ status, multiline = false, kept = false, id, invalidMessage, unsavedText }: { status: CommitStatus; multiline?: boolean; kept?: boolean; id?: string; invalidMessage?: string; unsavedText?: string }) {
   const { t } = useTranslation()
@@ -60,8 +61,12 @@ type CommitProps = Pick<
 
 export function CommitInput({
   settingKey, name, value, onChange, onRevert, save, validate, saved, draft, wrapperClassName = 'grow basis-48 min-w-0',
-  invalidMessage, suffix, disabled, className, ...rest
+  invalidMessage, suffix, section, unsavedText, disabled, className, ...rest
 }: CommitProps & {
+  /** Saved together with other fields, see draftSection.ts. */
+  section?: SectionField
+  /** Replaces the line under a box with an unsaved edit. */
+  unsavedText?: string
   /** The box and its Test and Clear buttons, see draftActions.ts. */
   draft?: DraftGuard
   /**
@@ -72,7 +77,7 @@ export function CommitInput({
   suffix?: ReactNode
 } & Omit<InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange' | 'onBlur' | 'onKeyDown'>) {
   const statusId = useId()
-  const { bind, status, kept } = useCommitField({ settingKey, name, value, onChange, onRevert, save, validate, saved, disabled, secret: rest.type === 'password', keepDraft: draft?.keepDraft, leaveRef: draft?.leaveRef })
+  const { bind, status, kept } = useCommitField({ settingKey, name, value, onChange, onRevert, save, validate, saved, disabled, secret: rest.type === 'password', keepDraft: draft?.keepDraft, leaveRef: draft?.leaveRef, section })
   const input = (
     <input
       {...rest}
@@ -83,7 +88,7 @@ export function CommitInput({
       aria-describedby={[rest['aria-describedby'], status !== 'idle' ? statusId : undefined].filter(Boolean).join(' ') || undefined}
     />
   )
-  const statusText = <CommitStatusText status={status} kept={kept} id={statusId} invalidMessage={invalidMessage} unsavedText={draft?.hint(value)} />
+  const statusText = <CommitStatusText status={status} kept={kept} id={statusId} invalidMessage={invalidMessage} unsavedText={unsavedText ?? draft?.hint(value)} />
   return (
     <div className={wrapperClassName}>
       {suffix === undefined ? <>{input}{statusText}</> : (

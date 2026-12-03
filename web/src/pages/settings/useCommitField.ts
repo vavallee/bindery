@@ -20,6 +20,7 @@
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type MutableRefObject } from 'react'
 import { useAutoSave, useMounted } from './useAutoSave'
 import { useSaveResult } from './useSaveResult'
+import type { SectionField } from './draftSection'
 
 export type CommitStatus = 'idle' | 'dirty' | 'invalid' | 'saving' | 'saved' | 'error'
 
@@ -61,6 +62,11 @@ export interface UseCommitFieldOptions {
   keepDraft?: (value: string, focusTarget: EventTarget | null) => boolean
   /** Filled with "focus has left the field and its buttons": commit as a blur. */
   leaveRef?: MutableRefObject<(() => void) | null>
+  /**
+   * The field is saved together with others (draftSection.ts): a blur and the
+   * unmount do nothing here, and Enter asks the section.
+   */
+  section?: SectionField
 }
 
 export function useCommitField({
@@ -77,6 +83,7 @@ export function useCommitField({
   secret = false,
   keepDraft,
   leaveRef,
+  section,
 }: UseCommitFieldOptions) {
   const autoSave = useAutoSave()
   const mounted = useMounted()
@@ -112,12 +119,13 @@ export function useCommitField({
 
   const revertTo = (v: string) => (latest.current.onRevert ?? latest.current.onChange)(v)
 
-  const commit = useCallback(async (next: string) => {
+  // Resolves false when next is still not the saved value.
+  const commit = useCallback(async (next: string): Promise<boolean> => {
     const { validate: valid, save: doSave } = latest.current
-    if (disabled) return
-    if (inFlight.current) { queued.current = true; return }
-    if (next === baseline.current) { touched.current = false; return }
-    if (valid && !valid(next)) return
+    if (disabled) return false
+    if (inFlight.current) { queued.current = true; return false }
+    if (next === baseline.current) { touched.current = false; return true }
+    if (valid && !valid(next)) return false
     clearFailure()
     const previous = baseline.current
     inFlight.current = true
@@ -154,6 +162,7 @@ export function useCommitField({
       const v = latest.current.value
       if (ok && v !== baseline.current) void commit(v)
     }
+    return ok
   }, [autoSave, runSave, settingKey, name, disabled, mounted])
 
   // Leaving the page (a tab change, a route change) with the cursor in a field
@@ -161,11 +170,25 @@ export function useCommitField({
   // that pass validation. Never for a secret: a half pasted key is not worth
   // sending on the way out, nor a value held by a test. What is not flushed is put back to the saved value,
   // because the parent may keep it and a remounted field would show it as saved.
-  useEffect(() => () => {
-    const { value: v, validate: valid } = latest.current
-    if (disabled || !touched.current || inFlight.current || v === baseline.current) return
-    if (secret || v === failedValue.current || keepDraft?.(v, null) || (valid && !valid(v))) revertTo(baseline.current)
-    else void commit(v)
+  const commitRef = useRef(commit)
+  commitRef.current = commit
+  useEffect(() => {
+    if (section) {
+      return section.register({
+        value: () => latest.current.value,
+        dirty: () => inFlight.current || latest.current.value !== baseline.current,
+        saving: () => inFlight.current,
+        sendable: () => latest.current.value !== failedValue.current && (latest.current.validate?.(latest.current.value) ?? true),
+        commit: () => commitRef.current(latest.current.value),
+        revert: () => revertTo(baseline.current),
+      })
+    }
+    return () => {
+      const { value: v, validate: valid } = latest.current
+      if (disabled || !touched.current || inFlight.current || v === baseline.current) return
+      if (secret || v === failedValue.current || (valid && !valid(v))) revertTo(baseline.current)
+      else void commit(v)
+    }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
@@ -201,7 +224,7 @@ export function useCommitField({
     value,
     onChange: (e: { target: { value: string } }) => setValue(e.target.value),
     onBlur: (e: { currentTarget: { value: string }; relatedTarget?: EventTarget | null }) => {
-      leave(e.currentTarget.value, e.relatedTarget ?? null)
+      if (!section) leave(e.currentTarget.value, e.relatedTarget ?? null)
     },
     onKeyDown: (e: KeyboardEvent<HTMLInputElement | HTMLTextAreaElement>) => {
       if (e.key === 'Escape') {
@@ -210,13 +233,15 @@ export function useCommitField({
           touched.current = false
           clearFailure()
           revertTo(baseline.current)
+          section?.escape()
         }
         return
       }
       if (e.key !== 'Enter' || e.nativeEvent.isComposing) return
       if (multiline && !(e.ctrlKey || e.metaKey)) return
       e.preventDefault()
-      void commit(e.currentTarget.value)
+      if (section) section.enter()
+      else void commit(e.currentTarget.value)
     },
     'aria-invalid': invalid ? true : undefined,
   }

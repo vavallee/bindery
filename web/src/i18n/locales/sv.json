@@ -843,7 +843,9 @@
       "unsaved": "Ändringen är inte sparad än. Tryck Enter eller klicka utanför för att spara, Esc för att ångra.",
       "unsavedMultiline": "Ändringen är inte sparad än. Klicka utanför eller tryck Ctrl+Enter för att spara, Esc för att ångra.",
       "unsavedGroup": "Inte sparat. Tryck Enter i fältet, eller gå vidare förbi det och knapparna, för att spara. Esc ångrar.",
-      "unsavedHeld": "Inte sparat. Bara Enter i fältet sparar den här texten. Esc ångrar."
+      "unsavedHeld": "Inte sparat. Bara Enter i fältet sparar den här texten. Esc ångrar.",
+      "unsavedSection": "Inte sparat. Tryck Enter, eller gå vidare förbi anslutningsfälten och testknappen, för att spara. Esc ångrar.",
+      "unsavedAfterUrl": "Inte sparat. Nyckeln sparas först när plugin-adressen är sparad. Tryck Enter för att spara båda. Esc ångrar."
     },
     "toast": {
       "saved": "{{name}} har sparats",
@@ -998,7 +1000,8 @@
         "typedUrlPassed": "Adressen du skrev är inte sparad än. Tryck Enter i fältet för plugin-adressen för att spara den.",
         "typedUrlFailed": "Den sparade adressen är inte ändrad.",
         "emptyUrl": "Fältet för plugin-adressen är tomt, så den sparade adressen testades.",
-        "savedKeyWithheld": "Den sparade API-nyckeln skickas bara till den sparade adressen, så ingen nyckel skickades. Skriv nyckeln i fältet för API-nyckel för att testa adressen med den, eller spara adressen först."
+        "savedKeyWithheld": "Den sparade API-nyckeln skickas bara till den sparade adressen, så ingen nyckel skickades. Skriv nyckeln i fältet för API-nyckel för att testa adressen med den, eller spara adressen först.",
+        "unsavedRemap": "Sökvägsomskrivningen du skrev är inte sparad, så den sparade testades."
       }
     },
     "indexers": {

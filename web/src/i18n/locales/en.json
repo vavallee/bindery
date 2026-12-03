@@ -1727,6 +1727,7 @@
         "pluginUnreachable": "✗ Could not reach plugin",
         "calibredbUnreachable": "✗ calibredb unreachable",
         "typedKeyPassed": "The typed key is not saved yet. Press Enter in the API key box to save it.",
+        "unsavedRemap": "The typed push path remap is not saved, so the saved one was tested.",
         "typedKeyFailed": "The saved key was not changed.",
         "typedUrlPassed": "The typed URL is not saved yet. Press Enter in the Plugin URL box to save it.",
         "typedUrlFailed": "The saved URL was not changed.",
@@ -2846,6 +2847,8 @@
     },
     "commit": {
       "unsavedGroup": "Unsaved. Press Enter in the box, or move on past it and its buttons, to save. Esc undoes.",
+      "unsavedSection": "Unsaved. Press Enter, or move on past the connection fields and Test, to save. Esc undoes.",
+      "unsavedAfterUrl": "Unsaved. The key is only saved once the Plugin URL is. Press Enter to save both. Esc undoes.",
       "unsavedHeld": "Unsaved. Only Enter in the box saves this text. Esc undoes.",
       "invalidRange": "Not saved. Enter a whole number from {{min}} to {{max}}.",
       "invalidMin": "Not saved. Enter a whole number of {{min}} or more.",
