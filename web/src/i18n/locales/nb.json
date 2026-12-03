@@ -1115,9 +1115,7 @@
       "unsaved": "Endringen er ikke lagret ennå. Trykk Enter eller klikk utenfor for å lagre, Esc for å angre.",
       "unsavedMultiline": "Endringen er ikke lagret ennå. Klikk utenfor eller trykk Ctrl+Enter for å lagre, Esc for å angre.",
       "unsavedGroup": "Ikke lagret. Trykk Enter i feltet, eller gå videre forbi det og knappene, for å lagre. Esc angrer.",
-      "unsavedHeld": "Ikke lagret. Bare Enter i feltet lagrer denne teksten. Esc angrer.",
-      "unsavedSection": "Ikke lagret. Trykk Enter, eller gå videre forbi tilkoblingsfeltene og testknappen, for å lagre. Esc angrer.",
-      "unsavedAfterUrl": "Ikke lagret. Nøkkelen lagres først når plugin-adressen er lagret. Trykk Enter for å lagre begge. Esc angrer."
+      "unsavedHeld": "Ikke lagret. Bare Enter i feltet lagrer denne teksten. Esc angrer."
     },
     "toast": {
       "saved": "{{name}} er lagret",
@@ -1488,12 +1486,12 @@
         "pluginUnreachable": "✗ Fikk ikke kontakt med programtillegget",
         "calibredbUnreachable": "✗ calibredb svarer ikke",
         "button": "Test tilkobling",
-        "typedKeyPassed": "Nøkkelen du skrev er ikke lagret ennå. Trykk Enter i feltet for API-nøkkel for å lagre den.",
+        "typedKeyPassed": "Nøkkelen du skrev er ikke lagret ennå. Trykk Lagre for å beholde den.",
         "typedKeyFailed": "Den lagrede nøkkelen er ikke endret.",
-        "typedUrlPassed": "Adressen du skrev er ikke lagret ennå. Trykk Enter i feltet for plugin-adressen for å lagre den.",
+        "typedUrlPassed": "Adressen du skrev er ikke lagret ennå. Trykk Lagre for å beholde den.",
         "typedUrlFailed": "Den lagrede adressen er ikke endret.",
         "emptyUrl": "Feltet for plugin-adressen er tomt, så den lagrede adressen ble testet.",
-        "savedKeyWithheld": "Den lagrede API-nøkkelen sendes bare til den lagrede adressen, så ingen nøkkel ble sendt. Skriv nøkkelen i feltet for API-nøkkel for å teste denne adressen med den, eller lagre adressen først.",
+        "savedKeyWithheld": "Den lagrede API-nøkkelen sendes bare til den lagrede adressen, så ingen nøkkel ble sendt. Skriv nøkkelen i feltet for API-nøkkel for å teste denne adressen med den.",
         "unsavedRemap": "Stioversettelsen du skrev er ikke lagret, så den lagrede ble testet."
       },
       "intro": "Calibre kjenner bare til bøker som er registrert i <code>metadata.db</code>; en fil som legges i bibliotekmappen, er usynlig for Calibre og for CWA. Det er tre måter å levere en bok på: registrere den i Calibre etter importen (Skriveintegrasjon nedenfor), kopiere den til en CWA-innleveringsmappe (CWA-delen nedenfor), eller la CWA eller Calibre eie biblioteket og fylle det fra en slippmappe (importmodus Ekstern, under Filnavngiving på fanen Generelt). Verken skriveintegrasjonen eller CWA-speilingen kjører i importmodusen Ekstern. <guide>Veiledningen for Calibre-integrasjon</guide> sammenligner dem.",
@@ -1550,6 +1548,14 @@
         "intro": "Når dette er satt, kopieres også hver vellykkede e-bokimport til denne mappen, slik at en <cwa>CWA</cwa>-container ved siden av kan hente den inn. Bindery beholder sin egen kopi. Lydbøker speiles ikke. Speilingen er uavhengig av skriveintegrasjonen ovenfor, og den gjør ingenting i importmodusen Ekstern; bruk slippmappen på fanen Generelt for det oppsettet. La feltet stå tomt for å slå den av.",
         "ingestPath": "Sti til innleveringsmappen",
         "ingestPathHint": "Monter samme sti i begge containerne. Dokumentasjonen til CWA bruker <code>{{path}}</code>."
+      },
+      "form": {
+        "unsaved": "Du har endringer som ikke er lagret. Ingenting her lagres før du trykker Lagre.",
+        "keyNeedsUrl": "Skriv inn en plugin-adresse, eller tøm dette feltet. En nøkkel lagres bare sammen med adressen den hører til.",
+        "emptyUrlRemoves": "Lagrer du med tom plugin-adresse, fjernes den lagrede adressen og API-nøkkelen.",
+        "enterKeyAgain": "Lagrer du en ny plugin-adresse, fjernes den lagrede API-nøkkelen. Skriv inn nøkkelen på nytt før du trykker Lagre.",
+        "keyNotSent": "API-nøkkelen ble ikke sendt.",
+        "keyLost": "Den nye adressen ble lagret, og det fjernet den gamle nøkkelen. Trykk Lagre for å prøve den nye nøkkelen igjen."
       }
     },
     "indexers": {

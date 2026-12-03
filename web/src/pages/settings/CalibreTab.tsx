@@ -15,12 +15,12 @@ import Toggle from './Toggle'
 import FieldValue from './FieldValue'
 import { fieldValueId } from './fieldValueId'
 import { CommitInput } from './CommitField'
-import { useDraftSection } from './draftSection'
+import { sameServiceURL } from './serviceUrl'
 import { isAbsolutePathOrEmpty } from './fieldRules'
 import CalibreDeliveryPanel from './CalibreDeliveryPanel'
 import { secretInputAttrs, urlInputAttrs } from '../../util/inputAttrs'
 import { useModal } from '../../components/useModal'
-import { slateFill } from '../../components/buttons'
+import { primaryFill, slateFill } from '../../components/buttons'
 import { errorText } from '../../util/errorText'
 
 // The code the server puts on a calibredb mode it cannot run because there is
@@ -126,8 +126,6 @@ function CalibreSection({
         setSaveError({ key, msg: err })
         throw new Error(err)
       }
-      if (key === 'calibre.plugin_url') setSavedURL(value)
-      if (key === 'calibre.plugin_api_key') setSavedKeyRevision(n => n + 1)
     })()
     const pending: Promise<unknown> = Promise.all([pendingSaves.current, run.catch(() => undefined)])
       .then(() => { if (pendingSaves.current === pending) pendingSaves.current = null })
@@ -139,15 +137,14 @@ function CalibreSection({
     setSaveError(e => (e?.key === key ? null : e))
     setSettings(s => ({ ...s, [key]: value }))
   }
-  // The plugin URL and key typed and not saved yet (null and '' when there is
-  // no edit). Test sends them to be tried as they are.
-  const urlDraft = useRef<string | null>(null)
-  const keyDraft = useRef('')
-  // The URL, key, remap and Test are one draft (draftSection.ts).
-  const section = useDraftSection('calibre.plugin_url', 'calibre.plugin_api_key', ['calibre.push_path_remap'])
-  // What the server holds, for the silent reachability probe: it must follow
-  // saves, never typing.
-  const [savedURL, setSavedURL] = useState(() => settings['calibre.plugin_url'] ?? '')
+  // The Bridge connection (URL, API key, push path remap) is a form with one
+  // Save button, like the indexer and download client forms: the three only
+  // make sense together, and the URL save drops the key saved for the old one.
+  // null and '' mean nothing typed.
+  const [bridge, setBridge] = useState<{ url: string | null; key: string; remap: string | null }>({ url: null, key: '', remap: null })
+  const [saving, setSaving] = useState(false)
+  const savingRef = useRef(false)
+  // Re-probe after a saved key; a saved URL is already in settings.
   const [savedKeyRevision, setSavedKeyRevision] = useState(0)
 
   // Legacy fallback: a pre-migration DB with `calibre.enabled=true` but no
@@ -198,8 +195,9 @@ function CalibreSection({
 
   // Silently probe plugin reachability so the "Push all to Calibre"
   // button can enable/disable without the user having to click Test
-  // first. Re-probes when the mode changes or a URL or key is saved.
-  const pluginURL = settings['calibre.plugin_url'] ?? ''
+  // first. Re-probes when the mode changes or a URL or key is saved. settings
+  // holds only saved values for these, so typing never probes.
+  const savedURL = settings['calibre.plugin_url'] ?? ''
   useEffect(() => {
     if (mode !== 'plugin' || pulling || !savedURL) {
       setBridgeReachable(null)
@@ -304,12 +302,20 @@ function CalibreSection({
     setCalibredbMissing(res?.warningCode === CALIBREDB_MISSING ? (res.warning ?? '') : null)
   }
 
+  const savedRemap = settings['calibre.push_path_remap'] ?? ''
+  const urlValue = bridge.url ?? savedURL
+  // Pull has neither a URL nor a remap: only the key is on the form.
+  const urlDirty = !pulling && bridge.url !== null && bridge.url.trim() !== savedURL
+  const keyDirty = bridge.key.trim() !== ''
+  const remapDirty = !pulling && bridge.remap !== null && bridge.remap !== savedRemap
+  const dirty = urlDirty || keyDirty || remapDirty
+  // A key belongs to a URL, so it is never saved without one.
+  const keyWithoutURL = !pulling && keyDirty && urlValue.trim() === ''
+  const urlMoves = urlDirty && !sameServiceURL(savedURL, urlValue)
+
   const runTest = async () => {
-    // Only a push test tries what is typed, so only then must leaving not save it.
-    if (mode === 'plugin' && !pulling) section.hold(['calibre.plugin_url', 'calibre.plugin_api_key'])
+    if (testing || savingRef.current) return
     setTesting(true)
-    const saving = section.settled()
-    if (saving) await saving
     if (pendingSaves.current) await pendingSaves.current
     setTestResult(null)
     if (pulling) {
@@ -318,24 +324,21 @@ function CalibreSection({
       return
     }
     const isPlugin = mode === 'plugin'
-    const typedURL = isPlugin ? urlDraft.current : null
-    const url = typedURL !== null && typedURL.trim() !== savedURL ? typedURL.trim() : ''
-    const key = isPlugin ? keyDraft.current.trim() : ''
+    const url = isPlugin && urlDirty ? urlValue.trim() : ''
+    const key = isPlugin ? bridge.key.trim() : ''
     const typed = url !== '' || key !== ''
-    const emptyURL = typedURL !== null && typedURL.trim() === '' && savedURL !== ''
-    const remapUnsaved = isPlugin && section.dirty('calibre.push_path_remap')
+    const emptyURL = isPlugin && urlDirty && urlValue.trim() === ''
     const notes = (passed: boolean, withheld: unknown) => [
-      remapUnsaved ? t('settings.calibre.test.unsavedRemap', 'The typed push path remap is not saved, so the saved one was tested.') : '',
+      isPlugin && remapDirty ? t('settings.calibre.test.unsavedRemap', 'The typed push path remap is not saved, so the saved one was tested.') : '',
       emptyURL ? t('settings.calibre.test.emptyUrl', 'The Plugin URL box is empty, so the saved URL was tested.') : '',
-      withheld ? t('settings.calibre.test.savedKeyWithheld', 'The saved API key is only sent to the saved URL, so no key was sent. Type the key in the API key box to test this URL with it, or save the URL first.') : '',
-      url && passed ? t('settings.calibre.test.typedUrlPassed', 'The typed URL is not saved yet. Press Enter in the Plugin URL box to save it.') : '',
+      withheld ? t('settings.calibre.test.savedKeyWithheld', 'The saved API key is only sent to the saved URL, so no key was sent. Type the key in the API key box to test this URL with it.') : '',
+      url && passed ? t('settings.calibre.test.typedUrlPassed', 'The typed URL is not saved yet. Press Save to keep it.') : '',
       url && !passed ? t('settings.calibre.test.typedUrlFailed', 'The saved URL was not changed.') : '',
-      key && passed ? t('settings.calibre.test.typedKeyPassed', 'The typed key is not saved yet. Press Enter in the API key box to save it.') : '',
+      key && passed ? t('settings.calibre.test.typedKeyPassed', 'The typed key is not saved yet. Press Save to keep it.') : '',
       key && !passed ? t('settings.calibre.test.typedKeyFailed', 'The saved key was not changed.') : '',
     ].filter(Boolean).join(' ') || undefined
     try {
       const r = await api.testCalibre(typed ? { ...(url ? { pluginUrl: url } : {}), ...(key ? { apiKey: key } : {}) } : undefined)
-      section.release()
       const prefix = isPlugin ? t('settings.calibre.test.pluginReachable', '✓ Plugin reachable') : t('settings.calibre.test.calibredbReachable', '✓ calibredb reachable')
       const detail = r.version || r.message
       setTestResult({
@@ -370,6 +373,52 @@ function CalibreSection({
     }
   }
 
+  // One request at a time, only what changed, stopping at the first failure:
+  // the URL first (it drops the old key), then the key for it, then the remap.
+  const saveBridge = async () => {
+    if (savingRef.current || testing || !dirty || keyWithoutURL) return
+    savingRef.current = true
+    setSaving(true)
+    setSaveError(null)
+    setTestResult(null)
+    const steps = [
+      { field: 'url', key: 'calibre.plugin_url', name: t('settings.calibre.fields.pluginUrl', 'Plugin URL'), value: urlDirty ? urlValue.trim() : null },
+      { field: 'key', key: 'calibre.plugin_api_key', name: t('settings.calibre.fields.apiKey', 'API key'), value: keyDirty ? bridge.key.trim() : null },
+      { field: 'remap', key: 'calibre.push_path_remap', name: t('settings.calibre.fields.pushRemap', 'Push path remap'), value: remapDirty ? bridge.remap : null },
+    ] as const
+    let moved = false
+    for (const step of steps) {
+      const value = step.value
+      if (value === null) continue
+      let error = ''
+      await autoSave(step.key, async () => {
+        error = await saveSetting(step.key, undefined, value) ?? ''
+        if (error) throw new Error(error)
+      }, { name: step.name })
+      if (error) {
+        const after = step.key === 'calibre.plugin_url' && keyDirty
+          ? t('settings.calibre.form.keyNotSent', 'The API key was not sent.')
+          : step.key === 'calibre.plugin_api_key' && moved
+            ? t('settings.calibre.form.keyLost', 'The new URL was saved, which removed the old key. Press Save to try the new key again.')
+            : ''
+        setSaveError({ key: step.key, msg: [error, after].filter(Boolean).join(' ') })
+        break
+      }
+      if (step.key === 'calibre.plugin_url') moved = urlMoves
+      if (step.key === 'calibre.plugin_api_key') setSavedKeyRevision(n => n + 1)
+      else setSettings(current => ({ ...current, [step.key]: value }))
+      setBridge(current => ({ ...current, [step.field]: step.field === 'key' ? '' : null }))
+    }
+    savingRef.current = false
+    setSaving(false)
+  }
+
+  const cancelBridge = () => {
+    setBridge({ url: null, key: '', remap: null })
+    setSaveError(null)
+    setTestResult(null)
+  }
+
   const setMode = async (next: 'off' | 'calibredb' | 'plugin') => {
     setSaveError(null)
     setSettings(s => ({ ...s, 'calibre.mode': next }))
@@ -394,11 +443,6 @@ function CalibreSection({
     setSettings(s => ({ ...s, 'calibre.plugin_transport': next }))
     await autoSave('calibre.plugin_transport', () => api.setSetting('calibre.plugin_transport', next), { value: t(next === 'push' ? 'settings.calibre.transport.push' : 'settings.calibre.transport.pull'), previous: settings['calibre.plugin_transport'], next, revert: to => restoreSetting(setSettings, 'calibre.plugin_transport', to) })
   }
-
-  const urlUnsaved = mode === 'plugin' && !pulling && pluginURL !== savedURL
-  const unsavedText = (key: string, value: string) => section.isHeld(key, value)
-    ? t('settings.commit.unsavedHeld', 'Unsaved. Only Enter in the box saves this text. Esc undoes.')
-    : t('settings.commit.unsavedSection', 'Unsaved. Press Enter, or move on past the connection fields and Test, to save. Esc undoes.')
 
   return (
     <section>
@@ -527,7 +571,7 @@ function CalibreSection({
         )}
 
         {mode !== 'off' && (
-          <div {...section.sectionProps} className="space-y-4">
+          <form noValidate onSubmit={e => { e.preventDefault(); void saveBridge() }} className="space-y-4">
           {mode === 'plugin' && !pulling && (
             <div id="calibre.plugin_url">
               <label htmlFor={`${fid}-3`} className="block text-xs text-fg-muted mb-1">{t('settings.calibre.fields.pluginUrl', 'Plugin URL')}</label>
@@ -535,21 +579,11 @@ function CalibreSection({
                 {t('settings.calibre.fields.pluginUrlHint', 'Base URL of the Bindery Bridge plugin’s HTTP server running inside Calibre.')}
               </p>
               <div className="flex flex-wrap gap-2">
-                <CommitInput id={`${fid}-3`}
+                <input id={`${fid}-3`}
                   {...urlInputAttrs}
-                  settingKey="calibre.plugin_url"
-                  name={t('settings.calibre.fields.pluginUrl', 'Plugin URL')}
-                  value={settings['calibre.plugin_url'] ?? ''}
-                  section={section.field('calibre.plugin_url')}
-                  unsavedText={section.isHeld('calibre.plugin_api_key', settings['calibre.plugin_api_key'] ?? '')
-                  ? t('settings.commit.unsavedHeld', 'Unsaved. Only Enter in the box saves this text. Esc undoes.')
-                  : unsavedText('calibre.plugin_url', settings['calibre.plugin_url'] ?? '')}
-                  onChange={v => { urlDraft.current = v; setSettings(s => ({ ...s, 'calibre.plugin_url': v })) }}
-                  onRevert={v => { urlDraft.current = null; undoEdit('calibre.plugin_url', v) }}
-                  save={async v => {
-                    await saveSettingWithErrorThrowing('calibre.plugin_url', v)
-                    if (urlDraft.current === v) urlDraft.current = null
-                  }}
+                  value={urlValue}
+                  readOnly={saving}
+                  onChange={e => setBridge(current => ({ ...current, url: e.target.value }))}
                   placeholder="http://calibre.default.svc:8099"
                   className="w-full bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded px-3 py-2 text-sm"
                 />
@@ -569,27 +603,23 @@ function CalibreSection({
                   : t('settings.calibre.fields.apiKeyHint', 'Bearer token configured in the plugin’s Calibre Preferences dialog.')}
               </p>
               <div className="flex flex-wrap gap-2">
-                <CommitInput id={`${fid}-4`}
+                <input id={`${fid}-4`}
                   {...secretInputAttrs}
                   type="password"
-                  settingKey="calibre.plugin_api_key"
-                  name={t('settings.calibre.fields.apiKey', 'API key')}
-                  section={section.field('calibre.plugin_api_key')}
-                  unsavedText={urlUnsaved
-                    ? t('settings.commit.unsavedAfterUrl', 'Unsaved. The key is only saved once the Plugin URL is. Press Enter to save both. Esc undoes.')
-                    : unsavedText('calibre.plugin_api_key', settings['calibre.plugin_api_key'] ?? '')}
-                  validate={v => v === '' || v.trim() !== ''}
-                  onRevert={v => { keyDraft.current = ''; undoEdit('calibre.plugin_api_key', v) }}
-                  value={settings['calibre.plugin_api_key'] ?? ''}
-                  onChange={v => { keyDraft.current = v; setSettings(s => ({ ...s, 'calibre.plugin_api_key': v })) }}
-                  save={async v => {
-                    await saveSettingWithErrorThrowing('calibre.plugin_api_key', v)
-                    if (keyDraft.current === v) keyDraft.current = ''
-                  }}
+                  value={bridge.key}
+                  readOnly={saving}
+                  onChange={e => setBridge(current => ({ ...current, key: e.target.value }))}
                   placeholder={t('settings.calibre.fields.apiKeyPlaceholder', 'plugin api key')}
                   className="w-full bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded px-3 py-2 text-sm"
                 />
               </div>
+              {keyWithoutURL ? (
+                <p role="alert" className="text-xs text-danger mt-1">{t('settings.calibre.form.keyNeedsUrl', 'Enter a Plugin URL, or empty this box. A key is only saved with the URL it belongs to.')}</p>
+              ) : urlDirty && urlValue.trim() === '' ? (
+                <p className="text-xs text-warning mt-1">{t('settings.calibre.form.emptyUrlRemoves', 'Saving with an empty Plugin URL removes the saved URL and its API key.')}</p>
+              ) : urlMoves && !keyDirty ? (
+                <p className="text-xs text-warning mt-1">{t('settings.calibre.form.enterKeyAgain', 'Saving a new Plugin URL removes the saved API key. Enter the key again before you press Save.')}</p>
+              ) : null}
               {saveError?.key === 'calibre.plugin_api_key' && (
                 <p className="text-xs text-danger mt-1">{saveError.msg}</p>
               )}
@@ -603,15 +633,10 @@ function CalibreSection({
                 <RichText text={t('settings.calibre.fields.pushRemapHint', { pair: 'from:to', linux: '/books:/mnt/user/media/books', windows: '/books:\\\\nas\\media\\books', defaultValue: 'Optional. If the Calibre container mounts your library at a different path than Bindery, map Bindery’s prefix to Calibre’s as <code>{{pair}}</code> pairs (comma separated), e.g. <code>{{linux}}</code>. For Calibre on Windows, map to a network share, e.g. <code>{{windows}}</code>; a share address is more reliable than a mapped drive letter, which the running Calibre may not see. Leave empty when both containers see the library at the same path.' })} components={{ code: <code className="font-mono" /> }} />
               </p>
               <div className="flex flex-wrap gap-2">
-                <CommitInput id={`${fid}-5`}
-                  settingKey="calibre.push_path_remap"
-                  section={section.field('calibre.push_path_remap')}
-                  unsavedText={unsavedText('calibre.push_path_remap', settings['calibre.push_path_remap'] ?? '')}
-                  name={t('settings.calibre.fields.pushRemap', 'Push path remap')}
-                  value={settings['calibre.push_path_remap'] ?? ''}
-                  onChange={v => setSettings(s => ({ ...s, 'calibre.push_path_remap': v }))}
-                  onRevert={v => undoEdit('calibre.push_path_remap', v)}
-                  save={v => saveSettingWithErrorThrowing('calibre.push_path_remap', v)}
+                <input id={`${fid}-5`}
+                  value={bridge.remap ?? savedRemap}
+                  readOnly={saving}
+                  onChange={e => setBridge(current => ({ ...current, remap: e.target.value }))}
                   placeholder="/books:/mnt/user/media/books"
                   className="w-full bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded px-3 py-2 text-sm"
                 />
@@ -622,35 +647,52 @@ function CalibreSection({
             </div>
           )}
 
-            <div className="flex items-center justify-between pt-1 border-t border-slate-200 dark:border-zinc-800">
-              <div className="text-xs">
-                {testResult && (
-                  <span className={testResult.ok ? 'text-accent-text' : 'text-danger'}>
-                    {testResult.msg}
-                  </span>
-                )}
-                {testResult?.detail && (
-                  <p data-testid="calibre-test-detail" className="text-fg-muted mt-1 break-all">
-                    {testResult.detail}
-                  </p>
-                )}
-                {testResult?.note && <p className="text-fg-muted mt-1">{testResult.note}</p>}
-                {testResult?.warning && (
-                  <p data-testid="calibre-test-warning" className="text-warning mt-1">
-                    {testResult.warning}
-                  </p>
-                )}
-              </div>
+          {mode === 'plugin' && (
+            <p role="status" className="text-xs text-warning">
+              {dirty ? t('settings.calibre.form.unsaved', 'Unsaved changes. Nothing here is saved until you press Save.') : ''}
+            </p>
+          )}
+          <div className="flex items-center justify-between pt-1 border-t border-slate-200 dark:border-zinc-800">
+            <div className="text-xs">
+              {testResult && (
+                <span className={testResult.ok ? 'text-accent-text' : 'text-danger'}>
+                  {testResult.msg}
+                </span>
+              )}
+              {testResult?.detail && (
+                <p data-testid="calibre-test-detail" className="text-fg-muted mt-1 break-all">
+                  {testResult.detail}
+                </p>
+              )}
+              {testResult?.note && <p className="text-fg-muted mt-1">{testResult.note}</p>}
+              {testResult?.warning && (
+                <p data-testid="calibre-test-warning" className="text-warning mt-1">
+                  {testResult.warning}
+                </p>
+              )}
+            </div>
+            <div className="flex items-center gap-2 flex-shrink-0">
+              {mode === 'plugin' && dirty && (
+                <button type="button" onClick={cancelBridge} disabled={saving} className="px-3 py-2 text-sm text-fg-muted disabled:opacity-50">
+                  {t('common.cancel', 'Cancel')}
+                </button>
+              )}
               <button
-                {...section.actionProps}
-                onClick={testing ? undefined : runTest}
-                aria-disabled={testing || undefined}
-                className={`px-4 py-2 ${slateFill} rounded text-sm font-medium aria-disabled:opacity-50 flex-shrink-0`}
+                type="button"
+                onClick={runTest}
+                disabled={testing || saving}
+                className={`px-4 py-2 ${slateFill} rounded text-sm font-medium disabled:opacity-50`}
               >
                 {testing ? t('common.testing', 'Testing…') : t('settings.calibre.test.button', 'Test connection')}
               </button>
+              {mode === 'plugin' && (
+                <button type="submit" disabled={!dirty || keyWithoutURL || saving || testing} className={`px-4 py-2 ${primaryFill} rounded text-sm font-medium disabled:opacity-50`}>
+                  {saving ? t('common.saving', 'Saving…') : t('common.save', 'Save')}
+                </button>
+              )}
             </div>
           </div>
+          </form>
         )}
 
         {/* Bulk push: Bindery → Calibre (plugin only). Queues every imported
@@ -670,9 +712,9 @@ function CalibreSection({
               </div>
               <button
                 onClick={startSync}
-                disabled={!!syncProgress?.queueing || (!pulling && !pluginURL)}
+                disabled={!!syncProgress?.queueing || (!pulling && !savedURL)}
                 className="px-4 py-2 bg-info-fill hover:bg-info-fill-hover text-on-fill rounded text-sm font-medium disabled:opacity-50 flex-shrink-0"
-                title={!pulling && !pluginURL ? t('settings.calibre.pushAll.needPluginUrl') : ''}
+                title={!pulling && !savedURL ? t('settings.calibre.pushAll.needPluginUrl') : ''}
               >
                 {syncProgress?.queueing ? t('settings.calibre.pushAll.queueing') : t('settings.calibre.pushAll.label')}
               </button>

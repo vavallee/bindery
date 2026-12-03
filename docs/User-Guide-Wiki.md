@@ -1944,16 +1944,20 @@ Settings follow one rule, and every save tells you the result.
 - **Test and Clear do not save what you typed.** A token or key box and its
   **Test** and **Clear** buttons count as one: moving onto a button saves
   nothing, and the text saves when you move on past all of them (or press Enter
-  in the box). **Test** on the Hardcover token, or **Test connection** on the
-  Calibre tab, tries the typed values without storing them. If the test fails,
-  or a Clear is refused, the saved one is untouched and only Enter in the box
-  saves what you typed. With an empty box the saved value is tested.
-- **The Calibre plugin connection saves as one.** Plugin URL, API key, Push
-  path remap and Test connection count as one group: moving between them saves
-  nothing. When you move on past all of them, or press Enter in one of the
-  boxes, the changes are saved one at a time, the URL first. The key is only
-  saved once the URL is, and if the URL cannot be saved both stay in their
-  boxes. Leaving the page without moving out of the group never sends the key.
+  in the box). **Test** on the Hardcover token tries the typed value without
+  storing it. If the test fails, or a Clear is refused, the saved one is
+  untouched and only Enter in the box saves what you typed. With an empty box
+  the saved value is tested.
+- **The Calibre plugin connection has a Save button.** Plugin URL, API key and
+  Push path remap are the exception to saving as you go: nothing there is saved
+  until you press **Save** (or Enter in one of the three boxes). Save sends only
+  what you changed, one at a time, the URL first, and stops at the first one
+  that fails. Saving a new URL removes the saved API key, so enter the key with
+  it. An empty key box keeps the saved key. A key cannot be saved with an empty
+  URL box, and saving an emptied URL removes the saved key too. **Cancel**
+  drops what you typed, and so does leaving the tab, as in the indexer and
+  download client forms. **Test connection** tries the typed URL and key without
+  storing them. It does not try a typed path remap.
 - **The saved plugin key stays with the saved URL.** Test connection on a
   Plugin URL you have typed but not saved does not send the saved API key
   there. Type the key in the API key box to test that URL with it, or save the
@@ -1977,8 +1981,8 @@ saved. When a text field fails to save, because the request failed or the server
 refused the value, what you typed stays in the box and is marked unsaved: press
 Enter to try again, or Esc to go back to the saved value. Bindery does not send
 that same text again just because you leave the field or the page. A field that
-is hidden while its text is unsaved, for example by switching the Calibre
-transport, shows the saved value when it comes back. The reason
+is hidden while its text is unsaved shows the saved value when it comes back.
+The reason
 the server gave stays under the field where it has one. Latest book count follows the same rule and says so beside the
 field if the number is not valid.
 

@@ -261,8 +261,11 @@ func (h *CalibreHandler) Test(w http.ResponseWriter, r *http.Request) {
 		// A typed URL may carry user:password@, which stays out of the log.
 		var logURL string
 		reply := func(status int, body map[string]string) {
-			for k, v := range body {
-				body[k] = scrub(v)
+			// Only free text: a short key must not rewrite "ok" or the version.
+			for _, k := range []string{"error", "message", "warning", "sample"} {
+				if v, ok := body[k]; ok {
+					body[k] = scrub(v)
+				}
 			}
 			if savedKeyWithheld {
 				body["savedKeyWithheld"] = "true"

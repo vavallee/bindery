@@ -260,6 +260,28 @@ func TestCalibreTestRedactsTheTypedKeyAndURLUserinfo(t *testing.T) {
 	}
 }
 
+// A short key is part of ordinary words: it must not rewrite the fields the UI
+// reads as values.
+func TestCalibreTestShortKeyLeavesOkAndVersionAlone(t *testing.T) {
+	bridge := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = io.WriteString(w, `{"status":"ok","plugin_version":"9.9.9","calibre_version":"7.0"}`)
+	}))
+	defer bridge.Close()
+	h, settings, ctx := calibreFixture(t)
+	if err := settings.Set(ctx, SettingCalibreMode, "plugin"); err != nil {
+		t.Fatal(err)
+	}
+
+	rec := httptest.NewRecorder()
+	h.Test(rec, httptest.NewRequest(http.MethodPost, "/api/v1/calibre/test",
+		strings.NewReader(`{"pluginUrl":"`+bridge.URL+`","apiKey":"u"}`)))
+
+	body := rec.Body.String()
+	if !strings.Contains(body, `"ok":"true"`) || !strings.Contains(body, "plugin v9.9.9") {
+		t.Errorf("response: %d %s", rec.Code, body)
+	}
+}
+
 // A refused candidate pauses nothing, so its message must not say it did.
 func TestHardcoverRefusedCandidateDoesNotClaimAPause(t *testing.T) {
 	h, settings, ctx := settingsFixture(t)

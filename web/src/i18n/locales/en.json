@@ -1720,19 +1720,27 @@
         "save": "Save failed",
         "importStart": "Import failed to start"
       },
+      "form": {
+        "unsaved": "Unsaved changes. Nothing here is saved until you press Save.",
+        "keyNeedsUrl": "Enter a Plugin URL, or empty this box. A key is only saved with the URL it belongs to.",
+        "emptyUrlRemoves": "Saving with an empty Plugin URL removes the saved URL and its API key.",
+        "enterKeyAgain": "Saving a new Plugin URL removes the saved API key. Enter the key again before you press Save.",
+        "keyNotSent": "The API key was not sent.",
+        "keyLost": "The new URL was saved, which removed the old key. Press Save to try the new key again."
+      },
       "test": {
         "pluginReachable": "✓ Plugin reachable",
         "calibredbReachable": "✓ calibredb reachable",
         "failed": "Test failed",
         "pluginUnreachable": "✗ Could not reach plugin",
         "calibredbUnreachable": "✗ calibredb unreachable",
-        "typedKeyPassed": "The typed key is not saved yet. Press Enter in the API key box to save it.",
+        "typedKeyPassed": "The typed key is not saved yet. Press Save to keep it.",
         "unsavedRemap": "The typed push path remap is not saved, so the saved one was tested.",
         "typedKeyFailed": "The saved key was not changed.",
-        "typedUrlPassed": "The typed URL is not saved yet. Press Enter in the Plugin URL box to save it.",
+        "typedUrlPassed": "The typed URL is not saved yet. Press Save to keep it.",
         "typedUrlFailed": "The saved URL was not changed.",
         "emptyUrl": "The Plugin URL box is empty, so the saved URL was tested.",
-        "savedKeyWithheld": "The saved API key is only sent to the saved URL, so no key was sent. Type the key in the API key box to test this URL with it, or save the URL first.",
+        "savedKeyWithheld": "The saved API key is only sent to the saved URL, so no key was sent. Type the key in the API key box to test this URL with it.",
         "button": "Test connection"
       },
       "intro": "Calibre only knows about books recorded in its <code>metadata.db</code>; a file placed in its library folder is invisible to Calibre and to CWA. There are three ways to hand a book over: register it with Calibre after import (Write integration below), copy it into a CWA ingest folder (the CWA section below), or let CWA or Calibre own the library and feed it from a drop folder (Import Mode External, on the File Naming tab). Neither the write integration nor the CWA mirror runs in External import mode. The <guide>Calibre integration guide</guide> compares them.",
@@ -2847,8 +2855,6 @@
     },
     "commit": {
       "unsavedGroup": "Unsaved. Press Enter in the box, or move on past it and its buttons, to save. Esc undoes.",
-      "unsavedSection": "Unsaved. Press Enter, or move on past the connection fields and Test, to save. Esc undoes.",
-      "unsavedAfterUrl": "Unsaved. The key is only saved once the Plugin URL is. Press Enter to save both. Esc undoes.",
       "unsavedHeld": "Unsaved. Only Enter in the box saves this text. Esc undoes.",
       "invalidRange": "Not saved. Enter a whole number from {{min}} to {{max}}.",
       "invalidMin": "Not saved. Enter a whole number of {{min}} or more.",
