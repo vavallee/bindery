@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"log/slog"
 	"os"
@@ -158,6 +159,7 @@ func (s *Scanner) sweepUsenetJobExtras(ctx context.Context, downloadPath string,
 	// (an .exe, say) still keeps the folder.
 	var zipCands []string // the zips and the marker directly in the job folder
 	markerSeen := false
+	markerPath := ""
 	var extras, dirs []string
 	blocker := ""
 	walkErr := filepath.WalkDir(pruneRoot, func(path string, d fs.DirEntry, err error) error {
@@ -169,7 +171,9 @@ func (s *Scanner) sweepUsenetJobExtras(ctx context.Context, downloadPath string,
 			dirs = append(dirs, path)
 		case d.Type().IsRegular() && filepath.Dir(path) == pruneRoot &&
 			(strings.EqualFold(d.Name(), zipExtractedMarker) || strings.EqualFold(filepath.Ext(d.Name()), ".zip")):
-			markerSeen = markerSeen || strings.EqualFold(d.Name(), zipExtractedMarker)
+			if strings.EqualFold(d.Name(), zipExtractedMarker) {
+				markerSeen, markerPath = true, path
+			}
 			zipCands = append(zipCands, path)
 		case d.Type().IsRegular() && isReleaseExtra(d.Name()) && !unplaced[filepath.Clean(path)] && !plausibleBookFile(path, d):
 			extras = append(extras, path)
@@ -184,7 +188,11 @@ func (s *Scanner) sweepUsenetJobExtras(ctx context.Context, downloadPath string,
 		return
 	}
 	if blocker == "" && len(zipCands) > 0 {
-		if markerSeen {
+		if markerSeen && markerListsSkippedEntries(markerPath) {
+			// The extraction left entries out by name: the zip still holds them,
+			// so the folder and the zip stay.
+			blocker = zipCands[0]
+		} else if markerSeen {
 			extras = append(extras, zipCands...)
 		} else {
 			blocker = zipCands[0] // a zip nobody extracted is not an extra
@@ -264,4 +272,17 @@ func plausibleBookFile(path string, d fs.DirEntry) bool {
 		return true // cannot tell, so keep it
 	}
 	return !TooSmallToBeABook(path, info.Size())
+}
+
+// markerListsSkippedEntries reports whether the extraction marker at path says
+// the extraction left entries out by name. It reads at most 4 KiB.
+func markerListsSkippedEntries(path string) bool {
+	f, err := os.Open(path) // #nosec G304 -- a regular file found by walking the job folder
+	if err != nil {
+		return false
+	}
+	defer func() { _ = f.Close() }()
+	buf := make([]byte, 4096)
+	n, _ := io.ReadFull(f, buf)
+	return strings.Contains(string(buf[:n]), zipSkippedTag)
 }
