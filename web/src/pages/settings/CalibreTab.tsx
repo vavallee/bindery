@@ -16,6 +16,7 @@ import FieldValue from './FieldValue'
 import { fieldValueId } from './fieldValueId'
 import { CommitInput } from './CommitField'
 import { useDraftGuard } from './draftActions'
+import { isAbsolutePathOrEmpty } from './fieldRules'
 import CalibreDeliveryPanel from './CalibreDeliveryPanel'
 import { secretInputAttrs, urlInputAttrs } from '../../util/inputAttrs'
 import { useModal } from '../../components/useModal'
@@ -130,6 +131,11 @@ function CalibreSection({
       .then(() => { if (pendingSaves.current === pending) pendingSaves.current = null })
     pendingSaves.current = pending
     return run
+  }
+  // Escape puts the saved value back, so a refused save has nothing left to explain.
+  const undoEdit = (key: string, value: string) => {
+    setSaveError(e => (e?.key === key ? null : e))
+    setSettings(s => ({ ...s, [key]: value }))
   }
   // The plugin key typed and not saved yet. Test sends it to be tried as it
   // is, and focus moving to Test does not save it.
@@ -392,7 +398,10 @@ function CalibreSection({
               name={t('settings.calibre.fields.libraryPath', 'Library path')}
               value={settings['calibre.library_path'] ?? ''}
               onChange={v => setSettings(s => ({ ...s, 'calibre.library_path': v }))}
+              onRevert={v => undoEdit('calibre.library_path', v)}
               save={v => saveSettingWithErrorThrowing('calibre.library_path', v)}
+              validate={isAbsolutePathOrEmpty}
+              invalidMessage={t('settings.commit.invalidPath')}
               placeholder="/data/calibre-library"
               className="w-full bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded px-3 py-2 text-sm"
             />
@@ -453,7 +462,10 @@ function CalibreSection({
                 name={t('settings.calibre.fields.binaryPath', 'Binary path (optional)')}
                 value={settings['calibre.binary_path'] ?? ''}
                 onChange={v => setSettings(s => ({ ...s, 'calibre.binary_path': v }))}
+                onRevert={v => undoEdit('calibre.binary_path', v)}
                 save={v => saveSettingWithErrorThrowing('calibre.binary_path', v, applyCalibredbWarning)}
+                validate={isAbsolutePathOrEmpty}
+                invalidMessage={t('settings.commit.invalidPath')}
                 placeholder="/usr/bin/calibredb"
                 className="w-full bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded px-3 py-2 text-sm"
               />
@@ -505,7 +517,7 @@ function CalibreSection({
                 name={t('settings.calibre.fields.pluginUrl', 'Plugin URL')}
                 value={settings['calibre.plugin_url'] ?? ''}
                 onChange={v => setSettings(s => ({ ...s, 'calibre.plugin_url': v }))}
-                onRevert={v => { urlNotSaved.current = false; setSettings(s => ({ ...s, 'calibre.plugin_url': v })) }}
+                onRevert={v => { urlNotSaved.current = false; undoEdit('calibre.plugin_url', v) }}
                 save={v => saveSettingWithErrorThrowing('calibre.plugin_url', v)}
                 placeholder="http://calibre.default.svc:8099"
                 className="w-full bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded px-3 py-2 text-sm"
@@ -533,7 +545,7 @@ function CalibreSection({
                 name={t('settings.calibre.fields.apiKey', 'API key')}
                 draft={keyGuard}
                 validate={v => v === '' || v.trim() !== ''}
-                onRevert={v => { keyDraft.current = ''; setSettings(s => ({ ...s, 'calibre.plugin_api_key': v })) }}
+                onRevert={v => { keyDraft.current = ''; undoEdit('calibre.plugin_api_key', v) }}
                 value={settings['calibre.plugin_api_key'] ?? ''}
                 onChange={v => { keyDraft.current = v; setSettings(s => ({ ...s, 'calibre.plugin_api_key': v })) }}
                 save={async v => {
@@ -563,6 +575,7 @@ function CalibreSection({
                 name={t('settings.calibre.fields.pushRemap', 'Push path remap')}
                 value={settings['calibre.push_path_remap'] ?? ''}
                 onChange={v => setSettings(s => ({ ...s, 'calibre.push_path_remap': v }))}
+                onRevert={v => undoEdit('calibre.push_path_remap', v)}
                 save={v => saveSettingWithErrorThrowing('calibre.push_path_remap', v)}
                 placeholder="/books:/mnt/user/media/books"
                 className="w-full bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded px-3 py-2 text-sm"
@@ -763,7 +776,10 @@ function CalibreSection({
               name={t('settings.calibre.cwa.ingestPath', 'Ingest folder path')}
               value={settings['cwa.ingest_path'] ?? ''}
               onChange={v => setSettings(s => ({ ...s, 'cwa.ingest_path': v }))}
+              onRevert={v => undoEdit('cwa.ingest_path', v)}
               save={v => saveSettingWithErrorThrowing('cwa.ingest_path', v)}
+              validate={isAbsolutePathOrEmpty}
+              invalidMessage={t('settings.commit.invalidPath')}
               placeholder="/cwa-book-ingest"
               className="w-full bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded px-3 py-2 text-sm"
             />

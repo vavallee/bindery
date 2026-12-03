@@ -29,6 +29,7 @@ import { api, SettingDescriptor } from '../../api/client'
 import { useAuth } from '../../auth/AuthContext'
 import { inputCls } from './formStyles'
 import { CommitInput } from './CommitField'
+import { isIntInRange } from './fieldRules'
 import { useAutoSave } from './useAutoSave'
 import Toggle from './Toggle'
 import FieldValue from './FieldValue'
@@ -47,6 +48,11 @@ const badgeCls = 'text-[10px] px-1.5 py-0.5 rounded font-medium leading-none whi
 
 function controlId(key: string): string {
   return `setting-${key}`
+}
+
+// Empty reads as the default, so it is always allowed.
+function isAllowedInt(d: SettingDescriptor, value: string): boolean {
+  return value === '' || isIntInRange(value, d.min, d.max)
 }
 
 // Namespace is the key prefix before the first dot, used as a group heading so
@@ -332,6 +338,14 @@ export default function AdvancedTab() {
       case 'int':
         return (
           <CommitInput
+            validate={v => isAllowedInt(d, v)}
+            invalidMessage={
+              d.min && d.max
+                ? t('settings.commit.invalidRange', { min: d.min, max: d.max })
+                : d.min
+                  ? t('settings.commit.invalidMin', { min: d.min })
+                  : t('settings.commit.invalidInt')
+            }
             id={id}
             aria-describedby={fieldValueId(id)}
             type="number"
@@ -412,7 +426,9 @@ export default function AdvancedTab() {
         )}
 
         {editable ? (
-          <div className="flex flex-wrap items-center gap-2">
+          // Top aligned beside a text box, whose status line appearing must not
+          // move Reset out from under the pointer.
+          <div className={`flex flex-wrap gap-2 ${d.type === 'bool' ? 'items-center' : 'items-start'}`}>
             <div className={d.type === 'bool' ? '' : 'w-full sm:w-80'}>{renderControl(d)}</div>
             {resettable && (
               <button
@@ -466,6 +482,12 @@ export default function AdvancedTab() {
                 {t('settings.advanced.max', 'Maximum')} <span className="font-mono">{d.max}</span>
               </span>
             )}
+          </p>
+        )}
+
+        {editable && !d.secret && d.type === 'int' && !isAllowedInt(d, storedValue(d)) && (
+          <p className="mt-1 text-xs text-warning">
+            {t('settings.advanced.storedNotAllowed', { value: storedValue(d) })}
           </p>
         )}
 

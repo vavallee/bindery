@@ -2149,6 +2149,7 @@
       "libraryDefaults": "Library Defaults"
     },
     "rootfolders": {
+      "notAbsolute": "Enter an absolute path, such as /books. On Windows use a drive letter or UNC path, such as C:\\books or \\\\server\\books.",
       "heading": "Root Folders",
       "description": "Root folders are the top-level library directories where Bindery moves finished downloads. Each author can be assigned to a specific root folder; authors without one use the default path configured at startup.",
       "free": "{{size}} free",
@@ -2200,6 +2201,7 @@
       "runtimeLevelHint": "Controls which log levels are written to the database"
     },
     "general": {
+      "audiobookFileTemplateNeedsPart": "Not saved. The template must include a {Part} token so each track gets a unique name.",
       "desc": {
         "general": "Theme, language and who can sign in.",
         "naming": "How imported books are named and filed, and how Bindery picks up finished downloads.",
@@ -2697,6 +2699,7 @@
       "testDiscoveryUnknown": "unknown error"
     },
     "advanced": {
+      "storedNotAllowed": "The stored value {{value}} is not allowed. Enter a new value or reset to default.",
       "title": "Advanced",
       "intro": "Every setting Bindery stores, straight from its key/value store. The settings most people need have their own tab; this screen is for the rare ones, and for seeing what a key actually holds. Descriptions come from the server and are not translated.",
       "filterLabel": "Filter settings",
@@ -2841,6 +2844,12 @@
     "commit": {
       "unsavedGroup": "Unsaved. Press Enter in the box, or move on past it and its buttons, to save. Esc undoes.",
       "unsavedHeld": "Unsaved. Only Enter in the box saves this text. Esc undoes.",
+      "invalidRange": "Not saved. Enter a whole number from {{min}} to {{max}}.",
+      "invalidMin": "Not saved. Enter a whole number of {{min}} or more.",
+      "invalidInt": "Not saved. Enter a whole number.",
+      "invalidPath": "Not saved. Enter an absolute path, such as /books. On Windows use a drive letter or UNC path, such as C:\\books or \\\\server\\books.",
+      "invalidPathLines": "Not saved. Each line must be an absolute path, such as /books. On Windows use a drive letter or UNC path, such as C:\\books or \\\\server\\books.",
+      "storedOutOfRange": "The stored value {{value}} is outside {{min}} to {{max}}. Enter a new one.",
       "notSaved": "Not saved. The previous value is back.",
       "notSavedKept": "Not saved. Your text is still here, press Enter to try again.",
       "invalid": "Not saved. This value is not valid.",
@@ -2892,8 +2901,8 @@
     "providerSkipped": "Not searched because they are not set up: {{providers}}.",
     "providerFailedTimeout": "{{provider}} did not answer in time.",
     "providerFailedRateLimited": "{{provider}} is rate limited right now.",
-    "providerFailedTokenRejected": "{{provider}} rejected the API token.",
-    "providerFailedTokenRejectedAdmin": "{{provider}} rejected the API token (Settings, API Keys).",
+    "providerFailedTokenRejected": "{{provider}} rejected the API key or token.",
+    "providerFailedTokenRejectedAdmin": "{{provider}} rejected the API key or token (Settings, API Keys).",
     "providerFailed": "{{provider}} could not be searched this time.",
     "selectAuthor": "Select {{name}}",
     "searching": "Searching…",

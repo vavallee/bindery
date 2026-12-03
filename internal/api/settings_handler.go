@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"time"
@@ -419,8 +420,8 @@ func validateImportSourceFolders(value string) error {
 		if line == "" {
 			continue
 		}
-		if !filepath.IsAbs(line) {
-			return fmt.Errorf("%s %q must be an absolute path", SettingImportSourceFolders, line)
+		if err := requireAbsolutePath(SettingImportSourceFolders, line); err != nil {
+			return err
 		}
 		if filepath.Clean(line) == string(filepath.Separator) {
 			return fmt.Errorf("%s must not be the filesystem root", SettingImportSourceFolders)
@@ -432,13 +433,58 @@ func validateImportSourceFolders(value string) error {
 	return nil
 }
 
+// requireAbsolutePath refuses a path anchored on the working directory, which
+// means nothing to the person typing it. It is the platform's own rule, so a
+// drive letter or UNC path passes on Windows. Only writes are checked: a
+// relative value already stored keeps being read.
+func requireAbsolutePath(key, value string) error {
+	if !filepath.IsAbs(value) {
+		return fmt.Errorf("%s %q must be %s", key, value, absolutePathWanted(runtime.GOOS))
+	}
+	return nil
+}
+
+// absolutePathWanted words the refusal. On Windows a rooted path such as /books
+// is not absolute, so saying "absolute" alone would not tell them what to add.
+func absolutePathWanted(goos string) string {
+	if goos == "windows" {
+		return `an absolute path with a drive letter or UNC share, such as C:\books or \\server\books`
+	}
+	return "an absolute path"
+}
+
+// validateIntSetting checks one int key against its descriptor. Empty is
+// accepted and reads as the default.
+func validateIntSetting(d SettingDescriptor, value string) error {
+	if value == "" {
+		return nil
+	}
+	n, err := strconv.ParseInt(value, 10, 64)
+	low, lowErr := strconv.ParseInt(d.Min, 10, 64)
+	high, highErr := strconv.ParseInt(d.Max, 10, 64)
+	if err == nil && (lowErr != nil || n >= low) && (highErr != nil || n <= high) {
+		return nil
+	}
+	switch {
+	case lowErr == nil && highErr == nil:
+		return fmt.Errorf("%s %q must be a whole number from %s to %s", d.Key, value, d.Min, d.Max)
+	case lowErr == nil:
+		return fmt.Errorf("%s %q must be a whole number of %s or more", d.Key, value, d.Min)
+	default:
+		return fmt.Errorf("%s %q must be a whole number", d.Key, value)
+	}
+}
+
 // validateDropFolderValue checks one drop folder path for key. Empty is
 // accepted (feature off, or for the audiobook folder, use import.drop_folder);
-// a non-empty value must resolve to an existing directory so a typo fails
-// loudly here, not silently at import time.
+// a non-empty value must be an absolute path to an existing directory so a typo
+// fails loudly here, not silently at import time.
 func validateDropFolderValue(key, value string) error {
 	if value == "" {
 		return nil
+	}
+	if err := requireAbsolutePath(key, value); err != nil {
+		return err
 	}
 	info, err := os.Stat(value)
 	if err != nil {
@@ -1133,10 +1179,16 @@ func (h *SettingsHandler) TestHardcover(w http.ResponseWriter, r *http.Request) 
 // wrote is still listed and can still be removed.
 //
 // The switch below has no default case on purpose: the registry lookup above it
-// is the default, and adding a second one would only let the two disagree.
+// is the default, and adding a second one would only let the two disagree. Int
+// keys have no case in it at all: their descriptor's Min and Max, which is what
+// the Advanced tab displays, is the rule.
 func validateSettingValue(key, value string) error {
-	if !IsKnownSettingKey(key) {
+	d, ok := settingDescriptorsByKey[key]
+	if !ok {
 		return fmt.Errorf("unknown setting key %q: bindery does not read this key, so storing it would change nothing. GET /api/v1/settings/descriptors lists every key it knows", key)
+	}
+	if d.Type == SettingTypeInt {
+		return validateIntSetting(d, value)
 	}
 	switch key {
 	case SettingHardcoverAPIToken:
@@ -1158,6 +1210,11 @@ func validateSettingValue(key, value string) error {
 		if value == "" {
 			return nil
 		}
+		if err := requireAbsolutePath(key, value); err != nil {
+			return err
+		}
+		// No metadata.db is required: calibredb creates the library on the
+		// first add, so an empty folder is a library not made yet.
 		info, err := os.Stat(value)
 		if err != nil {
 			return fmt.Errorf("library_path %q: %w", value, err)
@@ -1168,6 +1225,9 @@ func validateSettingValue(key, value string) error {
 	case SettingCalibreBinaryPath:
 		if value == "" {
 			return nil
+		}
+		if err := requireAbsolutePath(key, value); err != nil {
+			return err
 		}
 		info, err := os.Stat(value)
 		if err != nil {
@@ -1185,6 +1245,9 @@ func validateSettingValue(key, value string) error {
 		// import time when the post-import push tries to copy.
 		if value == "" {
 			return nil
+		}
+		if err := requireAbsolutePath(key, value); err != nil {
+			return err
 		}
 		info, err := os.Stat(value)
 		if err != nil {
@@ -1256,17 +1319,6 @@ func validateSettingValue(key, value string) error {
 			return nil
 		}
 		return fmt.Errorf("import.extract_zip %q is not one of: true, false", value)
-	case SettingImportDropPairGatingTimeoutHours:
-		// Empty falls back to the 72h default; a non-empty value must be a
-		// positive integer number of hours so a typo fails loudly here rather
-		// than silently reverting to the default at hold time.
-		if value == "" {
-			return nil
-		}
-		n, err := strconv.Atoi(value)
-		if err != nil || n <= 0 {
-			return fmt.Errorf("import.drop_pair_gating_timeout_hours %q must be a positive integer number of hours", value)
-		}
 	case SettingImportEbookContentCheck, SettingImportAudiobookContentCheck:
 		return validateContentCheckValue(key, value)
 	case SettingImportMode, SettingImportAudiobookMode:
@@ -1329,34 +1381,6 @@ func validateSettingValue(key, value string) error {
 		if !models.IsAuthorMonitorNewItemsValid(value) {
 			return fmt.Errorf("author.default_monitor_new_items %q is not one of: all, none", value)
 		}
-	case SettingAuthorDefaultMonitorLatestCount:
-		if value == "" {
-			return nil
-		}
-		n, err := strconv.Atoi(value)
-		if err != nil || n <= 0 {
-			return fmt.Errorf("author.default_monitor_latest_count %q must be a positive integer", value)
-		}
-	case SettingAuthorDefaultQualityProfileID:
-		// Empty = no default. Whether the profile exists is checked in
-		// validateSettingDependencies, which can reach the database.
-		if value == "" {
-			return nil
-		}
-		id, err := strconv.ParseInt(value, 10, 64)
-		if err != nil || id <= 0 {
-			return fmt.Errorf("%s %q must be a quality profile id or empty", key, value)
-		}
-	case SettingAuthorDefaultMetadataProfileID:
-		// Empty = the first profile that exists. Whether the profile exists is
-		// checked in validateSettingDependencies.
-		if value == "" {
-			return nil
-		}
-		id, err := strconv.ParseInt(value, 10, 64)
-		if err != nil || id <= 0 {
-			return fmt.Errorf("%s %q must be a metadata profile id or empty", key, value)
-		}
 	case SettingRequestsAutoApproveDefault:
 		// Only the two canonical values (or empty, meaning off), so a typo
 		// cannot be misread as truthy.
@@ -1364,24 +1388,6 @@ func validateSettingValue(key, value string) error {
 			return nil
 		}
 		return fmt.Errorf("requests.auto_approve_default %q is not one of: true, false", value)
-	case SettingRequestsMaxPendingPerUser:
-		if value == "" {
-			return nil
-		}
-		n, err := strconv.Atoi(value)
-		if err != nil || n <= 0 || n > 10000 {
-			return fmt.Errorf("requests.max_pending_per_user %q must be an integer from 1 to 10000", value)
-		}
-	case SettingDefaultLibraryRootFolderID, SettingDefaultAudiobookRootFolderID:
-		// Empty = unset (fall back to env-var default); non-empty must be a
-		// positive integer representing an existing root_folder.id.
-		if value == "" {
-			return nil
-		}
-		id, err := strconv.ParseInt(value, 10, 64)
-		if err != nil || id <= 0 {
-			return fmt.Errorf("%s %q must be a positive integer or empty", key, value)
-		}
 	case SettingMetadataPrimaryProvider:
 		// Empty falls back to "openlibrary"; non-empty must be a known provider.
 		// The "hardcover" value additionally requires a stored API token, which

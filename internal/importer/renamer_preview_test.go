@@ -7,6 +7,23 @@ import (
 	"github.com/vavallee/bindery/internal/models"
 )
 
+// The per track filename preview (renderAudiobookFileName in namingTemplate.ts,
+// tested in fieldRules.test.tsx with these strings) mirrors AudiobookFileName.
+func TestAudiobookFileNamePreviewDriftGuard(t *testing.T) {
+	r := NewRenamerWithAudiobook("", "")
+	book := &models.Book{Title: "Sample Book"}
+	author := &models.Author{Name: "Jane Doe"}
+	for template, want := range map[string]string{
+		"{Title} - Part {Part:3}.{ext}": "Sample Book - Part 001.m4b",
+		"{Title}{ - Pt. Part:2}.{ext}":  "Sample Book - Pt. 01.m4b",
+		"{Author}/{Part} {Title}.{ext}": "1 Sample Book.m4b",
+	} {
+		if got := r.AudiobookFileName(template, author, book, "", "", "m4b", 1); got != want {
+			t.Errorf("%q = %q, want %q", template, got, want)
+		}
+	}
+}
+
 // TestRenamerPreviewSampleDriftGuard pins the renderer output for the canned
 // sample book used by the File Naming settings UI live-preview
 // (web/src/pages/settings/namingTemplate.ts, SAMPLE_BOOK). The TS mirror

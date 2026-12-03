@@ -1973,6 +1973,14 @@ transport, shows the saved value when it comes back. The reason
 the server gave stays under the field where it has one. Latest book count follows the same rule and says so beside the
 field if the number is not valid.
 
+A value Bindery would refuse says why under the box and is not sent: a number
+outside its range (Log retention takes 1 to 365 days), a folder or file path
+that is not absolute (on Windows it needs a drive letter or a UNC share, so
+`/books` is not enough there), or a per track audiobook template with no `{Part}`. A
+number saved by an earlier version outside its range stays visible with a note
+asking for a new one. The per track audiobook template shows a preview of the
+first track's file name, like the other naming templates.
+
 Forms that only make sense as a whole keep a **Save** button: adding or editing
 an indexer, a download client, a notification, a quality or metadata profile, a
 connection to Audiobookshelf, BookOrbit or Grimmory, and an OIDC provider.
