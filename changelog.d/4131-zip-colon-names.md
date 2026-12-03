@@ -1,2 +1,0 @@
-### Fixed
-- **A zip entry with a colon in its name is extracted, not skipped** (#4131). `Dune: Messiah.epub` now unpacks as `Dune_ Messiah.epub`, and `book.epub:Zone.Identifier` as `book.epub_Zone.Identifier`, so a book is no longer lost for its title. Entries Bindery still leaves out by name (one named like its own marker file, or on a Windows host a device name or a name ending in a dot or space) are named in the Queue message and the log, and in move mode the job folder and its zip are now kept when anything was left out, instead of being swept.

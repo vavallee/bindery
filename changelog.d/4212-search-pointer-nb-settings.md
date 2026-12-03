@@ -1,3 +1,0 @@
-### Fixed
-- **Add to library says when the Google Books key is refused** (#4212). An invalid, expired or restricted Google Books API key used to read as "could not be searched this time", the same as an outage. The dialog now says the key or token was rejected, and points admins at Settings, API Keys.
-- **Norwegian settings text** (#4212). The File Naming, Storage and Schedules tabs, the tab descriptions, "Current: Default" lines, import source folders, Extract ZIP, BookOrbit, quality profile upgrades and other settings strings that still showed in English are now translated, apart from product names. Swedish got the same set of strings and still has older gaps. The audnex marketplace list names countries in the interface language.
