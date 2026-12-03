@@ -4,6 +4,7 @@ import (
 	"context"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/vavallee/bindery/internal/metadata"
 	"github.com/vavallee/bindery/internal/models"
@@ -143,4 +144,120 @@ func TestImporter_RerunStillLooksUpNewItemsAndFullRuns(t *testing.T) {
 	if n := full.isbnLookups.Load(); n != 2 {
 		t.Errorf("full run book lookups = %d, want 2", n)
 	}
+}
+
+// providerFieldsBook is the Hardcover record the two tests below link to. Its
+// description, date and language differ from the ABS item's on purpose.
+func providerFieldsBook() *models.Book {
+	release := time.Date(2021, 5, 4, 0, 0, 0, 0, time.UTC)
+	return &models.Book{
+		ForeignID:        "hc:book-hail-mary",
+		Title:            "Project Hail Mary",
+		MetadataProvider: "hardcover",
+		Description:      "Hardcover description.",
+		ReleaseDate:      &release,
+		Language:         "eng",
+	}
+}
+
+// providerFieldsItem is the ABS side: another description, a year only date
+// and another language.
+func providerFieldsItem() NormalizedLibraryItem {
+	item := linkedLookupItem("li-hail-mary", "Project Hail Mary", linkedLookupISBN)
+	item.Description = "ABS description."
+	item.PublishedDate = ""
+	item.PublishedYear = "2020"
+	item.Language = "ger"
+	item.Genres = []string{"Science Fiction"}
+	return item
+}
+
+func assertProviderBookFields(t *testing.T, books interface {
+	GetByForeignID(context.Context, string) (*models.Book, error)
+}, when string) *models.Book {
+	t.Helper()
+	got, err := books.GetByForeignID(context.Background(), "hc:book-hail-mary")
+	if err != nil || got == nil {
+		t.Fatalf("%s: linked book not found: %v", when, err)
+	}
+	if got.Description != "Hardcover description." {
+		t.Errorf("%s: description = %q, want the Hardcover one", when, got.Description)
+	}
+	if got.ReleaseDate == nil || got.ReleaseDate.Format("2006-01-02") != "2021-05-04" {
+		t.Errorf("%s: release date = %v, want 2021-05-04", when, got.ReleaseDate)
+	}
+	if want := models.NormalizeLanguageCode("eng"); got.Language != want {
+		t.Errorf("%s: language = %q, want %q", when, got.Language, want)
+	}
+	return got
+}
+
+// The second run of the same item skips the lookup. Before the skip, the
+// lookup's merge put the provider's description, date and language back over
+// the ones the item had just written. With no merge to follow, the item may
+// only fill fields that are empty (#4264).
+func TestImporter_RerunKeepsProviderFieldsOfALinkedBook(t *testing.T) {
+	t.Parallel()
+	importer, _, books, _, _, _, _, _, _, conflicts := newABSImporterFixture(t)
+	ctx := context.Background()
+	item := providerFieldsItem()
+
+	provider := newCountingHardcover()
+	provider.booksByISBN[linkedLookupISBN] = providerFieldsBook()
+	runLinkedLookupImport(t, importer, provider, []NormalizedLibraryItem{item}, false)
+	assertProviderBookFields(t, books, "first run")
+
+	runLinkedLookupImport(t, importer, newCountingHardcover(), []NormalizedLibraryItem{item}, false)
+	got := assertProviderBookFields(t, books, "second run")
+	if len(got.Genres) != 1 || got.Genres[0] != "Science Fiction" {
+		t.Errorf("genres = %v, want the item's genres filled in", got.Genres)
+	}
+
+	// A conflict the user settled for the ABS side still wins without a lookup.
+	conflict, err := conflicts.GetByEntityField(ctx, entityTypeBook, got.ID, "description")
+	if err != nil || conflict == nil {
+		t.Fatalf("description conflict from the first run: %v, %+v", err, conflict)
+	}
+	conflict.PreferredSource = MetadataSourceABS
+	if err := conflicts.Upsert(ctx, conflict); err != nil {
+		t.Fatal(err)
+	}
+	runLinkedLookupImport(t, importer, newCountingHardcover(), []NormalizedLibraryItem{item}, false)
+	got, err = books.GetByID(ctx, got.ID)
+	if err != nil || got == nil {
+		t.Fatalf("reload: %v", err)
+	}
+	if got.Description != "ABS description." {
+		t.Errorf("description = %q, want the ABS one the stored conflict prefers", got.Description)
+	}
+}
+
+// A first import onto a book that already has the primary provider's id
+// skips the lookup too, so the same rule applies there (#4264).
+func TestImporter_FirstImportKeepsProviderFieldsOfALinkedBook(t *testing.T) {
+	t.Parallel()
+	importer, authors, books, _, _, _, _, _, _, _ := newABSImporterFixture(t)
+	ctx := context.Background()
+
+	author := &models.Author{Name: "Andy Weir", SortName: "Weir, Andy", ForeignID: "hc:author-weir", MetadataProvider: "hardcover", Monitored: true}
+	if err := authors.Create(ctx, author); err != nil {
+		t.Fatal(err)
+	}
+	existing := providerFieldsBook()
+	existing.AuthorID = author.ID
+	existing.SortTitle = existing.Title
+	existing.Status = models.BookStatusWanted
+	existing.MediaType = models.MediaTypeAudiobook
+	existing.Genres = []string{}
+	existing.Monitored = true
+	if err := books.Create(ctx, existing); err != nil {
+		t.Fatal(err)
+	}
+
+	provider := newCountingHardcover()
+	runLinkedLookupImport(t, importer, provider, []NormalizedLibraryItem{providerFieldsItem()}, false)
+	if n := provider.isbnLookups.Load(); n != 0 {
+		t.Errorf("book lookups = %d, want 0 for a book already on Hardcover", n)
+	}
+	assertProviderBookFields(t, books, "first import")
 }
