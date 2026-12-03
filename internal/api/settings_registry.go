@@ -246,7 +246,7 @@ var settingDescriptors = []SettingDescriptor{
 		State:       SettingStateActive,
 	},
 	{
-		Key: "log.retention_days", Type: SettingTypeInt, Default: "14", Min: "1",
+		Key: "log.retention_days", Type: SettingTypeInt, Default: "14", Min: "1", Max: "365",
 		Description: "How many days of log entries the daily trim job keeps.",
 		State:       SettingStateActive,
 	},

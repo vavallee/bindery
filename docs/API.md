@@ -697,8 +697,9 @@ POST   /api/v1/prowlarr/{id}/sync                 import indexers from Prowlarr 
                                                   shortened "error" when Prowlarr fails
 
 GET    /api/v1/rootfolder                         list library roots
-POST   /api/v1/rootfolder                         add a new root (admin); 400 says whether the path is
-                                                  missing, unreadable or under a file
+POST   /api/v1/rootfolder                         add a new root (admin); the path must be absolute,
+                                                  and 400 says whether it is relative, missing,
+                                                  unreadable or under a file
 DELETE /api/v1/rootfolder/{id}                    remove (admin)
 ```
 
@@ -2016,7 +2017,7 @@ say the rest):
 | `autoGrab.enabled` | `true` | Grab the best matching release automatically when a search finds one. `false` leaves every decision to you. |
 | `default.media_type_strict` | `false` | Narrow or skip catalogue books that do not match `default.media_type`, instead of keeping rows that can never be grabbed. |
 | `search.preferredLanguage` | empty | Preferred release language, used to rank search results and for the recommendation taste profile. |
-| `log.retention_days` | `14` | Days of log entries the daily trim keeps. `BINDERY_LOG_RETENTION_DAYS` is the environment equivalent. |
+| `log.retention_days` | `14` | Days of log entries the daily trim keeps, 1 to 365. `BINDERY_LOG_RETENTION_DAYS` is the environment equivalent. |
 | `prowlarr.search_timeout_seconds` | `60` | HTTP timeout for Prowlarr searches and syncs. |
 | `import.audiobook.flatten_multi_disc` | `false` | Flatten a multi disc audiobook download into one Part sequence on import. Only runs in copy or hardlink mode. |
 | `hardcover.enhanced_series_enabled` | `false` | Use the enhanced Hardcover series API. Also needs a stored token and the enhanced Hardcover build flag (`BINDERY_ENHANCED_HARDCOVER_API`, on by default). |
@@ -2035,6 +2036,14 @@ Before this, an unrecognised key was stored and then read by nothing, so a typo
 such as `serch.interval` saved, reported success and silently did nothing
 forever. Reads and deletes are unchanged, so a row written by a different build
 is still listed and can still be removed.
+
+**`PUT` also refuses a value that cannot work**, with `400` and the reason. An
+`int` key takes a whole number inside the descriptor's `min` and `max`, or an
+empty string for the default. A path key (`cwa.ingest_path`,
+`import.drop_folder`, `import.audiobook.drop_folder`, `import.source_folders`,
+`calibre.library_path`, `calibre.binary_path`) takes an absolute path, in the
+form of the system Bindery runs on, or an empty string to clear it. Only writes
+are checked: a value stored by an earlier version is still returned and read.
 
 `GET /api/v1/settings/descriptors` is the list of keys that will be accepted. It
 carries no stored values, only the shape of each key:
