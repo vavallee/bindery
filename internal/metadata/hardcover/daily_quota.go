@@ -374,6 +374,12 @@ func (q *DailyQuota) clearRejected(ctx context.Context, token string) error {
 	return q.persist(saveCtx)
 }
 
+// ForgetRejection drops a rejected hold for token, for a caller that has just
+// seen Hardcover accept it through a client without this store.
+func (q *DailyQuota) ForgetRejection(ctx context.Context, token string) error {
+	return q.clearRejected(ctx, token)
+}
+
 // dailyParameters ignores burst buckets and rejects malformed/duplicate values.
 func dailyParameters(value string) map[string]int64 {
 	for _, entry := range strings.Split(value, ",") {

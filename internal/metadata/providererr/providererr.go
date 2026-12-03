@@ -19,3 +19,9 @@ var ErrRateLimited = errors.New("metadata provider rate limited")
 // timeouts it tells "the provider is down" apart from "this one request has
 // no answer", such as a not found or an unparseable record.
 var ErrUnavailable = errors.New("metadata provider unavailable")
+
+// ErrKeyRejected matches, through errors.Is, an error a metadata provider
+// client returns because the provider refused the configured API key or token
+// itself (invalid, expired or not allowed to call the API), as opposed to
+// being down or rate limited. Only a change in Settings fixes it.
+var ErrKeyRejected = errors.New("metadata provider rejected the API key")

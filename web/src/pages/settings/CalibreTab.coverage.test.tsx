@@ -153,18 +153,17 @@ describe('CalibreTab coverage', () => {
     expect(pushAllButton()).toHaveAttribute('title', 'settings.calibre.pushAll.needPluginUrl')
 
     fireEvent.change(url, { target: { value: 'http://calibre:8099' } })
-    fireEvent.blur(url)
-    await waitFor(() => expect(mocked.setSetting).toHaveBeenCalledWith('calibre.plugin_url', 'http://calibre:8099'))
-
-    const key = inputByPlaceholder('plugin api key')
-    fireEvent.change(key, { target: { value: 's3cret' } })
-    fireEvent.blur(key)
-    await waitFor(() => expect(mocked.setSetting).toHaveBeenCalledWith('calibre.plugin_api_key', 's3cret'))
-
-    const remap = inputByPlaceholder('/books:/mnt/user/media/books')
-    fireEvent.change(remap, { target: { value: '/books:/mnt/books' } })
-    fireEvent.blur(remap)
+    fireEvent.change(inputByPlaceholder('plugin api key'), { target: { value: 's3cret' } })
+    fireEvent.change(inputByPlaceholder('/books:/mnt/user/media/books'), { target: { value: '/books:/mnt/books' } })
+    // The connection is a form: the three go with its Save button.
+    expect(mocked.setSetting).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
     await waitFor(() => expect(mocked.setSetting).toHaveBeenCalledWith('calibre.push_path_remap', '/books:/mnt/books'))
+    expect(mocked.setSetting.mock.calls.map(c => c.slice(0, 2))).toEqual([
+      ['calibre.plugin_url', 'http://calibre:8099'],
+      ['calibre.plugin_api_key', 's3cret'],
+      ['calibre.push_path_remap', '/books:/mnt/books'],
+    ])
 
     const cwa = inputByPlaceholder('/cwa-book-ingest')
     fireEvent.change(cwa, { target: { value: '/ingest' } })
