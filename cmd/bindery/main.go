@@ -665,6 +665,10 @@ func main() {
 		}
 	}
 
+	// Retry providers whose discovery failed (an IdP unreachable while we were
+	// starting, say) so they recover without a restart.
+	oidcMgr.Start(appCtx)
+
 	// API handlers
 	authHandler := api.NewAuthHandler(userRepo, settingsRepo, loginLimiter).
 		WithSessionRevocations(sessionRevocations).
