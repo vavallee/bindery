@@ -1,6 +1,7 @@
 import { FormEvent, useEffect, useRef, useState, useId } from 'react'
 import { useTranslation } from 'react-i18next'
 import { restoreSetting, useAutoSave, useMounted } from './useAutoSave'
+import { CommitInput } from './CommitField'
 import { useConfirmDialog } from '../../components/useConfirmDialog'
 import { api, AuthorMonitorMode, MetadataProfile, MonitorNewItems } from '../../api/client'
 import { inputCls } from './formStyles'
@@ -194,41 +195,12 @@ export default function MetadataTab() {
     }
   }
 
-  // The count saves when the field is left or Enter is pressed, not on every
-  // keystroke ("10" would otherwise save 1, then 10, with a toast for each). The
-  // field follows what is typed; an invalid value is flagged and not sent.
-  // savedLatestCount is the last value the server holds, for the no-change
-  // check and as what a failed save puts back.
-  // inFlightLatestCount is the value being sent now, so Enter then blur while
-  // the request is pending does not send it twice.
-  const savedLatestCount = useRef<string | undefined>(undefined)
-  const inFlightLatestCount = useRef<string | null>(null)
+  // The count commits on blur or Enter through CommitInput (#4074), not on
+  // every keystroke ("10" would otherwise save 1, then 10). An invalid value is
+  // flagged and never sent.
   const latestCountText = settings[LATEST_COUNT_KEY] ?? '1'
-  const latestCountRef = useRef(latestCountText)
-  latestCountRef.current = latestCountText
-  const latestCountInvalid = !/^[1-9]\d*$/.test(latestCountText)
-  const saveLatestCount = async () => {
-    if (latestCountInvalid || latestCountText === (savedLatestCount.current ?? '1')) return
-    if (latestCountText === inFlightLatestCount.current) return
-    const next = latestCountText
-    inFlightLatestCount.current = next
-    const res = await autoSave(LATEST_COUNT_KEY, () => api.setSetting(LATEST_COUNT_KEY, next).then(() => true), {
-      previous: savedLatestCount.current,
-      next,
-      revert: to => {
-        savedLatestCount.current = to
-        // Typing after the request started is newer than the failure: leave it.
-        if (latestCountRef.current === next) restoreSetting(setSettings, LATEST_COUNT_KEY, to)
-      },
-    })
-    if (inFlightLatestCount.current === next) inFlightLatestCount.current = null
-    if (res) savedLatestCount.current = next
-  }
-
-  // Escape drops the edit and shows the last saved value again.
-  // While a save is in flight it does nothing: the server is about to hold that
-  // value, and restoring the old one would leave the field behind it.
-  const cancelLatestCount = () => inFlightLatestCount.current === null && restoreSetting(setSettings, LATEST_COUNT_KEY, savedLatestCount.current)
+  const isLatestCount = (v: string) => /^[1-9]\d*$/.test(v)
+  const latestCountInvalid = !isLatestCount(latestCountText)
 
   const reload = () => api.listMetadataProfiles().then(setProfiles).catch(console.error)
 
@@ -237,7 +209,6 @@ export default function MetadataTab() {
     api.listSettings().then(list => {
       const map: Record<string, string> = {}
       list.forEach(s => { map[s.key] = s.value })
-      savedLatestCount.current = map[LATEST_COUNT_KEY]
       if (mounted.current) setSettings(map)
     }).catch(console.error)
     api.status().then(s => setHardcoverTokenConfigured(s.hardcoverTokenConfigured)).catch(console.error)
@@ -455,15 +426,17 @@ export default function MetadataTab() {
               <label htmlFor={`${fid}-8`} className="block text-sm font-medium text-slate-800 dark:text-zinc-200 mb-1">
                 {t('settings.general.defaultMonitorLatestCountLabel', 'Latest book count')}
               </label>
-              <input id={`${fid}-8`}
+              <CommitInput id={`${fid}-8`}
                 type="number"
                 min={1}
+                settingKey={LATEST_COUNT_KEY}
+                name={t('settings.general.defaultMonitorLatestCountLabel', 'Latest book count')}
                 value={settings[LATEST_COUNT_KEY] ?? '1'}
-                aria-invalid={latestCountInvalid || undefined}
+                onChange={v => setSettings(s => ({ ...s, [LATEST_COUNT_KEY]: v }))}
+                save={v => api.setSetting(LATEST_COUNT_KEY, v)}
+                validate={isLatestCount}
                 aria-describedby={latestCountInvalid ? `${fid}-8-err` : undefined}
-                onChange={e => setSettings(s => ({ ...s, [LATEST_COUNT_KEY]: e.target.value }))}
-                onBlur={saveLatestCount}
-                onKeyDown={e => { if (e.key === 'Enter') saveLatestCount(); else if (e.key === 'Escape') cancelLatestCount() }}
+                wrapperClassName="w-28"
                 className="w-28 bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded-md px-3 py-2 text-sm"
               />
               {latestCountInvalid && (
@@ -577,7 +550,12 @@ export default function MetadataTab() {
                 const current = (settings['metadata.book_enrichment.ranobedb'] ?? 'false').toLowerCase()
                 const next = current === 'true' ? 'false' : 'true'
                 setSettings(s => ({ ...s, 'metadata.book_enrichment.ranobedb': next }))
-                await api.setSetting('metadata.book_enrichment.ranobedb', next).catch(console.error)
+                await autoSave('metadata.book_enrichment.ranobedb', () => api.setSetting('metadata.book_enrichment.ranobedb', next), {
+                  name: t('settings.general.bookRanobeDBLabel', 'Light novel titles from RanobeDB'),
+                  previous: settings['metadata.book_enrichment.ranobedb'],
+                  next,
+                  revert: to => restoreSetting(setSettings, 'metadata.book_enrichment.ranobedb', to),
+                })
               }}
               title={(settings['metadata.book_enrichment.ranobedb'] ?? 'false') === 'true' ? t('common.disable') : t('common.enable')}
             />
