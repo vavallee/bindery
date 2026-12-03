@@ -158,6 +158,8 @@ type ImportSourceSnapshot struct {
 	PathRemap  string   `json:"pathRemap,omitempty"`
 	Enabled    bool     `json:"enabled"`
 	DryRun     bool     `json:"dryRun"`
+	// Full is kept so a full run that is interrupted resumes as a full run.
+	Full bool `json:"full,omitempty"`
 }
 
 type ImportSummary struct {

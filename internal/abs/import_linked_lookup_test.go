@@ -261,3 +261,19 @@ func TestImporter_FirstImportKeepsProviderFieldsOfALinkedBook(t *testing.T) {
 	}
 	assertProviderBookFields(t, books, "first import")
 }
+
+// An interrupted full run must resume as a full run, or the resumed part
+// skips the lookups the user asked for (#4264).
+func TestResumeConfigFromRun_KeepsFull(t *testing.T) {
+	t.Parallel()
+	cfg := ImportConfig{SourceID: DefaultSourceID, BaseURL: "https://abs.example.com", LibraryID: "lib-books", Enabled: true, Full: true}
+	run := models.ABSImportRun{SourceConfigJSON: mustJSONForTest(t, sourceSnapshot(cfg))}
+	if got := resumeConfigFromRun(run, ImportConfig{}); !got.Full {
+		t.Fatal("resumed config lost full")
+	}
+	cfg.Full = false
+	run.SourceConfigJSON = mustJSONForTest(t, sourceSnapshot(cfg))
+	if got := resumeConfigFromRun(run, ImportConfig{Full: true}); got.Full {
+		t.Fatal("resumed config is full, but the interrupted run was not")
+	}
+}
