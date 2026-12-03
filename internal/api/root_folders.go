@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
 	"syscall"
 
 	"github.com/vavallee/bindery/internal/auth"
@@ -68,7 +69,7 @@ func (h *RootFolderHandler) Create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !filepath.IsAbs(req.Path) {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "path must be an absolute path"})
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "path must be " + absolutePathWanted(runtime.GOOS)})
 		return
 	}
 

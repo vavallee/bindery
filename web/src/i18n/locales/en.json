@@ -2146,7 +2146,7 @@
       "libraryDefaults": "Library Defaults"
     },
     "rootfolders": {
-      "notAbsolute": "Enter an absolute path, such as /books.",
+      "notAbsolute": "Enter an absolute path, such as /books. On Windows use a drive letter or UNC path, such as C:\\books or \\\\server\\books.",
       "heading": "Root Folders",
       "description": "Root folders are the top-level library directories where Bindery moves finished downloads. Each author can be assigned to a specific root folder; authors without one use the default path configured at startup.",
       "free": "{{size}} free",
@@ -2835,8 +2835,8 @@
       "invalidRange": "Not saved. Enter a whole number from {{min}} to {{max}}.",
       "invalidMin": "Not saved. Enter a whole number of {{min}} or more.",
       "invalidInt": "Not saved. Enter a whole number.",
-      "invalidPath": "Not saved. Enter an absolute path, such as /books.",
-      "invalidPathLines": "Not saved. Each line must be an absolute path, such as /books.",
+      "invalidPath": "Not saved. Enter an absolute path, such as /books. On Windows use a drive letter or UNC path, such as C:\\books or \\\\server\\books.",
+      "invalidPathLines": "Not saved. Each line must be an absolute path, such as /books. On Windows use a drive letter or UNC path, such as C:\\books or \\\\server\\books.",
       "storedOutOfRange": "The stored value {{value}} is outside {{min}} to {{max}}. Enter a new one.",
       "notSaved": "Not saved. The previous value is back.",
       "notSavedKept": "Not saved. Your text is still here, press Enter to try again.",

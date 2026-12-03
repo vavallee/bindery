@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"time"
@@ -435,9 +436,18 @@ func validateImportSourceFolders(value string) error {
 // relative value already stored keeps being read.
 func requireAbsolutePath(key, value string) error {
 	if !filepath.IsAbs(value) {
-		return fmt.Errorf("%s %q must be an absolute path", key, value)
+		return fmt.Errorf("%s %q must be %s", key, value, absolutePathWanted(runtime.GOOS))
 	}
 	return nil
+}
+
+// absolutePathWanted words the refusal. On Windows a rooted path such as /books
+// is not absolute, so saying "absolute" alone would not tell them what to add.
+func absolutePathWanted(goos string) string {
+	if goos == "windows" {
+		return `an absolute path with a drive letter or UNC share, such as C:\books or \\server\books`
+	}
+	return "an absolute path"
 }
 
 // validateIntSetting checks one int key against its descriptor. Empty is

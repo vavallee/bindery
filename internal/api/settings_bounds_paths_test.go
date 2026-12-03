@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -88,6 +89,15 @@ func TestValidateSettingValue_PathsMustBeAbsolute(t *testing.T) {
 	// A folder with no metadata.db is a Calibre library not made yet.
 	if err := validateSettingValue(SettingCalibreLibraryPath, t.TempDir()); err != nil {
 		t.Errorf("empty library folder refused: %v", err)
+	}
+}
+
+func TestAbsolutePathWanted_NamesTheDriveLetterOnWindows(t *testing.T) {
+	if got := absolutePathWanted("windows"); !strings.Contains(got, `C:\books`) || !strings.Contains(got, `\\server\books`) {
+		t.Errorf("windows wording %q gives no drive letter or UNC example", got)
+	}
+	if got := absolutePathWanted("linux"); got != "an absolute path" {
+		t.Errorf("linux wording = %q", got)
 	}
 }
 

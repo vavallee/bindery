@@ -241,7 +241,7 @@ var settingDescriptors = []SettingDescriptor{
 		State:       SettingStateActive,
 	},
 	{
-		Key: "stall.timeout_minutes", Type: SettingTypeInt, Default: "120", Min: "1",
+		Key: "stall.timeout_minutes", Type: SettingTypeInt, Default: "120", Min: "1", Max: "43200",
 		Description: "How long a download may sit in downloading before it is failed, blocklisted and searched for again.",
 		State:       SettingStateActive,
 	},
@@ -251,7 +251,7 @@ var settingDescriptors = []SettingDescriptor{
 		State:       SettingStateActive,
 	},
 	{
-		Key: SettingProwlarrSearchTimeoutSeconds, Type: SettingTypeInt, Default: "60", Min: "1",
+		Key: SettingProwlarrSearchTimeoutSeconds, Type: SettingTypeInt, Default: "60", Min: "1", Max: "3600",
 		Description: "HTTP timeout for Prowlarr searches and syncs.",
 		State:       SettingStateActive,
 	},

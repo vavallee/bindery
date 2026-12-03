@@ -116,6 +116,37 @@ describe('absolute paths', () => {
     expect(api.setSetting).not.toHaveBeenCalled()
   })
 
+  // One case per field: each has its own validate prop to lose.
+  it.each([
+    ['import.drop_folder', 'relative/drop'],
+    ['import.audiobook.drop_folder', 'relative/drop'],
+    ['import.source_folders', '/books\nrelative'],
+  ])('%s refuses a relative path', async (key, value) => {
+    stored({ 'import.mode': 'external', 'import.audiobook.mode': 'external' })
+    render(<NamingTab />)
+    const control = () => document.getElementById(key)?.querySelector('input, textarea')
+    await waitFor(() => expect(control()).toBeInTheDocument())
+    fireEvent.change(control()!, { target: { value } })
+    fireEvent.blur(control()!)
+    expect(status()).toHaveTextContent(/(Enter|Each line must be) an absolute path/)
+    expect(api.setSetting).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['Library path', 'relative/library'],
+    ['Binary path (optional)', 'calibredb'],
+  ])('Calibre %s refuses a relative path', async (label, value) => {
+    stored({ 'calibre.mode': 'calibredb' })
+    vi.spyOn(api, 'calibreImportStatus').mockResolvedValue({ running: false } as never)
+    vi.spyOn(api, 'calibreSyncStatus').mockResolvedValue({ running: false } as never)
+    vi.spyOn(api, 'calibreRuns').mockResolvedValue([])
+    vi.spyOn(api, 'testCalibre').mockResolvedValue({} as never)
+    render(<CalibreTab />)
+    commit(await screen.findByLabelText(label), value)
+    expect(status()).toHaveTextContent('Enter an absolute path')
+    expect(api.setSetting).not.toHaveBeenCalled()
+  })
+
   it('the add root folder form refuses a relative path', async () => {
     const add = vi.spyOn(api, 'addRootFolder')
     vi.spyOn(api, 'listRootFolders').mockResolvedValue([])
@@ -123,7 +154,7 @@ describe('absolute paths', () => {
     const input = container.querySelector('form input')!
     fireEvent.change(input, { target: { value: 'books' } })
     fireEvent.submit(container.querySelector('form')!)
-    expect(await screen.findByText('Enter an absolute path, such as /books.')).toBeInTheDocument()
+    expect(await screen.findByText(/Enter an absolute path, such as \/books\. On Windows use a drive letter or UNC path/)).toBeInTheDocument()
     expect(add).not.toHaveBeenCalled()
   })
 })

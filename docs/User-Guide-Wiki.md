@@ -1961,7 +1961,8 @@ field if the number is not valid.
 
 A value Bindery would refuse says why under the box and is not sent: a number
 outside its range (Log retention takes 1 to 365 days), a folder or file path
-that is not absolute, or a per track audiobook template with no `{Part}`. A
+that is not absolute (on Windows it needs a drive letter or a UNC share, so
+`/books` is not enough there), or a per track audiobook template with no `{Part}`. A
 number saved by an earlier version outside its range stays visible with a note
 asking for a new one. The per track audiobook template shows a preview of the
 first track's file name, like the other naming templates.

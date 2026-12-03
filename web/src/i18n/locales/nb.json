@@ -1097,8 +1097,8 @@
       "invalidRange": "Ikke lagret. Skriv inn et heltall fra {{min}} til {{max}}.",
       "invalidMin": "Ikke lagret. Skriv inn et heltall som er {{min}} eller høyere.",
       "invalidInt": "Ikke lagret. Skriv inn et heltall.",
-      "invalidPath": "Ikke lagret. Skriv inn en absolutt sti, for eksempel /books.",
-      "invalidPathLines": "Ikke lagret. Hver linje må være en absolutt sti, for eksempel /books.",
+      "invalidPath": "Ikke lagret. Skriv inn en absolutt sti, for eksempel /books. I Windows bruker du en stasjonsbokstav eller UNC-sti, for eksempel C:\\books eller \\\\server\\books.",
+      "invalidPathLines": "Ikke lagret. Hver linje må være en absolutt sti, for eksempel /books. I Windows bruker du en stasjonsbokstav eller UNC-sti, for eksempel C:\\books eller \\\\server\\books.",
       "storedOutOfRange": "Den lagrede verdien {{value}} er utenfor {{min}} til {{max}}. Skriv inn en ny.",
       "notSaved": "Lagringen mislyktes. Forrige verdi er tilbake.",
       "notSavedKept": "Lagringen mislyktes. Teksten din står igjen, trykk Enter for å prøve på nytt.",
@@ -1825,7 +1825,7 @@
       "libraryDefaults": "Standarder for biblioteket"
     },
     "rootfolders": {
-      "notAbsolute": "Skriv inn en absolutt sti, for eksempel /books.",
+      "notAbsolute": "Skriv inn en absolutt sti, for eksempel /books. I Windows bruker du en stasjonsbokstav eller UNC-sti, for eksempel C:\\books eller \\\\server\\books.",
       "heading": "Rotmapper",
       "description": "Rotmapper er bibliotekmappene på øverste nivå som Bindery flytter fullførte nedlastinger til. Hver forfatter kan knyttes til en bestemt rotmappe; forfattere uten en egen bruker standardstien som ble satt ved oppstart.",
       "free": "{{size}} ledig",

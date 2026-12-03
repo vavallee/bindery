@@ -825,8 +825,8 @@
       "invalidRange": "Inte sparat. Ange ett heltal från {{min}} till {{max}}.",
       "invalidMin": "Inte sparat. Ange ett heltal som är {{min}} eller högre.",
       "invalidInt": "Inte sparat. Ange ett heltal.",
-      "invalidPath": "Inte sparat. Ange en absolut sökväg, till exempel /books.",
-      "invalidPathLines": "Inte sparat. Varje rad måste vara en absolut sökväg, till exempel /books.",
+      "invalidPath": "Inte sparat. Ange en absolut sökväg, till exempel /books. I Windows anger du en enhetsbeteckning eller UNC-sökväg, till exempel C:\\books eller \\\\server\\books.",
+      "invalidPathLines": "Inte sparat. Varje rad måste vara en absolut sökväg, till exempel /books. I Windows anger du en enhetsbeteckning eller UNC-sökväg, till exempel C:\\books eller \\\\server\\books.",
       "storedOutOfRange": "Det sparade värdet {{value}} ligger utanför {{min}} till {{max}}. Ange ett nytt.",
       "notSaved": "Det gick inte att spara. Det tidigare värdet är tillbaka.",
       "notSavedKept": "Det gick inte att spara. Din text finns kvar, tryck Enter för att försöka igen.",
@@ -1204,7 +1204,7 @@
       "saveFail": "Kunde inte spara profilen"
     },
     "rootfolders": {
-      "notAbsolute": "Ange en absolut sökväg, till exempel /books.",
+      "notAbsolute": "Ange en absolut sökväg, till exempel /books. I Windows anger du en enhetsbeteckning eller UNC-sökväg, till exempel C:\\books eller \\\\server\\books.",
       "heading": "Rotmappar",
       "description": "Rotmappar är bibliotekets mappar på översta nivån dit Bindery flyttar färdiga nedladdningar. Varje författare kan tilldelas en egen rotmapp; författare utan en sådan använder standardsökvägen som angavs vid start.",
       "free": "{{size}} ledigt",

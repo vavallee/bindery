@@ -2018,7 +2018,7 @@ say the rest):
 | `default.media_type_strict` | `false` | Narrow or skip catalogue books that do not match `default.media_type`, instead of keeping rows that can never be grabbed. |
 | `search.preferredLanguage` | empty | Preferred release language, used to rank search results and for the recommendation taste profile. |
 | `log.retention_days` | `14` | Days of log entries the daily trim keeps, 1 to 365. `BINDERY_LOG_RETENTION_DAYS` is the environment equivalent. |
-| `prowlarr.search_timeout_seconds` | `60` | HTTP timeout for Prowlarr searches and syncs. |
+| `prowlarr.search_timeout_seconds` | `60` | HTTP timeout for Prowlarr searches and syncs, 1 to 3600. |
 | `import.audiobook.flatten_multi_disc` | `false` | Flatten a multi disc audiobook download into one Part sequence on import. Only runs in copy or hardlink mode. |
 | `hardcover.enhanced_series_enabled` | `false` | Use the enhanced Hardcover series API. Also needs a stored token and the enhanced Hardcover build flag (`BINDERY_ENHANCED_HARDCOVER_API`, on by default). |
 | `calibre.library_path` | empty | Calibre library directory as the Bindery container sees it. Must exist. |
@@ -2042,7 +2042,9 @@ is still listed and can still be removed.
 empty string for the default. A path key (`cwa.ingest_path`,
 `import.drop_folder`, `import.audiobook.drop_folder`, `import.source_folders`,
 `calibre.library_path`, `calibre.binary_path`) takes an absolute path, in the
-form of the system Bindery runs on, or an empty string to clear it. Only writes
+form of the system Bindery runs on, or an empty string to clear it. On Windows
+that means a drive letter or a UNC share: a rooted path without one, such as
+`/books`, is refused, here and by `POST /rootfolder`. Only writes
 are checked: a value stored by an earlier version is still returned and read.
 
 `GET /api/v1/settings/descriptors` is the list of keys that will be accepted. It
