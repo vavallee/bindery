@@ -411,7 +411,9 @@ export default function LogsTab() {
               validate={v => isIntInRange(v, RETENTION_MIN, RETENTION_MAX)}
               invalidMessage={t('settings.commit.invalidRange', { min: RETENTION_MIN, max: RETENTION_MAX })}
               suffix={<span className="text-sm text-fg-muted">{t('settings.general.days')}</span>}
-              wrapperClassName="w-56 shrink-0 sm:text-right"
+              // A width that does not depend on the text, so the box stays put
+              // when the status appears, and wide enough for it on one line.
+              wrapperClassName="w-full sm:w-[28rem] sm:max-w-[60%] shrink-0 sm:text-right"
               className="w-20 bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded px-2 py-1 text-sm text-right"
             />
           </div>

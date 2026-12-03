@@ -145,6 +145,12 @@ export default function AdvancedTab() {
     })
   }, [])
 
+  // Escape in a text control: the edit goes, and so does its error.
+  const undoEdit = useCallback((key: string) => {
+    dropEdit(key)
+    setErrors(e => ({ ...e, [key]: '' }))
+  }, [dropEdit])
+
   // Toggles and selects save the moment they change, with the toast and a
   // revert when the request fails. The inline message comes from save().
   const saveNow = useCallback(async (key: string, value: string, previous: string | undefined) => {
@@ -156,11 +162,12 @@ export default function AdvancedTab() {
     })
   }, [autoSave, save, dropEdit])
 
-  const reset = useCallback(async (key: string) => {
+  // Reset to default and Remove row confirm like every other change.
+  const reset = useCallback(async (key: string, success: (name: string) => string) => {
     setSaving(key)
     setErrors(e => ({ ...e, [key]: '' }))
     try {
-      await api.deleteSetting(key)
+      await autoSave(key, () => api.deleteSetting(key), { name: key, rethrow: true, success })
       setStored(s => {
         const next = { ...s }
         delete next[key]
@@ -176,7 +183,9 @@ export default function AdvancedTab() {
     } finally {
       setSaving(null)
     }
-  }, [])
+  }, [autoSave])
+
+  const resetToDefault = (key: string) => reset(key, name => t('settings.toast.reset', '{{name}} reset to default', { name }))
 
   const needle = filter.trim().toLowerCase()
   const matches = useCallback(
@@ -278,7 +287,7 @@ export default function AdvancedTab() {
           validate={v => v !== ''}
           save={v => save(d.key, v)}
           onChange={v => setEdits(prev => ({ ...prev, [d.key]: v }))}
-          onRevert={() => dropEdit(d.key)}
+          onRevert={() => undoEdit(d.key)}
           placeholder={t('settings.advanced.secretPlaceholder', 'Hidden. Type a new value to replace it')}
         />
       )
@@ -350,7 +359,7 @@ export default function AdvancedTab() {
             saved={storedValue(d)}
             save={v => save(d.key, v)}
             onChange={v => setEdits(prev => ({ ...prev, [d.key]: v }))}
-            onRevert={() => dropEdit(d.key)}
+            onRevert={() => undoEdit(d.key)}
             placeholder={d.default}
           />
         )
@@ -372,7 +381,7 @@ export default function AdvancedTab() {
             saved={storedValue(d)}
             save={v => save(d.key, v)}
             onChange={v => setEdits(prev => ({ ...prev, [d.key]: v }))}
-            onRevert={() => dropEdit(d.key)}
+            onRevert={() => undoEdit(d.key)}
             placeholder={d.default}
           />
         )
@@ -424,7 +433,7 @@ export default function AdvancedTab() {
             {resettable && (
               <button
                 type="button"
-                onClick={() => void reset(d.key)}
+                onClick={() => void resetToDefault(d.key)}
                 disabled={saving === d.key}
                 className="px-3 py-2 text-xs rounded font-medium border border-slate-300 dark:border-zinc-700 text-slate-700 dark:text-zinc-300 hover:bg-slate-100 dark:hover:bg-zinc-800 disabled:opacity-50"
               >
@@ -444,7 +453,7 @@ export default function AdvancedTab() {
             {resettable && (
               <button
                 type="button"
-                onClick={() => void reset(d.key)}
+                onClick={() => void resetToDefault(d.key)}
                 disabled={saving === d.key}
                 className="px-3 py-2 text-xs rounded font-medium border border-slate-300 dark:border-zinc-700 text-slate-700 dark:text-zinc-300 hover:bg-slate-100 dark:hover:bg-zinc-800 disabled:opacity-50"
               >
@@ -513,7 +522,7 @@ export default function AdvancedTab() {
         </pre>
         <button
           type="button"
-          onClick={() => void reset(r.key)}
+          onClick={() => void reset(r.key, name => t('settings.toast.removed', '{{name}} removed', { name }))}
           disabled={saving === r.key}
           className="mt-2 px-3 py-2 text-xs rounded font-medium border border-slate-300 dark:border-zinc-700 text-slate-700 dark:text-zinc-300 hover:bg-slate-100 dark:hover:bg-zinc-800 disabled:opacity-50"
         >
