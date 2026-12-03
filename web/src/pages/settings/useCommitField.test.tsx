@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest'
-import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+import { render, screen, fireEvent, waitFor, act } from '@testing-library/react'
 import { useState } from 'react'
 import { SettingsToastHost } from './autoSave'
 import { CommitInput, CommitTextarea } from './CommitField'
@@ -119,18 +119,111 @@ describe('useCommitField (#4074)', () => {
     expect(status()).toHaveAttribute('data-status', 'invalid')
   })
 
-  it('puts the old value back and toasts an alert when the save fails', async () => {
+  // A tester typed a template, the save failed, and the text was thrown away.
+  it('keeps the typed text and toasts an alert when the save fails, for Enter to retry', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
-    const save = vi.fn().mockRejectedValue(new Error('no such folder'))
+    const save = vi.fn().mockRejectedValueOnce(new Error('no such folder')).mockResolvedValue(undefined)
     render(<Harness save={save} />)
     type('/nope')
     fireEvent.blur(screen.getByLabelText('field'))
     expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't save Drop folder")
-    await waitFor(() => expect(screen.getByLabelText('field')).toHaveValue('old'))
+    expect(screen.getByLabelText('field')).toHaveValue('/nope')
     expect(status()).toHaveAttribute('data-status', 'error')
-    // The restored value is the saved one again, so a blur does not retry.
+    expect(status()).toHaveTextContent('Your text is still here')
+    // Leaving the field again does not resend what just failed.
     fireEvent.blur(screen.getByLabelText('field'))
     expect(save).toHaveBeenCalledTimes(1)
+    fireEvent.keyDown(screen.getByLabelText('field'), { key: 'Enter' })
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(2))
+    expect(save).toHaveBeenLastCalledWith('/nope')
+  })
+
+  it('Escape after a failed save goes back to the saved value', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const save = vi.fn().mockRejectedValue(new Error('x'))
+    render(<Harness save={save} />)
+    type('new')
+    fireEvent.blur(screen.getByLabelText('field'))
+    await screen.findByRole('alert')
+    fireEvent.keyDown(screen.getByLabelText('field'), { key: 'Escape' })
+    expect(screen.getByLabelText('field')).toHaveValue('old')
+    expect(status()).toBeNull()
+    fireEvent.blur(screen.getByLabelText('field'))
+    expect(save).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not resend a failed value when the field unmounts', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const save = vi.fn().mockRejectedValue(new Error('rejected'))
+    const view = render(<Harness save={save} />)
+    type('bad')
+    fireEvent.blur(screen.getByLabelText('field'))
+    await screen.findByRole('alert')
+    view.unmount()
+    await new Promise(r => setTimeout(r, 20))
+    expect(save).toHaveBeenCalledTimes(1)
+  })
+
+  // The parent keeps the value, so a field hidden and shown again would take
+  // the rejected text for the stored one.
+  function Toggled(props: Parameters<typeof Harness>[0]) {
+    const [value, setValue] = useState('old')
+    const [shown, setShown] = useState(true)
+    return (
+      <>
+        <button onClick={() => setShown(s => !s)}>toggle</button>
+        {shown && <CommitInput type={props.type} settingKey="k" aria-label="field" value={value} onChange={setValue} save={props.save} validate={props.validate} />}
+      </>
+    )
+  }
+  const remount = () => {
+    fireEvent.click(screen.getByText('toggle'))
+    fireEvent.click(screen.getByText('toggle'))
+  }
+
+  it.each([
+    ['a failed save', undefined],
+    ['a failed secret save', 'password' as const],
+  ])('shows the stored value when remounted after %s', async (_, inputType) => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    render(<Toggled type={inputType} save={vi.fn().mockRejectedValue(new Error('x'))} />)
+    type('bad')
+    fireEvent.blur(screen.getByLabelText('field'))
+    await waitFor(() => expect(status()).toHaveAttribute('data-status', 'error'))
+    remount()
+    expect(screen.getByLabelText('field')).toHaveValue('old')
+    expect(status()).toBeNull()
+  })
+
+  it('shows the stored value when remounted after an invalid edit', () => {
+    render(<Toggled save={vi.fn()} validate={v => v !== 'bad'} />)
+    type('bad')
+    remount()
+    expect(screen.getByLabelText('field')).toHaveValue('old')
+  })
+
+  it('shows the stored value when a save fails after the field is hidden', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    let fail!: () => void
+    render(<Toggled save={() => new Promise<void>((_, rej) => { fail = () => rej(new Error('x')) })} />)
+    type('bad')
+    fireEvent.click(screen.getByText('toggle'))
+    await act(async () => { fail() })
+    fireEvent.click(screen.getByText('toggle'))
+    expect(screen.getByLabelText('field')).toHaveValue('old')
+  })
+
+  it('sends a changed value on blur again after a failure', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const save = vi.fn().mockRejectedValueOnce(new Error('x')).mockResolvedValue(undefined)
+    render(<Harness save={save} />)
+    type('bad')
+    fireEvent.blur(screen.getByLabelText('field'))
+    await screen.findByRole('alert')
+    type('good')
+    expect(status()).toHaveAttribute('data-status', 'dirty')
+    fireEvent.blur(screen.getByLabelText('field'))
+    await waitFor(() => expect(save).toHaveBeenLastCalledWith('good'))
   })
 
   it('a textarea keeps Enter for the newline and commits on Ctrl+Enter or blur', async () => {
@@ -207,15 +300,6 @@ describe('useCommitField (#4074)', () => {
     fireEvent.keyDown(screen.getByLabelText('field'), { key: 'Enter' })
     await waitFor(() => expect(save).toHaveBeenCalledTimes(2))
     expect(save).toHaveBeenLastCalledWith('ab')
-  })
-
-  it('still says the previous value is back when a failed save is reverted', async () => {
-    vi.spyOn(console, 'error').mockImplementation(() => {})
-    render(<Harness save={vi.fn().mockRejectedValue(new Error('x'))} />)
-    type('new')
-    fireEvent.blur(screen.getByLabelText('field'))
-    await screen.findByRole('alert')
-    expect(status()).toHaveTextContent('previous value is back')
   })
 
   it('flushes a valid edit when the field unmounts, but not a secret or an invalid one', async () => {

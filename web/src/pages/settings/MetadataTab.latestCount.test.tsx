@@ -88,7 +88,7 @@ describe('Latest book count autosave (#3991)', () => {
     expect(api.setSetting).not.toHaveBeenCalled()
   })
 
-  it('puts the saved value back when the save fails', async () => {
+  it('keeps the typed value when the save fails, and does not count it as saved', async () => {
     const spy = vi.spyOn(console, 'error').mockImplementation(() => {})
     vi.mocked(api.setSetting).mockRejectedValue(new Error('boom'))
     render(<><SettingsToastHost /><MetadataTab /></>)
@@ -96,10 +96,9 @@ describe('Latest book count autosave (#3991)', () => {
     fireEvent.change(input, { target: { value: '7' } })
     fireEvent.blur(input)
     expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't save")
-    await waitFor(() => expect(input).toHaveValue(2))
+    expect(input).toHaveValue(7)
     // The failed value is not remembered as saved: retrying sends it again.
-    fireEvent.change(input, { target: { value: '7' } })
-    fireEvent.blur(input)
+    fireEvent.keyDown(input, { key: 'Enter' })
     await waitFor(() => expect(api.setSetting).toHaveBeenCalledTimes(2))
     spy.mockRestore()
   })
@@ -120,7 +119,7 @@ describe('Latest book count autosave (#3991)', () => {
     expect(screen.getAllByTestId('settings-toast')).toHaveLength(1)
   })
 
-  it('blur after a failed Enter save retries', async () => {
+  it('retries a failed save on Enter, not on a blur', async () => {
     const spy = vi.spyOn(console, 'error').mockImplementation(() => {})
     let reject!: (e: Error) => void
     vi.mocked(api.setSetting).mockReturnValueOnce(new Promise<void>((_, rej) => { reject = rej }) as never)
@@ -130,9 +129,10 @@ describe('Latest book count autosave (#3991)', () => {
     fireEvent.keyDown(input, { key: 'Enter' })
     await act(async () => { reject(new Error('boom')) })
     await screen.findByRole('alert')
-    await waitFor(() => expect(input).toHaveValue(2))
-    fireEvent.change(input, { target: { value: '5' } })
+    expect(input).toHaveValue(5)
     fireEvent.blur(input)
+    expect(api.setSetting).toHaveBeenCalledTimes(1)
+    fireEvent.keyDown(input, { key: 'Enter' })
     await waitFor(() => expect(api.setSetting).toHaveBeenCalledTimes(2))
     spy.mockRestore()
   })

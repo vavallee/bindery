@@ -492,7 +492,6 @@ export function GeneralSettings({ sections, onNavigate }: GeneralSettingsProps) 
                     name={t('settings.general.dropFolder', 'Drop folder')}
                     value={settings['import.drop_folder'] ?? ''}
                     onChange={v => { setSettings(s => ({ ...s, 'import.drop_folder': v })); setDropErr(null) }}
-                    onRevert={v => setSettings(s => ({ ...s, 'import.drop_folder': v }))}
                     save={v => saveText('import.drop_folder', v, setDropErr)}
                     validate={isAbsolutePathOrEmpty}
                     invalidMessage={t('settings.commit.invalidPath')}
@@ -518,7 +517,6 @@ export function GeneralSettings({ sections, onNavigate }: GeneralSettingsProps) 
                     name={t('settings.general.audiobookDropFolder')}
                     value={settings['import.audiobook.drop_folder'] ?? ''}
                     onChange={v => { setSettings(s => ({ ...s, 'import.audiobook.drop_folder': v })); setAudiobookDropErr(null) }}
-                    onRevert={v => setSettings(s => ({ ...s, 'import.audiobook.drop_folder': v }))}
                     save={v => saveText('import.audiobook.drop_folder', v, setAudiobookDropErr)}
                     validate={isAbsolutePathOrEmpty}
                     invalidMessage={t('settings.commit.invalidPath')}
@@ -580,7 +578,6 @@ export function GeneralSettings({ sections, onNavigate }: GeneralSettingsProps) 
                 rows={3}
                 value={settings['import.source_folders'] ?? ''}
                 onChange={v => { setSettings(s => ({ ...s, 'import.source_folders': v })); setSourcesErr(null) }}
-                onRevert={v => setSettings(s => ({ ...s, 'import.source_folders': v }))}
                 save={v => saveText('import.source_folders', v, setSourcesErr)}
                 validate={areAbsolutePathLines}
                 invalidMessage={t('settings.commit.invalidPathLines')}
@@ -670,7 +667,6 @@ export function GeneralSettings({ sections, onNavigate }: GeneralSettingsProps) 
                 name={t('settings.general.audiobookFileTemplate', 'Audiobook file naming (per track)')}
                 value={settings['naming.audiobook_file_template'] ?? ''}
                 onChange={v => { setSettings(s => ({ ...s, 'naming.audiobook_file_template': v })); setFileTemplateErr(null) }}
-                onRevert={v => setSettings(s => ({ ...s, 'naming.audiobook_file_template': v }))}
                 save={v => saveText('naming.audiobook_file_template', v, setFileTemplateErr)}
                 validate={v => v === '' || audiobookFileTemplateHasPart(v)}
                 invalidMessage={t('settings.general.audiobookFileTemplateNeedsPart')}
@@ -934,7 +930,6 @@ export function GeneralSettings({ sections, onNavigate }: GeneralSettingsProps) 
                   rows={2}
                   value={settings['search.rejectWords'] ?? ''}
                   onChange={v => { setSettings(s => ({ ...s, 'search.rejectWords': v })); setRejectErr(null) }}
-                  onRevert={v => setSettings(s => ({ ...s, 'search.rejectWords': v }))}
                   save={v => saveText('search.rejectWords', v, setRejectErr)}
                   placeholder={t('settings.general.rejectWordsPlaceholder')}
                   className="w-full bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded px-3 py-2 text-sm"

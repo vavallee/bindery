@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, useId } from 'react'
+import { useCallback, useEffect, useRef, useState, useId } from 'react'
 import { useTranslation } from 'react-i18next'
 import { restoreSetting, useAutoSave } from './useAutoSave'
 import RichText from '../../components/RichText'
@@ -15,6 +15,7 @@ import Toggle from './Toggle'
 import FieldValue from './FieldValue'
 import { fieldValueId } from './fieldValueId'
 import { CommitInput } from './CommitField'
+import { useDraftGuard } from './draftActions'
 import { isAbsolutePathOrEmpty } from './fieldRules'
 import CalibreDeliveryPanel from './CalibreDeliveryPanel'
 import { secretInputAttrs, urlInputAttrs } from '../../util/inputAttrs'
@@ -95,7 +96,7 @@ function CalibreSection({
   const { t } = useTranslation()
   const autoSave = useAutoSave()
   const [testing, setTesting] = useState(false)
-  const [testResult, setTestResult] = useState<{ ok: boolean; msg: string; detail?: string; warning?: string } | null>(null)
+  const [testResult, setTestResult] = useState<{ ok: boolean; msg: string; detail?: string; warning?: string; note?: string } | null>(null)
   const [saveError, setSaveError] = useState<{ key: string; msg: string } | null>(null)
   const [importProgress, setImportProgress] = useState<CalibreImportProgress | null>(null)
   const [importError, setImportError] = useState<string | null>(null)
@@ -110,17 +111,38 @@ function CalibreSection({
   const [runs, setRuns] = useState<CalibreImportRun[]>([])
   const [rollbackRun, setRollbackRun] = useState<CalibreImportRun | null>(null)
 
-  // Throws on failure: the commit fields (CommitInput) toast and put the old
-  // value back on a rejected promise, and the message stays inline (#4074).
-  const saveSettingWithErrorThrowing = async (key: string, value: string, onSaved?: (res: SettingSaveResult | undefined) => void) => {
-    setSaveError(null)
-    setTestResult(null)
-    const err = await saveSetting(key, onSaved, value)
-    if (err) {
-      setSaveError({ key, msg: err })
-      throw new Error(err)
-    }
+  // Throws on failure: the commit fields (CommitInput) toast and keep the typed
+  // text on a rejected promise, and the message stays inline (#4074).
+  // pendingSaves holds the saves still in flight. A click on Test blurs the field it comes from, so
+  // Test waits for that save instead of probing the old configuration.
+  const pendingSaves = useRef<Promise<unknown> | null>(null)
+  const saveSettingWithErrorThrowing = (key: string, value: string, onSaved?: (res: SettingSaveResult | undefined) => void) => {
+    const run = (async () => {
+      setSaveError(null)
+      setTestResult(null)
+      const err = await saveSetting(key, onSaved, value)
+      if (key === 'calibre.plugin_url') urlNotSaved.current = !!err
+      if (err) {
+        setSaveError({ key, msg: err })
+        throw new Error(err)
+      }
+    })()
+    const pending: Promise<unknown> = Promise.all([pendingSaves.current, run.catch(() => undefined)])
+      .then(() => { if (pendingSaves.current === pending) pendingSaves.current = null })
+    pendingSaves.current = pending
+    return run
   }
+  // Escape puts the saved value back, so a refused save has nothing left to explain.
+  const undoEdit = (key: string, value: string) => {
+    setSaveError(e => (e?.key === key ? null : e))
+    setSettings(s => ({ ...s, [key]: value }))
+  }
+  // The plugin key typed and not saved yet. Test sends it to be tried as it
+  // is, and focus moving to Test does not save it.
+  const keyDraft = useRef('')
+  // The box shows a URL that failed to save, so Test says which one it probed.
+  const urlNotSaved = useRef(false)
+  const keyGuard = useDraftGuard('calibre.plugin_api_key')
 
   // Legacy fallback: a pre-migration DB with `calibre.enabled=true` but no
   // mode set should still render as 'calibredb' so the user's existing
@@ -278,7 +300,10 @@ function CalibreSection({
   }
 
   const runTest = async () => {
+    // Only a push test tries the key, so only then must a blur leave it alone.
+    if (mode === 'plugin' && !pulling) keyGuard.hold(keyDraft.current)
     setTesting(true)
+    if (pendingSaves.current) await pendingSaves.current
     setTestResult(null)
     if (pulling) {
       await reportLastCheckIn()
@@ -286,8 +311,14 @@ function CalibreSection({
       return
     }
     const isPlugin = mode === 'plugin'
+    const candidate = isPlugin ? keyDraft.current.trim() : ''
+    const notes = (typed: string) => [
+      isPlugin && urlNotSaved.current ? t('settings.calibre.test.savedUrlTested', 'The typed plugin URL was not saved, so the saved URL was tested.') : '',
+      candidate ? typed : '',
+    ].filter(Boolean).join(' ') || undefined
     try {
-      const r = await api.testCalibre()
+      const r = await api.testCalibre(candidate || undefined)
+      if (candidate) keyGuard.release()
       const prefix = isPlugin ? t('settings.calibre.test.pluginReachable', '✓ Plugin reachable') : t('settings.calibre.test.calibredbReachable', '✓ calibredb reachable')
       const detail = r.version || r.message
       setTestResult({
@@ -298,11 +329,13 @@ function CalibreSection({
         // when the probe says only the root was (#2831).
         detail: r.version && r.message && r.message !== 'plugin reachable' ? r.message : undefined,
         warning: r.warning || undefined,
+        note: notes(t('settings.calibre.test.typedKeyPassed', 'The typed key is not saved yet. Press Enter in the API key box to save it.')),
       })
       // Mirror into bridgeReachable so the Push-all button flips to enabled
       // on a successful manual test, without waiting for the silent probe
       // to re-fire (which only triggers on mode/url/key *changes*).
-      if (isPlugin) setBridgeReachable(true)
+      // A typed key says nothing about whether the saved one reaches it.
+      if (isPlugin) { if (!candidate) setBridgeReachable(true) }
       // calibredb answered, so whatever the banner said no longer holds.
       else setCalibredbMissing(null)
     } catch (err) {
@@ -312,14 +345,16 @@ function CalibreSection({
       const prefix = isPlugin ? t('settings.calibre.test.pluginUnreachable', '✗ Could not reach plugin') : t('settings.calibre.test.calibredbUnreachable', '✗ calibredb unreachable')
       const body = (err as { body?: { warning?: unknown } } | null)?.body
       const warning = typeof body?.warning === 'string' && body.warning ? body.warning : undefined
-      setTestResult({ ok: false, msg: `${prefix} — ${reason}`, warning })
-      if (isPlugin) setBridgeReachable(false)
+      const note = notes(t('settings.calibre.test.typedKeyFailed', 'The saved key was not changed.'))
+      setTestResult({ ok: false, msg: `${prefix} — ${reason}`, warning, note })
+      if (isPlugin && !candidate) setBridgeReachable(false)
     } finally {
       setTesting(false)
     }
   }
 
   const setMode = async (next: 'off' | 'calibredb' | 'plugin') => {
+    setSaveError(null)
     setSettings(s => ({ ...s, 'calibre.mode': next }))
     setCalibredbMissing(null)
     const label = {
@@ -338,6 +373,7 @@ function CalibreSection({
 
   const setTransport = async (next: 'push' | 'pull') => {
     setTestResult(null)
+    setSaveError(null)
     setSettings(s => ({ ...s, 'calibre.plugin_transport': next }))
     await autoSave('calibre.plugin_transport', () => api.setSetting('calibre.plugin_transport', next), { value: t(next === 'push' ? 'settings.calibre.transport.push' : 'settings.calibre.transport.pull'), previous: settings['calibre.plugin_transport'], next, revert: to => restoreSetting(setSettings, 'calibre.plugin_transport', to) })
   }
@@ -362,6 +398,7 @@ function CalibreSection({
               name={t('settings.calibre.fields.libraryPath', 'Library path')}
               value={settings['calibre.library_path'] ?? ''}
               onChange={v => setSettings(s => ({ ...s, 'calibre.library_path': v }))}
+              onRevert={v => undoEdit('calibre.library_path', v)}
               save={v => saveSettingWithErrorThrowing('calibre.library_path', v)}
               validate={isAbsolutePathOrEmpty}
               invalidMessage={t('settings.commit.invalidPath')}
@@ -425,6 +462,7 @@ function CalibreSection({
                 name={t('settings.calibre.fields.binaryPath', 'Binary path (optional)')}
                 value={settings['calibre.binary_path'] ?? ''}
                 onChange={v => setSettings(s => ({ ...s, 'calibre.binary_path': v }))}
+                onRevert={v => undoEdit('calibre.binary_path', v)}
                 save={v => saveSettingWithErrorThrowing('calibre.binary_path', v, applyCalibredbWarning)}
                 validate={isAbsolutePathOrEmpty}
                 invalidMessage={t('settings.commit.invalidPath')}
@@ -479,6 +517,7 @@ function CalibreSection({
                 name={t('settings.calibre.fields.pluginUrl', 'Plugin URL')}
                 value={settings['calibre.plugin_url'] ?? ''}
                 onChange={v => setSettings(s => ({ ...s, 'calibre.plugin_url': v }))}
+                onRevert={v => { urlNotSaved.current = false; undoEdit('calibre.plugin_url', v) }}
                 save={v => saveSettingWithErrorThrowing('calibre.plugin_url', v)}
                 placeholder="http://calibre.default.svc:8099"
                 className="w-full bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded px-3 py-2 text-sm"
@@ -504,9 +543,16 @@ function CalibreSection({
                 type="password"
                 settingKey="calibre.plugin_api_key"
                 name={t('settings.calibre.fields.apiKey', 'API key')}
+                draft={keyGuard}
+                validate={v => v === '' || v.trim() !== ''}
+                onRevert={v => { keyDraft.current = ''; undoEdit('calibre.plugin_api_key', v) }}
                 value={settings['calibre.plugin_api_key'] ?? ''}
-                onChange={v => setSettings(s => ({ ...s, 'calibre.plugin_api_key': v }))}
-                save={v => saveSettingWithErrorThrowing('calibre.plugin_api_key', v)}
+                onChange={v => { keyDraft.current = v; setSettings(s => ({ ...s, 'calibre.plugin_api_key': v })) }}
+                save={async v => {
+                  await saveSettingWithErrorThrowing('calibre.plugin_api_key', v)
+                  if (keyDraft.current === v) keyDraft.current = ''
+                  keyGuard.release()
+                }}
                 placeholder={t('settings.calibre.fields.apiKeyPlaceholder', 'plugin api key')}
                 className="w-full bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded px-3 py-2 text-sm"
               />
@@ -529,6 +575,7 @@ function CalibreSection({
                 name={t('settings.calibre.fields.pushRemap', 'Push path remap')}
                 value={settings['calibre.push_path_remap'] ?? ''}
                 onChange={v => setSettings(s => ({ ...s, 'calibre.push_path_remap': v }))}
+                onRevert={v => undoEdit('calibre.push_path_remap', v)}
                 save={v => saveSettingWithErrorThrowing('calibre.push_path_remap', v)}
                 placeholder="/books:/mnt/user/media/books"
                 className="w-full bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded px-3 py-2 text-sm"
@@ -553,6 +600,7 @@ function CalibreSection({
                   {testResult.detail}
                 </p>
               )}
+              {testResult?.note && <p className="text-fg-muted mt-1">{testResult.note}</p>}
               {testResult?.warning && (
                 <p data-testid="calibre-test-warning" className="text-warning mt-1">
                   {testResult.warning}
@@ -560,9 +608,10 @@ function CalibreSection({
               )}
             </div>
             <button
-              onClick={runTest}
-              disabled={testing}
-              className={`px-4 py-2 ${slateFill} rounded text-sm font-medium disabled:opacity-50 flex-shrink-0`}
+              {...keyGuard.actionProps}
+              onClick={testing ? undefined : runTest}
+              aria-disabled={testing || undefined}
+              className={`px-4 py-2 ${slateFill} rounded text-sm font-medium aria-disabled:opacity-50 flex-shrink-0`}
             >
               {testing ? t('common.testing', 'Testing…') : t('settings.calibre.test.button', 'Test connection')}
             </button>
@@ -727,6 +776,7 @@ function CalibreSection({
               name={t('settings.calibre.cwa.ingestPath', 'Ingest folder path')}
               value={settings['cwa.ingest_path'] ?? ''}
               onChange={v => setSettings(s => ({ ...s, 'cwa.ingest_path': v }))}
+              onRevert={v => undoEdit('cwa.ingest_path', v)}
               save={v => saveSettingWithErrorThrowing('cwa.ingest_path', v)}
               validate={isAbsolutePathOrEmpty}
               invalidMessage={t('settings.commit.invalidPath')}
