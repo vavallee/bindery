@@ -1034,9 +1034,10 @@ func (h *SeriesHandler) queueSeriesBook(ctx context.Context, b models.Book) (boo
 	// any other unsatisfied book, because download progress lives in the
 	// downloads table and never on books.status (#2374). This has always been
 	// the real behaviour; the status test that claimed to catch in-flight books
-	// could never match. SearchAndGrabBook does not dedupe either, only the
-	// scheduler's wanted sweep does (#2365), so a series fill on a book that is
-	// already downloading can still grab a second release.
+	// could never match. SearchAndGrabBook drops the formats that already have
+	// a download in flight, the same filter as the wanted sweep (#2365, #4257),
+	// so a series fill on a book that is already downloading searches only the
+	// formats still missing.
 	if b.Status == models.BookStatusImported {
 		// Say so. The handler answers queued:0 and the UI renders "Nothing to
 		// fill", which is indistinguishable from a fill that resolved onto the
