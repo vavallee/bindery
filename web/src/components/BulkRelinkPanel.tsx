@@ -132,7 +132,7 @@ export default function BulkRelinkPanel({ runKey, onChanged, onProviders }: Prop
                 {item.candidates.map(candidate => (
                     <li key={candidate.foreignAuthorId} className="flex flex-wrap items-center gap-2">
                       <span>{candidate.authorName}</span>
-                      <span className="text-slate-500 dark:text-zinc-500">
+                      <span className="text-slate-600 dark:text-zinc-400">
                         {[candidate.disambiguation, candidate.bookCount ? t('authorMetadataLink.books', { count: candidate.bookCount }) : '', candidate.foreignAuthorId].filter(Boolean).join(' · ')}
                       </span>
                       {verifyLink(candidate.foreignAuthorId)}
@@ -150,7 +150,7 @@ export default function BulkRelinkPanel({ runKey, onChanged, onProviders }: Prop
                     </li>
                 ))}
               </ul>
-              {item.moreCandidates && <p className="mt-1 text-slate-500 dark:text-zinc-500">{t('bulkRelink.moreCandidates')}</p>}
+              {item.moreCandidates && <p className="mt-1 text-slate-600 dark:text-zinc-400">{t('bulkRelink.moreCandidates')}</p>}
               {errors[item.authorId] && <p role="alert" className="mt-1 text-danger-strong">{errors[item.authorId]}</p>}
             </li>
           ))}
