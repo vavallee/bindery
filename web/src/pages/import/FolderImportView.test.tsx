@@ -322,6 +322,26 @@ describe('FolderImportView', () => {
     expect(screen.queryByText('manualImport.metadataByTitle')).not.toBeInTheDocument()
   })
 
+  // The book offered for a file's ASIN is never ticked, and can be rejected
+  // without picking it first (#4200).
+  it('leaves an ASIN candidate unticked and keeps the searches beside it', async () => {
+    const res = scanResult()
+    res.items = [{
+      ...res.items[2], match: 'ambiguous', asin: 'B07X7KKYSC',
+      candidates: [{ id: 31, title: 'Tagged Book', author: { authorName: 'Z' } } as never],
+    }]
+    mockScan.mockResolvedValue(res)
+    render(<FolderImportView />)
+    fireEvent.change(screen.getByPlaceholderText('manualImport.pathPlaceholder'), { target: { value: '/dl' } })
+    fireEvent.click(screen.getByText('manualImport.scan'))
+
+    expect(await screen.findByRole('radio')).not.toBeChecked()
+    expect(screen.getByRole('checkbox', { name: /manualImport\.selectUnit/ })).not.toBeChecked()
+    expect(screen.getByPlaceholderText('manualImport.searchPlaceholder')).toBeInTheDocument()
+    fireEvent.click(screen.getByText('manualImport.metadataOpen'))
+    expect((screen.getByPlaceholderText('manualImport.metadataPlaceholder') as HTMLInputElement).value).toBe('B07X7KKYSC')
+  })
+
   it('refuses to add a metadata result that carries no author name', async () => {
     await scan()
     fireEvent.click(screen.getByText('manualImport.metadataOpen'))

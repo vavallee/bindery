@@ -12,8 +12,6 @@ import (
 	"strings"
 
 	"github.com/dhowden/tag"
-
-	"github.com/vavallee/bindery/internal/isbnutil"
 )
 
 // audioTagExtensions lists audio formats whose embedded tags we try to read
@@ -234,23 +232,13 @@ func pickAudioAuthor(m audioAuthorFields) string {
 // "ASIN"); ID3v2 encoders use a TXXX user-defined text frame with
 // Description="ASIN". dhowden/tag may suffix duplicate frame names with
 // "_0"/"_1"/... when more than one is present, so we match by prefix.
-//
-// The library returns an MP4 freeform value with the data atom's four locale
-// bytes (NULs) still on the front, and joins several data atoms with ";", so
-// each part is trimmed of them before it is judged.
 func pickAudioASIN(raw map[string]any) string {
 	if raw == nil {
 		return ""
 	}
 	for _, k := range []string{"ASIN", "asin", "audible_asin", "AUDIBLE_ASIN"} {
-		s, ok := raw[k].(string)
-		if !ok {
-			continue
-		}
-		for _, part := range strings.Split(s, ";") {
-			if part = strings.TrimSpace(strings.Trim(part, "\x00")); isASIN(part) {
-				return part
-			}
+		if s, ok := raw[k].(string); ok && isASIN(s) {
+			return s
 		}
 	}
 	for k, v := range raw {
@@ -272,15 +260,12 @@ func pickAudioASIN(raw map[string]any) string {
 	return ""
 }
 
-// isASIN matches Amazon's 10-char ASIN formats: a leading 'B' followed by
-// nine uppercase alphanumerics, or a numeric ASIN, which is the book's ISBN-10
-// and so must have a valid check digit (#4200). One digit repeated
-// ("0000000000") passes that check and is a placeholder, so it is refused.
-// Narrower than parser.go's asinRe
-// because tag values sometimes contain surrounding whitespace or junk and we
-// only want exact matches here.
+// isASIN matches Amazon's 10-char ASIN format: a leading 'B' followed by
+// nine uppercase alphanumerics. Narrower than parser.go's asinRe because
+// tag values sometimes contain surrounding whitespace or junk and we only
+// want exact matches here.
 func isASIN(s string) bool {
-	if len(s) != 10 {
+	if len(s) != 10 || s[0] != 'B' {
 		return false
 	}
 	for i := 0; i < len(s); i++ {
@@ -289,7 +274,7 @@ func isASIN(s string) bool {
 			return false
 		}
 	}
-	return s[0] == 'B' || (isbnutil.ValidISBN10(s) && strings.Count(s, s[:1]) != len(s))
+	return true
 }
 
 // pickAudioLanguages returns the language values declared in a raw tag map.

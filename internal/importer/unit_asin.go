@@ -6,14 +6,18 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
-	"slices"
 	"strings"
 
+	"github.com/dhowden/tag"
+
+	"github.com/vavallee/bindery/internal/isbnutil"
 	"github.com/vavallee/bindery/internal/models"
 )
 
-// The ASIN of one bulk import unit (#4200): what Manual Import matches on and
-// offers to the online lookup in "Add and use".
+// The ASIN of one bulk import unit (#4200): what Manual Import offers as a
+// candidate and sends to the online lookup in "Add and use". It never makes a
+// match confident, and nothing here is used by the library scan, which reads
+// tags through ReadAudioTags as it did before.
 
 // bracketedISBN10Re finds a numeric ASIN written the way Audible exports write
 // one, in square brackets. Audible uses the print ISBN-10 as the ASIN of many
@@ -25,129 +29,26 @@ var bracketedISBN10Re = regexp.MustCompile(`\[\s*(\d{9}[\dX])\s*\]`)
 // A folder with no ASIN tags costs one read, since the first blank ends it.
 const unitASINSamples = 5
 
-// unitID is a unit's ASIN and where it came from.
-type unitID struct {
-	asin string
-	// fromTag: read from the audio tags.
-	fromTag bool
-	// tagOnly: from the tags with the name not saying the same. Tags can be
-	// wrong or left over from a template, so a catalogue match on such a value
-	// is checked against the unit's title and author.
-	tagOnly bool
+// isUnitASIN is isASIN widened to the numeric form: an ISBN-10 with a valid
+// check digit. One digit repeated ("0000000000") passes that check and is a
+// placeholder, so it is refused.
+func isUnitASIN(s string) bool {
+	if isASIN(s) {
+		return true
+	}
+	return len(s) == 10 && s == strings.ToUpper(s) && !strings.ContainsAny(s, "- ") &&
+		isbnutil.ValidISBN10(s) && strings.Count(s, s[:1]) != len(s)
 }
 
-// unitASIN returns the ASIN of an audiobook unit. The tags win over the name,
-// as they do in the library scan, except where nameOutranksTag says otherwise.
-func unitASIN(path string) unitID {
+// unitASIN returns the ASIN of an audiobook unit, from its audio tags or else
+// its name. A name's "B0" ASIN is kept over a numeric tag, which is often the
+// print ISBN.
+func unitASIN(path string) string {
 	tagged, named := unitTagASIN(path), nameASIN(path)
-	if tagged == "" || nameOutranksTag(tagged, named) {
-		return unitID{asin: named}
+	if tagged == "" || (!strings.HasPrefix(tagged, "B") && strings.HasPrefix(named, "B0")) {
+		return named
 	}
-	return unitID{asin: tagged, fromTag: true, tagOnly: tagged != named}
-}
-
-// nameOutranksTag reports that a name's "B0" ASIN is kept over a numeric one
-// from the tags. A numeric tag value is often the print ISBN, while "B0..." is
-// only ever an ASIN.
-func nameOutranksTag(tagged, named string) bool {
-	return !strings.HasPrefix(tagged, "B") && strings.HasPrefix(named, "B0")
-}
-
-// tagASINContradicted reports that the book a tag ASIN points at is not what
-// the unit's title and author say it is. Either side of a backwards filename
-// ("Author - Title") is accepted.
-//
-// The titles must be one work's, not merely overlap: titleMatch calls "Dune" a
-// match for "Children of Dune", which is the very mix up a wrong tag makes. A
-// false alarm only costs a click, since the book is still offered.
-func tagASINContradicted(b models.Book, title, author string, authorNames map[int64]string) bool {
-	name := authorNames[b.AuthorID]
-	if title != "" && author != "" && sameMainTitle(b.Title, author) && confidentAuthorMatch(title, name) {
-		return false
-	}
-	if title != "" && !sameMainTitle(b.Title, title) {
-		return true
-	}
-	return author != "" && !lookupAuthorMatch(author, name)
-}
-
-// sameMainTitle reports that two titles name one work: the same significant
-// words once the bracketed notes and any subtitle after a colon are set aside.
-func sameMainTitle(a, b string) bool {
-	ta, tb := mainTitleTokens(a), mainTitleTokens(b)
-	if len(ta) == 0 || len(tb) == 0 {
-		return normalizeTitle(a) == normalizeTitle(b)
-	}
-	slices.Sort(ta)
-	slices.Sort(tb)
-	return slices.Equal(slices.Compact(ta), slices.Compact(tb))
-}
-
-func mainTitleTokens(s string) []string {
-	s = withoutAnnotations(s)
-	if i := strings.Index(s, ":"); i > 0 {
-		s = s[:i]
-	}
-	return titleSigTokens(s)
-}
-
-// libraryTagASINContradicted is tagASINContradicted for the library scan, where
-// the evidence is the book folder's title and an author folder the catalogue
-// knows. The file's own name is not used: "part1.mp3" says nothing, and the
-// tags are the very thing being checked. A disc or volume folder is no title.
-func libraryTagASINContradicted(b *models.Book, bookAuthor, layoutTitle, layoutAuthor string, authors map[int64]*models.Author) bool {
-	if layoutTitle != "" && !IsDiscFolderName(layoutTitle) && !sameMainTitle(b.Title, layoutTitle) {
-		return true
-	}
-	if layoutAuthor == "" || lookupAuthorMatch(layoutAuthor, bookAuthor) {
-		return false
-	}
-	for _, a := range authors {
-		if confidentAuthorMatch(layoutAuthor, a.Name) {
-			return true // an author the catalogue knows, and not this book's
-		}
-	}
-	return false
-}
-
-// unconfirmed turns res into a choice for the person, offering b first and
-// then whatever res had found.
-func unconfirmed(res LookupResult, b models.Book) LookupResult {
-	candidates := []models.Book{b}
-	if res.Book != nil && res.Book.ID != b.ID {
-		candidates = append(candidates, *res.Book)
-	}
-	for _, c := range res.Candidates {
-		if c.ID != b.ID {
-			candidates = append(candidates, c)
-		}
-	}
-	res.Match, res.Book, res.Candidates, res.byTagOnly = "ambiguous", nil, candidates, false
-	return res
-}
-
-// demoteSharedTagASINs unticks matches made on a tag ASIN that units with
-// different titles also carry: one value cannot be all of those books, and
-// importing them together would merge them into one.
-func demoteSharedTagASINs(results []LookupResult) {
-	first := map[string]string{}
-	shared := map[string]bool{}
-	for _, r := range results {
-		if r.tagASIN == "" {
-			continue
-		}
-		key := strings.ToLower(r.ParsedTitle + "\x00" + r.ParsedAuthor)
-		if seen, ok := first[r.tagASIN]; !ok {
-			first[r.tagASIN] = key
-		} else if seen != key {
-			shared[r.tagASIN] = true
-		}
-	}
-	for i, r := range results {
-		if r.byTagOnly && r.Book != nil && shared[r.tagASIN] {
-			results[i] = unconfirmed(r, *r.Book)
-		}
-	}
+	return tagged
 }
 
 // nameASIN reads an ASIN from a unit's file or folder name. It is stricter
@@ -161,7 +62,7 @@ func nameASIN(path string) string {
 		}
 	}
 	for _, m := range bracketedISBN10Re.FindAllStringSubmatch(name, -1) {
-		if isASIN(m[1]) {
+		if isUnitASIN(m[1]) {
 			return m[1]
 		}
 	}
@@ -182,17 +83,71 @@ func unitTagASIN(path string) string {
 		if !IsAudioTagFile(f) {
 			return ""
 		}
-		tags, err := ReadAudioTags(f)
+		got, err := fileTagASIN(f)
 		if err != nil {
 			slog.Debug("bulk import: audio tags unreadable; no ASIN from tags", "path", f, "error", err)
 			return ""
 		}
-		if tags.ASIN == "" || (asin != "" && tags.ASIN != asin) {
+		if got == "" || (asin != "" && got != asin) {
 			return ""
 		}
-		asin = tags.ASIN
+		asin = got
 	}
 	return asin
+}
+
+// fileTagASIN reads one file's tag ASIN with the same guards ReadAudioTags
+// applies to hostile data, and pickUnitASIN's wider reading of the value.
+func fileTagASIN(path string) (string, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return "", err
+	}
+	defer f.Close()
+	if err := checkAudioTagClaims(f); err != nil {
+		return "", err
+	}
+	m, err := readLibraryTags(f)
+	if err != nil {
+		return "", err
+	}
+	return pickUnitASIN(m.raw), nil
+}
+
+// pickUnitASIN is pickAudioASIN for Manual Import. It accepts numeric ASINs,
+// and it reads MP4 freeform values, which the library returns with the data
+// atom's four locale bytes (NULs) still on the front, several data atoms
+// joined with ";".
+func pickUnitASIN(raw map[string]any) string {
+	pick := func(s string) string {
+		for _, part := range strings.Split(s, ";") {
+			if part = strings.TrimSpace(strings.Trim(part, "\x00")); isUnitASIN(part) {
+				return part
+			}
+		}
+		return ""
+	}
+	for _, k := range []string{"ASIN", "asin", "audible_asin", "AUDIBLE_ASIN"} {
+		if s, ok := raw[k].(string); ok {
+			if asin := pick(s); asin != "" {
+				return asin
+			}
+		}
+	}
+	for k, v := range raw {
+		c, ok := v.(*tag.Comm)
+		if !ok || !strings.HasPrefix(k, "TX") {
+			continue
+		}
+		desc := strings.ToUpper(strings.TrimSpace(c.Description))
+		if desc != "ASIN" && desc != "AUDIBLE_ASIN" {
+			continue
+		}
+		if asin := pick(c.Text); asin != "" {
+			return asin
+		}
+	}
+	return ""
 }
 
 // unitAudioFiles lists a unit's audio files in name order. Only regular files
@@ -227,4 +182,29 @@ func unitAudioFiles(path string) []string {
 		return nil
 	})
 	return files
+}
+
+// offerASINBook adds the library book carrying the unit's ASIN to a result
+// that is not confident, as the first candidate for the person to pick. A
+// confident result stands as it is: an ASIN written in the name already
+// matched in matchUnit, and a tag can be wrong or left over from a template, so
+// it never decides a match.
+func offerASINBook(res LookupResult, asin string, books []models.Book) LookupResult {
+	if asin == "" || res.Match == "confident" {
+		return res
+	}
+	for i := range books {
+		if books[i].ASIN != asin {
+			continue
+		}
+		candidates := []models.Book{books[i]}
+		for _, c := range res.Candidates {
+			if c.ID != books[i].ID {
+				candidates = append(candidates, c)
+			}
+		}
+		res.Match, res.Candidates = "ambiguous", candidates
+		break
+	}
+	return res
 }

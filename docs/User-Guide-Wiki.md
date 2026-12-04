@@ -69,18 +69,17 @@ an arbitrary release is unreliable. The escape hatches:
   unmatched file is no longer a dead end.
 
   In **From a folder**, an audiobook's ASIN is read from its audio tags and
-  from its file or folder name. A tag wins over the name, except that a `B0` ASIN
-  in the name is kept over a numeric tag. A book in your library with that ASIN
-  is matched. A match resting on the tag alone is left unticked for you to pick
-  when the title or author says otherwise, or when files with different titles
-  carry the same ASIN. Without a library match the metadata search box starts
-  with the ASIN, and **Search** looks up that exact audiobook; if the lookup
-  finds nothing, **Search by title and author instead** runs the usual search.
-  Nothing is looked up until you press one of the two. Both ASIN forms are
-  read: `B07X7KKYSC`, and the numeric kind (`177424845X`), which must be a valid
-  ISBN-10 and, in a name, must be in square brackets. For a folder, up to five
-  tracks spread across it are read and all must carry the same ASIN tag. The
-  lookup needs the audnex source turned on in Settings, Metadata.
+  from its file or folder name. A `B...` ASIN written in the name matches a
+  library book with that ASIN outright, as before. An ASIN from the tags alone
+  never ticks a row: a library book carrying it is offered as a candidate for
+  you to pick. The metadata search box starts with the ASIN, and **Search**
+  looks up that exact audiobook; **Search by title and author instead** is
+  there once it has answered. Nothing is looked up until you press one of the
+  two. Both ASIN forms are read: `B07X7KKYSC`, and the numeric kind
+  (`177424845X`), which must be a valid ISBN-10 and, in a name, must be in
+  square brackets. For a folder, up to five tracks spread across it are read and
+  all must carry the same ASIN tag. The lookup needs the audnex source turned on
+  in Settings, Metadata. The library scan is not affected.
 
 Both still end by attaching a file to a catalogue record.
 

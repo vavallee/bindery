@@ -117,8 +117,10 @@ export default function FolderImportRow({ item, row, result, importing, onPick, 
             )}
 
             {/* None / override: search the existing catalogue, or add the book
-                from provider metadata when the library has nothing to bind to. */}
-            {((item.match === 'none' && !chosen) || overriding) && (
+                from provider metadata when the library has nothing to bind to.
+                A row with an ASIN keeps both beside its candidates: the one
+                offered for the ASIN may be wrong (#4200). */}
+            {(((item.match === 'none' || item.asin) && !chosen) || overriding) && (
               <>
                 <BookPicker
                   onPick={b => { onPick(b); setOverriding(false) }}
