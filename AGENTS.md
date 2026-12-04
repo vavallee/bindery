@@ -46,6 +46,7 @@ Use `make help` to discover targets. The ones agents need most:
 | ABS contract suite (slow) | `make abs-contract` |
 | Local security scanners | `make security` |
 | Helm chart lint | `make helm-lint` |
+| Source file size limit | `make filesize-check` (seconds; part of the required `lint` job) |
 
 Before reporting work complete, run the relevant subset — see the **`testing`** skill for the full pre-PR matrix and pinned tool versions, or [CONTRIBUTING.md §Running the full local check suite](CONTRIBUTING.md#running-the-full-local-check-suite) for the canonical reference.
 
@@ -58,6 +59,13 @@ Before reporting work complete, run the relevant subset — see the **`testing`*
 - DB access goes through `internal/db`; do not open `database/sql` connections elsewhere.
 - Outbound HTTP must use the SSRF-guarded clients in `internal/httpsec`. Never `http.Get` raw user-provided URLs.
 - Errors: wrap with `%w`, compare with `errors.Is/As`.
+
+**File size**
+
+- A hand-written `.go`, `.ts` or `.tsx` source file may hold at most **1,500 lines**. `make filesize-check` (run by the required `lint` job) fails over that and warns over 1,200. Tests, `testdata`, generated files and `*.d.ts` are exempt; JSON, SQL and docs are out of scope.
+- **Split, don't grow.** When a change would push a file over the limit, or the file already warns, put the new code in a new file in the same package (`series_reconcile.go` next to `series.go`, a child component next to the page) instead of appending.
+- Files already over the limit are in `tools/filesize/allowlist.txt`, each with the line count it had when listed as a ceiling. They may shrink but not grow: adding to one fails the check, so new code for those areas goes in a sibling file. Never add a file to the allowlist or raise a ceiling to get a PR green.
+- When you split an allowlisted file to 1,500 lines or fewer, delete its line in the same PR (the check fails on the stale entry until you do). `make filesize-update` lowers ceilings and drops stale entries for you.
 
 **Frontend**
 

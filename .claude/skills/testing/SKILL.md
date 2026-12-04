@@ -11,6 +11,7 @@ CI runs every check below on every push and PR. Mirror it locally before pushing
 
 ```bash
 # Go
+make filesize-check                        # source file size limit: fail over 1,500 lines, warn over 1,200
 gofmt -l . | tee /dev/stderr | (! read)    # exits non-zero if any file is unformatted
 go vet ./...
 golangci-lint run --timeout=5m             # pinned to v2.11.4 — see below
@@ -26,6 +27,7 @@ Make wrappers for convenience:
 - `make test` — Go tests + coverage, no race, same as the CI gate
 - `make test-race` — the race detector in CI's six shards (#2293)
 - `make test-web` — `vitest` + coverage
+- `make filesize-check` — the source file size limit the `lint` job enforces (rules in `AGENTS.md` §Conventions, allowlist in `tools/filesize/allowlist.txt`)
 
 What CI enforces (`.github/workflows/ci.yml`):
 
