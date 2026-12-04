@@ -15,6 +15,7 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"github.com/vavallee/bindery/internal/auth"
+	"github.com/vavallee/bindery/internal/db"
 	"github.com/vavallee/bindery/internal/metadata"
 	"github.com/vavallee/bindery/internal/models"
 )
@@ -305,6 +306,8 @@ func TestBulkRelink_RejectsBadRequests(t *testing.T) {
 	for name, rec := range map[string]*httptest.ResponseRecorder{
 		"no ids":           startBulkRelink(f.ctx, f.handler, "hardcover"),
 		"unknown provider": startBulkRelink(f.ctx, f.handler, "goodreads", 1),
+		"dnb":              startBulkRelink(f.ctx, f.handler, "dnb", 1),
+		"not wired":        startBulkRelink(f.ctx, f.handler, "bnf", 1),
 	} {
 		if rec.Code != http.StatusBadRequest {
 			t.Errorf("%s = %d, want 400", name, rec.Code)
@@ -319,4 +322,103 @@ func relinkWithBody(f *relinkUpstreamFixture, authorID int64, body []byte) *http
 	rec := httptest.NewRecorder()
 	f.handler.RelinkUpstream(rec, req.WithContext(context.WithValue(f.ctx, chi.RouteCtxKey, rctx)))
 	return rec
+}
+
+// A name match on a search that may have left namesakes out, or on a provider
+// whose search cannot say, is a question for the person.
+func TestBulkRelink_ConfirmsWhenNamesakesMayBeHidden(t *testing.T) {
+	fullPage := bulkRelinkProvider(map[string]int{"Common Person": 1})
+	for i := range bulkRelinkSearchCap - 1 {
+		fullPage.searchAuthorsByQuery["Common Person"] = append(fullPage.searchAuthorsByQuery["Common Person"],
+			models.Author{ForeignID: fmt.Sprintf("hc:other-%d", i), Name: fmt.Sprintf("Other %d", i)})
+	}
+	bnf := &searchableAuthorProvider{
+		stubMetaProvider: stubMetaProvider{name: "bnf"},
+		searchAuthorsByQuery: map[string][]models.Author{
+			"Common Person": {{ForeignID: "bnf:author:1", Name: "Common Person"}},
+		},
+		authors: map[string]*models.Author{"bnf:author:1": {ForeignID: "bnf:author:1", Name: "Common Person"}},
+	}
+	for provider, tc := range map[string]struct {
+		p    metadata.Provider
+		more bool
+	}{"hardcover": {fullPage, true}, "bnf": {bnf, false}} {
+		t.Run(provider, func(t *testing.T) {
+			f := newBulkRelinkFixture(t, tc.p)
+			author := f.seed(t, "Common Person", "abs:author:common", "audiobookshelf")
+			if rec := startBulkRelink(f.ctx, f.handler, provider, author.ID); rec.Code != http.StatusAccepted {
+				t.Fatalf("start = %d %s", rec.Code, rec.Body)
+			}
+			got := bulkRelinkResult(t, f.ctx, f.handler)
+			if len(got.Linked) != 0 || len(got.Review) != 1 || got.Review[0].Reason != relinkReviewConfirm || got.Review[0].MoreCandidates != tc.more {
+				t.Fatalf("status = %+v", got)
+			}
+			if id := f.foreignID(t, author.ID); id != author.ForeignID {
+				t.Errorf("moved to %s", id)
+			}
+		})
+	}
+}
+
+func TestBulkRelink_OffersOnlyProvidersThatAreSetUp(t *testing.T) {
+	f := newBulkRelinkFixture(t, bulkRelinkProvider(nil))
+	database, err := db.OpenMemory()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = database.Close() })
+	f.handler.settings = db.NewSettingsRepo(database)
+	// Hardcover is registered but has no token.
+	if got := bulkRelinkResult(t, f.ctx, f.handler).Providers; !reflect.DeepEqual(got, []string{"openlibrary"}) {
+		t.Errorf("providers without a token = %v", got)
+	}
+	if err := f.handler.settings.Set(f.ctx, SettingHardcoverAPIToken, "token"); err != nil {
+		t.Fatal(err)
+	}
+	if got := bulkRelinkResult(t, f.ctx, f.handler).Providers; !reflect.DeepEqual(got, []string{"openlibrary", "hardcover"}) {
+		t.Errorf("providers with a token = %v", got)
+	}
+}
+
+func TestBulkRelink_AdminCanCancelAnotherUsersRun(t *testing.T) {
+	auth.SetEnforceTenancyForTests(t, true)
+	hc := blockingAuthorProvider{searchableAuthorProvider: bulkRelinkProvider(nil), entered: make(chan struct{}, 4)}
+	f := newBulkRelinkFixture(t, hc)
+	user := auth.WithUserID(f.ctx, 42)
+	admin := auth.WithUserRole(auth.WithUserID(f.ctx, 1), "admin")
+	author := &models.Author{ForeignID: "abs:author:theirs", Name: "Their Person", SortName: "Their Person", MetadataProvider: "audiobookshelf"}
+	database := f.authors
+	if err := database.Create(f.ctx, author); err != nil {
+		t.Fatal(err)
+	}
+	cancelOther := func(ctx context.Context) int {
+		rec := httptest.NewRecorder()
+		f.handler.CancelBulkRelink(rec, httptest.NewRequest(http.MethodDelete, "/api/v1/author/bulk-relink?other=true", nil).WithContext(ctx))
+		return rec.Code
+	}
+	// A shared author is readable but not writable by the user, so the run
+	// would end at once; an admin's own run blocks in the provider instead.
+	startBulkRelink(admin, f.handler, "hardcover", author.ID)
+	<-hc.entered
+	if code := cancelOther(user); code != http.StatusForbidden {
+		t.Fatalf("user cancelling = %d, want 403", code)
+	}
+	// Re-key the blocked job under the user, as if they had started it.
+	f.handler.bulkRelinks.mu.Lock()
+	f.handler.bulkRelinks.byScope[42] = f.handler.bulkRelinks.byScope[0]
+	delete(f.handler.bulkRelinks.byScope, 0)
+	f.handler.bulkRelinks.mu.Unlock()
+
+	rec := httptest.NewRecorder()
+	f.handler.BulkRelinkStatus(rec, httptest.NewRequest(http.MethodGet, "/api/v1/author/bulk-relink", nil).WithContext(admin))
+	var seen bulkRelinkStatus
+	if err := json.Unmarshal(rec.Body.Bytes(), &seen); err != nil || !seen.OtherRunning || seen.Status != "idle" || len(seen.Review) != 0 {
+		t.Fatalf("admin status = %+v, %v", seen, err)
+	}
+	if code := cancelOther(admin); code != http.StatusNoContent {
+		t.Fatalf("admin cancelling = %d", code)
+	}
+	if got := bulkRelinkResult(t, user, f.handler); got.Status != bulkRelinkCancelled {
+		t.Fatalf("user's run = %+v", got)
+	}
 }

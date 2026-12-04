@@ -23,9 +23,10 @@ import (
 // A wrong author match is never applied without the person seeing it. The job
 // writes only where the single author relink already links on a name alone: a
 // placeholder identity (see canRelinkAuthorToUpstream) with exactly one same
-// name record on the chosen provider. Everything else, including every author
-// already linked to a real provider record, is listed with its candidates and
-// resolved one at a time through POST /author/{id}/relink-upstream.
+// name record on OpenLibrary or Hardcover, from a search that was not cut off.
+// Everything else, including every author already linked to a real provider
+// record, is listed with its candidates and resolved one at a time through
+// POST /author/{id}/relink-upstream.
 //
 // Job state is in memory: a restart forgets it, and running the action again
 // skips the authors that already moved.
@@ -45,9 +46,20 @@ const (
 	relinkReviewError     = "error"
 
 	bulkRelinkMaxCandidates = 5
+	// bulkRelinkSearchCap is the page size of the OpenLibrary and Hardcover
+	// author searches. A full page may have left namesakes behind.
+	bulkRelinkSearchCap = 20
 )
 
-var bulkRelinkProviders = []string{"openlibrary", "hardcover", "dnb", "nb", "bnf"}
+// bulkRelinkProviders are the providers an author can be moved to. DNB is not
+// one: the ids its author search returns are book record numbers, which its
+// GetAuthor refuses.
+var bulkRelinkProviders = []string{"openlibrary", "hardcover", "nb", "bnf"}
+
+// bulkRelinkAutoProviders may be linked without a person confirming. The NB
+// and BnF searches read one page and do not say when namesakes were left out,
+// so "exactly one" cannot be trusted there.
+var bulkRelinkAutoProviders = []string{"openlibrary", "hardcover"}
 
 // bulkRelinkPace is the pause between authors that cost a provider call, on
 // top of each client's own limits. A var so tests can drop it.
@@ -66,6 +78,8 @@ type bulkRelinkReview struct {
 	Reason            string                `json:"reason"`
 	CanonicalAuthorID int64                 `json:"canonicalAuthorId,omitempty"`
 	Candidates        []bulkRelinkCandidate `json:"candidates"`
+	// MoreCandidates: the provider has records that Candidates leaves out.
+	MoreCandidates bool `json:"moreCandidates,omitempty"`
 }
 
 type bulkRelinkLinked struct {
@@ -86,6 +100,11 @@ type bulkRelinkStatus struct {
 	StopReason string             `json:"stopReason,omitempty"`
 	Linked     []bulkRelinkLinked `json:"linked"`
 	Review     []bulkRelinkReview `json:"review"`
+	// Providers are those this install can move authors to now. OtherRunning
+	// tells an admin that another user's job is running, without its names.
+	// Both are filled by BulkRelinkStatus only.
+	Providers    []string `json:"providers,omitempty"`
+	OtherRunning bool     `json:"otherRunning,omitempty"`
 }
 
 type bulkRelinkJob struct {
@@ -107,6 +126,24 @@ func (j *bulkRelinkJobs) update(job *bulkRelinkJob, fn func(*bulkRelinkStatus)) 
 	fn(&job.status)
 }
 
+// availableBulkRelinkProviders are the bulkRelinkProviders that are wired up:
+// a disabled or unchosen provider is not registered, and Hardcover is
+// registered without a token but cannot answer.
+func (h *AuthorHandler) availableBulkRelinkProviders(ctx context.Context) []string {
+	if h.meta == nil {
+		return nil
+	}
+	wired := h.meta.ProviderNames()
+	var out []string
+	for _, p := range bulkRelinkProviders {
+		if !slices.Contains(wired, p) || (p == "hardcover" && h.settings != nil && GetHardcoverAPIToken(ctx, h.settings) == "") {
+			continue
+		}
+		out = append(out, p)
+	}
+	return out
+}
+
 // StartBulkRelink handles POST /author/bulk-relink.
 func (h *AuthorHandler) StartBulkRelink(w http.ResponseWriter, r *http.Request) {
 	var req struct {
@@ -123,12 +160,12 @@ func (h *AuthorHandler) StartBulkRelink(w http.ResponseWriter, r *http.Request) 
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "ids required"})
 		return
 	}
-	if !slices.Contains(bulkRelinkProviders, req.Provider) {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "provider must be one of: " + strings.Join(bulkRelinkProviders, ", ")})
-		return
-	}
 	if h.meta == nil {
 		writeJSON(w, http.StatusFailedDependency, map[string]string{"error": errNoMetadataAggregator.Error()})
+		return
+	}
+	if available := h.availableBulkRelinkProviders(r.Context()); !slices.Contains(available, req.Provider) {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "provider must be one of those set up here: " + strings.Join(available, ", ")})
 		return
 	}
 
@@ -182,7 +219,12 @@ func (h *AuthorHandler) BulkRelinkStatus(w http.ResponseWriter, r *http.Request)
 		status.Linked = slices.Clone(status.Linked)
 		status.Review = slices.Clone(status.Review)
 	}
+	// Scope 0 is an admin, or everyone when tenancy is off (one shared job).
+	for other, job := range j.byScope {
+		status.OtherRunning = status.OtherRunning || (scope == 0 && other != 0 && job.status.Status == bulkRelinkRunning)
+	}
 	j.mu.Unlock()
+	status.Providers = h.availableBulkRelinkProviders(r.Context())
 
 	if status.Status != bulkRelinkRunning {
 		open := status.Review[:0]
@@ -202,13 +244,23 @@ func (h *AuthorHandler) BulkRelinkStatus(w http.ResponseWriter, r *http.Request)
 }
 
 // CancelBulkRelink handles DELETE /author/bulk-relink: it stops the caller's
-// running job, keeping what it found, or dismisses a finished one.
+// running job, keeping what it found, or dismisses a finished one. With
+// ?other=true an admin instead stops whichever job is running, since one
+// user's run holds up everyone else's.
 func (h *AuthorHandler) CancelBulkRelink(w http.ResponseWriter, r *http.Request) {
 	scope := auth.ListScopeUserID(r.Context())
 	j := &h.bulkRelinks
 	j.mu.Lock()
 	defer j.mu.Unlock()
-	if job := j.byScope[scope]; job != nil {
+	if r.URL.Query().Get("other") == "true" {
+		if scope != 0 {
+			writeJSON(w, http.StatusForbidden, map[string]string{"error": "only an admin can cancel another user's run"})
+			return
+		}
+		for _, job := range j.byScope {
+			job.cancel()
+		}
+	} else if job := j.byScope[scope]; job != nil {
 		if job.status.Status == bulkRelinkRunning {
 			job.cancel()
 		} else {
@@ -298,7 +350,7 @@ func (h *AuthorHandler) bulkRelinkOne(ctx context.Context, job *bulkRelinkJob, i
 		return true, nil
 	}
 
-	candidates, exact, err := h.authorCandidatesOnProvider(ctx, author.Name, provider)
+	candidates, exact, truncated, err := h.authorCandidatesOnProvider(ctx, author.Name, provider)
 	if err != nil {
 		return review(relinkReviewError, err)
 	}
@@ -309,6 +361,7 @@ func (h *AuthorHandler) bulkRelinkOne(ctx context.Context, job *bulkRelinkJob, i
 		}
 		item.Candidates = append(item.Candidates, row)
 	}
+	item.MoreCandidates = truncated || len(candidates) > bulkRelinkMaxCandidates
 	// A hand typed author is a placeholder too, but one typed in because no
 	// provider knew it: a same name record is more likely someone else.
 	manual := strings.HasPrefix(author.ForeignID, models.ManualForeignIDPrefix) || author.MetadataProvider == models.ManualMetadataProvider
@@ -319,7 +372,7 @@ func (h *AuthorHandler) bulkRelinkOne(ctx context.Context, job *bulkRelinkJob, i
 		return review(relinkReviewNoExact, nil)
 	case exact > 1:
 		return review(relinkReviewAmbiguous, nil)
-	case manual || !canRelinkAuthorToUpstream(author):
+	case manual || !canRelinkAuthorToUpstream(author) || truncated || !slices.Contains(bulkRelinkAutoProviders, provider):
 		return review(relinkReviewConfirm, nil)
 	}
 
@@ -352,16 +405,17 @@ func (h *AuthorHandler) bulkRelinkOne(ctx context.Context, job *bulkRelinkJob, i
 }
 
 // authorCandidatesOnProvider returns provider's records for name, those with
-// the same normalised name first, and how many of those there are. It tries
-// the same spellings as lookupUpstreamAuthorByName.
-func (h *AuthorHandler) authorCandidatesOnProvider(ctx context.Context, name, provider string) ([]models.Author, int, error) {
+// the same normalised name first, and how many of those there are. truncated
+// reports that a search came back full, so there may be more. It tries the
+// same spellings as lookupUpstreamAuthorByName.
+func (h *AuthorHandler) authorCandidatesOnProvider(ctx context.Context, name, provider string) (candidates []models.Author, exact int, truncated bool, err error) {
 	want := textutil.NormalizeAuthorName(name)
-	var fallback []models.Author
 	for _, query := range authorSearchQueries(name) {
 		results, err := h.meta.SearchAuthorCandidatesFromProvider(ctx, provider, query)
 		if err != nil {
-			return nil, 0, err
+			return nil, 0, false, err
 		}
+		truncated = truncated || len(results) >= bulkRelinkSearchCap
 		var same, other []models.Author
 		seen := map[string]bool{}
 		for _, c := range results {
@@ -376,11 +430,11 @@ func (h *AuthorHandler) authorCandidatesOnProvider(ctx context.Context, name, pr
 			}
 		}
 		if len(same) > 0 {
-			return append(same, other...), len(same), nil
+			return append(same, other...), len(same), truncated, nil
 		}
-		if len(fallback) == 0 {
-			fallback = other
+		if len(candidates) == 0 {
+			candidates = other
 		}
 	}
-	return fallback, 0, nil
+	return candidates, 0, truncated, nil
 }
