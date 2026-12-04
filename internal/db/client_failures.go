@@ -2,7 +2,9 @@ package db
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"time"
 
@@ -74,15 +76,48 @@ func (r *HistoryRepo) ClientFailuresElsewhere(ctx context.Context, clientID int6
 }
 
 // ClientCompletedElsewhere reports whether the download client finished a job
-// for a release other than excludeGUID after since: the evidence that the
-// client is working.
-func (r *DownloadRepo) ClientCompletedElsewhere(ctx context.Context, clientID int64, excludeGUID string, since time.Time) (bool, error) {
+// of this media type for a release other than excludeGUID after since: the
+// evidence that the client is working.
+func (r *DownloadRepo) ClientCompletedElsewhere(ctx context.Context, clientID int64, excludeGUID, mediaType string, since time.Time) (bool, error) {
 	var n int
 	err := r.db.QueryRowContext(ctx,
-		`SELECT COUNT(*) FROM downloads WHERE download_client_id = ? AND guid != ? AND completed_at > ?`,
-		clientID, excludeGUID, since.UTC()).Scan(&n)
+		`SELECT COUNT(*) FROM downloads WHERE download_client_id = ? AND guid != ?
+			AND COALESCE(media_type, '') = ? AND completed_at > ?`,
+		clientID, excludeGUID, mediaType, since.UTC()).Scan(&n)
 	if err != nil {
 		return false, fmt.Errorf("client completed elsewhere: %w", err)
+	}
+	return n > 0, nil
+}
+
+// LastClientBlock is the time of the newest downloadFailed event of the book
+// and media type whose data has key set to value, zero if there is none.
+func (r *HistoryRepo) LastClientBlock(ctx context.Context, bookID int64, mediaType, key, value string) (time.Time, error) {
+	var at time.Time
+	err := r.db.QueryRowContext(ctx, `SELECT created_at FROM history
+		WHERE event_type = ? AND book_id = ?
+		AND json_extract(data, '$.' || ?) = ?
+		AND COALESCE(json_extract(data, '$.mediaType'), '') = ?
+		ORDER BY created_at DESC LIMIT 1`,
+		models.HistoryEventDownloadFailed, bookID, key, value, mediaType).Scan(&at)
+	if errors.Is(err, sql.ErrNoRows) {
+		return time.Time{}, nil
+	}
+	if err != nil {
+		return time.Time{}, fmt.Errorf("last client block: %w", err)
+	}
+	return at, nil
+}
+
+// BookImportedSince reports whether a download of the book and media type was
+// imported after since.
+func (r *DownloadRepo) BookImportedSince(ctx context.Context, bookID int64, mediaType string, since time.Time) (bool, error) {
+	var n int
+	err := r.db.QueryRowContext(ctx,
+		`SELECT COUNT(*) FROM downloads WHERE book_id = ? AND COALESCE(media_type, '') = ? AND imported_at > ?`,
+		bookID, mediaType, since.UTC()).Scan(&n)
+	if err != nil {
+		return false, fmt.Errorf("book imported since: %w", err)
 	}
 	return n > 0, nil
 }

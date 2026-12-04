@@ -40,11 +40,16 @@ var clientFailureClasses = []string{
 // A full disk, a permissions problem or a broken script fails whatever is sent,
 // so a failure does not count when:
 //   - another release failed on the same client in the last IndexerWideWindow;
-//   - the client completed no other release since this one's last counted
-//     failure (or in the last IndexerWideWindow for the first).
+//   - the client completed no other release of the same media type since this
+//     one's last counted failure (or in the last IndexerWideWindow for the
+//     first). A fault can hit audiobooks and leave ebooks working.
 //
 // A release is blocked after EscalateAfter counted failures, at least
 // MinSpacing apart, inside Window, the first and last at least MinSpan apart.
+// A fault narrower than that can still pass these, so only one release is
+// blocked this way per book and media type until the book imports that type
+// again; the caller marks that event with ClientBlockKey. A download with no
+// book is never blocked: nothing re-grabs it, and there is nothing to cap on.
 // A history or download lookup error counts as no failure.
 func AssessClient(ctx context.Context, history *db.HistoryRepo, downloads *db.DownloadRepo, dl *models.Download, class Class, now time.Time) Verdict {
 	v := Verdict{Class: class}
@@ -72,7 +77,7 @@ func AssessClient(ctx context.Context, history *db.HistoryRepo, downloads *db.Do
 	if !run.Last.IsZero() {
 		since = run.Last
 	}
-	completed, err := downloads.ClientCompletedElsewhere(ctx, *dl.DownloadClientID, dl.GUID, since)
+	completed, err := downloads.ClientCompletedElsewhere(ctx, *dl.DownloadClientID, dl.GUID, dl.MediaType, since)
 	if err != nil {
 		slog.Warn("could not check that the download client is completing jobs", "guid", dl.GUID, "error", err)
 	}
@@ -84,6 +89,36 @@ func AssessClient(ctx context.Context, history *db.HistoryRepo, downloads *db.Do
 	if run.Last.IsZero() || now.Sub(run.Last) >= MinSpacing {
 		v.Count++
 	}
-	v.Block = v.Count >= EscalateAfter && !run.First.IsZero() && now.Sub(run.First) >= MinSpan
+	v.Block = v.Count >= EscalateAfter && !run.First.IsZero() && now.Sub(run.First) >= MinSpan &&
+		dl.BookID != nil && !clientBlockSpent(ctx, history, downloads, *dl.BookID, dl.MediaType)
 	return v
+}
+
+// ClientBlockKey is set (to ClientBlockValue) in the data of the
+// downloadFailed event whose failure blocklisted a release under AssessClient,
+// next to its "mediaType". It is what the cap reads, so removing the Blocklist
+// entry does not let the next failure add it back.
+const (
+	ClientBlockKey   = "autoBlocked"
+	ClientBlockValue = "usenet"
+)
+
+// clientBlockSpent reports whether the book already had its one automatic
+// block for this media type, with no import of that type since. A lookup error
+// reads as spent.
+func clientBlockSpent(ctx context.Context, history *db.HistoryRepo, downloads *db.DownloadRepo, bookID int64, mediaType string) bool {
+	at, err := history.LastClientBlock(ctx, bookID, mediaType, ClientBlockKey, ClientBlockValue)
+	if err != nil {
+		slog.Warn("could not look for an earlier automatic block", "book_id", bookID, "error", err)
+		return true
+	}
+	if at.IsZero() {
+		return false
+	}
+	imported, err := downloads.BookImportedSince(ctx, bookID, mediaType, at)
+	if err != nil {
+		slog.Warn("could not check for a later import", "book_id", bookID, "error", err)
+		return true
+	}
+	return !imported
 }

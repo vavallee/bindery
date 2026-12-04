@@ -40,8 +40,7 @@ func newSABLoop(t *testing.T, message string, ids ...string) *usenetLoop {
 	l := &usenetLoop{contentFailureFixture: f, t: t, ctx: ctx, client: client,
 		poll: func() { f.scanner.checkSABnzbdDownloads(ctx, client) }}
 	for _, id := range ids {
-		f.addDownload(t, ctx, client, "guid-"+id, id, nil)
-		l.setStatus(id, models.StateFailed)
+		l.addWanted(id, f.addBook(t, ctx, id), models.MediaTypeEbook)
 	}
 	return l
 }
@@ -53,6 +52,14 @@ func (l *usenetLoop) exec(query string, args ...any) {
 	}
 }
 
+// addWanted adds a download of a book, parked as failed until attempt.
+func (l *usenetLoop) addWanted(id string, bookID int64, mediaType string) {
+	l.t.Helper()
+	l.addDownload(l.t, l.ctx, l.client, "guid-"+id, id, &bookID)
+	l.exec("UPDATE downloads SET media_type = ? WHERE guid = ?", mediaType, "guid-"+id)
+	l.setStatus(id, models.StateFailed)
+}
+
 func (l *usenetLoop) setStatus(id string, status models.DownloadState) {
 	l.t.Helper()
 	l.exec("UPDATE downloads SET status = ? WHERE guid = ?", status, "guid-"+id)
@@ -61,7 +68,7 @@ func (l *usenetLoop) setStatus(id string, status models.DownloadState) {
 // pass moves every history event and completion d into the past.
 func (l *usenetLoop) pass(d time.Duration) {
 	l.t.Helper()
-	for _, c := range []struct{ table, column string }{{"history", "created_at"}, {"downloads", "completed_at"}} {
+	for _, c := range []struct{ table, column string }{{"history", "created_at"}, {"downloads", "completed_at"}, {"downloads", "imported_at"}} {
 		rows, err := l.database.Query("SELECT id, " + c.column + " FROM " + c.table + " WHERE " + c.column + " IS NOT NULL")
 		if err != nil {
 			l.t.Fatal(err)
@@ -88,14 +95,19 @@ func (l *usenetLoop) pass(d time.Duration) {
 	}
 }
 
-// completeOther records another release the client finished just now.
+// completeOther records another ebook the client finished just now.
 func (l *usenetLoop) completeOther() {
+	l.t.Helper()
+	l.complete(models.MediaTypeEbook)
+}
+
+func (l *usenetLoop) complete(mediaType string) {
 	l.t.Helper()
 	l.others++
 	id := fmt.Sprintf("ok-%d", l.others)
 	l.addDownload(l.t, l.ctx, l.client, "guid-"+id, id, nil)
-	l.exec("UPDATE downloads SET status = ?, completed_at = ? WHERE guid = ?",
-		models.StateImported, time.Now().UTC(), "guid-"+id)
+	l.exec("UPDATE downloads SET status = ?, media_type = ?, completed_at = ? WHERE guid = ?",
+		models.StateImported, mediaType, time.Now().UTC(), "guid-"+id)
 }
 
 // attempt fails one job again, as if it had just been re-grabbed.
@@ -135,6 +147,11 @@ func TestUsenetRepeatFailure_NotBlocklisted(t *testing.T) {
 	}{
 		{"client completes nothing", abortedMsg, 13 * time.Hour, false},
 		{"all attempts inside a day", abortedMsg, 2 * time.Hour, true},
+		{"German disk full", "Entpacken fehlgeschlagen, Schreibfehler oder Festplatte voll?", 13 * time.Hour, true},
+		{"German failed move", "Verschieben der Dateien fehlgeschlagen", 13 * time.Hour, true},
+		{"repair out of space", "Repairing failed, [Errno 28] No space left on device", 13 * time.Hour, true},
+		{"unpack permission", "Unpacking failed, [Errno 13] Permission denied: '/x'", 13 * time.Hour, true},
+		{"script permission", "Exit(1): permission denied", 13 * time.Hour, true},
 		{"full disk", "Unpacking failed, write error or disk is full?", 13 * time.Hour, true},
 		{"failed move", "Failed to move files", 13 * time.Hour, true},
 		{"NZB fetch", "URL Fetching failed; 429", 13 * time.Hour, true},
@@ -177,6 +194,89 @@ func TestUsenetRepeatFailure_ClientWideFault(t *testing.T) {
 	}
 }
 
+// The other two shapes the allowlist takes, besides the reporter's message.
+func TestUsenetRepeatFailure_CountedMessages(t *testing.T) {
+	for _, msg := range []string{"Unpacking failed, see logfile", "Repairing failed, list index out of range"} {
+		t.Run(msg, func(t *testing.T) {
+			l := newSABLoop(t, msg, "a")
+			for range 3 {
+				l.completeOther()
+				l.attempt("a")
+				l.pass(13 * time.Hour)
+			}
+			l.assertBlocked(1)
+		})
+	}
+}
+
+// oneBookReleases is five releases of one wanted audiobook, each failing every
+// 12 hours until it is blocklisted, one after another, while the client keeps
+// completing jobs of the given media type.
+func oneBookReleases(t *testing.T, completes string) *usenetLoop {
+	t.Helper()
+	ids := []string{"r1", "r2", "r3", "r4", "r5"}
+	slots := make([]sabnzbd.HistorySlot, len(ids))
+	for i, id := range ids {
+		slots[i] = sabnzbd.HistorySlot{NzoID: id, Name: "Broken Book", Status: "Failed", FailMessage: abortedMsg}
+	}
+	srv := httptest.NewServer(sabHistoryHandler(t, slots, nil))
+	t.Cleanup(srv.Close)
+	l := newSABLoop(t, abortedMsg)
+	l.client.Host, l.client.Port = scannerTestHostPort(t, srv.URL)
+	bookID := l.addBook(t, l.ctx, "one")
+	for _, id := range ids {
+		l.addWanted(id, bookID, models.MediaTypeAudiobook)
+	}
+	for _, id := range ids {
+		// The next release is tried once this one is blocklisted, or given up.
+		for range 5 {
+			l.complete(completes)
+			before := len(l.entries(t, l.ctx))
+			l.attempt(id)
+			l.pass(12 * time.Hour)
+			if len(l.entries(t, l.ctx)) > before {
+				break
+			}
+		}
+		// Let the "another release failed" day go by.
+		l.pass(25 * time.Hour)
+	}
+	return l
+}
+
+// A fault that only hits audiobooks, while ebooks keep completing.
+func TestUsenetRepeatFailure_OtherMediaTypeProvesNothing(t *testing.T) {
+	oneBookReleases(t, models.MediaTypeEbook).assertBlocked(0)
+}
+
+// A fault narrower than the media type gets one release, not all of them.
+func TestUsenetRepeatFailure_OneBlockPerBookAndFormat(t *testing.T) {
+	oneBookReleases(t, models.MediaTypeAudiobook).assertBlocked(1)
+}
+
+// Removing the entry does not let the next failure add it back, and an import
+// of the book's format earns it one more.
+func TestUsenetRepeatFailure_RemovedEntryAndImport(t *testing.T) {
+	l := newSABLoop(t, abortedMsg, "a")
+	round := func(n int) {
+		for range n {
+			l.completeOther()
+			l.attempt("a")
+			l.pass(13 * time.Hour)
+		}
+	}
+	round(3)
+	l.assertBlocked(1)
+	if err := l.blocklist.DeleteByID(l.ctx, l.entries(t, l.ctx)[0].ID); err != nil {
+		t.Fatal(err)
+	}
+	round(4)
+	l.assertBlocked(0)
+	l.exec("UPDATE downloads SET imported_at = ?, book_id = (SELECT book_id FROM downloads WHERE guid = 'guid-a') WHERE guid = 'guid-ok-1'", time.Now().UTC())
+	round(1)
+	l.assertBlocked(1)
+}
+
 // NZBGet had the same loop for the statuses that are not content failures.
 func TestUsenetRepeatFailure_NZBGet(t *testing.T) {
 	for _, tc := range []struct {
@@ -185,6 +285,7 @@ func TestUsenetRepeatFailure_NZBGet(t *testing.T) {
 	}{
 		{"FAILURE/INTERNAL_ERROR", 1},
 		{"FAILURE/MOVE", 0},
+		{"SCRIPT/FAILURE", 0},
 		{"FAILURE/FETCH", 0},
 	} {
 		t.Run(tc.status, func(t *testing.T) {
@@ -193,9 +294,9 @@ func TestUsenetRepeatFailure_NZBGet(t *testing.T) {
 			defer srv.Close()
 			f := newContentFailureFixture(t)
 			client := nzbgetClient(t, ctx, f.clients, srv.URL)
-			f.addDownload(t, ctx, client, "guid-77", "77", nil)
 			l := &usenetLoop{contentFailureFixture: f, t: t, ctx: ctx, client: client,
 				poll: func() { f.scanner.checkNZBGetDownloads(ctx, client) }}
+			l.addWanted("77", f.addBook(t, ctx, "ng"), models.MediaTypeEbook)
 			for range 3 {
 				l.completeOther()
 				l.attempt("77")

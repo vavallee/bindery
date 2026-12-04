@@ -12,32 +12,43 @@ import (
 )
 
 // sabnzbdFailureClass says how a SABnzbd failure outside the content list
-// counts (#4272). A failed NZB fetch is the indexer's, and the messages
-// SABnzbd has for its own disk are never counted. Everything else can be,
-// under releasefail.AssessClient.
+// counts (#4272). It is an allowlist: only the messages that name neither the
+// release nor the client's machine can count, under releasefail.AssessClient.
+// Anything else, including a message in another language (SABnzbd translates
+// fail_message), a script exit code and every disk, move and permission
+// fault, is read as the client's own and never counted. A failed NZB fetch is
+// the indexer's and a duplicate NZB is nobody's, so neither has a class.
 func sabnzbdFailureClass(failMessage string) releasefail.Class {
-	msg := strings.ToLower(failMessage)
-	if strings.Contains(msg, "fetching failed") {
+	msg := strings.ToLower(strings.TrimSpace(failMessage))
+	if strings.Contains(msg, "fetching failed") || strings.HasPrefix(msg, "duplicate nzb") {
 		return ""
 	}
-	for _, m := range []string{"disk full", "disk is full", "write error", "too large for filesystem", "failed to move", "duplicate nzb"} {
+	// "Repairing failed, <exception>" and the others can carry the operating
+	// system's own error text.
+	for _, m := range []string{"errno", "space", "disk", "permission", "denied", "read-only", "quota"} {
 		if strings.Contains(msg, m) {
 			return releasefail.ClassClientError
 		}
 	}
-	return releasefail.ClassClientProcess
+	for _, p := range []string{"post-processing was aborted", "unpacking failed, see logfile", "repairing failed, "} {
+		if strings.HasPrefix(msg, p) {
+			return releasefail.ClassClientProcess
+		}
+	}
+	return releasefail.ClassClientError
 }
 
 // nzbgetFailureClass is sabnzbdFailureClass for the NZBGet statuses that are
-// not content failures. A deleted job was somebody's decision.
+// not content failures. A script's status says nothing about why it failed,
+// and a deleted job was somebody's decision.
 func nzbgetFailureClass(status string) releasefail.Class {
 	switch {
+	case status == "FAILURE/INTERNAL_ERROR":
+		return releasefail.ClassClientProcess
 	case status == "FAILURE/FETCH" || strings.HasPrefix(status, "DELETED"):
 		return ""
-	case status == "FAILURE/MOVE":
-		return releasefail.ClassClientError
 	}
-	return releasefail.ClassClientProcess
+	return releasefail.ClassClientError
 }
 
 // recordUsenetFailure writes the history event for a job a usenet client
@@ -54,6 +65,8 @@ func (s *Scanner) recordUsenetFailure(ctx context.Context, client *models.Downlo
 		data["clientId"] = strconv.FormatInt(client.ID, 10)
 	}
 	if verdict.Block {
+		data[releasefail.ClientBlockKey] = releasefail.ClientBlockValue
+		data["mediaType"] = dl.MediaType
 		data["message"] = fmt.Sprintf("%s. Blocklisted after %d failures in a row.", strings.TrimSuffix(message, "."), verdict.Count)
 	}
 	s.createHistoryEvent(ctx, models.HistoryEventDownloadFailed, dl.Title, dl.BookID, dl.OwnerUserID, data)
