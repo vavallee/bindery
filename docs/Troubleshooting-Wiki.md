@@ -627,6 +627,10 @@ You may see `add torrent failed: {"added_torrent_ids":...}` or `failed to send t
 
 **Fix:** upgrade to Bindery **1.12.1 or later** (the current release is recommended). Bindery 1.11.0 and earlier cannot complete torrent grabs against qBittorrent 5.x at all — it is a hard incompatibility. After upgrading, re-grab anything that was stuck.
 
+### rdt-client says finished but Bindery keeps downloading
+
+rdt-client (used as a qBittorrent client) can report a finished torrent as `pausedUP` at 100% while still saying bytes are left, reported with AllDebrid. Bindery 1.54.1 and earlier waited for the bytes left to reach zero, so the import never ran, and the Queue item failed once the torrent was removed from rdt-client. Upgrade: a `pausedUP` or `stoppedUP` torrent at 100% now imports. The debug log line `qbittorrent: torrent status` shows `qbit_state`, `progress` and `amount_left`.
+
 ### The file is in a language your profile does not allow
 
 The Queue row is **importBlocked** with a message like `file declares Swedish (swe), but the metadata profile "Standard" allows only English (eng)`. The release name did not say its language, so it passed the search filter, but the ebook inside (an EPUB, or a MOBI, AZW or AZW3 Kindle file) declares one the author's metadata profile does not allow. Bindery placed nothing, added the release to the Blocklist and left the book Wanted, so the next search picks a different release on its own. See [the file's language is checked at import](User-Guide-Wiki.md#from-wanted-to-your-library) for the full rule.

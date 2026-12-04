@@ -469,7 +469,9 @@ func TestImporter_TimeoutAfterLinkKeepsLinkedRow(t *testing.T) {
 	f := newFileIdentityFixture(t, models.MediaTypeEbook, "Olivia Chase", "Olivia Chase", noOwner, noOwner)
 	f.item.ISBN = "9780441172719"
 	f.env.importer.WithMetadata(metadata.NewAggregator(&blockingBookProvider{stubABSMetadataProvider: &stubABSMetadataProvider{}, blockISBN: "9780441172719"}))
-	f.env.importer.itemTimeout = 300 * time.Millisecond
+	// Long enough for the link to be written first on a slow -race runner;
+	// only the blocked lookup waits for it.
+	f.env.importer.itemTimeout = 2 * time.Second
 
 	runID := runSingleABSImport(t, f.env.importer, f.item)
 
