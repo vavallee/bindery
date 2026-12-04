@@ -8,6 +8,7 @@ vi.mock('react-i18next', () => ({
 vi.mock('../../api/client', () => ({
   api: {
     listNotifications: vi.fn(),
+    listNotificationDeliveries: vi.fn(() => new Promise(() => {})),
     addNotification: vi.fn(),
     updateNotification: vi.fn(),
     deleteNotification: vi.fn(),

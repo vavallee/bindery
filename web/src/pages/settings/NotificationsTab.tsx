@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { api, NotificationConfig } from '../../api/client'
 import { inputCls } from './formStyles'
 import Toggle from './Toggle'
+import NotificationDeliveryLog from './NotificationDeliveryLog'
 import { dangerLink, primaryFill } from '../../components/buttons'
 import { urlInputAttrs } from '../../util/inputAttrs'
 import { errorText } from '../../util/errorText'
@@ -157,6 +158,7 @@ export default function NotificationsTab() {
           onAdded={(n) => { setNotifications([...notifications, n]); setShowAddNotification(false) }}
         />
       )}
+      <NotificationDeliveryLog />
     </div>
   )
 }

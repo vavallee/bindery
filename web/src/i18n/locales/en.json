@@ -2047,6 +2047,32 @@
         "bookAnnounced": "a refresh or the scheduled check found new books for an author you already follow",
         "requestCreated": "one of your users asked for a book or an author to be added"
       },
+      "log": {
+        "heading": "Delivery log",
+        "help": "What was sent in the last 30 days. A failed send is retried for about seven hours.",
+        "problemsOnly": "Problems only",
+        "refresh": "Refresh",
+        "empty": "Nothing has been sent yet.",
+        "noProblems": "No problems.",
+        "loadFailed": "Couldn't load the delivery log: {{error}}",
+        "attempts_one": "{{count}} attempt",
+        "attempts_other": "{{count}} attempts",
+        "nextAttempt": "next try {{time}}",
+        "status": {
+          "delivered": "Delivered",
+          "failed": "Failed",
+          "retrying": "Retrying",
+          "queued": "Queued"
+        },
+        "reason": {
+          "http_status": "The target answered HTTP {{status}}",
+          "timeout": "The target took too long to answer",
+          "connection": "Could not connect to the target",
+          "url_not_allowed": "The URL is not allowed",
+          "request": "The request could not be made",
+          "disabled": "The notification was turned off before this was sent"
+        }
+      },
       "testSent": "Test notification sent!",
       "saveFailed": "Couldn't save notification: {{error}}",
       "trigger": {

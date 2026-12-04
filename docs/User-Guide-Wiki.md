@@ -2129,6 +2129,15 @@ purpose:
 Every entry carries its own description, in English, written where the setting is
 defined rather than translated per language.
 
+## Webhook delivery log
+
+Settings, Notifications lists what was sent in the last 30 days under
+**Delivery log**: the event, the target, whether it arrived, and for a failure
+why and when the next try is. Tick **Problems only** to hide what arrived. A
+send that keeps failing is retried for about seven hours and then given up on.
+
+---
+
 ## What Bindery deliberately does not do
 
 Knowing the edges saves time:

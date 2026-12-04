@@ -24,8 +24,27 @@ export interface NotificationConfig {
   enabled: boolean
 }
 
+// One row of the webhook delivery log (#4059). It never carries the target's
+// URL or headers.
+export interface NotificationDelivery {
+  id: number
+  notificationId: number
+  notificationName: string
+  eventType: string
+  subject: string
+  state: 'pending' | 'delivered' | 'failed'
+  attempts: number
+  // http_status, timeout, connection, url_not_allowed, request, disabled, or
+  // empty on success.
+  errorCode: string
+  statusCode?: number
+  nextAttemptAt?: string
+  createdAt?: string
+}
+
 export const notificationsApi = {
   // Notifications
+  listNotificationDeliveries: (problemsOnly = false) => request<NotificationDelivery[]>(`/notification/deliveries${problemsOnly ? '?problems=true' : ''}`),
   listNotifications: () => request<NotificationConfig[]>('/notification'),
   addNotification: (data: Partial<NotificationConfig>) => request<NotificationConfig>('/notification', { method: 'POST', body: JSON.stringify(data) }),
   updateNotification: (id: number, data: Partial<NotificationConfig>) => request<NotificationConfig>(`/notification/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
