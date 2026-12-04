@@ -30,6 +30,10 @@ type LookupResult struct {
 	// ASIN is an audiobook unit's ASIN, from its audio tags or its name.
 	// Only the bulk folder import fills it (#4200).
 	ASIN string `json:"asin,omitempty"`
+	// tagASIN is ASIN when it came from the audio tags, and byTagOnly marks a
+	// confident match resting on it alone (demoteSharedTagASINs).
+	tagASIN   string
+	byTagOnly bool
 }
 
 // Lookup parses a file or folder path, searches the local catalogue for a
@@ -115,7 +119,9 @@ func (s *Scanner) LookupBatch(ctx context.Context, paths []string) ([]LookupResu
 //  3. the release filename (the original, weakest signal).
 //
 // An audiobook unit's ASIN, from its audio tags or its name (unitASIN), is
-// matched exactly before any title and returned on the result (#4200).
+// matched exactly before any title and returned on the result (#4200). A tag
+// ASIN that disagrees with a unit's title or author, or that units with
+// different titles share, leaves the match ambiguous.
 //
 // Embedded metadata wins over the filename, mirroring matchBookForDownload's
 // tiering. Format is detected from the unit's CONTENTS, so an all-ebook folder
@@ -170,6 +176,7 @@ func (s *Scanner) LookupBatchLayout(ctx context.Context, root string, paths []st
 	if err := ctx.Err(); err != nil {
 		return nil, fmt.Errorf("lookup batch: %w", err)
 	}
+	demoteSharedTagASINs(results)
 	return results, nil
 }
 
@@ -199,9 +206,9 @@ func lookupUnit(root, path string, books []models.Book, authorNames map[int64]st
 	}
 
 	format := detectUnitFormat(path)
-	asin := ""
+	var id unitID
 	if format == models.MediaTypeAudiobook {
-		asin = unitASIN(path)
+		id = unitASIN(path)
 	}
 
 	// Up to three readings, in this order (#2331):
@@ -220,18 +227,21 @@ func lookupUnit(root, path string, books []models.Book, authorNames map[int64]st
 	// any catalogue title carrying the name ("Tom Clancy Enemy Contact",
 	// "Agatha Christie: An Autobiography"), and the override would hand the
 	// file to that book with confidence.
-	result := matchUnit(parsed, embedded, asin, layoutAuthor, layoutTitle, "", books, authorNames, lookupAuthorMatch)
+	result := matchUnit(parsed, embedded, id, layoutAuthor, layoutTitle, "", books, authorNames, lookupAuthorMatch)
 	if result.Match == "none" {
 		if flipped, ok := flipByLayout(parsed, layoutAuthor); ok {
-			if alt := matchUnit(flipped, embedded, asin, layoutAuthor, layoutTitle, layoutAuthor, books, authorNames, confidentAuthorMatch); alt.Match != "none" {
+			if alt := matchUnit(flipped, embedded, id, layoutAuthor, layoutTitle, layoutAuthor, books, authorNames, confidentAuthorMatch); alt.Match != "none" {
 				result = alt
 			}
 		} else if layoutAuthor != "" {
-			result = matchUnit(parsed, embedded, asin, layoutAuthor, layoutTitle, layoutAuthor, books, authorNames, lookupAuthorMatch)
+			result = matchUnit(parsed, embedded, id, layoutAuthor, layoutTitle, layoutAuthor, books, authorNames, lookupAuthorMatch)
 		}
 	}
 	result.DetectedFormat = format
-	result.ASIN = asin
+	result.ASIN = id.asin
+	if id.fromTag {
+		result.tagASIN = id.asin
+	}
 	return result
 }
 
@@ -282,13 +292,13 @@ func isReleaseFolderName(name string) bool {
 }
 
 // matchUnit is lookupUnit's catalogue match for one reading of the filename.
-// asin is the unit's own (unitASIN), "" for anything but an audiobook.
+// id is the unit's own ASIN (unitASIN), zero for anything but an audiobook.
 // authorMatch narrows the title matches by the effective author: the parse as
 // it is keeps lookupAuthorMatch, and the flipped reading takes
 // confidentAuthorMatch because taking it is an automatic decision.
 // overrideAuthor is the author folder narrowByAuthor may put in place of an
 // author that rules out every title match, or "" for no override.
-func matchUnit(parsed ParsedFile, embedded EpubMetadata, asin, layoutAuthor, layoutTitle, overrideAuthor string, books []models.Book, authorNames map[int64]string, authorMatch func(parsed, catalogue string) bool) LookupResult {
+func matchUnit(parsed ParsedFile, embedded EpubMetadata, id unitID, layoutAuthor, layoutTitle, overrideAuthor string, books []models.Book, authorNames map[int64]string, authorMatch func(parsed, catalogue string) bool) LookupResult {
 	// Effective signals in precedence order: embedded > filename > folder layout.
 	effTitle := firstNonEmpty(embedded.Title, parsed.Title, layoutTitle)
 	effAuthor := firstNonEmpty(embedded.Author, parsed.Author, layoutAuthor)
@@ -299,17 +309,25 @@ func matchUnit(parsed ParsedFile, embedded EpubMetadata, asin, layoutAuthor, lay
 	}
 
 	// Tier 1: ASIN exact match. The unit's ASIN first, then the one parsed
-	// from the filename (EPUBs rarely carry an ASIN of their own).
-	for _, id := range []string{asin, parsed.ASIN} {
-		if id == "" {
+	// from the filename (EPUBs rarely carry an ASIN of their own). A match on
+	// the tags alone that the title or author contradicts is only offered.
+	for _, asin := range []string{id.asin, parsed.ASIN} {
+		if asin == "" {
 			continue
 		}
 		for i := range books {
-			if books[i].ASIN == id {
-				result.Match = "confident"
-				result.Book = &books[i]
-				return result
+			if books[i].ASIN != asin {
+				continue
 			}
+			byTagOnly := id.tagOnly && asin == id.asin
+			if byTagOnly && tagASINContradicted(books[i], effTitle, effAuthor, authorNames) {
+				rest := matchUnit(parsed, embedded, unitID{}, layoutAuthor, layoutTitle, overrideAuthor, books, authorNames, authorMatch)
+				return unconfirmed(rest, books[i])
+			}
+			result.Match = "confident"
+			result.Book = &books[i]
+			result.byTagOnly = byTagOnly
+			return result
 		}
 	}
 

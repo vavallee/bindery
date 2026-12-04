@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+
+	"github.com/vavallee/bindery/internal/models"
 )
 
 // The ASIN of one bulk import unit (#4200): what Manual Import matches on and
@@ -22,14 +24,86 @@ var bracketedISBN10Re = regexp.MustCompile(`\[\s*(\d{9}[\dX])\s*\]`)
 // A folder with no ASIN tags costs one read, since the first blank ends it.
 const unitASINSamples = 5
 
-// unitASIN returns the ASIN of an audiobook unit, or "". The tags win over the
-// name, as they do in the library scan: a tag declares its value to be an
-// ASIN, while a name is only read by shape.
-func unitASIN(path string) string {
-	if asin := unitTagASIN(path); asin != "" {
-		return asin
+// unitID is a unit's ASIN and where it came from.
+type unitID struct {
+	asin string
+	// fromTag: read from the audio tags.
+	fromTag bool
+	// tagOnly: from the tags with the name not saying the same. Tags can be
+	// wrong or left over from a template, so a catalogue match on such a value
+	// is checked against the unit's title and author.
+	tagOnly bool
+}
+
+// unitASIN returns the ASIN of an audiobook unit. The tags win over the name,
+// as they do in the library scan, except where nameOutranksTag says otherwise.
+func unitASIN(path string) unitID {
+	tagged, named := unitTagASIN(path), nameASIN(path)
+	if tagged == "" || nameOutranksTag(tagged, named) {
+		return unitID{asin: named}
 	}
-	return nameASIN(path)
+	return unitID{asin: tagged, fromTag: true, tagOnly: tagged != named}
+}
+
+// nameOutranksTag reports that a name's "B0" ASIN is kept over a numeric one
+// from the tags. A numeric tag value is often the print ISBN, while "B0..." is
+// only ever an ASIN.
+func nameOutranksTag(tagged, named string) bool {
+	return !strings.HasPrefix(tagged, "B") && strings.HasPrefix(named, "B0")
+}
+
+// tagASINContradicted reports that the book a tag ASIN points at is not what
+// the unit's title and author say it is. Either side of a backwards filename
+// ("Author - Title") is accepted.
+func tagASINContradicted(b models.Book, title, author string, authorNames map[int64]string) bool {
+	name := authorNames[b.AuthorID]
+	if title != "" && titleMatch(b.Title, author) && confidentAuthorMatch(title, name) {
+		return false
+	}
+	if title != "" && (!titleMatch(b.Title, title) || titlesNameDifferentWorks(b.Title, title)) {
+		return true
+	}
+	return author != "" && !lookupAuthorMatch(author, name)
+}
+
+// unconfirmed turns res into a choice for the person, offering b first and
+// then whatever res had found.
+func unconfirmed(res LookupResult, b models.Book) LookupResult {
+	candidates := []models.Book{b}
+	if res.Book != nil && res.Book.ID != b.ID {
+		candidates = append(candidates, *res.Book)
+	}
+	for _, c := range res.Candidates {
+		if c.ID != b.ID {
+			candidates = append(candidates, c)
+		}
+	}
+	res.Match, res.Book, res.Candidates, res.byTagOnly = "ambiguous", nil, candidates, false
+	return res
+}
+
+// demoteSharedTagASINs unticks matches made on a tag ASIN that units with
+// different titles also carry: one value cannot be all of those books, and
+// importing them together would merge them into one.
+func demoteSharedTagASINs(results []LookupResult) {
+	first := map[string]string{}
+	shared := map[string]bool{}
+	for _, r := range results {
+		if r.tagASIN == "" {
+			continue
+		}
+		key := strings.ToLower(r.ParsedTitle + "\x00" + r.ParsedAuthor)
+		if seen, ok := first[r.tagASIN]; !ok {
+			first[r.tagASIN] = key
+		} else if seen != key {
+			shared[r.tagASIN] = true
+		}
+	}
+	for i, r := range results {
+		if r.byTagOnly && r.Book != nil && shared[r.tagASIN] {
+			results[i] = unconfirmed(r, *r.Book)
+		}
+	}
 }
 
 // nameASIN reads an ASIN from a unit's file or folder name. It is stricter

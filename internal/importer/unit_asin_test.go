@@ -1,9 +1,13 @@
 package importer
 
 import (
+	"bytes"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
+
+	"github.com/vavallee/bindery/internal/models"
 )
 
 func writeTagged(t *testing.T, path, asin string) {
@@ -23,6 +27,8 @@ func TestIsASINNumeric(t *testing.T) {
 		"0306406152": true,
 		"1774248450": false, // wrong check digit
 		"1234567890": false,
+		"0000000000": false,
+		"1111111111": false,
 		"17742484X5": false,
 		"177424845x": false,
 	} {
@@ -60,7 +66,7 @@ func TestLookupBatchLayout_ASIN(t *testing.T) {
 
 	tagged := in("tagged.mp3")
 	writeTagged(t, tagged, "B07X7KKYSC")
-	numeric := in("numeric.mp3")
+	numeric := in("Citadel of Smoke - Carrie Summers.mp3")
 	writeTagged(t, numeric, "177424845X")
 	named := in("Citadel of Smoke [B07X7KKYSC]")
 	writeTagged(t, filepath.Join(named, "01.mp3"), "")
@@ -107,5 +113,134 @@ func TestLookupBatchLayout_ASIN(t *testing.T) {
 	}
 	if res[0].Match != "confident" || res[0].Book == nil || res[0].Book.ID != book.ID {
 		t.Errorf("match = %q book = %v, want confident id=%d", res[0].Match, res[0].Book, book.ID)
+	}
+}
+
+// m4bASIN is an M4B as real taggers write it: moov/udta/meta/ilst holding a
+// "----" atom whose data atoms carry a type and four locale bytes.
+func m4bASIN(values ...string) []byte {
+	body := [][]byte{
+		atom("mean", []byte{0, 0, 0, 0}, []byte("com.apple.iTunes")),
+		atom("name", []byte{0, 0, 0, 0}, []byte("ASIN")),
+	}
+	for _, v := range values {
+		body = append(body, dataAtom(1, []byte(v)))
+	}
+	return mp4File(atom("----", body...))
+}
+
+func TestReadAudioTags_MP4ASIN(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		values []string
+		want   string
+	}{
+		"one value":    {[]string{"B07X7KKYSC"}, "B07X7KKYSC"},
+		"numeric":      {[]string{"177424845X"}, "177424845X"},
+		"two values":   {[]string{"B07X7KKYSC", "B07X7KKYSC"}, "B07X7KKYSC"},
+		"junk first":   {[]string{"n/a", "B07X7KKYSC"}, "B07X7KKYSC"},
+		"not an asin":  {[]string{"n/a"}, ""},
+		"placeholder":  {[]string{"0000000000"}, ""},
+		"nul trailing": {[]string{"B07X7KKYSC\x00"}, "B07X7KKYSC"},
+	} {
+		got, err := readAudioTagsFrom(bytes.NewReader(m4bASIN(tc.values...)))
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if got.ASIN != tc.want {
+			t.Errorf("%s: ASIN = %q, want %q", name, got.ASIN, tc.want)
+		}
+	}
+}
+
+func TestLookupBatchLayout_UnprovenTagASIN(t *testing.T) {
+	t.Parallel()
+	s, books, authors, ctx := scannerFixture(t, t.TempDir())
+	dune := seedLayoutBook(t, books, authors, ctx, "Frank Herbert", "Dune")
+	sparrow := seedLayoutBook(t, books, authors, ctx, "Mary Doria Russell", "The Sparrow")
+	other := seedLayoutBook(t, books, authors, ctx, "Carrie Summers", "Citadel of Smoke")
+	other.ASIN = "B07X7KKYSC"
+	if err := books.Update(ctx, other); err != nil {
+		t.Fatal(err)
+	}
+
+	root := t.TempDir()
+	file := func(name, asin string) string {
+		p := filepath.Join(root, name)
+		writeTagged(t, p, asin)
+		return p
+	}
+	lookup := func(paths ...string) []LookupResult {
+		t.Helper()
+		res, err := s.LookupBatchLayout(ctx, root, paths)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return res
+	}
+	ids := func(bs []models.Book) (out []int64) {
+		for _, b := range bs {
+			out = append(out, b.ID)
+		}
+		return out
+	}
+	wantChoice := func(r LookupResult, want ...int64) {
+		t.Helper()
+		if r.Match != "ambiguous" || r.Book != nil || !slices.Equal(ids(r.Candidates), want) {
+			t.Errorf("%s: match = %q book = %v candidates = %v, want ambiguous %v", r.ParsedTitle, r.Match, r.Book, ids(r.Candidates), want)
+		}
+	}
+	wantConfident := func(r LookupResult) {
+		t.Helper()
+		if r.Match != "confident" || r.Book == nil || r.Book.ID != other.ID {
+			t.Errorf("%s: match = %q book = %v, want confident id=%d", r.ParsedTitle, r.Match, r.Book, other.ID)
+		}
+	}
+
+	// The tag points at another book than the name does.
+	res := lookup(file("Dune - Frank Herbert.mp3", "B07X7KKYSC"), file("The Sparrow - Mary Doria Russell.mp3", "B07X7KKYSC"))
+	wantChoice(res[0], other.ID, dune.ID)
+	wantChoice(res[1], other.ID, sparrow.ID)
+
+	// Agreement, either way round, and a name carrying the same ASIN.
+	wantConfident(lookup(file("Citadel of Smoke - Carrie Summers.mp3", "B07X7KKYSC"))[0])
+	wantConfident(lookup(file("Carrie Summers - Citadel of Smoke.mp3", "B07X7KKYSC"))[0])
+	wantConfident(lookup(file("Whatever [B07X7KKYSC].mp3", "B07X7KKYSC"))[0])
+
+	// Neither title contradicts on its own, but one ASIN cannot be both. The
+	// unit whose name states the ASIN stays matched.
+	res = lookup(
+		file("Citadel of Smoke.mp3", "B07X7KKYSC"),
+		file("Citadel of Smoke Rising.mp3", "B07X7KKYSC"),
+		file("Third [B07X7KKYSC].mp3", "B07X7KKYSC"),
+	)
+	wantChoice(res[0], other.ID)
+	wantChoice(res[1], other.ID)
+	wantConfident(res[2])
+}
+
+func TestScanLibrary_NumericTagKeepsNameB0ASIN(t *testing.T) {
+	libDir := t.TempDir()
+	p := filepath.Join(libDir, "Download", "part1 [B07X7KKYSC].mp3")
+	writeTagged(t, p, "177424845X")
+
+	s, books, authors, ctx := scannerFixture(t, libDir)
+	book := seedLayoutBook(t, books, authors, ctx, "Carrie Summers", "Citadel of Smoke")
+	book.ASIN = "B07X7KKYSC"
+	if err := books.Update(ctx, book); err != nil {
+		t.Fatal(err)
+	}
+
+	s.ScanLibrary(ctx)
+
+	got, err := books.GetByID(ctx, book.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.AudiobookFilePath != p {
+		t.Errorf("AudiobookFilePath = %q, want %q", got.AudiobookFilePath, p)
+	}
+	if id := unitASIN(p); id.asin != "B07X7KKYSC" || id.fromTag {
+		t.Errorf("unitASIN = %+v, want the name's B07X7KKYSC", id)
 	}
 }

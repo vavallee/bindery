@@ -844,7 +844,7 @@ func (s *Scanner) scanLibrary(ctx context.Context) {
 				if tags.Author != "" {
 					parsed.Author = tags.Author
 				}
-				if tags.ASIN != "" {
+				if tags.ASIN != "" && !nameOutranksTag(tags.ASIN, parsed.ASIN) {
 					parsed.ASIN = tags.ASIN
 				}
 			}

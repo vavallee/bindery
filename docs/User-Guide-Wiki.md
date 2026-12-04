@@ -69,8 +69,11 @@ an arbitrary release is unreliable. The escape hatches:
   unmatched file is no longer a dead end.
 
   In **From a folder**, an audiobook's ASIN is read from its audio tags and
-  from its file or folder name. A tag wins over the name. A book in your library
-  with that ASIN is matched outright. Otherwise the metadata search box starts
+  from its file or folder name. A tag wins over the name, except that a `B0` ASIN
+  in the name is kept over a numeric tag. A book in your library with that ASIN
+  is matched. A match resting on the tag alone is left unticked for you to pick
+  when the title or author says otherwise, or when files with different titles
+  carry the same ASIN. Without a library match the metadata search box starts
   with the ASIN, and **Search** looks up that exact audiobook; if the lookup
   finds nothing, **Search by title and author instead** runs the usual search.
   Nothing is looked up until you press one of the two. Both ASIN forms are
