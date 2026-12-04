@@ -81,6 +81,9 @@ POST   /api/v1/author                             add an author (triggers async 
 POST   /api/v1/author/book                        add one book by foreign id (creates its author if needed); with `searchOnAdd` the book in the response carries `searchRunId` (see search runs)
 POST   /api/v1/author/book/manual                 add a book no metadata provider knows, exactly as typed (#3840); see below
 POST   /api/v1/author/bulk                        bulk add/update
+POST   /api/v1/author/bulk-relink                 change several authors' metadata provider in the background (see below)
+GET    /api/v1/author/bulk-relink                 progress and review list of that job
+DELETE /api/v1/author/bulk-relink                 cancel it, or dismiss a finished one
 GET    /api/v1/author/{id}                        author detail
 PUT    /api/v1/author/{id}                        update monitored / metadata profile, or the bio: `description` set by hand is kept as the user's own and no refresh replaces it; an empty string clears it for the provider to fill again (#3287). 409 when the author changed since it was read, such as a scheduled refresh in between: reload and save again
 DELETE /api/v1/author/{id}                        remove (with optional file delete)
@@ -322,6 +325,22 @@ from every configured provider, minus the one the author is linked to right now.
 Records the author was linked to previously are returned with
 `"previouslyLinked": true` rather than being hidden, so a relink can be undone
 (#2688). The field is omitted on every other candidate.
+
+`POST /api/v1/author/bulk-relink` takes
+`{ "ids": [1, 2], "provider": "hardcover" }` (`openlibrary`, `hardcover`, `dnb`,
+`nb` or `bnf`) and answers 202, or 409 while another such job runs. It asks only
+that provider, one author at a time. It links an author by itself only when the
+author has no real provider link yet (an Audiobookshelf or Calibre placeholder,
+not a hand typed author) and the provider has exactly one record with that name.
+Every other author, including all those already linked to another provider, is
+left unchanged and listed under `review` with up to five candidates and a
+`reason` (`confirm`, `ambiguous`, `no_exact_match`, `no_match`, `conflict`,
+`error`); resolve each with the single `relink-upstream` call below. Authors
+already on the provider are counted as `skipped`. A rate limit, rejected token
+or unconfigured provider ends the job with `status: "failed"` and a
+`stopReason`. The job and its list are kept in memory, so a restart clears them.
+A relink changes the author only: books, files and monitoring stay as they are,
+and no catalogue refresh is started.
 
 `POST /api/v1/author/{id}/relink-upstream` may be called without a body for
 automatic upstream matching. Manual relink can send:
