@@ -1,0 +1,2 @@
+### Added
+- **Manual Import uses an audiobook's ASIN** (#4200). From a folder now reads the ASIN from the audio tags as well as the file or folder name, including numeric ones such as `177424845X`. A library book with that ASIN is matched, and otherwise the "Add and use" search starts with the ASIN so it finds that exact audiobook, with a title and author search one click away. The library scan also accepts numeric ASIN tags.

@@ -12,6 +12,8 @@ import (
 	"strings"
 
 	"github.com/dhowden/tag"
+
+	"github.com/vavallee/bindery/internal/isbnutil"
 )
 
 // audioTagExtensions lists audio formats whose embedded tags we try to read
@@ -260,12 +262,13 @@ func pickAudioASIN(raw map[string]any) string {
 	return ""
 }
 
-// isASIN matches Amazon's 10-char ASIN format: a leading 'B' followed by
-// nine uppercase alphanumerics. Narrower than parser.go's asinRe because
-// tag values sometimes contain surrounding whitespace or junk and we only
-// want exact matches here.
+// isASIN matches Amazon's 10-char ASIN formats: a leading 'B' followed by
+// nine uppercase alphanumerics, or a numeric ASIN, which is the book's ISBN-10
+// and so must have a valid check digit (#4200). Narrower than parser.go's asinRe
+// because tag values sometimes contain surrounding whitespace or junk and we
+// only want exact matches here.
 func isASIN(s string) bool {
-	if len(s) != 10 || s[0] != 'B' {
+	if len(s) != 10 {
 		return false
 	}
 	for i := 0; i < len(s); i++ {
@@ -274,7 +277,7 @@ func isASIN(s string) bool {
 			return false
 		}
 	}
-	return true
+	return s[0] == 'B' || isbnutil.ValidISBN10(s)
 }
 
 // pickAudioLanguages returns the language values declared in a raw tag map.

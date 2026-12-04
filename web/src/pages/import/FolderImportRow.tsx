@@ -127,6 +127,7 @@ export default function FolderImportRow({ item, row, result, importing, onPick, 
                 {/* searchOnAdd is deliberately false: the file is already on
                     disk, so an indexer search would grab a second copy. */}
                 <CatalogueAdder
+                  asin={item.asin}
                   initialQuery={[item.parsedTitle, item.parsedAuthor].filter(Boolean).join(' ')}
                   onChoose={async b => {
                     const created = await api.addBook({

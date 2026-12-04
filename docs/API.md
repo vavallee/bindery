@@ -1026,6 +1026,7 @@ GET    /api/v1/queue/manual-import/lookup         parse + catalogue-match one pa
 GET    /api/v1/queue/manual-import/folders        list configured import roots, or contained child folders (admin)
                                                     ?path=…; never enumerates outside configured import sources
 GET    /api/v1/queue/manual-import/scan           enumerate + match book units under a folder (admin)
+                                                    an audiobook item carries "asin" when its tags or name give one
 POST   /api/v1/queue/manual-import                import one path against a book (admin)
 POST   /api/v1/queue/manual-import/batch          import selected {path, bookId} pairs (admin); audio files for
                                                     the same book import as one audiobook under one download id
