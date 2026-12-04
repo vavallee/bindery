@@ -330,7 +330,11 @@ func (tr *trailingRules) longerSiblingNumbered(raw string, idents ...[]string) b
 	}
 	var spans [][]int
 	for _, ident := range tr.longer {
-		spans = append(spans, phraseRegex(ident).FindAllStringIndex(haystack, -1)...)
+		for _, loc := range phraseRegex(ident).FindAllStringIndex(haystack, -1) {
+			if !numberInside(haystack[loc[0]:loc[1]], ident) {
+				spans = append(spans, loc)
+			}
+		}
 	}
 	if len(spans) == 0 {
 		return false
@@ -355,6 +359,17 @@ func (tr *trailingRules) longerSiblingNumbered(raw string, idents ...[]string) b
 		}
 	}
 	return other
+}
+
+// numberInside reports whether match, a phrase hit for ident, runs across a
+// series number that is not part of that title. The phrase gap skips stop words
+// and one or two character words, so "Chronicles of Narnia 01 - The Magician's
+// Nephew" would otherwise read as the title "Chronicles of Narnia The
+// Magician's Nephew". Such a hit is a series label followed by a title.
+func numberInside(match string, ident []string) bool {
+	return slices.ContainsFunc(strings.Fields(match), func(w string) bool {
+		return (strings.ContainsAny(w, "0123456789") || isRomanWord(w)) && !slices.Contains(ident, w)
+	})
 }
 
 // siblingTail reads a library title that is the wanted title followed by a

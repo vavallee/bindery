@@ -46,6 +46,13 @@ func TestSearchPrecision3455(t *testing.T) {
 			"Michael Stackpole - [X-Wing 02] Star Wars Wedge's Gamble (epub)",
 			bookContext{seriesTitle: "X-Wing", seriesPosition: "1", otherTitles: []string{"Star Wars: Wedge's Gamble"}}, true},
 
+		{"series number inside the longer title", "The Magician's Nephew", "C S Lewis",
+			"C S Lewis - The Chronicles of Narnia 01 - The Magician's Nephew",
+			bookContext{seriesTitle: "Narnia", seriesPosition: "6", otherTitles: []string{"Chronicles of Narnia The Magician's Nephew"}}, true},
+		{"roman series number inside the longer title", "The Magician's Nephew", "C S Lewis",
+			"C S Lewis - The Chronicles of Narnia II - The Magician's Nephew",
+			bookContext{seriesTitle: "Narnia", seriesPosition: "6", otherTitles: []string{"Chronicles of Narnia The Magician's Nephew"}}, true},
+
 		{"summary of a title with an article", "The Hobbit", "J.R.R. Tolkien",
 			"Summary of The Hobbit by J.R.R. Tolkien (epub)", bookContext{}, false},
 		{"workbook for the book", "Atomic Habits: Tiny Changes", "James Clear",
