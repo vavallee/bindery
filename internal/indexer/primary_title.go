@@ -51,6 +51,7 @@ const (
 	reasonMainTitleOnlySequel    = "release carries only the main title, but this book is a later entry or the main title is another of the author's books"
 	reasonMainTitleSibling       = "release carries only the main title, and names another of the author's books"
 	reasonMainTitleRunsOn        = "release carries only the main title, and goes on into a different title by the same author"
+	reasonSeriesNameOnly         = "release carries only the series name, not this book's title or series number"
 )
 
 // subtitleInfo describes the "Main: Subtitle" shape of the wanted title.
@@ -892,6 +893,11 @@ func (si subtitleInfo) mainTitleOnly(tr *trailingRules, raw, n, identity string,
 			}
 		}
 	}
+	// "Mistborn: Collected Tales" in the series "Mistborn" (#4273): the main
+	// title says only which series, so it cannot say which volume.
+	if reason := si.seriesNameOnly(tr, raw, n, primary...); reason != "" {
+		return reason
+	}
 	// A subtitle that only numbers the book as the first ("Part One", "I")
 	// is dropped by releases as a matter of course. A release that numbers a
 	// later book right after the main title is still that book ("[Wayward
@@ -948,6 +954,125 @@ func (si subtitleInfo) mainTitleOnly(tr *trailingRules, raw, n, identity string,
 		}
 	}
 	return ""
+}
+
+// seriesNameOnly judges a main title only release of a book whose main title
+// is the name of its own series, and returns the drop reason or "".
+//
+// With a stored position, a release that numbers a different volume is
+// dropped, and one with no number after the name is dropped unless the book
+// is the first: the bare series name is how the eponymous first book is released.
+//
+// With no stored position a number alone proves nothing (franchises number
+// their books across series), so the release is dropped only when it also
+// gives that number to a different title (see namesNumberedOtherTitle).
+//
+// A subtitle that only numbers the book and a wanted set of books are judged
+// by their own rules.
+func (si subtitleInfo) seriesNameOnly(tr *trailingRules, raw, n string, primary ...[]string) string {
+	if si.seriesLike || si.wantsBooks(tr) || len(primary) == 0 {
+		return ""
+	}
+	series := bareSeriesName(si.seriesIdent)
+	if len(series) == 0 || !slices.Equal(bareSeriesName(primary[0]), series) {
+		return ""
+	}
+	toks, k, found := si.locateMain(raw, n, primary...)
+	if !found {
+		return ""
+	}
+	if !tr.posKnown {
+		if si.namesNumberedOtherTitle(toks, k-len(primary[0]), k) {
+			return reasonSeriesNameOnly
+		}
+		return ""
+	}
+	// Read leniently to keep: the wanted number in any spelling.
+	if containsInt(numbersAfterAt(toks, k, false), tr.posLo) || numberBeforeTitle(toks, n, primary...) {
+		return ""
+	}
+	// Read guarded to reject, so "64 kbps" or "12 files" is no volume.
+	if len(numbersAfterAt(toks, k, true)) > 0 {
+		return reasonLaterNumber
+	}
+	for k < len(toks) && (readMarkers[toks[k].text] || bookRangeMarkers[toks[k].text]) {
+		k++
+	}
+	if k < len(toks) && len(toks[k].text) <= 2 && isAllDigits(toks[k].text) {
+		// A number that closes the series label, or stands before a bracketed
+		// year, is the volume ("(Mistborn 1) (2012)", "Mistborn 5 (2015)").
+		if k+1 < len(toks) && (strings.ContainsAny(toks[k+1].sep, ")]}") ||
+			(len(toks[k+1].text) == 4 && isAllDigits(toks[k+1].text) && strings.ContainsAny(toks[k+1].sep, "([{"))) {
+			return reasonLaterNumber
+		}
+		// A range or a count ("Cradle 01-05", "1.5 GB") says nothing certain
+		// either way and is left to the other rules.
+		return ""
+	}
+	if tr.posLo != 1 {
+		return reasonSeriesNameOnly
+	}
+	return ""
+}
+
+// otherTitleWords is how many words in a row, none of them release furniture
+// or the author's name, read as another book's title. Three, so a narrator's
+// two word name does not.
+const otherTitleWords = 3
+
+// namesNumberedOtherTitle reports whether the release numbers the series name
+// at toks[start:k] and gives that number to another title, in one of the two
+// shapes releases use: "Series 3 - Another Title Here" or "Another Title Here
+// (Series 3)". The caller has established that the subtitle is absent.
+func (si subtitleInfo) namesNumberedOtherTitle(toks []relTok, start, k int) bool {
+	for k < len(toks) && readMarkers[toks[k].text] {
+		k++
+	}
+	if start < 0 || k >= len(toks) || len(toks[k].text) > 2 || !isAllDigits(toks[k].text) {
+		return false
+	}
+	titleWord := func(i int) bool {
+		w := toks[i].text
+		return !isAllDigits(w) && !si.furnitureAfterMainTitle(w)
+	}
+	next := k + 1
+	if next < len(toks) && strings.Contains(toks[next].sep, " ") && strings.ContainsAny(toks[next].sep, dashRunes) {
+		run := 0
+		for i := next; i < len(toks) && titleWord(i); i++ {
+			if i > next && strings.ContainsAny(toks[i].sep, "([{)]}"+dashRunes) {
+				break
+			}
+			run++
+		}
+		if run >= otherTitleWords {
+			return true
+		}
+	}
+	// The bracketed label: "(Series 3)" closed right after the number, with a
+	// title before it.
+	if !strings.ContainsAny(toks[start].sep, "([{") || (next < len(toks) && !strings.ContainsAny(toks[next].sep, ")]}")) {
+		return false
+	}
+	run := 0
+	for i := start - 1; i >= 0 && titleWord(i); i-- {
+		run++
+		if strings.ContainsAny(toks[i].sep, "([{)]}"+dashRunes) {
+			break
+		}
+	}
+	return run >= otherTitleWords
+}
+
+// bareSeriesName drops a leading "the" and a closing "series" or "saga", so
+// the series "The Mistborn Saga" is read as the name "Mistborn".
+func bareSeriesName(ident []string) []string {
+	if len(ident) > 1 && ident[0] == "the" {
+		ident = ident[1:]
+	}
+	if n := len(ident); n > 1 && (ident[n-1] == "series" || ident[n-1] == "saga") {
+		ident = ident[:n-1]
+	}
+	return ident
 }
 
 // decimalAfterMain reads a decimal series number right after the main title,

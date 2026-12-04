@@ -238,6 +238,21 @@ and three more:
   starts with an ordinal or a language name or reads like an edition (`Second
   Foundation`, `Edition Zero`, `Anniversary Waltz`).
 
+**When the main title is the series name** (`Mistborn: Collected Tales` in the
+series `Mistborn`; a leading `The` and a closing `Series` or `Saga` are
+ignored), the main title says which series but not which volume:
+
+- With a stored series position, a release that numbers another volume is
+  dropped, and so is one with no number after the series name when the book is
+  not the first (`release carries only the series name, not this book's title or
+  series number`). The first book is still matched by the bare name, and a range
+  such as `01-05` is left to the pack rules.
+- With no stored position, a number alone proves nothing (franchises number
+  books across series), so a release is dropped only when it gives that number
+  to another title: `Mistborn 3 - Herrscher des Lichts` or `Bänder der Trauer
+  (Mistborn 6)`. That title has to be at least three words. The bare
+  `Mistborn (2012)`, `Mistborn 5 (2015)` and `Mistborn 5/6` are still kept.
+
 The limit: with no series position, no library title that matches the main
 title, and no full title among the results, a lone `Legion (2012)` is still
 approved for `Legion: Skin Deep`. Nothing in the release or the library says
