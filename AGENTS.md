@@ -66,6 +66,7 @@ Before reporting work complete, run the relevant subset — see the **`testing`*
 - **Split, don't grow.** When a change would push a file over the limit, or the file already warns, put the new code in a new file in the same package (`series_reconcile.go` next to `series.go`, a child component next to the page) instead of appending.
 - Files already over the limit are in `tools/filesize/allowlist.txt`, each with the line count it had when listed as a ceiling. They may shrink but not grow: adding to one fails the check, so new code for those areas goes in a sibling file. Never add a file to the allowlist or raise a ceiling to get a PR green.
 - When you split an allowlisted file to 1,500 lines or fewer, delete its line in the same PR (the check fails on the stale entry until you do). `make filesize-update` lowers ceilings and drops stale entries for you.
+- A pure rename or move of an allowlisted file is the one allowed path edit: change the path on its line and keep the ceiling exactly as it was. That is not a way to list a new file or raise a ceiling.
 
 **Frontend**
 

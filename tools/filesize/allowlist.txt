@@ -8,6 +8,9 @@
 #   - never raise a ceiling
 #   - when a file drops to 1,500 lines or fewer, delete its line (the check
 #     fails until you do)
+#   - when a listed file is only renamed or moved, change the path on its line
+#     and keep the ceiling as it is (the check fails on the old path until you
+#     do); that is the one case where a path may change here
 #
 # `make filesize-update` lowers ceilings to the current counts and drops
 # entries that are no longer needed.

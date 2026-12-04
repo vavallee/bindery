@@ -74,13 +74,6 @@ jobs:
         with:
           go-version: "1.26.11"
           cache: true
-      # Hand-written Go and TypeScript source: fail over 1,500 lines, warn over
-      # 1,200. Files already past the limit are in tools/filesize/allowlist.txt
-      # with a ceiling each; growing past it, or leaving a split file listed,
-      # fails. Runs after setup-go so it builds with the pinned toolchain, and
-      # before golangci-lint so a size failure shows up in seconds.
-      - name: Source file size limit
-        run: make filesize-check
       - uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
         with:
           version: v2.11.4
@@ -97,6 +90,15 @@ jobs:
       - run: npm ci --prefix web
       - run: npm run lint --prefix web
       - run: npm run typecheck --prefix web
+      # Hand-written Go and TypeScript source: fail over 1,500 lines, warn over
+      # 1,200. Files already past the limit are in tools/filesize/allowlist.txt
+      # with a ceiling each; growing past it, or leaving a split file listed,
+      # fails. Last in the job, and run even when an earlier step failed, so a
+      # size failure never hides golangci-lint, govulncheck, ESLint or the
+      # typecheck, and a failure in one of those never hides this.
+      - name: Source file size limit
+        if: ${{ !cancelled() }}
+        run: make filesize-check
 
   # Attribution drift gate. Regenerates THIRD_PARTY_LICENSES.md from the actual
   # dependency graph and fails if the committed copy differs — adding, dropping

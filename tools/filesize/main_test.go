@@ -260,6 +260,7 @@ func TestRunFails(t *testing.T) {
 		{"allowlisted file grew", "2000 big.go\n", map[string]int{"big.go": 2001}, "over its allowlisted ceiling of 2000"},
 		{"allowlisted file was split", "2000 big.go\n", map[string]int{"big.go": 900}, "stale allowlist entry: big.go is down to 900 lines"},
 		{"allowlisted file is gone", "2000 big.go\n", map[string]int{"other.go": 10}, "stale allowlist entry: big.go is gone"},
+		{"allowlisted file was renamed", "2000 big.go\n", map[string]int{"moved/big.go": 2000}, "change the path on its line and keep the ceiling of 2000"},
 		{"allowlisted test file", "2000 big_test.go\n", map[string]int{"big_test.go": 2000}, "stale allowlist entry: big_test.go is gone, renamed, or no longer a checked source file"},
 	}
 	for _, tc := range cases {

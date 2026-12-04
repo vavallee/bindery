@@ -14,6 +14,10 @@
 //   - a listed file that is now at or under the limit, or is gone, fails as a
 //     stale entry, so the entry has to be deleted in the PR that split the file.
 //
+// The one edit that is not a deletion is a rename: when a listed file is moved
+// or renamed without being split, its line takes the new path and keeps the
+// same ceiling.
+//
 // Run with -update to lower ceilings to the current counts and drop stale
 // entries. -update never raises a ceiling and never adds a file: both are
 // decisions a person makes by editing allowlist.txt and defending it in review.
@@ -196,7 +200,7 @@ func evaluate(counts map[string]int, allow []entry) report {
 		switch {
 		case !ok:
 			rep.failures = append(rep.failures, finding{e.path, fmt.Sprintf(
-				"stale allowlist entry: %s is gone, renamed, or no longer a checked source file. Delete its line from %s.", e.path, defaultAllowlist)})
+				"stale allowlist entry: %s is gone, renamed, or no longer a checked source file. If it was split or deleted, delete its line from %s. If it was only renamed or moved, change the path on its line and keep the ceiling of %d.", e.path, defaultAllowlist, e.ceiling)})
 		case n <= failLimit:
 			rep.failures = append(rep.failures, finding{e.path, fmt.Sprintf(
 				"stale allowlist entry: %s is down to %d lines, at or under the %d limit. Delete its line from %s so it cannot grow back.", e.path, n, failLimit, defaultAllowlist)})
