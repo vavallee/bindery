@@ -201,13 +201,20 @@ jobs:
     timeout-minutes: 10
     runs-on: ubuntu-latest
     steps:
-      - name: Harden the runner (audit egress)
+      - name: Harden the runner (block non-allowlisted egress)
         uses: step-security/harden-runner@46b06cea07f9e64621fdf066ba77ac6915163d43 # v2.22.3
         with:
-          # audit, not block: the exact ghcr.io blob hosts the image pull
-          # reaches are not yet observed for this job. Switch to block with
-          # the audited list once a run has shown them.
-          egress-policy: audit
+          # block (#3852): hosts this job reached in audit mode. api.getbindery.dev
+          # is left out on purpose: the pinned image sends its telemetry ping
+          # from here, and a throwaway CI database is not an install.
+          egress-policy: block
+          allowed-endpoints: >
+            github.com:443
+            api.github.com:443
+            results-receiver.actions.githubusercontent.com:443
+            get.helm.sh:443
+            ghcr.io:443
+            pkg-containers.githubusercontent.com:443
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
