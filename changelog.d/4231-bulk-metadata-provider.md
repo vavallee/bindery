@@ -1,0 +1,2 @@
+### Added
+- **Change the metadata provider of many authors at once** (#4231). Select authors, choose "Change metadata provider" and Bindery looks them up in the background, with progress and a cancel button. Authors that have no provider link yet and exactly one match by name are linked straight away. Everyone else, including authors already linked to another provider, is listed for you to check and is not changed until you pick the right record. Books, files and monitoring settings are kept. Suggested by addiebarron.

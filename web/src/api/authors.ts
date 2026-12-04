@@ -402,6 +402,13 @@ export const authorsApi = {
       method: 'POST',
       body: candidate ? JSON.stringify(candidate) : undefined,
     }),
+  // Bulk "change metadata provider" (#4231): a background job that links only
+  // what it is sure of and lists the rest for relinkAuthorUpstream.
+  startBulkRelink: (ids: number[], provider: string) =>
+    request<void>('/author/bulk-relink', { method: 'POST', body: JSON.stringify({ ids, provider }) }),
+  bulkRelinkStatus: () => request<BulkRelinkStatus>('/author/bulk-relink'),
+  // Stops a running job, or dismisses a finished one.
+  cancelBulkRelink: () => request<void>('/author/bulk-relink', { method: 'DELETE' }),
   listAuthorAliases: (id: number) => request<AuthorAlias[]>(`/author/${id}/aliases`),
   deleteAuthorAlias: (authorId: number, aliasId: number) =>
     request<void>(`/author/${authorId}/aliases/${aliasId}`, { method: 'DELETE' }),
@@ -440,4 +447,24 @@ export interface AuthorRefreshStatus {
   started_at: string
   completed_at?: string
   message?: string
+}
+
+export interface BulkRelinkReview {
+  authorId: number
+  authorName: string
+  reason: 'confirm' | 'ambiguous' | 'no_exact_match' | 'no_match' | 'conflict' | 'error'
+  canonicalAuthorId?: number
+  candidates: { foreignAuthorId: string; authorName: string; disambiguation?: string; bookCount?: number }[]
+}
+
+export interface BulkRelinkStatus {
+  status: 'idle' | 'running' | 'completed' | 'cancelled' | 'failed'
+  provider?: string
+  total: number
+  done: number
+  skipped: number
+  failed: number
+  stopReason?: string
+  linked: { authorId: number; authorName: string; foreignAuthorId: string }[]
+  review: BulkRelinkReview[]
 }
