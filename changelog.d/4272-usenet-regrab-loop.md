@@ -1,0 +1,2 @@
+### Fixed
+- **A failing usenet release is no longer grabbed again for ever** (#4272). A SABnzbd or NZBGet failure that did not clearly name a broken release, such as *Post-processing was aborted*, was retried every six hours without end. A release that now fails this way three times over at least a day, while your download client keeps completing other releases, is added to the Blocklist. A full disk, a failed move or a client that is failing everything does not blocklist anything this way.

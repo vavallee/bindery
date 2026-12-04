@@ -738,7 +738,14 @@ When the download client says the release itself is broken, Bindery does not wai
 | NZBGet | `FAILURE/PAR`, `FAILURE/UNPACK`, `FAILURE/HEALTH`, `FAILURE/SCAN`, and `FAILURE/BAD` (marked bad by you or by a script) |
 | SABnzbd | Missing articles (*Aborted, cannot be completed*, *Not on your server(s)*, *Download might fail*), a failed repair, an unpack that failed with a CRC error, a missing volume or a password, a corrupt or unusable RAR, failed verification, and a job aborted for encryption or an unwanted extension |
 
-Everything else keeps the six hour retry, because it says nothing about the release: SABnzbd running out of disk, a failed move (NZBGet's `FAILURE/MOVE`), a job you deleted by hand, NZBGet's duplicate handling, a script error, or a grab that never reached the client. SABnzbd's messages are matched in English; with SABnzbd set to another language its failures all keep the retry. Remove an entry under **Settings → Blocklist** to let that release be grabbed again.
+Nothing else is blocklisted on the first failure. SABnzbd's messages are matched in English; with SABnzbd set to another language none of them counts as broken, and its failures are treated as described next. Remove an entry under **Settings → Blocklist** to let that release be grabbed again.
+
+Some releases fail every time with a message that does not name them, such as SABnzbd's *Post-processing was aborted*. So any other failure is counted per release, and the release is blocklisted after three failures, at least an hour apart and spanning at least 24 hours, inside seven days. Because a full disk, a permissions problem or a broken script fails whatever you send, a failure only counts while the client is otherwise working:
+
+- no other release failed on that client this way (or on its disk) in the last 24 hours;
+- the client completed another release since this one's last counted failure (for the first one, in the last 24 hours).
+
+Never counted: a full disk or a write error, a failed move (NZBGet's `FAILURE/MOVE`), a duplicate NZB, a failed NZB fetch (`FAILURE/FETCH`), a job you deleted, and a grab that never reached the client. The Blocklist reason reads `downloadFailed: the download client could not process the release, failed 3 times in a row`. Two limits: on a client that completes nothing else, or where two releases keep failing side by side, they are retried every six hours as before, so blocklist them from the History page. And a fault that hits only one kind of release (say only large audiobooks) while others complete can still get one blocklisted; remove the entry once the client is fixed.
 
 NZBGet does not keep its own problems apart from the release's. A missing or misconfigured unrar or 7z, a full disk while unpacking, a folder it cannot write, or a par2 memory error also end as `FAILURE/UNPACK`, `FAILURE/PAR` or `FAILURE/SCAN`, and then every job fails, not just one. `FAILURE/HEALTH` and `FAILURE/BAD` have no such cause, so they are always blocklisted. For the other three Bindery looks for evidence before it blocklists:
 
