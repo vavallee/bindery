@@ -96,10 +96,16 @@ func (s *Scanner) checkSABnzbdDownloads(ctx context.Context, client *models.Down
 			if dl.Status != models.StateFailed {
 				slog.Warn("download failed", "title", dl.Title, "message", slot.FailMessage)
 				s.setDownloadError(ctx, dl.ID, slot.FailMessage)
-				s.createHistoryEvent(ctx, models.HistoryEventDownloadFailed, dl.Title, dl.BookID, dl.OwnerUserID, map[string]string{"guid": dl.GUID, "message": slot.FailMessage})
 				// A content failure fails again on every re-send, so the
 				// #2710 cooldown alone would re-grab it each sweep (#3024).
-				if sabnzbd.IsContentFailure(slot.FailMessage) {
+				// Any other one is counted per release (#4272).
+				content := sabnzbd.IsContentFailure(slot.FailMessage)
+				var class releasefail.Class
+				if !content {
+					class = sabnzbdFailureClass(slot.FailMessage)
+				}
+				s.recordUsenetFailure(ctx, client, dl, slot.FailMessage, class)
+				if content {
 					s.blocklistRejectedRelease(ctx, dl, models.BlocklistScopeRelease, "downloadFailed: "+slot.FailMessage)
 				}
 				s.notify(ctx, notifierEventDownloadFailed, map[string]interface{}{
@@ -188,10 +194,15 @@ func (s *Scanner) checkNZBGetDownloads(ctx context.Context, client *models.Downl
 				msg := fmt.Sprintf("NZBGet reported status: %s", item.Status)
 				slog.Warn("download failed", "title", dl.Title, "status", item.Status)
 				s.setDownloadError(ctx, dl.ID, msg)
-				s.createHistoryEvent(ctx, models.HistoryEventDownloadFailed, dl.Title, dl.BookID, dl.OwnerUserID, map[string]string{"guid": dl.GUID, "message": msg})
 				// See the SABnzbd branch. For the statuses NZBGet also uses for
 				// its own faults, the job log is read first (#3024).
-				if nzbget.IsContentFailure(item.Status) {
+				content := nzbget.IsContentFailure(item.Status)
+				var class releasefail.Class
+				if !content {
+					class = nzbgetFailureClass(item.Status)
+				}
+				s.recordUsenetFailure(ctx, client, dl, msg, class)
+				if content {
 					s.handleNZBGetContentFailure(ctx, client, ng, dl, item)
 				}
 				s.notify(ctx, notifierEventDownloadFailed, map[string]interface{}{
