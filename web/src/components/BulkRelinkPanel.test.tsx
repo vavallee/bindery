@@ -25,8 +25,8 @@ const status: BulkRelinkStatus = {
   ],
 }
 
-const renderPanel = (onChanged = vi.fn()) => render(
-  <MemoryRouter><BulkRelinkPanel runKey={0} onChanged={onChanged} /></MemoryRouter>,
+const renderPanel = (onChanged = vi.fn(), onProviders = vi.fn()) => render(
+  <MemoryRouter><BulkRelinkPanel runKey={0} onChanged={onChanged} onProviders={onProviders} /></MemoryRouter>,
 )
 
 describe('BulkRelinkPanel', () => {
@@ -63,6 +63,27 @@ describe('BulkRelinkPanel', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'common.cancel' }))
     expect(api.cancelBulkRelink).toHaveBeenCalled()
     expect(screen.queryByRole('button', { name: 'bulkRelink.linkLabel' })).toBeNull()
+  })
+
+  it('links out to every record, linked ones included, and says when more exist', async () => {
+    const onProviders = vi.fn()
+    vi.mocked(api.bulkRelinkStatus).mockResolvedValue({
+      ...status,
+      providers: ['openlibrary', 'hardcover'],
+      review: [{ ...status.review[0], moreCandidates: true }],
+    })
+    renderPanel(vi.fn(), onProviders)
+    expect(await screen.findByText('bulkRelink.moreCandidates')).toBeInTheDocument()
+    const hrefs = screen.getAllByRole('link', { name: 'authorMetadataLink.verify', hidden: true }).map(a => a.getAttribute('href'))
+    expect(hrefs).toEqual(['https://hardcover.app/authors/auto', 'https://hardcover.app/authors/unsure'])
+    expect(onProviders).toHaveBeenLastCalledWith(['openlibrary', 'hardcover'])
+  })
+
+  it('lets an admin cancel another run', async () => {
+    vi.mocked(api.bulkRelinkStatus).mockResolvedValue({ ...status, status: 'idle', otherRunning: true })
+    renderPanel()
+    fireEvent.click(await screen.findByRole('button', { name: 'bulkRelink.cancelOther' }))
+    expect(api.cancelBulkRelink).toHaveBeenCalledWith(true)
   })
 
   it('renders nothing before any run', async () => {

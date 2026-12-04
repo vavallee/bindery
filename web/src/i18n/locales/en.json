@@ -3018,8 +3018,8 @@
   },
   "bulkRelink": {
     "action": "Change metadata provider",
-    "confirm_one": "Look up {{count}} author on {{provider}}? An author with no provider link yet and exactly one match by name is linked straight away. Everything else is listed for you to check, and is not changed until you pick a record.",
-    "confirm_other": "Look up {{count}} authors on {{provider}}? Authors with no provider link yet and exactly one match by name are linked straight away. Everything else is listed for you to check, and is not changed until you pick a record.",
+    "confirm_one": "Look up {{count}} author on {{provider}}? An author with no provider link yet is linked straight away only on OpenLibrary or Hardcover, with exactly one match by name. Hand typed authors, authors already linked to a provider and everything uncertain are listed for you to check, and are not changed until you pick a record. A later catalogue refresh reads the new provider and can add differently titled duplicates, which automatic grabbing could then download.",
+    "confirm_other": "Look up {{count}} authors on {{provider}}? An author with no provider link yet is linked straight away only on OpenLibrary or Hardcover, with exactly one match by name. Hand typed authors, authors already linked to a provider and everything uncertain are listed for you to check, and are not changed until you pick a record. A later catalogue refresh reads the new provider and can add differently titled duplicates, which automatic grabbing could then download.",
     "title": "Metadata provider change: {{provider}}",
     "status": {
       "running": "Checked {{done}} of {{total}}.",
@@ -3044,7 +3044,10 @@
       "conflict": "Another author in your library already uses this record or name.",
       "error": "Could not be checked. Run it again for this author."
     },
-    "linkLabel": "Link {{name}} to {{id}}"
+    "linkLabel": "Link {{name}} to {{id}}",
+    "moreCandidates": "More records exist than are listed. Open the author to search them all.",
+    "otherRunning": "Another user's metadata provider change is running.",
+    "cancelOther": "Cancel their run"
   },
   "authorMetadataLink": {
     "actionLink": "Link metadata",

@@ -10,6 +10,8 @@ interface Props {
   runKey: number
   // An author's metadata changed: the list behind the panel is stale.
   onChanged: () => void
+  // The providers an author can be moved to, as the server reports them.
+  onProviders?: (providers: string[]) => void
 }
 
 /**
@@ -17,7 +19,7 @@ interface Props {
  * Nothing the server was unsure of has been changed: each of those authors
  * waits here until the person picks its record.
  */
-export default function BulkRelinkPanel({ runKey, onChanged }: Props) {
+export default function BulkRelinkPanel({ runKey, onChanged, onProviders }: Props) {
   const { t } = useTranslation()
   const [status, setStatus] = useState<BulkRelinkStatus | null>(null)
   const [linking, setLinking] = useState<number | null>(null)
@@ -25,14 +27,22 @@ export default function BulkRelinkPanel({ runKey, onChanged }: Props) {
 
   const load = useCallback(() => api.bulkRelinkStatus().then(setStatus).catch(() => { /* try again on the next poll */ }), [])
 
+  const providers = status?.providers?.join(',') ?? ''
+  useEffect(() => {
+    onProviders?.(providers ? providers.split(',') : [])
+  // onProviders is a state setter; only a changed list matters.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [providers])
+
   useEffect(() => { setErrors({}); void load() }, [load, runKey])
 
   const running = status?.status === 'running'
+  const otherRunning = status?.otherRunning === true
   useEffect(() => {
-    if (!running) return
+    if (!running && !otherRunning) return
     const id = setInterval(() => void load(), 2000)
     return () => clearInterval(id)
-  }, [running, load])
+  }, [running, otherRunning, load])
 
   const linkedCount = status?.linked.length ?? 0
   useEffect(() => {
@@ -41,7 +51,19 @@ export default function BulkRelinkPanel({ runKey, onChanged }: Props) {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [running, linkedCount])
 
-  if (!status || status.status === 'idle') return null
+  const cancel = (other: boolean) =>
+    api.cancelBulkRelink(other).then(load).catch(err => alert(err instanceof Error ? err.message : String(err)))
+
+  const otherNotice = otherRunning && (
+    <div className="mb-4 flex flex-wrap items-center gap-3 px-3 py-2 rounded-md text-sm bg-warning-subtle border border-warning-border text-warning-strong">
+      <span className="flex-1">{t('bulkRelink.otherRunning')}</span>
+      <button type="button" onClick={() => void cancel(true)} className={`${btn.secondary} ${btnSize.sm}`}>
+        {t('bulkRelink.cancelOther')}
+      </button>
+    </div>
+  )
+
+  if (!status || status.status === 'idle') return otherNotice || null
   const provider = providerDisplayName(status.provider)
 
   const link = async (item: BulkRelinkReview, candidate: BulkRelinkReview['candidates'][number]) => {
@@ -58,9 +80,16 @@ export default function BulkRelinkPanel({ runKey, onChanged }: Props) {
     }
   }
 
-  const dismiss = () => api.cancelBulkRelink().then(load).catch(err => alert(err instanceof Error ? err.message : String(err)))
+  const verifyLink = (foreignId: string) => {
+    const source = metadataSourceLink(foreignId, 'author')
+    return source && (
+      <a href={source.url} target="_blank" rel="noreferrer" className="underline">{t('authorMetadataLink.verify', { source: source.label })}</a>
+    )
+  }
 
   return (
+    <>
+    {otherNotice}
     <section aria-label={t('bulkRelink.title', { provider })} className="mb-4 rounded-md border border-slate-300 dark:border-zinc-700 bg-slate-100 dark:bg-zinc-900 text-sm">
       <div className="flex flex-wrap items-center gap-3 px-3 py-2">
         <div className="flex-1 min-w-0">
@@ -71,7 +100,7 @@ export default function BulkRelinkPanel({ runKey, onChanged }: Props) {
           </p>
           {status.stopReason && <p className="text-danger-strong">{t(`bulkRelink.stop.${status.stopReason}`)}</p>}
         </div>
-        <button type="button" onClick={dismiss} className={`${btn.secondary} ${btnSize.sm}`}>
+        <button type="button" onClick={() => void cancel(false)} className={`${btn.secondary} ${btnSize.sm}`}>
           {running ? t('common.cancel') : t('common.dismiss')}
         </button>
       </div>
@@ -82,7 +111,8 @@ export default function BulkRelinkPanel({ runKey, onChanged }: Props) {
           <ul className="mt-1 space-y-1">
             {status.linked.map(item => (
               <li key={item.authorId}>
-                <Link to={`/author/${item.authorId}`} className="underline">{item.authorName}</Link> {item.foreignAuthorId}
+                <Link to={`/author/${item.authorId}`} className="underline">{item.authorName}</Link> {item.foreignAuthorId}{' '}
+                {verifyLink(item.foreignAuthorId)}
               </li>
             ))}
           </ul>
@@ -99,17 +129,13 @@ export default function BulkRelinkPanel({ runKey, onChanged }: Props) {
                 <Link to={`/author/${item.canonicalAuthorId}`} className="ml-2 underline">{t('authorMetadataLink.openExisting')}</Link>
               )}
               <ul className="mt-1 space-y-1">
-                {item.candidates.map(candidate => {
-                  const source = metadataSourceLink(candidate.foreignAuthorId, 'author')
-                  return (
+                {item.candidates.map(candidate => (
                     <li key={candidate.foreignAuthorId} className="flex flex-wrap items-center gap-2">
                       <span>{candidate.authorName}</span>
                       <span className="text-slate-500 dark:text-zinc-500">
                         {[candidate.disambiguation, candidate.bookCount ? t('authorMetadataLink.books', { count: candidate.bookCount }) : '', candidate.foreignAuthorId].filter(Boolean).join(' · ')}
                       </span>
-                      {source && (
-                        <a href={source.url} target="_blank" rel="noreferrer" className="underline">{t('authorMetadataLink.verify', { source: source.label })}</a>
-                      )}
+                      {verifyLink(candidate.foreignAuthorId)}
                       {item.reason !== 'conflict' && !running && (
                         <button
                           type="button"
@@ -122,14 +148,15 @@ export default function BulkRelinkPanel({ runKey, onChanged }: Props) {
                         </button>
                       )}
                     </li>
-                  )
-                })}
+                ))}
               </ul>
+              {item.moreCandidates && <p className="mt-1 text-slate-500 dark:text-zinc-500">{t('bulkRelink.moreCandidates')}</p>}
               {errors[item.authorId] && <p role="alert" className="mt-1 text-danger-strong">{errors[item.authorId]}</p>}
             </li>
           ))}
         </ul>
       )}
     </section>
+    </>
   )
 }

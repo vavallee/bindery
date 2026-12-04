@@ -407,8 +407,10 @@ export const authorsApi = {
   startBulkRelink: (ids: number[], provider: string) =>
     request<void>('/author/bulk-relink', { method: 'POST', body: JSON.stringify({ ids, provider }) }),
   bulkRelinkStatus: () => request<BulkRelinkStatus>('/author/bulk-relink'),
-  // Stops a running job, or dismisses a finished one.
-  cancelBulkRelink: () => request<void>('/author/bulk-relink', { method: 'DELETE' }),
+  // Stops a running job, or dismisses a finished one. other (admins) stops
+  // another user's run instead.
+  cancelBulkRelink: (other = false) =>
+    request<void>(`/author/bulk-relink${other ? '?other=true' : ''}`, { method: 'DELETE' }),
   listAuthorAliases: (id: number) => request<AuthorAlias[]>(`/author/${id}/aliases`),
   deleteAuthorAlias: (authorId: number, aliasId: number) =>
     request<void>(`/author/${authorId}/aliases/${aliasId}`, { method: 'DELETE' }),
@@ -455,6 +457,7 @@ export interface BulkRelinkReview {
   reason: 'confirm' | 'ambiguous' | 'no_exact_match' | 'no_match' | 'conflict' | 'error'
   canonicalAuthorId?: number
   candidates: { foreignAuthorId: string; authorName: string; disambiguation?: string; bookCount?: number }[]
+  moreCandidates?: boolean
 }
 
 export interface BulkRelinkStatus {
@@ -467,4 +470,8 @@ export interface BulkRelinkStatus {
   stopReason?: string
   linked: { authorId: number; authorName: string; foreignAuthorId: string }[]
   review: BulkRelinkReview[]
+  // Providers set up on this install.
+  providers?: string[]
+  // An admin only: another user's run is active.
+  otherRunning?: boolean
 }
