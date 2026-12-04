@@ -718,8 +718,7 @@ interactive search. The payload says which search it is (#2154):
   automatic one.
 * `outcome`: an automatic search's result, in the same words as the
   `book search finished` log line (`grabbed`, `no results`,
-  `nothing approved` and so on). A search skipped because every format
-  the book needs already has a download in flight says `download in flight`.
+  `nothing approved` and so on).
 
 Check `bookId` and `startedAt` before reading the rest: an automatic search
 that ran after yours will replace it as the newest. 404 means nothing has run

@@ -106,3 +106,14 @@ func TestFormatsNotInFlight(t *testing.T) {
 		})
 	}
 }
+
+// A handed off ebook whose title names no format must not stop the audiobook
+// of a dual format book from being searched.
+func TestDownloadMediaType_UsesTheGrabStamp(t *testing.T) {
+	for _, mediaType := range []string{models.MediaTypeEbook, models.MediaTypeAudiobook} {
+		got := downloadMediaType(&models.Download{Title: "Regrab Author - Regrab Book", MediaType: mediaType})
+		if got != mediaType {
+			t.Errorf("downloadMediaType with stamp %q = %q", mediaType, got)
+		}
+	}
+}

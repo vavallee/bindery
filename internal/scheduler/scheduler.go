@@ -2337,6 +2337,12 @@ func downloadMediaType(dl *models.Download) string {
 	if dl == nil {
 		return ""
 	}
+	// The grab's own stamp (#1964) outranks anything read from the title. A
+	// title with no format token would otherwise block both formats of a dual
+	// format book.
+	if dl.MediaType == models.MediaTypeEbook || dl.MediaType == models.MediaTypeAudiobook {
+		return dl.MediaType
+	}
 	var audiobook, ebook bool
 	mark := func(mediaType string) {
 		switch mediaType {
