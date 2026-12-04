@@ -2467,6 +2467,14 @@ describe('BookDetailPage automatic search (#2668)', () => {
       expect(await screen.findByText(started())).toBeInTheDocument()
     })
 
+    it('says a download is already in flight when the run skipped every format', async () => {
+      queue({ outcome: 'download in flight', indexers: 1 })
+      await click()
+      expect(await screen.findByText(translate('bookDetail.autoSearchInFlight'))).toBeInTheDocument()
+      expect(screen.queryByText(started())).toBeNull()
+      expect(api.listIndexers).not.toHaveBeenCalled()
+    })
+
     it('keeps the started wording for a skipped run, without asking for indexers', async () => {
       queue({ outcome: 'unmonitored author' })
       vi.mocked(api.listIndexers).mockResolvedValue([])

@@ -747,7 +747,7 @@ poll by id (#3133). These calls start a search and return its run id:
 |-------|---------|
 | `id`, `bookId`, `origin` | the run, the book searched for, and what started it (`bulk`, `book`, `add`) |
 | `state` | `queued` (accepted, a bulk search paces its books), `running`, or `finished` |
-| `outcome` | once finished, the same words as the `book search finished` log line: `grabbed`, `no results`, `nothing approved`, `send to downloader failed` and so on. A run that never searched says `auto-grab disabled`, `unmonitored author` or `not searched` |
+| `outcome` | once finished, the same words as the `book search finished` log line: `grabbed`, `no results`, `nothing approved`, `send to downloader failed` and so on. A run that never searched says `auto-grab disabled`, `unmonitored author`, `not searched` or `download in flight` (every format the book needs already has a download in flight) |
 | `indexers`, `rawResults`, `afterFilters`, `approved`, `elapsedMs` | the log line's counts. A book searched in two formats is one run, and the counts add up |
 | `grabbed` | the release that was sent to a download client: `title`, `indexer`, `protocol`, `mediaType`, `size`. No URL |
 | `startedAt`, `finishedAt` | timestamps; `finishedAt` is absent until finished |
