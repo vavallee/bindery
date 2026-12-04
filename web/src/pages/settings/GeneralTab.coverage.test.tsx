@@ -87,12 +87,21 @@ describe('GeneralTab external import mode', () => {
 
     const input = await screen.findByPlaceholderText('/cwa-book-ingest')
     await waitFor(() => expect(input).toHaveValue('/ingest'))
-    // Commits on blur; a rejected path is explained inline and the saved path comes back.
+    // Commits on blur; a rejected path is explained inline and stays in the box.
     fireEvent.change(input, { target: { value: '/readonly' } })
     fireEvent.blur(input)
     await waitFor(() => expect(m.setSetting).toHaveBeenCalledWith('import.drop_folder', '/readonly'))
     expect(await screen.findByText('drop folder is not writable')).toBeInTheDocument()
-    await waitFor(() => expect(input).toHaveValue('/ingest'))
+    expect(input).toHaveValue('/readonly')
+
+    // Escape brings the saved path back and drops the explanation.
+    fireEvent.keyDown(input, { key: 'Escape' })
+    expect(input).toHaveValue('/ingest')
+    expect(screen.queryByText('drop folder is not writable')).not.toBeInTheDocument()
+    fireEvent.change(input, { target: { value: '/readonly' } })
+    m.setSetting.mockRejectedValueOnce(new Error('drop folder is not writable'))
+    fireEvent.blur(input)
+    expect(await screen.findByText('drop folder is not writable')).toBeInTheDocument()
 
     // Editing clears the error.
     fireEvent.change(input, { target: { value: '/ingest2' } })

@@ -592,7 +592,7 @@ GET    /api/v1/search/author?term=…               metadata author search
 GET    /api/v1/search/book?term=…                 metadata book search; a bare array. `&withOutcome=1` answers {"results":[..],"providers":{..}}
                                                   instead, where `providers` holds the provider keys that `answered`, `failed` or were
                                                   `skipped` (not configured, e.g. Hardcover without a token), and `failedReasons` maps
-                                                  each failed key to `timeout`, `rate_limited`, `token_rejected` or `error` (#4212)
+                                                  each failed key to `timeout`, `rate_limited`, `token_rejected` (a refused API token, or a Google Books API key that is invalid, expired or restricted) or `error` (#4212)
 GET    /api/v1/search/library?q=…                 your own catalogue: `{authors, books, series}`, up to `limit` rows per group (default 5, max 10), owner scoped like the list endpoints; 400 on an empty `q`
 GET    /api/v1/book/lookup?isbn=… | ?asin=… | ?hardcover=…
                                                   single-book lookup by identifier. `hardcover` takes a Hardcover book slug (the last
@@ -697,8 +697,9 @@ POST   /api/v1/prowlarr/{id}/sync                 import indexers from Prowlarr 
                                                   shortened "error" when Prowlarr fails
 
 GET    /api/v1/rootfolder                         list library roots
-POST   /api/v1/rootfolder                         add a new root (admin); 400 says whether the path is
-                                                  missing, unreadable or under a file
+POST   /api/v1/rootfolder                         add a new root (admin); the path must be absolute,
+                                                  and 400 says whether it is relative, missing,
+                                                  unreadable or under a file
 DELETE /api/v1/rootfolder/{id}                    remove (admin)
 ```
 
@@ -1308,7 +1309,7 @@ POST   /api/v1/backup                             snapshot the SQLite database (
 GET    /api/v1/backup                             list stored backups (admin)
 DELETE /api/v1/backup/{filename}                  delete one backup (admin)
 POST   /api/v1/backup/{filename}/restore          stage a backup for the next restart (admin, X-Confirm-Restore: true)
-GET    /api/v1/system/status                      version, commit, build date, newest published release, image cache size (`imageCacheBytes`) and its ceiling (`imageCacheMaxBytes`, both in bytes as counted on disk; the cache is full when they are close), Hardcover feature state; `hardcoverPausedUntil` while the daily quota holds, `hardcoverTokenRejected` while Hardcover has refused the saved token; `features` lists optional API behaviour an integration can detect (`requestsForUser`)
+GET    /api/v1/system/status                      version, commit, build date, newest published release, image cache size (`imageCacheBytes`) and its ceiling (`imageCacheMaxBytes`, both in bytes as counted on disk; the cache is full when they are close), Hardcover feature state; `googleBooksKeyConfigured` and `calibrePluginKeyConfigured` (never the keys); `hardcoverPausedUntil` while the daily quota holds, `hardcoverTokenRejected` while Hardcover has refused the saved token; `features` lists optional API behaviour an integration can detect (`requestsForUser`)
 GET    /api/v1/system/setup-state                 first run checklist state (indexer, client, author, grab, import, complete); admins also get `blocked`, `blockedArea`, `blockedReason` and `hasLibraryFolder` (a root folder exists, or BINDERY_LIBRARY_DIR is writable; left out while the storage probe has no answer)
 POST   /api/v1/library/scan                       start a library scan in the background (admin; 202; {"queued": true} when one is already running)
 GET    /api/v1/library/duplicate-candidates      read-only duplicate title groups across every author, paginated (#2999)
@@ -1653,7 +1654,7 @@ or ntfy message-templating headers (`X-Title`, `X-Message`) instead.
 ### Calibre
 
 ```
-POST   /api/v1/calibre/test                       probe calibredb or the Bindery Bridge plugin (admin)
+POST   /api/v1/calibre/test                       probe calibredb or the Bindery Bridge plugin (admin); optional {"pluginUrl": "...", "apiKey": "..."} tries a plugin URL or key without storing it. The saved key is only sent to the saved URL: a different URL gets the key in the request or none, and the response then carries "savedKeyWithheld": "true"
 POST   /api/v1/calibre/import                     start a library import from Calibre (admin)
 GET    /api/v1/calibre/import/status              library import progress (admin)
 POST   /api/v1/calibre/sync                       Push all: queue every eligible book for delivery (admin, plugin mode)
@@ -2008,6 +2009,13 @@ before it answers, so the next lookup already uses the new set, with no restart
 rebuilt; the previous providers stay in use and the new value applies at the
 next restart. Every other key answers without the field.
 
+A secret cannot be removed with `DELETE` (it answers `403`). To remove a
+writable one, `PUT` an empty value. A `hardcover.api_token` that is not blank
+but holds no token (`Bearer` on its own, a pair of quotes) is refused with
+`400`, here and by `POST /api/v1/hardcover/test`. An empty `googlebooks.apiKey` also removes
+the older `google_books_api_key` row, which is otherwise still read when the
+newer key was never stored.
+
 Other keys the Settings screens manage, with their defaults (the descriptors
 say the rest):
 
@@ -2016,8 +2024,8 @@ say the rest):
 | `autoGrab.enabled` | `true` | Grab the best matching release automatically when a search finds one. `false` leaves every decision to you. |
 | `default.media_type_strict` | `false` | Narrow or skip catalogue books that do not match `default.media_type`, instead of keeping rows that can never be grabbed. |
 | `search.preferredLanguage` | empty | Preferred release language, used to rank search results and for the recommendation taste profile. |
-| `log.retention_days` | `14` | Days of log entries the daily trim keeps. `BINDERY_LOG_RETENTION_DAYS` is the environment equivalent. |
-| `prowlarr.search_timeout_seconds` | `60` | HTTP timeout for Prowlarr searches and syncs. |
+| `log.retention_days` | `14` | Days of log entries the daily trim keeps, 1 to 365. `BINDERY_LOG_RETENTION_DAYS` is the environment equivalent. |
+| `prowlarr.search_timeout_seconds` | `60` | HTTP timeout for Prowlarr searches and syncs, 1 to 3600. |
 | `import.audiobook.flatten_multi_disc` | `false` | Flatten a multi disc audiobook download into one Part sequence on import. Only runs in copy or hardlink mode. |
 | `hardcover.enhanced_series_enabled` | `false` | Use the enhanced Hardcover series API. Also needs a stored token and the enhanced Hardcover build flag (`BINDERY_ENHANCED_HARDCOVER_API`, on by default). |
 | `calibre.library_path` | empty | Calibre library directory as the Bindery container sees it. Must exist. |
@@ -2035,6 +2043,16 @@ Before this, an unrecognised key was stored and then read by nothing, so a typo
 such as `serch.interval` saved, reported success and silently did nothing
 forever. Reads and deletes are unchanged, so a row written by a different build
 is still listed and can still be removed.
+
+**`PUT` also refuses a value that cannot work**, with `400` and the reason. An
+`int` key takes a whole number inside the descriptor's `min` and `max`, or an
+empty string for the default. A path key (`cwa.ingest_path`,
+`import.drop_folder`, `import.audiobook.drop_folder`, `import.source_folders`,
+`calibre.library_path`, `calibre.binary_path`) takes an absolute path, in the
+form of the system Bindery runs on, or an empty string to clear it. On Windows
+that means a drive letter or a UNC share: a rooted path without one, such as
+`/books`, is refused, here and by `POST /rootfolder`. Only writes
+are checked: a value stored by an earlier version is still returned and read.
 
 `GET /api/v1/settings/descriptors` is the list of keys that will be accepted. It
 carries no stored values, only the shape of each key:
@@ -2297,7 +2315,7 @@ POST   /api/v1/recommendations/refresh            rebuild them
 POST   /api/v1/recommendations/{id}/add           add the author and book, mark it wanted and search
 POST   /api/v1/recommendations/{id}/dismiss       dismiss one; DELETE /recommendations/dismissals clears them all
 GET    /api/v1/recommendations/exclude-author     excluded authors; POST adds one, DELETE /recommendations/exclude-author/{name} removes it
-POST   /api/v1/hardcover/test                     probe the saved Hardcover token (admin)
+POST   /api/v1/hardcover/test                     probe the saved Hardcover token, or the one in an optional {"token": "..."} body without storing it (admin)
 GET    /api/v1/abs/config                         Audiobookshelf connection (admin); PUT saves it
 POST   /api/v1/abs/test                           probe the connection (admin)
 POST   /api/v1/abs/libraries                      list its libraries (admin)

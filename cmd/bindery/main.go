@@ -665,6 +665,10 @@ func main() {
 		}
 	}
 
+	// Retry providers whose discovery failed (an IdP unreachable while we were
+	// starting, say) so they recover without a restart.
+	oidcMgr.Start(appCtx)
+
 	// API handlers
 	authHandler := api.NewAuthHandler(userRepo, settingsRepo, loginLimiter).
 		WithSessionRevocations(sessionRevocations).
@@ -983,6 +987,8 @@ func main() {
 				HardcoverTokenConfigured        bool   `json:"hardcoverTokenConfigured"`
 				HardcoverPausedUntil            string `json:"hardcoverPausedUntil,omitempty"`
 				HardcoverTokenRejected          bool   `json:"hardcoverTokenRejected,omitempty"`
+				GoogleBooksKeyConfigured        bool   `json:"googleBooksKeyConfigured"`
+				CalibrePluginKeyConfigured      bool   `json:"calibrePluginKeyConfigured"`
 				EnhancedHardcoverDisabledReason string `json:"enhancedHardcoverDisabledReason,omitempty"`
 				// Features is optional API behaviour integrations detect
 				// before relying on it (requestsForUser: #3337).
@@ -998,6 +1004,8 @@ func main() {
 				HardcoverTokenConfigured:        hardcoverState.HardcoverTokenConfigured,
 				HardcoverPausedUntil:            pausedUntil,
 				HardcoverTokenRejected:          tokenRejected,
+				GoogleBooksKeyConfigured:        googleBooksKeyConfigured(r.Context(), settingsRepo),
+				CalibrePluginKeyConfigured:      calibrePluginKeyConfigured(r.Context(), settingsRepo),
 				EnhancedHardcoverDisabledReason: hardcoverState.EnhancedHardcoverDisabledReason,
 				Features:                        api.CurrentSystemFeatures(),
 			})
@@ -1497,6 +1505,22 @@ func main() {
 func injectBaseHTML(raw, urlBase string) string {
 	injection := fmt.Sprintf(`<base href="%s/"><script src="%s/__bindery_base.js"></script>`, urlBase, urlBase)
 	return strings.Replace(raw, "<head>", "<head>"+injection, 1)
+}
+
+// googleBooksKeyConfigured is what /system/status says about the key, which is
+// never returned itself.
+func googleBooksKeyConfigured(ctx context.Context, settings *db.SettingsRepo) bool {
+	return googleBooksAPIKey(ctx, settings) != ""
+}
+
+// calibrePluginKeyConfigured says whether a Calibre Bridge key is saved, so the
+// settings form only warns about removing one that exists. Never the key.
+func calibrePluginKeyConfigured(ctx context.Context, settings *db.SettingsRepo) bool {
+	if settings == nil {
+		return false
+	}
+	s, _ := settings.Get(ctx, api.SettingCalibrePluginAPIKey)
+	return s != nil && strings.TrimSpace(s.Value) != ""
 }
 
 func googleBooksAPIKey(ctx context.Context, settings *db.SettingsRepo) string {

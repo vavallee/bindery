@@ -201,7 +201,7 @@ describe('LogsTab retention and telemetry', () => {
     fireEvent.keyDown(input, { key: 'Enter' })
     await waitFor(() => expect(api.setSetting).toHaveBeenCalledWith('log.retention_days', '45'))
     await waitFor(() => expect(screen.getByTestId('commit-status').textContent).toMatch(/not saved/i))
-    expect(input).toHaveValue(21)
+    expect(input).toHaveValue(45)
     err.mockRestore()
   })
 
