@@ -810,6 +810,10 @@ func (s *Scanner) scanLibrary(ctx context.Context) {
 		// fileTags keeps the tags as read, for library adoption's evidence of
 		// which author and book a unit's files name (#2942).
 		var fileTags AudioTags
+		// tagOnlyASIN: the ASIN came from the tags and the name does not say it,
+		// so the folder layout may overrule it below.
+		tagOnlyASIN := false
+		nameASINBefore := parsed.ASIN
 		if IsAudioTagFile(path) {
 			if tags, err := ReadAudioTags(path); err != nil {
 				slog.Warn("library scan: tag read failed, falling back to filename",
@@ -846,6 +850,7 @@ func (s *Scanner) scanLibrary(ctx context.Context) {
 				}
 				if tags.ASIN != "" && !nameOutranksTag(tags.ASIN, parsed.ASIN) {
 					parsed.ASIN = tags.ASIN
+					tagOnlyASIN = tags.ASIN != nameASINBefore
 				}
 			}
 		}
@@ -870,6 +875,14 @@ func (s *Scanner) scanLibrary(ctx context.Context) {
 				b := sb.book
 				if reconciledBooks[bookFormatClaim{b.ID, detectedFmt}] {
 					claimBlocked = true
+					continue
+				}
+				// A tag can be wrong, or left over from a template. One that the
+				// folders contradict is a hint only: the title tiers go on, and
+				// they may well still choose this book (#4200).
+				if tagOnlyASIN && libraryTagASINContradicted(b, authorNames[b.AuthorID], layoutTitle, layoutAuthor, authorMap) {
+					slog.Debug("library scan: ASIN tag contradicted by the folders; using the title tiers",
+						"asin", parsed.ASIN, "path", path, "book", b.Title, "folderTitle", layoutTitle, "folderAuthor", layoutAuthor)
 					continue
 				}
 				// File must live under the candidate book's effective library root.

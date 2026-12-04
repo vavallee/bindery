@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/vavallee/bindery/internal/models"
@@ -55,15 +56,58 @@ func nameOutranksTag(tagged, named string) bool {
 // tagASINContradicted reports that the book a tag ASIN points at is not what
 // the unit's title and author say it is. Either side of a backwards filename
 // ("Author - Title") is accepted.
+//
+// The titles must be one work's, not merely overlap: titleMatch calls "Dune" a
+// match for "Children of Dune", which is the very mix up a wrong tag makes. A
+// false alarm only costs a click, since the book is still offered.
 func tagASINContradicted(b models.Book, title, author string, authorNames map[int64]string) bool {
 	name := authorNames[b.AuthorID]
-	if title != "" && titleMatch(b.Title, author) && confidentAuthorMatch(title, name) {
+	if title != "" && author != "" && sameMainTitle(b.Title, author) && confidentAuthorMatch(title, name) {
 		return false
 	}
-	if title != "" && (!titleMatch(b.Title, title) || titlesNameDifferentWorks(b.Title, title)) {
+	if title != "" && !sameMainTitle(b.Title, title) {
 		return true
 	}
 	return author != "" && !lookupAuthorMatch(author, name)
+}
+
+// sameMainTitle reports that two titles name one work: the same significant
+// words once the bracketed notes and any subtitle after a colon are set aside.
+func sameMainTitle(a, b string) bool {
+	ta, tb := mainTitleTokens(a), mainTitleTokens(b)
+	if len(ta) == 0 || len(tb) == 0 {
+		return normalizeTitle(a) == normalizeTitle(b)
+	}
+	slices.Sort(ta)
+	slices.Sort(tb)
+	return slices.Equal(slices.Compact(ta), slices.Compact(tb))
+}
+
+func mainTitleTokens(s string) []string {
+	s = withoutAnnotations(s)
+	if i := strings.Index(s, ":"); i > 0 {
+		s = s[:i]
+	}
+	return titleSigTokens(s)
+}
+
+// libraryTagASINContradicted is tagASINContradicted for the library scan, where
+// the evidence is the book folder's title and an author folder the catalogue
+// knows. The file's own name is not used: "part1.mp3" says nothing, and the
+// tags are the very thing being checked. A disc or volume folder is no title.
+func libraryTagASINContradicted(b *models.Book, bookAuthor, layoutTitle, layoutAuthor string, authors map[int64]*models.Author) bool {
+	if layoutTitle != "" && !IsDiscFolderName(layoutTitle) && !sameMainTitle(b.Title, layoutTitle) {
+		return true
+	}
+	if layoutAuthor == "" || lookupAuthorMatch(layoutAuthor, bookAuthor) {
+		return false
+	}
+	for _, a := range authors {
+		if confidentAuthorMatch(layoutAuthor, a.Name) {
+			return true // an author the catalogue knows, and not this book's
+		}
+	}
+	return false
 }
 
 // unconfirmed turns res into a choice for the person, offering b first and

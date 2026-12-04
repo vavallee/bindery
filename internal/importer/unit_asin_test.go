@@ -2,11 +2,13 @@ package importer
 
 import (
 	"bytes"
+	"context"
 	"os"
 	"path/filepath"
 	"slices"
 	"testing"
 
+	"github.com/vavallee/bindery/internal/db"
 	"github.com/vavallee/bindery/internal/models"
 )
 
@@ -18,6 +20,16 @@ func writeTagged(t *testing.T, path, asin string) {
 	if err := os.WriteFile(path, buildID3v23("Chapter", "Carrie Summers", asin), 0o600); err != nil {
 		t.Fatal(err)
 	}
+}
+
+// seedSibling adds a book by the same author as b, with the given ASIN.
+func seedSibling(t *testing.T, books *db.BookRepo, ctx context.Context, b *models.Book, title, asin string) *models.Book {
+	t.Helper()
+	sib := &models.Book{AuthorID: b.AuthorID, Title: title, ForeignID: "lb-" + title, ASIN: asin, Status: "wanted"}
+	if err := books.Create(ctx, sib); err != nil {
+		t.Fatal(err)
+	}
+	return sib
 }
 
 func TestIsASINNumeric(t *testing.T) {
@@ -207,16 +219,82 @@ func TestLookupBatchLayout_UnprovenTagASIN(t *testing.T) {
 	wantConfident(lookup(file("Carrie Summers - Citadel of Smoke.mp3", "B07X7KKYSC"))[0])
 	wantConfident(lookup(file("Whatever [B07X7KKYSC].mp3", "B07X7KKYSC"))[0])
 
-	// Neither title contradicts on its own, but one ASIN cannot be both. The
-	// unit whose name states the ASIN stays matched.
+	// The titles differ only after a colon, so neither contradicts the book,
+	// but one ASIN cannot be both. The unit whose name states the ASIN stays
+	// matched.
 	res = lookup(
-		file("Citadel of Smoke.mp3", "B07X7KKYSC"),
-		file("Citadel of Smoke Rising.mp3", "B07X7KKYSC"),
+		file("Citadel of Smoke: Book One.mp3", "B07X7KKYSC"),
+		file("Citadel of Smoke: Book Two.mp3", "B07X7KKYSC"),
 		file("Third [B07X7KKYSC].mp3", "B07X7KKYSC"),
 	)
 	wantChoice(res[0], other.ID)
 	wantChoice(res[1], other.ID)
 	wantConfident(res[2])
+
+	// One unit alone, same author: only the title says it is another book.
+	// Overlapping titles are not one work.
+	herbert := seedSibling(t, books, ctx, dune, "Children of Dune", "B000000009")
+	res = lookup(file("Dune - Frank Herbert.mp3", "B000000009"))
+	wantChoice(res[0], herbert.ID, dune.ID)
+}
+
+func TestTagASINContradicted(t *testing.T) {
+	t.Parallel()
+	book := models.Book{Title: "Children of Dune", AuthorID: 1}
+	names := map[int64]string{1: "Frank Herbert"}
+	for name, tc := range map[string]struct {
+		title, author string
+		want          bool
+	}{
+		"same":                {"Children of Dune", "Frank Herbert", false},
+		"overlapping title":   {"Dune", "Frank Herbert", true},
+		"subtitle dropped":    {"Children of Dune: Book Three", "", false},
+		"annotation":          {"Children of Dune (Unabridged)", "", false},
+		"other author":        {"Children of Dune", "Mary Doria Russell", true},
+		"no evidence":         {"", "", false},
+		"backwards name":      {"Frank Herbert", "Children of Dune", false},
+		"title only":          {"Children of Dune", "", false},
+		"author only matches": {"", "Frank Herbert", false},
+	} {
+		if got := tagASINContradicted(book, tc.title, tc.author, names); got != tc.want {
+			t.Errorf("%s: contradicted = %v, want %v", name, got, tc.want)
+		}
+	}
+}
+
+// A tag that names another book than the folders do is a hint, not a match
+// (#4200). M4B tags are read since the fix above, which is what exposed this.
+func TestScanLibrary_TagASINContradictedByFolders(t *testing.T) {
+	libDir := t.TempDir()
+	p := filepath.Join(libDir, "Frank Herbert", "Dune", "Dune.m4b")
+	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(p, m4bASIN("B000000009"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	s, books, authors, ctx := scannerFixture(t, libDir)
+	dune := seedLayoutBook(t, books, authors, ctx, "Frank Herbert", "Dune")
+	children := seedSibling(t, books, ctx, dune, "Children of Dune", "B000000009")
+
+	s.ScanLibrary(ctx)
+
+	got, err := books.GetByID(ctx, children.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.AudiobookFilePath != "" {
+		t.Errorf("Children of Dune was given %q on the strength of a tag the folders contradict", got.AudiobookFilePath)
+	}
+	got, err = books.GetByID(ctx, dune.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// An audiobook is recorded as its folder.
+	if want := filepath.Dir(p); got.AudiobookFilePath != want {
+		t.Errorf("Dune AudiobookFilePath = %q, want %q", got.AudiobookFilePath, want)
+	}
 }
 
 func TestScanLibrary_NumericTagKeepsNameB0ASIN(t *testing.T) {
