@@ -327,20 +327,31 @@ Records the author was linked to previously are returned with
 (#2688). The field is omitted on every other candidate.
 
 `POST /api/v1/author/bulk-relink` takes
-`{ "ids": [1, 2], "provider": "hardcover" }` (`openlibrary`, `hardcover`, `dnb`,
-`nb` or `bnf`) and answers 202, or 409 while another such job runs. It asks only
-that provider, one author at a time. It links an author by itself only when the
-author has no real provider link yet (an Audiobookshelf or Calibre placeholder,
-not a hand typed author) and the provider has exactly one record with that name.
+`{ "ids": [1, 2], "provider": "hardcover" }` (`openlibrary`, `hardcover`, `nb` or
+`bnf`, and only if set up on this install; the `providers` field of the GET lists
+them) and answers 202, or 409 while another such job runs. It asks only that
+provider, one author at a time. It links an author by itself only when the author
+has no real provider link yet (an Audiobookshelf or Calibre placeholder, not a
+hand typed author), the provider is OpenLibrary or Hardcover, it has exactly one
+record with that name, and the search returned fewer than 20 records. DNB is not
+offered because it has no usable author ids.
 Every other author, including all those already linked to another provider, is
 left unchanged and listed under `review` with up to five candidates and a
 `reason` (`confirm`, `ambiguous`, `no_exact_match`, `no_match`, `conflict`,
-`error`); resolve each with the single `relink-upstream` call below. Authors
+`error`); resolve each with the single `relink-upstream` call below.
+`moreCandidates` is true when the provider has records the list leaves out. Authors
 already on the provider are counted as `skipped`. A rate limit, rejected token
 or unconfigured provider ends the job with `status: "failed"` and a
 `stopReason`. The job and its list are kept in memory, so a restart clears them.
+`DELETE` stops or dismisses your own job. Under tenancy an admin sees
+`otherRunning` while another user's job runs and can stop it with
+`DELETE /api/v1/author/bulk-relink?other=true`.
+
 A relink changes the author only: books, files and monitoring stay as they are,
-and no catalogue refresh is started.
+and no catalogue refresh is started. A later catalogue refresh reads the new
+provider and matches existing books by title. A book titled differently there can
+be added a second time if the author accepts new items, and automatic grabbing
+could then download it.
 
 `POST /api/v1/author/{id}/relink-upstream` may be called without a body for
 automatic upstream matching. Manual relink can send:
