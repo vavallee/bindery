@@ -1,4 +1,4 @@
-.PHONY: build dev test test-race test-web lint lint-go lint-web docker-push clean docker-build web-build web-dev help security helm-lint sbom smoke predeploy-smoke abs-contract check changelog licenses licenses-check go-version-check screenshots
+.PHONY: build dev test test-race test-web lint lint-go lint-web docker-push clean docker-build web-build web-dev help security helm-lint sbom smoke upgrade-test predeploy-smoke abs-contract check changelog licenses licenses-check go-version-check screenshots
 
 # Pinned so local regeneration and the CI drift check classify licenses
 # identically — a classifier bump would otherwise look like dependency drift.
@@ -113,6 +113,9 @@ helm-lint: ## Lint Helm chart + run helm-unittest cases
 
 smoke: build ## Boot the real binary and exercise the critical golden paths via HTTP
 	go test -count=1 -timeout=60s ./tests/smoke/...
+
+upgrade-test: ## Upgrade databases created by older releases to this commit (needs the tags and the module proxy)
+	go test -tags upgrade -count=1 -v -timeout=15m ./tests/upgrade/
 
 predeploy-smoke: ## Run pre-deploy smoke tests against a live instance (requires BINDERY_URL and BINDERY_API_KEY)
 	go test -v -count=1 -timeout=120s ./tests/predeploy/...
