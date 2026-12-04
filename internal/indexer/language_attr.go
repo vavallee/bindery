@@ -1,7 +1,9 @@
 package indexer
 
 import (
+	"slices"
 	"strings"
+	"unicode"
 
 	"github.com/vavallee/bindery/internal/indexer/newznab"
 	"github.com/vavallee/bindery/internal/models"
@@ -14,7 +16,9 @@ import (
 // ("eng", "GER"), a list in one value ("English, Japanese") or the attribute
 // repeated once per language (Prowlarr and Jackett), which the parser joins
 // with ", ". It describes the upload loosely, so it is only trusted to say no
-// when it names exactly one language Bindery knows.
+// when it names exactly one language Bindery knows, that language is not
+// English (which feeds stamp by default), and nothing in the release name
+// reads as a language the profile allows.
 
 // attrLanguageCode is the single language an attribute value names, or "" for
 // an empty, unknown, undetermined or multi language value. The vocabulary is
@@ -41,14 +45,24 @@ func filterNameLanguageCodes(title string) []string {
 	return append(append(releaseLanguageCodes(NormalizeRelease(title)), sceneLanguageCodes(title)...), gluedLanguageCodes(title)...)
 }
 
+// nameMentionsAllowed reports whether any word of the release name reads as a
+// language in set ("[GER / EPUB]", "(DE)", "eBook-ENG"). It is far looser than
+// the detectors that drop releases, on purpose: it only ever keeps one.
+func nameMentionsAllowed(title string, set map[string]bool) bool {
+	return slices.ContainsFunc(strings.FieldsFunc(title, func(r rune) bool { return !unicode.IsLetter(r) }),
+		func(w string) bool { return set[models.NormalizeReleaseLanguageCode(strings.ToLower(w))] })
+}
+
 // languageAttrOutside is the language the indexer reports for r when that
-// alone puts r outside set, else "". The release name wins: any language tag
-// in it means the attribute is not consulted.
+// alone puts r outside set, else "". The release name wins: a detected tag, or
+// any word for an allowed language, means the attribute is not consulted. An
+// English attribute never drops: taken as a stamped default, it would empty
+// the search for a profile without English.
 func languageAttrOutside(r newznab.SearchResult, nameCodes []string, set map[string]bool) string {
-	if len(nameCodes) > 0 {
+	if len(nameCodes) > 0 || nameMentionsAllowed(r.Title, set) {
 		return ""
 	}
-	if code := attrLanguageCode(r.Language); code != "" && !set[code] {
+	if code := attrLanguageCode(r.Language); code != "" && code != "eng" && !set[code] {
 		return code
 	}
 	return ""

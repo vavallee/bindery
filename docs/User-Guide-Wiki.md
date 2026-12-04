@@ -697,11 +697,13 @@ only profile drops those as well.
 
 **The indexer's language attribute is read when the name says nothing.** Some
 indexers send a `language` attribute with each result. When the release name
-carries no language tag and the attribute names exactly one language outside
-the profile, the release is dropped, and interactive search lists it under
+carries no language tag, no word or code for an allowed language (`[GER]`,
+`(EN)`), and the attribute names exactly one language outside the profile other
+than English, the release is dropped, and interactive search lists it under
 **Filtered** with the language the indexer reported. An empty, unknown or multi
-language value (`English, German`, `Multi`) never drops anything, and neither
-does an indexer that sends no attribute. The attribute only filters; it does
+language value (`English, German`, `Multi`) never drops anything, nor does an
+attribute saying `English` (feeds stamp it by default) or an indexer that sends
+no attribute. The attribute only filters; it does
 not change ranking.
 
 **A profile that restricts languages also prefers them.** The filter above can

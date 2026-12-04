@@ -1,3 +1,0 @@
-### Fixed
-- **Releases in a language your profile does not allow, when only the indexer says so** (#4273). The `language` attribute an indexer sends is now read by the allowed language filter. A release whose name carries no language tag is dropped when the attribute names one language outside the profile, and shows under Filtered with that reason. An empty, unknown or multi language value never drops a release.
-- **Other volumes of a series accepted for a book named after the series** (#4273). For a book like `Mistborn: Collected Tales` in the series Mistborn, a release carrying only the series name is judged by its series number and any other title it names. Releases in another language with no tag and no attribute can still get through.
