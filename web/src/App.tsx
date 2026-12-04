@@ -18,7 +18,7 @@ import WhatsNewToast from './components/WhatsNewToast'
 import { useUnmatchedCount } from './components/useUnmatchedCount'
 import { useFailedQueueCount } from './components/useFailedQueueCount'
 import { REQUESTS_CHANGED_EVENT } from './pages/requests/requestLabels'
-import { useTheme } from './theme'
+import { useTheme, useAccent } from './theme'
 import ScrollRestoration from './components/ScrollRestoration'
 import { lazyWithReload } from './util/lazyWithReload'
 import { primaryFill } from './components/buttons'
@@ -134,6 +134,7 @@ function NotFoundPage() {
 
 function Shell() {
   useTheme() // ensures dark class is applied on every mount, not only when Settings is visited
+  useAccent() // likewise for the accent preset's data-accent attribute
   const { t } = useTranslation()
   const [version, setVersion] = useState('')
   const [latestVersion, setLatestVersion] = useState<string | undefined>(undefined)

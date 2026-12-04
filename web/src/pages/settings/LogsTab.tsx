@@ -306,7 +306,9 @@ export default function LogsTab() {
               e.level === 'ERROR' ? 'text-danger' :
               e.level === 'WARN'  ? 'text-warning' :
               e.level === 'DEBUG' ? 'text-fg-muted' :
-              'text-accent-text'
+              // INFO is the normal case, not a success: the row's own text
+              // colour, which still sets it apart from the muted DEBUG.
+              ''
             // Support both ring buffer (time/msg/attrs) and DB (ts/message/fields) shapes.
             const rawTs = e.ts ?? e.time ?? ''
             const d = new Date(rawTs)
