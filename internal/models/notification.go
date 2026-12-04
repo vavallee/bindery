@@ -30,3 +30,36 @@ type Notification struct {
 	// (migration 089). Off by default, like OnHealth.
 	OnRequestCreated bool `json:"onRequestCreated"`
 }
+
+// Notification delivery states.
+const (
+	NotificationDeliveryPending   = "pending"
+	NotificationDeliveryDelivered = "delivered"
+	NotificationDeliveryFailed    = "failed"
+)
+
+// NotificationDelivery is one row of the webhook outbox and delivery log
+// (#4059): one event for one target. It never carries the target's URL,
+// headers or topic.
+type NotificationDelivery struct {
+	ID               int64  `json:"id"`
+	NotificationID   int64  `json:"notificationId"`
+	NotificationName string `json:"notificationName"`
+	EventType        string `json:"eventType"`
+	// Subject is the book, author or service the event was about.
+	Subject string `json:"subject"`
+	// Payload is the event body, set only while the row is pending. It is
+	// never part of the API response.
+	Payload  string `json:"-"`
+	State    string `json:"state"`
+	Attempts int    `json:"attempts"`
+	// ErrorCode says why the last attempt failed: http_status, timeout,
+	// connection, url_not_allowed, request or disabled. Empty on success.
+	ErrorCode string `json:"errorCode"`
+	// StatusCode is the HTTP status when ErrorCode is http_status.
+	StatusCode    int        `json:"statusCode,omitempty"`
+	NextAttemptAt *time.Time `json:"nextAttemptAt,omitempty"`
+	CreatedAt     *time.Time `json:"createdAt,omitempty"`
+	UpdatedAt     *time.Time `json:"updatedAt,omitempty"`
+	DeliveredAt   *time.Time `json:"deliveredAt,omitempty"`
+}

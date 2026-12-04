@@ -112,7 +112,7 @@ The `internal/` tree is organised by domain, not by layer:
 | `abs` | Audiobookshelf import — runs, provenance, conflicts, review queue. |
 | `prowlarr` | Prowlarr server registration and indexer sync. |
 | `opds` | OPDS 1.2 catalogue feeds (root, recent, search, by author, by series, book entry/file). |
-| `notifier` | Webhook sender (SSRF-guarded), retry policy, test-fire endpoint. |
+| `notifier` | Webhook sender (SSRF-guarded), outbox worker with retry policy and delivery log, test-fire endpoint. |
 | `httpsec` | Outbound URL guards (SSRF, DNS-rebinding), inbound header hardening (CSP, HSTS, frame-deny). |
 | `telemetry` | Once-daily anonymous ping: version, feature counts, coarse error-class counters (opt-out via setting or env var). |
 | `logbuf` | Persistent log buffer backing the in-app Settings → Logs viewer. |
