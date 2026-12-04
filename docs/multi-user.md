@@ -11,6 +11,8 @@ One install, run by an administrator, with accounts for the people it is shared 
 
 Neither is the same as separate instances. There is one database, one library tree on disk, one set of indexers, download clients, profiles and settings, and one copy of each book. People who need any of those to be their own should run their own Bindery. [What is shared and what is per account](#what-is-shared-and-what-is-per-account) has the detail.
 
+With tenancy on, some 409 responses confirm that another account holds a work or release ([GHSA-5vf9-gfvx-h828](https://github.com/vavallee/bindery/security/advisories/GHSA-5vf9-gfvx-h828)).
+
 > **Root folders are not per-user.** They are a single shared, admin-managed pool (Settings → Root Folders), and import destinations resolve per-author plus a global default. There is no per-user library directory. Every `admin` and `user` can list the root folders and pick any of them for an author. Only admins add or remove them. Per-user root folders are not planned ([#1220](https://github.com/vavallee/bindery/issues/1220) was closed without being built).
 
 > **Important — data isolation is opt-in.** Per-user data isolation is gated behind the `BINDERY_ENFORCE_TENANCY` environment variable, which **defaults OFF**. With it unset (the default), any authenticated user can see and manage *all* data — Bindery behaves like a single-user instance regardless of how many accounts exist. To make users see only their own library, set `BINDERY_ENFORCE_TENANCY=true`. With it off, a `user` account can also delete another account's books together with their files on disk (`DELETE /api/v1/book/{id}?deleteFiles=true`); the startup warning says so.
@@ -82,11 +84,11 @@ When two accounts want the same thing, these are the rules.
 
 | Thing | Unique across | What happens for the second account |
 |-------|---------------|-------------------------------------|
-| Author | Owner and provider id | It gets its own copy |
+| Author | Owner and provider id | It gets its own copy. If the author is shared, or the second account is an admin, the add answers 409 "author already exists" |
 | Author alias name | Instance | The spelling is not recorded a second time. A merge lists it under `AliasesSkipped` |
 | Book, edition | Instance | The work cannot be added again (409 "book is held by another user"), and a catalogue sync skips it |
 | Series | Instance (provider id) | It uses the same series and sees its own and shared books in it |
-| Download | Instance (release GUID) | The grab is refused. See [Grabbing as a user](#grabbing-as-a-user) |
+| Download | Instance (release GUID) | A `user`'s grab is refused. An admin can grab over a stale entry. See [Grabbing as a user](#grabbing-as-a-user) |
 | Pending release | Release and book | It gets its own entry |
 | Request | Account, kind and provider id | It gets its own request |
 | Book file | Path | The import takes a numbered name such as `Name (2).epub`, or is blocked. See [Downloads, queue messages and shared folders](#downloads-queue-messages-and-shared-folders) |
@@ -107,7 +109,7 @@ Jobs run once for the instance, on the instance's schedules. None of them signs 
 | Wanted and upgrade search | Every account's books | A download takes the book's owner |
 | Download check, stall check, download trim | Every download | Existing rows keep their owner |
 | Metadata refresh, author discovery | Eligible authors, each account's copy separately | A new book takes the author's owner |
-| Series monitoring | Monitored series | The account that turned monitoring on. With none recorded, the one account whose books are in the series. A series with no recorded account that holds several accounts' books is left alone |
+| Series monitoring | Monitored series, except one with no recorded account that holds several accounts' books, which is left alone | A new book takes its author's owner, so one under a shared author is shared. An author the check creates belongs to the account that turned monitoring on, or, with none recorded, the one account whose books are in the series |
 | Hardcover list sync | Every enabled list | The list's owner |
 | Recommendations | Each account in turn | That account |
 | Library scan | The whole library | Matches files to existing books |

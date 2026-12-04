@@ -21,7 +21,7 @@ Reported and fixed privately, then published as advisories.
 | Issue | Finding | Fixed in |
 |-------|---------|----------|
 | [#3555](https://github.com/vavallee/bindery/issues/3555) | Two accounts could not follow the same author | v1.50.0 |
-| [#3556](https://github.com/vavallee/bindery/issues/3556) | An ebook import could land inside another book's audiobook folder | v1.46.4 |
+| [#3556](https://github.com/vavallee/bindery/issues/3556) | An ebook import could land inside another book's audiobook folder | v1.46.2, v1.46.4 |
 | [#3557](https://github.com/vavallee/bindery/issues/3557) | Add Book and Add Author ignored authors added by another account | v1.48.0 |
 | [#3558](https://github.com/vavallee/bindery/issues/3558) | Purging a user deleted shared profiles and root folders | v1.48.0 |
 | [#3559](https://github.com/vavallee/bindery/issues/3559) | Purging a user deleted other accounts' books | v1.49.0 |
