@@ -3,8 +3,12 @@
 # cannot approve their own pull request, so with one owner that setting would
 # block the owner's own changes here.
 
-# Sign in
+# Sign in. The handler patterns are spelled out because auth*.go would also
+# match every authors*.go file.
 /internal/auth*/              @vavallee
+/internal/api/auth.go         @vavallee
+/internal/api/auth_*.go       @vavallee
+/internal/api/oidc*.go        @vavallee
 
 # Database migrations
 /internal/db/migrations/      @vavallee
