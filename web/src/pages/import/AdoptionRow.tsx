@@ -152,11 +152,11 @@ const AdoptionRow = forwardRef<HTMLTableRowElement, Props>(function AdoptionRow(
       </td>
       <td className={`${cellCls} md:w-[36%]`}>
         {outcomeLine ? (
-          <p role="status" className="truncate text-xs text-accent-text" title={outcomeLine}>{outcomeLine}</p>
+          <p role="status" className="truncate text-xs text-success" title={outcomeLine}>{outcomeLine}</p>
         ) : item.state === 'adopted' && item.book ? (
           <p className="truncate text-xs text-fg-muted">
             {t('adoption.row.adoptedAs', 'Adopted as')}{' '}
-            <Link to={`/book/${item.book.id}`} className="font-medium text-slate-800 dark:text-zinc-200 hover:text-success">{item.book.title}</Link>
+            <Link to={`/book/${item.book.id}`} className="font-medium text-slate-800 dark:text-zinc-200 hover:text-accent-text">{item.book.title}</Link>
           </p>
         ) : top ? (
           <p className="flex min-w-0 items-center gap-2 text-xs" title={tooltip}>
@@ -166,7 +166,7 @@ const AdoptionRow = forwardRef<HTMLTableRowElement, Props>(function AdoptionRow(
             {strength === 'strong' ? (
               <span className="truncate text-slate-700 dark:text-zinc-300">{top.book.title}</span>
             ) : (
-              <button type="button" onClick={() => onOpen(false)} className="truncate text-slate-700 dark:text-zinc-300 underline decoration-dotted underline-offset-2 hover:text-success">
+              <button type="button" onClick={() => onOpen(false)} className="truncate text-slate-700 dark:text-zinc-300 underline decoration-dotted underline-offset-2 hover:text-accent-text">
                 {top.book.title}
               </button>
             )}

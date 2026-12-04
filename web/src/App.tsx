@@ -12,13 +12,14 @@ import Logo from './components/Logo'
 import NavTabs from './components/NavTabs'
 import { ModalHistoryProvider } from './components/useModal'
 import { activeGroup, isEntryActive, matchesPath, navGroupsFor, type NavItem } from './components/navGroups'
+import { useHiddenNavKeys } from './components/navVisibility'
 import SetupBanner from './components/SetupBanner'
 import VersionBadge from './components/VersionBadge'
 import WhatsNewToast from './components/WhatsNewToast'
 import { useUnmatchedCount } from './components/useUnmatchedCount'
 import { useFailedQueueCount } from './components/useFailedQueueCount'
 import { REQUESTS_CHANGED_EVENT } from './pages/requests/requestLabels'
-import { useTheme } from './theme'
+import { useTheme, useAccent } from './theme'
 import ScrollRestoration from './components/ScrollRestoration'
 import { lazyWithReload } from './util/lazyWithReload'
 import { primaryFill } from './components/buttons'
@@ -38,6 +39,7 @@ function RoutedErrorBoundary({ children }: { children: ReactNode }) {
 
 const LoginPage = lazyWithReload(() => import('./pages/LoginPage'), './pages/LoginPage')
 const SetupPage = lazyWithReload(() => import('./pages/SetupPage'), './pages/SetupPage')
+const DashboardPage = lazyWithReload(() => import('./pages/DashboardPage'), './pages/DashboardPage')
 const AuthorsPage = lazyWithReload(() => import('./pages/AuthorsPage'), './pages/AuthorsPage')
 const AuthorDetailPage = lazyWithReload(() => import('./pages/AuthorDetailPage'), './pages/AuthorDetailPage')
 const BooksPage = lazyWithReload(() => import('./pages/BooksPage'), './pages/BooksPage')
@@ -134,6 +136,7 @@ function NotFoundPage() {
 
 function Shell() {
   useTheme() // ensures dark class is applied on every mount, not only when Settings is visited
+  useAccent() // likewise for the accent preset's data-accent attribute
   const { t } = useTranslation()
   const [version, setVersion] = useState('')
   const [latestVersion, setLatestVersion] = useState<string | undefined>(undefined)
@@ -143,7 +146,10 @@ function Shell() {
   // Books the library scan could not match, on the Import nav entry (admins
   // only; the count comes from an admin only route).
   const unmatched = useUnmatchedCount(isAdmin)
-  const navEntries = navGroupsFor(isAdmin, isRequester)
+  // The optional entries this browser hides (Settings > General). Their pages
+  // stay reachable by URL.
+  const hiddenNav = useHiddenNavKeys()
+  const navEntries = navGroupsFor(isAdmin, isRequester, hiddenNav)
   const pendingRequests = usePendingRequestCount(isAdmin)
   // Every role but requester has the queue; under tenancy the server counts
   // a user's own downloads only.
@@ -403,6 +409,7 @@ function Shell() {
                 the URL agree when someone types it. */}
             <Route path="/activity" element={<Navigate to="/wanted" replace />} />
             <Route path="/author/:id" element={<AuthorDetailPage />} />
+            <Route path="/dashboard" element={<DashboardPage />} />
             <Route path="/books" element={<BooksPage />} />
             <Route path="/books/duplicates" element={<DuplicatesPage />} />
             <Route path="/book/:id" element={<BookDetailPage />} />

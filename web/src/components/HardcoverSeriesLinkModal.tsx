@@ -197,7 +197,7 @@ export default function HardcoverSeriesLinkModal({ series, initialResults, onClo
                   key={result.foreignId}
                   className={`rounded-md border transition-colors ${
                     selectedResult
-                      ? 'border-accent-ring bg-success-marker/10'
+                      ? 'border-accent-ring bg-row-selected'
                       : 'border-slate-300 dark:border-zinc-700 bg-slate-200/50 dark:bg-zinc-800/50 hover:bg-slate-200 dark:hover:bg-zinc-800'
                   }`}
                 >

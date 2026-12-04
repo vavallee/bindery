@@ -78,6 +78,7 @@
   "nav": {
     "account": "Account",
     "library": "Library",
+    "dashboard": "Dashboard",
     "activity": "Activity",
     "authors": "Authors",
     "books": "Books",
@@ -105,6 +106,59 @@
     "themeDark": "Switch to dark mode",
     "queueFailed_one": "{{count}} failed download",
     "queueFailed_other": "{{count}} failed downloads"
+  },
+  "dashboard": {
+    "title": "Dashboard",
+    "loading": "Loading the dashboard",
+    "loadFailed": "Could not load the dashboard",
+    "emptyTitle": "Your library is empty",
+    "emptyHint": "Add an author and Bindery fetches their books, then tracks what you have and what is still missing.",
+    "addAuthor": "Add an author",
+    "viewAll": "View all",
+    "tiles": {
+      "inLibrary": "In library",
+      "wanted": "Wanted",
+      "seriesComplete": "Series complete",
+      "seriesTracked_one": "of {{count}} series",
+      "seriesTracked_other": "of {{count}} series",
+      "authors": "Authors",
+      "monitoredAuthors_one": "{{count}} monitored",
+      "monitoredAuthors_other": "{{count}} monitored"
+    },
+    "formats": {
+      "title": "Formats on disk",
+      "ebook": "Ebook only",
+      "audiobook": "Audiobook only",
+      "both": "Ebook and audiobook",
+      "none": "No files on disk yet."
+    },
+    "growth": {
+      "title": "Added per month",
+      "hint": "Books by the month their first file arrived, over the last 24 months.",
+      "total_one": "{{count}} book in 24 months",
+      "total_other": "{{count}} books in 24 months",
+      "barTitle_one": "{{month}}: {{count}} book",
+      "barTitle_other": "{{month}}: {{count}} books",
+      "tableMonth": "Month",
+      "tableCount": "Books added"
+    },
+    "series": {
+      "title": "Nearly complete series",
+      "none": "No series with books in your library is missing anything.",
+      "progress": "{{owned}} of {{total}}",
+      "missing_one": "{{count}} missing",
+      "missing_other": "{{count}} missing",
+      "progressLabel": "{{title}}: {{owned}} of {{total}} books"
+    },
+    "authors": {
+      "title": "Top authors",
+      "none": "No author has a book in your library yet.",
+      "owned": "{{owned}} of {{total}}"
+    },
+    "recent": {
+      "title": "Recently added",
+      "none": "Nothing imported yet."
+    }
   },
   "librarySearch": {
     "label": "Search library",
@@ -2229,9 +2283,18 @@
       "appearance": "Appearance",
       "theme": "Theme",
       "themeHint": "Light or dark interface. Defaults to your OS preference on first visit.",
+      "accent": "Accent colour",
+      "accentHint": "Colour of primary buttons, links, selected items and focus rings. Status colours such as success and error stay the same.",
+      "accentEmerald": "Emerald",
+      "accentBlue": "Blue",
+      "accentViolet": "Violet",
+      "accentFuchsia": "Fuchsia",
       "language": "Language",
       "languageHint": "Select the display language for the interface.",
       "languageSystem": "System (auto)",
+      "navTitle": "Navigation",
+      "navHint": "Choose which optional pages have a link in the navigation. A hidden page still opens from its address. Saved in this browser only.",
+      "navShow": "Show in navigation",
       "downloads": "Downloads",
       "preferredLanguage": "Preferred Language",
       "preferredLanguageHint": "Filter search results to the selected language. Releases with detected foreign-language tags in the title will be excluded.",

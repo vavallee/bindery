@@ -256,7 +256,7 @@ export default function ApiKeysTab() {
                 <label className="block text-xs text-fg-muted">
                   {t('settings.general.hardcoverApiToken', 'Hardcover API Token')}
                 </label>
-                <span id={`${fid}-hc-token-state`} className={`text-[11px] font-medium ${hardcoverTokenConfigured ? 'text-accent-text' : 'text-fg-muted'}`}>
+                <span id={`${fid}-hc-token-state`} className={`text-[11px] font-medium ${hardcoverTokenConfigured ? 'text-success' : 'text-fg-muted'}`}>
                   {hardcoverTokenConfigured
                     ? t('settings.general.hardcoverTokenConfigured', 'Token configured')
                     : t('settings.general.hardcoverTokenNotConfigured', 'No token configured')}
@@ -313,7 +313,7 @@ export default function ApiKeysTab() {
                 {t('settings.general.hardcoverApiTokenLink', 'Create or copy a Hardcover API token')}
               </a>
               {hardcoverTestResult && !hardcoverTestResult.testing && (
-                <p className={`mt-1 text-xs ${hardcoverTestResult.ok ? 'text-accent-text' : 'text-danger'}`}>
+                <p className={`mt-1 text-xs ${hardcoverTestResult.ok ? 'text-success' : 'text-danger'}`}>
                   {hardcoverTestResult.ok
                     ? (hardcoverTestResult.message || t('settings.general.hardcoverTestOk', 'Hardcover API connected.'))
                     : (hardcoverTestResult.error || t('settings.general.hardcoverTestFailed', 'Hardcover API test failed.'))}
@@ -338,7 +338,7 @@ export default function ApiKeysTab() {
                 <p className="text-xs text-fg-muted mt-0.5">
                   {t('settings.general.enhancedHardcoverSeriesHint', 'Use Hardcover-backed series matching, catalog diffs, and missing-book fill.')}
                 </p>
-                <p className={`text-xs mt-1 ${enhancedHardcoverEnabled ? 'text-accent-text' : 'text-fg-muted'}`}>
+                <p className={`text-xs mt-1 ${enhancedHardcoverEnabled ? 'text-success' : 'text-fg-muted'}`}>
                   {enhancedHardcoverStatus}
                 </p>
               </div>

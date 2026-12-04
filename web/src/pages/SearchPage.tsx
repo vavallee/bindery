@@ -199,7 +199,7 @@ export default function SearchPage() {
                   </span>
                 </div>
                 {grabbed.has(r.guid) ? (
-                  <span className="px-3 py-2 text-accent-text text-[11px] font-medium flex-shrink-0">
+                  <span className="px-3 py-2 text-success text-[11px] font-medium flex-shrink-0">
                     {t('search.grabbed')}
                   </span>
                 ) : (
