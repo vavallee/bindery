@@ -1457,11 +1457,11 @@ func (i *Importer) applyBookFieldsTo(ctx context.Context, cfg ImportConfig, book
 
 // providerMergedBookFields are the book fields the source writes here and the
 // upstream merge in enrichBook used to put back from the provider.
-var providerMergedBookFields = []string{"description", "release_date", "genres", "language"}
+var providerMergedBookFields = []string{"description", "release_date", "language"}
 
 // bookFieldsToFillOnly returns the fields the source may only fill when they
 // are empty, because enrichBook will skip the lookup for this book (#4264).
-// Without it the source's description, date, language and genres would stay
+// Without it the source's description, date and language would stay
 // over the provider's for good, since no merge follows to put them back. A
 // field whose stored conflict prefers the source is left out, so the source
 // still wins there, as the merge would have let it.
@@ -1519,8 +1519,7 @@ func (i *Importer) mergeBookFieldsFilling(book *models.Book, authorID int64, ite
 		(!fillOnly["release_date"] || book.ReleaseDate == nil) {
 		book.ReleaseDate = rd
 	}
-	if genres := cleanStrings(item.Genres); len(genres) > 0 && !book.IsFieldLocked(models.BookFieldGenres) &&
-		(!fillOnly["genres"] || len(book.Genres) == 0) {
+	if genres := cleanStrings(item.Genres); len(genres) > 0 && !book.IsFieldLocked(models.BookFieldGenres) {
 		book.Genres = genres
 	}
 	if lang := normalizeLanguage(item.Language); lang != "" && !book.IsFieldLocked(models.BookFieldLanguage) &&
