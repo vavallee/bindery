@@ -33,8 +33,11 @@ import (
 // The rule is the download's state. A source is handed off while a download
 // that recorded it (import_path) is in StateImportExternal or StateImportHeld:
 // the hand-off is outstanding, or the file is held for its pair and will be
-// dropped when the sibling arrives. Once that download leaves those states the
-// source is offered again: a failed or blocked hand-off (importFailed,
+// dropped when the sibling arrives. It stays handed off after a library scan
+// retired the download (#4257), for as long as the book has a file of that
+// format: the external tool may have rewritten the file, so the book_files
+// filters need not recognise the source. A download that leaves those states
+// any other way has its source offered again: a failed or blocked hand-off (importFailed,
 // importBlocked), a row removed from the queue, or a retry that has not handed
 // off yet. Once the external tool places the file in the library, the
 // book_files filters take over as they do in Auto mode.
@@ -58,6 +61,11 @@ func (h *ManualImportHandler) handedOffSources(ctx context.Context) (*handedOffI
 	if err != nil {
 		return nil, err
 	}
+	retired, err := h.downloads.ListRetiredHandOffs(ctx)
+	if err != nil {
+		return nil, err
+	}
+	rows = append(rows, retired...)
 	idx := &handedOffIndex{paths: make(map[string]struct{}, len(rows))}
 	if len(rows) == 0 {
 		return idx, nil

@@ -39,6 +39,14 @@ describe('metadataSourceLink', () => {
     })
   })
 
+  it('links Hardcover author slugs', () => {
+    expect(metadataSourceLink('hc:brandon-sanderson', 'author')).toEqual({
+      url: 'https://hardcover.app/authors/brandon-sanderson',
+      label: 'Hardcover',
+    })
+    expect(metadataSourceLink('hc:80626', 'author')).toBeNull()
+  })
+
   it('hides ambiguous numeric Hardcover identifiers', () => {
     expect(metadataSourceLink('hc:1984', 'book')).toBeNull()
     expect(metadataSourceLink('hc:12345', 'book')).toBeNull()
@@ -80,7 +88,6 @@ describe('metadataSourceLink', () => {
     expect(metadataSourceLink('calibre:7', 'book')).toBeNull()
     expect(metadataSourceLink('hc:bad/value', 'book')).toBeNull()
     expect(metadataSourceLink('dnb:gnd:118585665', 'book')).toBeNull()
-    expect(metadataSourceLink('hc:project-hail-mary', 'author')).toBeNull()
   })
 
   it('returns null for empty / malformed ids', () => {

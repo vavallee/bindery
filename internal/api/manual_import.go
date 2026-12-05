@@ -703,14 +703,17 @@ func bookHasImportedFormat(book *models.Book, format, unitPath string, files []m
 
 // ScanItem is one candidate book unit discovered under a folder during Scan.
 type ScanItem struct {
-	Path           string        `json:"path"`
-	Name           string        `json:"name"`
-	Match          string        `json:"match"` // "confident" | "ambiguous" | "none"
-	ParsedTitle    string        `json:"parsedTitle"`
-	ParsedAuthor   string        `json:"parsedAuthor"`
-	DetectedFormat string        `json:"detectedFormat"`
-	Book           *models.Book  `json:"book,omitempty"`
-	Candidates     []models.Book `json:"candidates,omitempty"`
+	Path           string `json:"path"`
+	Name           string `json:"name"`
+	Match          string `json:"match"` // "confident" | "ambiguous" | "none"
+	ParsedTitle    string `json:"parsedTitle"`
+	ParsedAuthor   string `json:"parsedAuthor"`
+	DetectedFormat string `json:"detectedFormat"`
+	// ASIN is an audiobook unit's ASIN, from its tags or name, for the
+	// online lookup when the book is not in the library (#4200).
+	ASIN       string        `json:"asin,omitempty"`
+	Book       *models.Book  `json:"book,omitempty"`
+	Candidates []models.Book `json:"candidates,omitempty"`
 	// AlreadyImported reports whether this unit is already tracked in
 	// book_files (directly, as a hardlink of a tracked file, or as a
 	// confident catalogue match whose book already has that format on disk).
@@ -1039,6 +1042,7 @@ func (h *ManualImportHandler) Scan(w http.ResponseWriter, r *http.Request) {
 				Match:           res.Match,
 				ParsedTitle:     res.ParsedTitle,
 				ParsedAuthor:    res.ParsedAuthor,
+				ASIN:            res.ASIN,
 				DetectedFormat:  res.DetectedFormat,
 				Book:            proxiedBook(res.Book),
 				Candidates:      proxiedBooks(res.Candidates),

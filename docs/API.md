@@ -517,12 +517,15 @@ GET    /api/v1/book/{id}/calibre                  where the book stands in the C
 
 Soulseek results (#1717). With an enabled slskd client, `POST /book/{id}/search`
 and `GET /indexer/search` also return releases from Soulseek peers. They have
-`protocol: "soulseek"`, a `guid` starting `slskd:`, `indexerId: null`, an empty
-`nzbUrl`, and a `soulseek` object with `username`, `freeSlot`, `queueLength`,
-`uploadSpeed`, `fileCount` and `format`. `POST /queue/grab` refuses them with
-409 for now, because grabbing from Soulseek is not built yet. `debug.sources`
-lists each source asked, with its result count and any error. Automatic
-searches never ask Soulseek.
+`protocol: "soulseek"`, a `guid` starting `slskd:`, `indexerId: null`, an
+`nzbUrl` of `slskd://result` (a placeholder, the real address stays on the
+server), and a `soulseek` object with `username`, `freeSlot`, `queueLength`,
+`uploadSpeed`, `fileCount` and `format`. `POST /queue/grab` takes them like any
+other release: post the `guid`, `nzbUrl` and `protocol` back while Bindery
+still holds the search result (24 hours, or until a restart). After that the
+placeholder cannot be grabbed, so search again. `debug.sources` lists each
+source asked, with its result count and any error. Automatic searches never ask
+Soulseek.
 
 Clients written before this ignore the two new keys and see no change. Automatic
 searches never see a filtered release. The free text search
@@ -556,7 +559,7 @@ GET    /api/v1/series/duplicates                  series that share a title, sub
 POST   /api/v1/series/duplicates/merge            merge duplicate groups: {"groups":[{"keepId":1,"sourceIds":[2]}],"dryRun":true} (admin), see below
 POST   /api/v1/series/{id}/books                  add a book or update its position: {"bookId":1,"positionInSeries":"2","primarySeries":true}; positionInSeries is optional (admin)
 DELETE /api/v1/series/{id}/books/{bookId}         take a book out of the series, and keep it out on refresh (admin)
-POST   /api/v1/abs/import                         start an Audiobookshelf import (admin): {"dryRun":true,"libraryIds":[..],"full":true}, all optional. libraryIds must be a subset of the configured libraries (400 on an unknown id), full re-runs the Hardcover series match for every item
+POST   /api/v1/abs/import                         start an Audiobookshelf import (admin): {"dryRun":true,"libraryIds":[..],"full":true}, all optional. libraryIds must be a subset of the configured libraries (400 on an unknown id), full re-runs the Hardcover series match for every item and looks up authors and books already linked to the primary provider again
 GET    /api/v1/abs/import/runs                    recorded import runs, newest first (admin): ?limit (default 10, max 200) and ?offset. One row per library, so an import over many libraries spans several rows
 ```
 
@@ -1056,6 +1059,7 @@ GET    /api/v1/queue/manual-import/lookup         parse + catalogue-match one pa
 GET    /api/v1/queue/manual-import/folders        list configured import roots, or contained child folders (admin)
                                                     ?path=…; never enumerates outside configured import sources
 GET    /api/v1/queue/manual-import/scan           enumerate + match book units under a folder (admin)
+                                                    an audiobook item carries "asin" when its tags or name give one
 POST   /api/v1/queue/manual-import                import one path against a book (admin)
 POST   /api/v1/queue/manual-import/batch          import selected {path, bookId} pairs (admin); audio files for
                                                     the same book import as one audiobook under one download id
@@ -1931,7 +1935,7 @@ GET    /api/v1/bookorbit/config            saved connection: {baseUrl, publicUrl
 PUT    /api/v1/bookorbit/config            save it: {"baseUrl":"http://bookorbit:3000","apiKey":"bok_...","libraryIds":["2"],"pathRemap":"/books:/media/books","publicUrl":"https://books.example.com"}. Omit apiKey or send it empty to keep the saved key. publicUrl is the address a browser uses for the Open in BookOrbit link (setting `bookorbit.public_url`): omit it to keep it, send an empty string to clear it and fall back to baseUrl. 400 for a bad URL, a publicUrl that is not http or https, a refused address, a bad library id or a bad remap
 POST   /api/v1/bookorbit/test              call BookOrbit with the saved URL: {message, username, authenticationMethod, libraryCount}. Optional {"apiKey":"bok_..."} tries a key before saving it. 400 when no URL or key is available, 502 with a reason when BookOrbit refuses or cannot be reached
 POST   /api/v1/bookorbit/libraries         libraries the key can see: [{id, name, folders[]}]. Same body and errors as /test
-POST   /api/v1/bookorbit/import            start a run: {"dryRun":true,"libraryIds":["2"]}. A dry run unless dryRun is exactly false. libraryIds is optional and must be a subset of the saved libraries (400 otherwise). 202 with the progress object, 409 while this or an Audiobookshelf import is running
+POST   /api/v1/bookorbit/import            start a run: {"dryRun":true,"libraryIds":["2"],"full":true}. A dry run unless dryRun is exactly false. A run leaves authors and books already linked to the primary metadata provider alone, so a repeat run spends provider quota only on new or unlinked items; full looks them up again. libraryIds is optional and must be a subset of the saved libraries (400 otherwise). 202 with the progress object, 409 while this or an Audiobookshelf import is running
 GET    /api/v1/bookorbit/import/status     progress of the current or last run: {running, dryRun, processed, message, error, stats, results[]}, the same shape as /abs/import/status
 GET    /api/v1/bookorbit/import/runs       recorded BookOrbit runs, newest first: ?limit (default 10, max 200) and ?offset. One row per library
 ```

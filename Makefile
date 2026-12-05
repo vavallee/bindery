@@ -1,4 +1,4 @@
-.PHONY: build dev test test-race test-web lint lint-go lint-web docker-push clean docker-build web-build web-dev help security helm-lint sbom smoke upgrade-test predeploy-smoke abs-contract check changelog licenses licenses-check go-version-check screenshots
+.PHONY: build dev test test-race test-web lint lint-go lint-web docker-push clean docker-build web-build web-dev help security helm-lint sbom smoke upgrade-test predeploy-smoke abs-contract check changelog licenses licenses-check go-version-check filesize-check filesize-update screenshots
 
 # Pinned so local regeneration and the CI drift check classify licenses
 # identically — a classifier bump would otherwise look like dependency drift.
@@ -70,6 +70,7 @@ lint-web: ## Run frontend linter only
 
 check: ## Run everything the gating CI checks run (do this before opening a PR)
 	go build ./...
+	$(MAKE) filesize-check
 	go vet ./...
 	golangci-lint run ./...
 	go run golang.org/x/vuln/cmd/govulncheck@$(GOVULNCHECK_VERSION) ./...
@@ -160,6 +161,14 @@ go-version-check: ## Fail if a Dockerfile or workflow builds with a Go other tha
 	done; \
 	if [ "$$bad" = 1 ]; then echo "Bump go.mod, every Dockerfile golang tag and every setup-go go-version together."; exit 1; fi; \
 	echo "Go $$want everywhere: go.mod, $$nd Dockerfiles, $$nw workflows"
+
+# Limits and rules live in tools/filesize/main.go; the files already over the
+# limit, each with a ceiling it may not grow past, in tools/filesize/allowlist.txt.
+filesize-check: ## Fail if a Go/TS source file is over 1,500 lines (warn over 1,200) or outgrew its allowlist ceiling
+	go run ./tools/filesize
+
+filesize-update: ## Lower allowlist ceilings to current line counts and drop entries no longer needed
+	go run ./tools/filesize -update
 
 sbom: build ## Generate an SPDX SBOM for the local binary
 	@command -v syft >/dev/null || (echo "syft not installed; see https://github.com/anchore/syft"; exit 1)

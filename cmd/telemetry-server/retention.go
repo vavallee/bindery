@@ -55,6 +55,21 @@ func sweepStaleAndDev(ctx context.Context, db *sql.DB) (int64, error) {
 	return n + nL, nil
 }
 
+// sweepOnce runs one retention pass, after any running snapshot tick, and
+// retries if a ping holds the write lock past busy_timeout. Without the retry
+// a busy sweep is lost until the next tick a day later.
+func (s *server) sweepOnce(ctx context.Context) (int64, error) {
+	s.maintenance.Lock()
+	defer s.maintenance.Unlock()
+	var n int64
+	err := retryBusy(ctx, func() error {
+		var err error
+		n, err = sweepStaleAndDev(ctx, s.db)
+		return err
+	})
+	return n, err
+}
+
 // runRetentionLoop fires sweepStaleAndDev immediately, then every
 // retentionInterval until ctx is cancelled. Logged at info on each pass so
 // operator can see the count in pod logs.
@@ -62,7 +77,7 @@ func (s *server) runRetentionLoop(ctx context.Context) {
 	tick := time.NewTicker(retentionInterval)
 	defer tick.Stop()
 	for {
-		n, err := sweepStaleAndDev(ctx, s.db)
+		n, err := s.sweepOnce(ctx)
 		if err != nil {
 			slog.Warn("retention sweep failed", "error", err)
 		} else if n > 0 {
