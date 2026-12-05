@@ -119,6 +119,26 @@ func TestStart_WithAllOptionalSyncers(t *testing.T) {
 	}
 }
 
+type stubNotificationDeliverer struct{ runs int }
+
+func (s *stubNotificationDeliverer) DeliverDue(_ context.Context) { s.runs++ }
+
+// TestWithNotificationDeliverer_RegistersAMinuteJob: the tick is what retries
+// failed webhooks and sends what a restart left queued (#4059).
+func TestWithNotificationDeliverer_RegistersAMinuteJob(t *testing.T) {
+	s := &Scheduler{cron: cron.New(cron.WithSeconds())}
+	d := &stubNotificationDeliverer{}
+	s.WithNotificationDeliverer(d)
+	entries := s.cron.Entries()
+	if len(entries) != 1 || !hasEntryWithDelay(entries, time.Minute) {
+		t.Fatalf("entries = %d, want one job every minute", len(entries))
+	}
+	entries[0].Job.Run()
+	if d.runs != 1 {
+		t.Fatalf("runs = %d, want the job to run a delivery pass", d.runs)
+	}
+}
+
 // stubCalibreDeliverer counts passes.
 type stubCalibreDeliverer struct{ runs int }
 

@@ -1937,6 +1937,21 @@ commas or new lines: `Graphic Audio, Full Cast, abridged`. The key is
   and you can still grab it by hand. The same reason appears in the search debug
   view.
 
+## When a webhook fails
+
+Notifications are sent in the background, so a slow or unreachable target never
+delays an import. A failed send is retried after 1 minute, 5 minutes, 15
+minutes, 1 hour and 6 hours, then given up on. Anything still unsent after 24
+hours is given up on too, and a target keeps at most 500 waiting events, so a
+very large burst can drop the oldest ones even when the target works. Fixing
+the target's URL or headers also fixes what is still waiting; turning the
+target off drops it. The
+**Test** button sends at once and shows the result. Admins can read what was
+sent and what failed from `GET /api/v1/notification/deliveries` (see
+[API.md](API.md#delivery-and-retries)); rows are kept for 30 days.
+
+---
+
 ## Where settings live
 
 General used to be one long page. It is now four, each with a one line

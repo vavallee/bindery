@@ -1338,6 +1338,7 @@ GET    /api/v1/notification/{id}                  fetch one (admin)
 PUT    /api/v1/notification/{id}                  update (admin)
 DELETE /api/v1/notification/{id}                  remove (admin)
 POST   /api/v1/notification/{id}/test             fire a test event (admin)
+GET    /api/v1/notification/deliveries            delivery log, newest first (admin); optional problems=true, limit (default 50, at most 200)
 
 POST   /api/v1/backup                             snapshot the SQLite database (admin, optional {"label": "..."})
 GET    /api/v1/backup                             list stored backups (admin)
@@ -1583,6 +1584,45 @@ that fails and cannot reverse what it did also answers `503` and is cleaned up
 the same way. Adopt, undo, ignore and unignore each claim the row with a compare and
 swap, so a double click or two admins acting at once get one `200` and one
 `409`.
+
+#### Delivery and retries
+
+Events are written to an outbox and sent by a background worker, so an import
+or a grab never waits on a webhook. Each target has its own queue: a slow or
+failing one does not hold up the others. A send that fails (connection error,
+timeout, blocked URL or any status outside 2xx) is retried after 1 minute, 5
+minutes, 15 minutes, 1 hour and 6 hours, then given up on. Retries run on a
+once a minute tick, so they can be up to a minute late, and a retried event can
+arrive after a newer one. After a failure the rest of that target's queue waits
+for the next event or tick, so a target that stays down builds a backlog. An
+event still unsent after 24 hours is given up on, tried or not, and a target
+keeps at most 500 waiting events, the oldest being given up first. That limit
+applies to a healthy target too: a burst of more than 500 events faster than it
+accepts them, such as a very large import, drops the oldest ones. Delivery is
+at least once: a restart in the middle of a send can deliver an event twice.
+Queued events survive a restart. The URL, headers and topic are read when the
+event is sent, so fixing a target also fixes what is still waiting. Disabling a
+target gives up its queue at once, and nothing from it is sent if the target is
+enabled again. Deleting one removes its queue and its log. The test endpoint
+still sends at once and reports the result; it is not logged.
+
+`GET /api/v1/notification/deliveries` returns an array of rows:
+
+| Field | Meaning |
+|-------|---------|
+| `id`, `notificationId`, `notificationName` | the row and its target |
+| `eventType`, `subject` | the event and the name of the book, author or indexer it was about. Never the message or a URL, so it is empty for a download client health event |
+| `state` | `pending` \| `delivered` \| `failed` (given up) |
+| `attempts` | requests tried so far |
+| `errorCode` | why the last attempt failed: `http_status`, `timeout`, `dns`, `connection`, `url_not_allowed`, `redirect` (refused redirect) or `request`; or why the event was given up: `expired` (older than 24 hours and never tried; a tried one keeps its last failure), `overflow` (queue full) or `disabled` (target turned off). Empty on success |
+| `statusCode` | the HTTP status, with `http_status` |
+| `createdAt`, `updatedAt`, `deliveredAt`, `nextAttemptAt` | `nextAttemptAt` only while `pending` |
+
+`problems=true` keeps rows that are `failed`, and `pending` rows that have a
+failed attempt or have waited more than 5 minutes. The log holds no URL, header, topic or error text; the full error is
+in the server log with the webhook URL reduced to its host. The event body is
+stored only while a row is pending and is never returned. Delivered and failed
+rows are deleted after 30 days.
 
 #### Webhook payload
 
