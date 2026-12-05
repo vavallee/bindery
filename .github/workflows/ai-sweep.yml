@@ -146,6 +146,6 @@ jobs:
           # titles, so an issue titled "@everyone" (or carrying a raw role
           # mention) must not ping the channel. parse:["users"] keeps the
           # explicit maintainer <@id> ping working while suppressing
-          # everyone/here/role parsing — same guard as notify-external-pr.yml.
+          # everyone/here/role parsing — same guard as notify-external-pr-backstop.yml.
           curl -fsS -H "Content-Type: application/json" \
             -d "$(jq -Rn --arg c "$MSG" '{content:$c, allowed_mentions:{parse:["users"]}}')" "$DISCORD_WEBHOOK"
