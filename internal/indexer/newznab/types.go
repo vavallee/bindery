@@ -207,7 +207,7 @@ type SearchResult struct {
 	Author     string   `json:"author"`
 	BookTitle  string   `json:"bookTitle"`
 	Protocol   string   `json:"protocol"`           // "usenet" or "torrent"
-	Language   string   `json:"language,omitempty"` // ISO 639-1 from newznab:attr language (when present)
+	Language   string   `json:"language,omitempty"` // newznab:attr language as sent (name or code), repeats joined with ", "
 	// DownloadVolumeFactor is the torznab downloadvolumefactor attribute: the
 	// fraction of this release's size that counts against the user's download
 	// ratio. 0 means freeleech (costs nothing), 1 is a normal release, 0.5 is
