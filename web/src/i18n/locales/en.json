@@ -3058,7 +3058,7 @@
       "cancelled": "Cancelled after {{done}} of {{total}}.",
       "failed": "Stopped after {{done}} of {{total}}."
     },
-    "counts": "Linked: {{linked}}. To review: {{review}}. Already there: {{skipped}}. Unavailable: {{failed}}.",
+    "counts": "Linked automatically: {{linked}}. To review: {{review}}. Already there: {{skipped}}. Unavailable: {{failed}}.",
     "stop": {
       "rate_limited": "The provider is rate limiting requests. Try again later.",
       "token_rejected": "The provider rejected the API token.",
