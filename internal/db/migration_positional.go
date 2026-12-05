@@ -1,6 +1,7 @@
 package db
 
 import (
+	"context"
 	"database/sql"
 	"fmt"
 	"log/slog"
@@ -34,14 +35,16 @@ func recordPositionalTail(database *sql.DB, recorded []int) error {
 	if !ok || recorded[0] != 1 || recorded[n-1] != n {
 		return nil
 	}
+	// Boot has no request to inherit a context from.
+	ctx := context.Background()
 	var found int
-	if err := database.QueryRow(tail.query, tail.object).Scan(&found); err != nil {
+	if err := database.QueryRowContext(ctx, tail.query, tail.object).Scan(&found); err != nil {
 		return fmt.Errorf("look for %s: %w", tail.object, err)
 	}
 	if found == 0 {
 		return nil
 	}
-	if _, err := database.Exec("INSERT INTO schema_migrations (version) VALUES (?)", n+1); err != nil {
+	if _, err := database.ExecContext(ctx, "INSERT INTO schema_migrations (version) VALUES (?)", n+1); err != nil {
 		return fmt.Errorf("record positional migration %d: %w", n+1, err)
 	}
 	slog.Info("recorded a migration that an old release applied under another number", "version", n+1)
