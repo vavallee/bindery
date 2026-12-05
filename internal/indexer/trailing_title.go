@@ -47,7 +47,9 @@ import (
 // "Title 24 bit", "Title 3 Tapes", "Title 2 vols") is a count and never
 // rejects, whatever the word is. Neither does N of 1 ("Title 01" is the usual
 // first book), "N of M" ("Part 2 of 2", "Book 2 of the Stormlight Archive"),
-// a four digit year, or a number equal to the position.
+// a four digit year, or a number equal to the position. One exception: a number
+// followed by a year does reject when the release names another of the author's
+// library titles before the wanted title.
 //
 // With no stored position the number is not judged on its own: no heuristic
 // can tell "Title 02 - Rule of Wolves" from "Title 02 - Scott Brick" or
@@ -68,6 +70,9 @@ import (
 // holds a series named entry), and a title that is itself a box set. The whole
 // signal is off when the wanted title is itself a set (a set release lists its
 // members).
+//
+// A library title that is the wanted title with words in front of it is read
+// only together with a series number: see longerSiblingNumbered.
 //
 // Both signals need to know where the wanted title ends in the release. They
 // find it with the same phrase match the identity gate uses; a release that
@@ -259,11 +264,112 @@ type trailingRules struct {
 	// title of any length. Part 2 asks whether the wanted book's main title
 	// is itself another of the author's books.
 	otherFull map[string]bool
+	// longer holds the identity words of the library titles that are the
+	// wanted title with words in front of it ("More Tales of the Black
+	// Widowers"), and series those of the primary series title; see
+	// longerSiblingNumbered.
+	longer [][]string
+	series []string
 	// siblingNums are the series numbers the library already gives to books
 	// titled "<wanted title> <N> ..." (#3335). With no stored position of its
 	// own, the wanted book cannot say which numbers are later volumes, but
 	// these are known to be other books.
 	siblingNums map[int]bool
+}
+
+// longerSibling returns the identity words of a library title that is the
+// wanted title with words in front of it, or nil. One of those words has to be
+// its own, not part of the series name or the author's name and not an edition
+// word. Punctuation in front of the wanted title marks a series or franchise
+// prefix ("Star Wars: Wedge's Gamble"), and an author's possessive names the
+// owner ("Tom Clancy's Rainbow Six"). Both are the wanted book listed again.
+func longerSibling(cleaned string, wanted, series []string, authors []string) []string {
+	if len(wanted) < 2 {
+		return nil
+	}
+	for _, a := range authors {
+		cleaned = stripPossessivePrefix(cleaned, a)
+	}
+	norm := NormalizeRelease(cleaned)
+	loc := phraseRegex(wanted).FindStringIndex(norm)
+	if loc == nil || loc[0] == 0 {
+		return nil
+	}
+	k := len(strings.Fields(norm[:loc[0]]))
+	toks, ok := tokenizeRelease(cleaned)
+	if !ok || k >= len(toks) || slices.ContainsFunc(toks[1:k+1], punctBefore) {
+		return nil
+	}
+	known := map[string]bool{}
+	for _, s := range append([]string{strings.Join(series, " ")}, authors...) {
+		for _, w := range strings.Fields(NormalizeRelease(s)) {
+			known[w] = true
+		}
+	}
+	for _, t := range toks[:k] {
+		if w := t.text; len(newznab.SigWords(w)) != 0 && !known[w] && !editionWords[w] {
+			return titleIdentityKeywords(cleaned)
+		}
+	}
+	return nil
+}
+
+// longerSiblingNumbered reports whether the release is one of those longer
+// titles and says so twice: every place it carries the wanted title is inside
+// the longer one, and it numbers the series with a position that is not this
+// book's ("[Black Widowers 02] - More Tales of the Black Widowers" for "Tales
+// of the Black Widowers", book 1). Both are required: a longer title alone may
+// be the same book listed twice, and a number alone may be another numbering.
+func (tr *trailingRules) longerSiblingNumbered(raw string, idents ...[]string) bool {
+	if !tr.posKnown || len(tr.longer) == 0 || len(tr.series) == 0 {
+		return false
+	}
+	toks, haystack, ok := releaseWords(raw)
+	if !ok {
+		return false
+	}
+	var spans [][]int
+	for _, ident := range tr.longer {
+		for _, loc := range phraseRegex(ident).FindAllStringIndex(haystack, -1) {
+			if !numberInside(haystack[loc[0]:loc[1]], ident) {
+				spans = append(spans, loc)
+			}
+		}
+	}
+	if len(spans) == 0 {
+		return false
+	}
+	for _, ident := range idents {
+		if len(ident) == 0 {
+			continue
+		}
+		for _, loc := range phraseRegex(ident).FindAllStringIndex(haystack, -1) {
+			if !slices.ContainsFunc(spans, func(s []int) bool { return s[0] <= loc[0] && loc[1] <= s[1] }) {
+				return false
+			}
+		}
+	}
+	other := false
+	for _, loc := range phraseRegex(tr.series).FindAllStringIndex(haystack, -1) {
+		for _, v := range numbersAfterAt(toks, len(strings.Fields(haystack[:loc[1]])), true) {
+			if v >= tr.posLo && v <= tr.posHi {
+				return false
+			}
+			other = true
+		}
+	}
+	return other
+}
+
+// numberInside reports whether match, a phrase hit for ident, runs across a
+// series number that is not part of that title. The phrase gap skips stop words
+// and one or two character words, so "Chronicles of Narnia 01 - The Magician's
+// Nephew" would otherwise read as the title "Chronicles of Narnia The
+// Magician's Nephew". Such a hit is a series label followed by a title.
+func numberInside(match string, ident []string) bool {
+	return slices.ContainsFunc(strings.Fields(match), func(w string) bool {
+		return (strings.ContainsAny(w, "0123456789") || isRomanWord(w)) && !slices.Contains(ident, w)
+	})
 }
 
 // siblingTail reads a library title that is the wanted title followed by a
@@ -461,6 +567,7 @@ func newTrailingRules(title string, bc bookContext, wanted ...[]string) *trailin
 	if isSetTitle(title) {
 		return tr
 	}
+	tr.series = seriesIdent
 	wantedNorm := NormalizeRelease(title)
 	seen := map[string]bool{}
 	othersAt := map[string]int{}
@@ -468,6 +575,11 @@ func newTrailingRules(title string, bc bookContext, wanted ...[]string) *trailin
 		cleaned := newznab.StripFormatQualifiers(newznab.NormalizeQueryTitle(raw))
 		if isSetTitle(cleaned) {
 			continue
+		}
+		if len(wanted) > 0 {
+			if ident := longerSibling(cleaned, wanted[0], seriesIdent, bc.authorNames); ident != nil {
+				tr.longer = append(tr.longer, ident)
+			}
 		}
 		variants := []string{cleaned, primaryTitle(cleaned), newznab.SeriesPositionTitle(cleaned)}
 		if p := primaryTitle(cleaned); p != cleaned && isAuthorName(p) {
@@ -604,6 +716,9 @@ func parsePosition(s string) (lo, hi int, ok bool) {
 // reading (strict, then the apostrophe elided one). It returns the drop reason,
 // or "" when the release is not read as another book.
 func (tr *trailingRules) check(raw, n string, idents ...[]string) string {
+	if tr.longerSiblingNumbered(raw, idents...) {
+		return reasonAnotherTitle
+	}
 	toks, k, ok := locateTitleEnd(raw, n, idents...)
 	if !ok {
 		return ""
@@ -819,7 +934,10 @@ func (tr *trailingRules) seriesNumberAfter(toks []relTok, k int) string {
 	if strings.Contains(num.sep, "#") {
 		viaMarker = true
 	}
-	if i+1 < len(toks) {
+	// "City.Of.The.Dead...Hawk.2.2021" for "Hawk", book 1: a year after the
+	// number would read as a count, but the release has already named another
+	// of the author's books before the title, so this is a series number.
+	if i+1 < len(toks) && (!isYearToken(toks[i+1].text) || tr.otherTitleIn(toks[:k]) == "") {
 		next := toks[i+1]
 		if next.text == "of" || isAllDigits(next.text) {
 			return ""
@@ -831,6 +949,11 @@ func (tr *trailingRules) seriesNumberAfter(toks []relTok, k int) string {
 		}
 	}
 	return reasonLaterNumber
+}
+
+// isYearToken reports whether tok is a four digit year of 1900 to 2099.
+func isYearToken(tok string) bool {
+	return len(tok) == 4 && isAllDigits(tok) && (tok[:2] == "19" || tok[:2] == "20")
 }
 
 // otherTitleIn is signal B. rest is what follows the wanted title.

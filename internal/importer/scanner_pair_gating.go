@@ -88,6 +88,7 @@ func (s *Scanner) dropPairGated(ctx context.Context, dl *models.Download, book *
 	}
 
 	// Sibling is present: drop this format now.
+	s.recordHandOffStart(ctx, dl, time.Now())
 	dest, sources, blocked, err := s.placeDroppedFormat(ctx, book, author, downloadPath, bookFiles, explicitFiles, format, folder, layout, linkMode)
 	if err != nil {
 		s.failDrop(ctx, dl, blocked, err)
@@ -266,6 +267,7 @@ func (s *Scanner) releaseHeldSibling(ctx context.Context, held *models.Download,
 	if !ok {
 		return
 	}
+	s.recordHandOffStart(ctx, held, time.Now())
 	dest, sources, blocked, err := s.placeDroppedFormat(ctx, book, author, path, files, explicit, format, folder, layout, linkMode)
 	if err != nil {
 		s.failDrop(ctx, held, blocked, err)
@@ -335,6 +337,7 @@ func (s *Scanner) sweepHeldPairGating(ctx context.Context) {
 		if !ok {
 			continue
 		}
+		s.recordHandOffStart(ctx, h, time.Now())
 		dest, sources, blocked, err := s.placeDroppedFormat(ctx, book, author, path, files, explicit, format, folder, layout, linkMode)
 		if err != nil {
 			s.failDrop(ctx, h, blocked, err)
