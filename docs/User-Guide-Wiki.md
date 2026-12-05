@@ -419,6 +419,13 @@ something to look for; once every monitored format is on disk it would do
 nothing, and the interactive button is the one that can still get you a
 different copy.
 
+Automatic search skips a format that already has a download in flight, the
+same way the sweep does (#4257). That includes a download handed to an
+external importer that no library scan has matched yet. The book page then
+says nothing was searched. To get another copy anyway, grab a release from
+**Search indexers**, or remove the download from the Queue and run
+**Automatic search** again.
+
 Each interactive result shows its indexer, size and grab count. Torrent
 results also show seeders and peers when the indexer reports them, as Prowlarr
 and Jackett do (#3819). Grabs is a lifetime download count, so a release with

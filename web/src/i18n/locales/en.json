@@ -3328,6 +3328,7 @@
     "autoSearchHint": "Runs the same search the scheduled sweep runs: Bindery picks the best matching release itself and sends it to your download client, without showing you the list. Use Search indexers instead if you want to choose the release.",
     "autoSearchNoIndexers": "No search ran because no indexer is configured. Add one in Settings, Indexers.",
     "autoSearchAllIndexersDisabled": "No search ran because every indexer is disabled. Enable one in Settings, Indexers.",
+    "autoSearchInFlight": "No search ran because every format this book needs already has a download in flight. To get another copy, use Search indexers on this page and grab a release yourself, or remove the download from the Queue and run Automatic search again.",
     "autoSearchStarted": "Automatic search started. Bindery is picking the best release it can find and grabbing it; the result shows up in the Queue and in History.",
     "autoSearchFailed": "Automatic search failed",
     "noIndexers": "No indexers configured — add one in",
