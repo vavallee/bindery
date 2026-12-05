@@ -27,6 +27,9 @@ type LookupResult struct {
 	DetectedFormat string        `json:"detectedFormat"`
 	ParsedTitle    string        `json:"parsedTitle"`
 	ParsedAuthor   string        `json:"parsedAuthor"`
+	// ASIN is an audiobook unit's ASIN, from its audio tags or its name.
+	// Only the bulk folder import fills it (#4200).
+	ASIN string `json:"asin,omitempty"`
 }
 
 // Lookup parses a file or folder path, searches the local catalogue for a
@@ -111,6 +114,10 @@ func (s *Scanner) LookupBatch(ctx context.Context, paths []string) ([]LookupResu
 //     from the folder rather than parsing the author's name as a book title;
 //  3. the release filename (the original, weakest signal).
 //
+// An audiobook unit's ASIN, from its audio tags or its name (unitASIN), is
+// returned on the result, and a library book carrying it is offered as a
+// candidate when nothing else matched confidently (#4200).
+//
 // Embedded metadata wins over the filename, mirroring matchBookForDownload's
 // tiering. Format is detected from the unit's CONTENTS, so an all-ebook folder
 // is no longer blindly labelled "audiobook". A lone loose title match with no
@@ -148,8 +155,8 @@ func (s *Scanner) LookupBatchLayout(ctx context.Context, root string, paths []st
 	// authorNames are loaded once above and never written, results are
 	// written by distinct index, and nothing on the path (ParseFilename,
 	// authorTitleFromLayout, flipByLayout, matchUnit, narrowByAuthor,
-	// firstEpubIn, ReadEpubMetadata, detectUnitFormat) keeps package-level
-	// state.
+	// firstEpubIn, ReadEpubMetadata, detectUnitFormat, unitASIN) keeps
+	// package-level state.
 	idx := make([]int, len(paths))
 	for i := range paths {
 		idx[i] = i
@@ -219,6 +226,10 @@ func lookupUnit(root, path string, books []models.Book, authorNames map[int64]st
 		}
 	}
 	result.DetectedFormat = detectUnitFormat(path)
+	if result.DetectedFormat == models.MediaTypeAudiobook {
+		result.ASIN = unitASIN(path)
+		result = offerASINBook(result, result.ASIN, books)
+	}
 	return result
 }
 

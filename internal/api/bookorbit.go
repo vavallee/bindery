@@ -96,6 +96,9 @@ type bookOrbitImportRequest struct {
 	DryRun *bool `json:"dryRun"`
 	// LibraryIDs narrows the run to some of the selected libraries.
 	LibraryIDs []string `json:"libraryIds"`
+	// Full looks up authors and books that are already linked to a metadata
+	// provider again, which a normal run leaves alone (#4264).
+	Full bool `json:"full"`
 }
 
 func NewBookOrbitHandler(settings *db.SettingsRepo, importer bookOrbitImporterAPI) *BookOrbitHandler {
@@ -447,6 +450,7 @@ func (h *BookOrbitHandler) StartImport(w http.ResponseWriter, r *http.Request) {
 	// A run is a dry run unless the caller says otherwise, so a bare POST
 	// can never write.
 	runCfg.DryRun = req.DryRun == nil || *req.DryRun
+	runCfg.Full = req.Full
 	if len(req.LibraryIDs) > 0 {
 		wanted, err := parseBookOrbitLibraryIDs(req.LibraryIDs)
 		if err != nil {

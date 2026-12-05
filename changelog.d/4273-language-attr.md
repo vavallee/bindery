@@ -1,0 +1,2 @@
+### Fixed
+- **Releases in a language your profile does not allow, when only the indexer says so** (#4273). The `language` attribute an indexer sends is now read by the allowed language filter. A release whose name states no language is dropped when the attribute names one language outside the profile, and shows under Filtered with that reason. An attribute that is empty, unknown, multi language or English never drops a release.
