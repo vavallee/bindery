@@ -9,8 +9,10 @@ import (
 
 // positionalTails maps the highest version a positional runner recorded to the
 // last schema object that file n+1 creates. Those releases numbered migrations
-// by position, and there was no file 10, so position n was file n+1. The n here
-// are the ones where file n+1 cannot run a second time (#4355).
+// by position over a set with one number missing, so position n was file n+1:
+// v0.14.0 had a file 10 (010_calibre_sync) but no 14, and the later releases
+// here had no file 10. The n here are the ones where file n+1 cannot run a
+// second time (#4355).
 var positionalTails = map[int]struct{ query, object string }{
 	16: {"SELECT COUNT(*) FROM sqlite_master WHERE name = ?", "idx_downloads_torrent_id"},                           // v0.14.0
 	21: {"SELECT COUNT(*) FROM pragma_table_info('series') WHERE name = ?", "monitored"},                            // v0.19.0, v0.19.1

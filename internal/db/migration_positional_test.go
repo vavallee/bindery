@@ -38,6 +38,22 @@ func applyUpTo(t *testing.T, database *sql.DB, last int, skip ...int) {
 	}
 }
 
+// applyCalibreSyncAsFile10 runs what v0.14.0 had as 010_calibre_sync.sql. The
+// same statements are 018_calibre_sync.sql today, and file 10 is now a no-op.
+func applyCalibreSyncAsFile10(t *testing.T, database *sql.DB) {
+	t.Helper()
+	content, err := migrationsFS.ReadFile("migrations/018_calibre_sync.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	statements, _ := parseMigration(string(content))
+	for _, stmt := range statements {
+		if _, err := database.Exec(stmt); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
 // recordPositions rewrites schema_migrations to 1..n, as the positional runner
 // wrote it.
 func recordPositions(t *testing.T, database *sql.DB, n int) {
@@ -123,8 +139,8 @@ func migrateAndCompare(t *testing.T, database *sql.DB) {
 }
 
 // TestMigratePositionalHistory covers #4355. A positional runner recorded 1..n
-// after applying the files up to n+1 (there was no file 10), so n+1 must not
-// run again.
+// after applying the files up to n+1 (one number in that range had no file), so
+// n+1 must not run again.
 func TestMigratePositionalHistory(t *testing.T) {
 	for _, tc := range []struct {
 		release string
@@ -145,6 +161,9 @@ func TestMigratePositionalHistory(t *testing.T) {
 			}
 			defer database.Close()
 			applyUpTo(t, database, tc.n+1, tc.skip...)
+			if tc.release == "v0.14.0" {
+				applyCalibreSyncAsFile10(t, database)
+			}
 			recordPositions(t, database, tc.n)
 			migrateAndCompare(t, database)
 		})
