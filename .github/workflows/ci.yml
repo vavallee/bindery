@@ -64,6 +64,7 @@ jobs:
           shellcheck scripts/ci/*.sh
           bash scripts/ci/deploy-prod-guard_test.sh
           bash scripts/ci/chart-probes-vs-image_test.sh
+          bash scripts/ci/commit-identity-guard_test.sh
       # The shipped image must be built with the Go that CI tests and
       # govulncheck scans. Dependabot bumps the Dockerfile golang tag on its
       # own, which once left the image on 1.27.1 while everything else was
@@ -74,7 +75,13 @@ jobs:
         with:
           go-version: "1.26.11"
           cache: true
+      # A normal run takes about 5 minutes. On 2026-11-24 and 2026-11-25 this
+      # step stalled with no output on four runs (two on one PR), ran 43 to
+      # 55 minutes and was only ended by hand. golangci-lint's own
+      # --timeout=5m never fired, so the stall is outside the linter. A step
+      # limit ends such a run in 15 minutes so it can be re-run.
       - uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
+        timeout-minutes: 15
         with:
           version: v2.11.4
           args: --timeout=5m
@@ -252,6 +259,40 @@ jobs:
           exit 1
       - name: Every chart probe path is served by the pinned image
         run: bash scripts/ci/chart-probes-vs-image.sh "${RUNNER_TEMP}/rendered.yaml" http://127.0.0.1:18787 "${PINNED_TAG}"
+
+  # PR-only: fail when a commit on the PR was made as root, mayor, or from a
+  # .localdomain / @localhost address, i.e. on a machine whose git identity
+  # was never set (#4309). main holds 65 such commits from April and May 2026.
+  # The guard reads the identities with git, so they never reach a run: line.
+  commit-identities:
+    name: commit identities
+    if: github.event_name == 'pull_request'
+    timeout-minutes: 5
+    runs-on: ubuntu-latest
+    steps:
+      - name: Harden the runner (block non-allowlisted egress)
+        uses: step-security/harden-runner@46b06cea07f9e64621fdf066ba77ac6915163d43 # v2.22.3
+        with:
+          # block (#3852): the hosts the dependency-review job, also a bare
+          # checkout, reaches. A new host fails the job; allowlist it on purpose.
+          egress-policy: block
+          allowed-endpoints: >
+            github.com:443
+            api.github.com:443
+            results-receiver.actions.githubusercontent.com:443
+
+      # Full history, so the PR's base and head commits are both present;
+      # without blobs, since only commit metadata is read.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          filter: blob:none
+      - name: No commit made under a machine identity
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: bash scripts/ci/commit-identity-guard.sh "$BASE_SHA" "$HEAD_SHA"
 
   # PR-only: Go tests with coverage. Race-detector runs as a separate
   # parallel job (validate-race-go) so neither stacks the other's overhead.

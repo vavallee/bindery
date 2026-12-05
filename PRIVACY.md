@@ -1,6 +1,6 @@
 # Privacy Policy
 
-Last updated: 2026-08-14.
+Last updated: 2026-12-04.
 
 This covers the **telemetry ping** Bindery sends to `api.getbindery.dev`. It is the only data Bindery sends anywhere that you did not configure yourself.
 
@@ -50,6 +50,7 @@ If you would rather not participate, opting out is unconditional and takes one s
 | Daily activity ledger | **400 days** |
 | Daily aggregates (totals per day, per version, per feature) | Kept indefinitely — these contain no per-install rows, only counts |
 | IP addresses | Not retained |
+| Backups of the database | Server volume backups for 7 days; an encrypted off-site copy, stored on GitHub, for 14 days |
 
 An install that stops pinging disappears from the install table within 60 days. What remains is counts.
 
@@ -72,7 +73,7 @@ Practically: the data is pseudonymous, and the maintainer has no way to connect 
 
 ## Third parties
 
-Telemetry is not shared with anyone, sold, or used for advertising. There are no analytics SDKs, no trackers, and no third-party services in the telemetry path. The aggregate dashboard at `/stats` is public and contains only counts.
+Telemetry is not shared with anyone, sold, or used for advertising. There are no analytics SDKs, no trackers, and no third-party services in the path your ping takes. Backups of the database are held by hosting providers: server volume backups in Hetzner Object Storage, and the encrypted copy on GitHub. The aggregate dashboard at `/stats` is public and contains only counts.
 
 ## Verifying this
 

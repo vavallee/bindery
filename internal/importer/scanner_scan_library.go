@@ -400,6 +400,10 @@ func (s *Scanner) scanLibrary(ctx context.Context) {
 		return set, parsedAuthor
 	}
 
+	// arrived is what this pass attached, for retiring the hand offs the files
+	// answer (#4257).
+	arrived := make(arrivedFiles)
+
 	var unmatchedFiles unmatchedCollector
 	var reconciled, unmatched, alreadyTracked, tagReadFailed int
 
@@ -546,6 +550,7 @@ func (s *Scanner) scanLibrary(ctx context.Context) {
 			return false
 		}
 		slog.Info("library scan: reconciled book", "title", b.Title, "path", path, "jw", hit.score)
+		arrived.note(b.ID, detectedFmt, path, registeredPath)
 		s.fillCoverFromFile(ctx, b, registeredPath)
 		if detectedFmt == models.MediaTypeEbook {
 			s.fillLanguageFromFile(ctx, b, authorMap[b.AuthorID], registeredPath)
@@ -749,6 +754,7 @@ func (s *Scanner) scanLibrary(ctx context.Context) {
 				err := s.books.AddBookFile(ctx, bookID, models.MediaTypeEbook, registeredPath)
 				if err == nil {
 					slog.Info("library scan: added another format beside the book's file", "id", bookID, "path", path)
+					arrived.note(bookID, models.MediaTypeEbook, path, registeredPath)
 					// Same fill as the other attach points (#1160): the book
 					// may have no language yet, and this file may declare one.
 					if b := listedBooks[bookID]; b != nil {
@@ -887,6 +893,7 @@ func (s *Scanner) scanLibrary(ctx context.Context) {
 					continue
 				}
 				slog.Info("library scan: reconciled book via ASIN", "asin", parsed.ASIN, "title", b.Title, "path", path)
+				arrived.note(b.ID, detectedFmt, path, registeredPath)
 				s.fillCoverFromFile(ctx, b, registeredPath)
 				if detectedFmt == models.MediaTypeEbook {
 					s.fillLanguageFromFile(ctx, b, authorMap[b.AuthorID], registeredPath)
@@ -965,6 +972,7 @@ func (s *Scanner) scanLibrary(ctx context.Context) {
 					if err := s.books.AddBookFile(ctx, book.ID, detectedFmt, registeredPath); err != nil {
 						slog.Error("library scan: failed to update book via series match", "id", book.ID, "error", err)
 					} else {
+						arrived.note(book.ID, detectedFmt, path, registeredPath)
 						slog.Info("library scan: reconciled book via series position",
 							"series", parsed.Series, "position", parsed.SeriesNumber, "title", book.Title, "path", path)
 						s.fillCoverFromFile(ctx, book, registeredPath)
@@ -1046,6 +1054,8 @@ func (s *Scanner) scanLibrary(ctx context.Context) {
 			})
 		}
 	}
+
+	s.retireHandOffs(ctx, arrived)
 
 	// Books already stuck on a vanished path have nothing left to register,
 	// so re-derive them here rather than leaving the rescan a no-op (#2186).

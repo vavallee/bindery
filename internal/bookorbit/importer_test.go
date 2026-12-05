@@ -886,3 +886,14 @@ func TestAudiobookPathRefusesALibraryFolder(t *testing.T) {
 		})
 	}
 }
+
+// Full has to reach the engine, or the API flag would do nothing (#4264).
+func TestEngineConfigCarriesFull(t *testing.T) {
+	i := &Importer{}
+	if i.engineConfig(Config{}).Full {
+		t.Error("a normal run asked the engine for a full run")
+	}
+	if !i.engineConfig(Config{Full: true}).Full {
+		t.Error("Full did not reach the engine config")
+	}
+}
