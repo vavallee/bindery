@@ -1,0 +1,122 @@
+# Nightly mutation testing of the core packages (#4305). gremlins changes one
+# operator at a time and runs the package's tests; a change no test notices is a
+# surviving mutant. Survivors are listed in the job summary and the artifact.
+#
+# Information only: no job depends on it, it is not a required check, it does not
+# run on tags and surviving mutants do not fail it. It fails when it cannot run,
+# tests no mutant, or is stopped at its time limit.
+#
+# gremlins cannot tell a mutant that does not compile, or a test run broken by
+# the runner, from a failing test: all of them count as killed.
+#
+# Cost: about 8,250 mutants in total. importer and db are too big for one night,
+# so each night does one slice of them (importer in 8, db in 3) and scheduler and
+# indexer in full. See scripts/ci/mutation.sh.
+#
+# gremlins is Apache-2.0. It is installed into the runner and run as a program;
+# it is not in go.mod and nothing of it is linked into or shipped with Bindery.
+name: Mutation testing
+
+on:
+  schedule:
+    - cron: "37 0 * * *"
+  workflow_dispatch:
+    inputs:
+      slice:
+        description: "Slice number to run for importer and db, from 0 (empty: today's)"
+        required: false
+        default: ""
+  # A change to the job itself gets a dry run: it installs the tool, runs the
+  # unmutated tests and finds the mutants, but tests none.
+  pull_request:
+    paths:
+      - .github/workflows/mutation.yml
+      - scripts/ci/mutation.sh
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mutation-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  mutation:
+    name: mutation (${{ matrix.package }})
+    timeout-minutes: 330
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - package: scheduler
+            slices: 1
+          - package: indexer
+            slices: 1
+          - package: importer
+            slices: 8
+          - package: db
+            slices: 3
+    steps:
+      - name: Harden the runner (block non-allowlisted egress)
+        uses: step-security/harden-runner@46b06cea07f9e64621fdf066ba77ac6915163d43 # v2.22.3
+        with:
+          egress-policy: block
+          allowed-endpoints: >
+            github.com:443
+            api.github.com:443
+            objects.githubusercontent.com:443
+            release-assets.githubusercontent.com:443
+            raw.githubusercontent.com:443
+            results-receiver.actions.githubusercontent.com:443
+            proxy.golang.org:443
+            sum.golang.org:443
+            storage.googleapis.com:443
+            go.dev:443
+            golang.org:443
+            dl.google.com:443
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version: "1.26.11"
+          # No shared cache: nothing a mutated build writes is saved for others.
+          cache: false
+
+      # Pinned to the v0.7.0 commit. It needs a newer Go to build than Bindery
+      # uses, so this step names that toolchain. The step that runs the tests
+      # does not, and uses the version set up above.
+      - name: Install gremlins v0.7.0
+        env:
+          GOTOOLCHAIN: go1.27.4
+        run: go install github.com/go-gremlins/gremlins/cmd/gremlins@4b5a0122b2746e489192efe629eab25c1e54654e
+
+      - name: Mutate
+        env:
+          PACKAGE: ${{ matrix.package }}
+          SLICES: ${{ matrix.slices }}
+          SLICE: ${{ inputs.slice }}
+          MUTATION_DRY_RUN: ${{ github.event_name == 'pull_request' && '1' || '' }}
+        run: |
+          set -euo pipefail
+          # One slice further each day, so every file comes round.
+          slice="${SLICE:-$(($(date -u +%s) / 86400))}"
+          scripts/ci/mutation.sh "$PACKAGE" "$SLICES" "$((slice % SLICES))" "$RUNNER_TEMP/mutation"
+
+      - name: Summary
+        if: always()
+        run: |
+          if [ -f "$RUNNER_TEMP/mutation/summary.md" ]; then
+            cat "$RUNNER_TEMP/mutation/summary.md" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Upload report
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: mutation-${{ matrix.package }}
+          path: ${{ runner.temp }}/mutation/
+          if-no-files-found: warn
+          retention-days: 30
