@@ -125,6 +125,6 @@ jobs:
           # and the next tick will do it again.
           if [ "$POSTED" -gt 3 ]; then
             echo "::error::backstop posted ${POSTED} notifications in a single run;" \
-                 "the event-driven workflow or the bindery-notified label is broken"
+                 "the bindery-notified label is broken"
             exit 1
           fi
