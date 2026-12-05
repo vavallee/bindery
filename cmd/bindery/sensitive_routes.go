@@ -330,6 +330,34 @@ func registerBlocklistRoutes(r chi.Router, h blocklistRouteHandler) {
 	})
 }
 
+// notificationRouteHandler is the surface registerNotificationRoutes needs.
+type notificationRouteHandler interface {
+	List(http.ResponseWriter, *http.Request)
+	Create(http.ResponseWriter, *http.Request)
+	Get(http.ResponseWriter, *http.Request)
+	Update(http.ResponseWriter, *http.Request)
+	Delete(http.ResponseWriter, *http.Request)
+	Test(http.ResponseWriter, *http.Request)
+	Deliveries(http.ResponseWriter, *http.Request)
+}
+
+// registerNotificationRoutes puts the whole notification surface behind
+// RequireAdmin. Notification.Headers carries arbitrary HTTP headers (often
+// auth tokens for ntfy, Gotify or webhook routing), and the delivery log
+// names every target and what every user's events were about.
+func registerNotificationRoutes(r chi.Router, h notificationRouteHandler) {
+	r.Group(func(r chi.Router) {
+		r.Use(auth.RequireAdmin)
+		r.Get("/notification", h.List)
+		r.Post("/notification", h.Create)
+		r.Get("/notification/deliveries", h.Deliveries)
+		r.Get("/notification/{id}", h.Get)
+		r.Put("/notification/{id}", h.Update)
+		r.Delete("/notification/{id}", h.Delete)
+		r.Post("/notification/{id}/test", h.Test)
+	})
+}
+
 // profileRouteHandler is the surface registerQualityProfileRoutes and
 // registerMetadataProfileRoutes need.
 type profileRouteHandler interface {

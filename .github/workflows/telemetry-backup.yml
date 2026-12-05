@@ -1,14 +1,18 @@
 name: Telemetry backup
 
 # Daily snapshot of api.getbindery.dev's installs DB. Pulls a SQLite
-# VACUUM INTO copy via the token-gated /api/backup endpoint and stores
-# it as a workflow artifact (90-day retention) so the data survives
-# cluster loss, accidental PVC deletion, or schema mistakes.
+# VACUUM INTO copy via the token-gated /api/backup endpoint, encrypts it to
+# the maintainer's public key and stores only the encrypted file as a
+# workflow artifact for 14 days.
 #
-# Restoring: `gh run download <run-id> -n telemetry-backup` then
-# `kubectl cp <file> bindery-ping/<pod>:/data/telemetry.db` after a
-# `kubectl scale deployment/bindery-ping --replicas=0` to release the
-# WAL lock.
+# This repository is public, so treat every artifact as public: never upload
+# the database unencrypted.
+#
+# Restoring: download the artifact, then
+# `gpg --decrypt bindery-telemetry-<date>.db.gpg > telemetry.db` with the
+# private key (kept offline by the maintainer, never in this repository),
+# `kubectl scale deployment/bindery-ping --replicas=0` to release the WAL
+# lock, and copy telemetry.db onto the data volume.
 #
 # Required repo secret: TELEMETRY_STATS_TOKEN (same value as the
 # `stats-token` key in the bindery-ping-secret k8s Secret).
@@ -39,6 +43,11 @@ jobs:
             results-receiver.actions.githubusercontent.com:443
             api.getbindery.dev:443
 
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
       - name: Fetch backup
         env:
           STATS_TOKEN: ${{ secrets.TELEMETRY_STATS_TOKEN }}
@@ -54,7 +63,6 @@ jobs:
             "https://api.getbindery.dev/api/backup")
           if [ "$HTTP" != "200" ]; then
             echo "::error::backup endpoint returned HTTP $HTTP"
-            head -c 500 "$OUT" || true
             exit 1
           fi
           # Sanity: a valid SQLite file starts with the literal string
@@ -75,12 +83,16 @@ jobs:
             ROWS=$(sqlite3 "$OUT" "SELECT COUNT(*) FROM installs")
             echo "Verified: ${ROWS} rows in installs table"
           fi
-          echo "ARTIFACT_NAME=$OUT" >> "$GITHUB_ENV"
+          gpg --batch --trust-model always \
+            --recipient-file .github/telemetry-backup.pub.asc \
+            --output "$OUT.gpg" --encrypt "$OUT"
+          rm -f -- "$OUT"
+          echo "ARTIFACT_NAME=$OUT.gpg" >> "$GITHUB_ENV"
 
       - name: Upload artifact
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: ${{ env.ARTIFACT_NAME }}
           path: ${{ env.ARTIFACT_NAME }}
-          retention-days: 90
+          retention-days: 14
           if-no-files-found: error
