@@ -392,6 +392,13 @@ func (i *Importer) enrichAuthor(ctx context.Context, cfg ImportConfig, item Norm
 	if i.meta == nil || author == nil || len(item.Authors) == 0 {
 		return metadataMergeResult{}, nil
 	}
+	// An author already linked to the primary provider has nothing to be
+	// linked, and the lookup below spends an upstream request to find that out
+	// again. A re-run of a large import would pay that for every author it had
+	// finished before the quota ran out (#4264). cfg.Full runs it anyway.
+	if !cfg.Full && i.authorLinkedToPrimary(author) {
+		return metadataMergeResult{}, nil
+	}
 
 	full, ambiguous, err := i.lookupUpstreamAuthor(ctx, item.Authors[0].Name)
 	if err != nil {
@@ -643,6 +650,27 @@ func bookWantsProviderIdentity(book *models.Book) bool {
 		provider == "calibre"
 }
 
+// authorLinkedToPrimary reports whether author already has the identity the
+// configured primary metadata provider gave it. A lookup would find that same
+// record again. An author on another provider still goes through it, since it
+// can pick up the primary's identifier or relink.
+func (i *Importer) authorLinkedToPrimary(author *models.Author) bool {
+	if i.meta == nil || author == nil || models.CanReplaceAuthorIdentity(author) {
+		return false
+	}
+	primary := i.meta.PrimaryProviderName()
+	return primary != "" && models.AuthorProviderFromForeignID(author.ForeignID) == primary
+}
+
+// bookLinkedToPrimary is authorLinkedToPrimary for a book.
+func (i *Importer) bookLinkedToPrimary(book *models.Book) bool {
+	if i.meta == nil || book == nil || bookWantsProviderIdentity(book) {
+		return false
+	}
+	primary := i.meta.PrimaryProviderName()
+	return primary != "" && models.BookProviderFromForeignID(book.ForeignID) == primary
+}
+
 func (i *Importer) enrichBook(ctx context.Context, cfg ImportConfig, item NormalizedLibraryItem, author *models.Author, book *models.Book) (metadataMergeResult, error) {
 	if i.meta == nil || book == nil {
 		return metadataMergeResult{}, nil
@@ -653,6 +681,11 @@ func (i *Importer) enrichBook(ctx context.Context, cfg ImportConfig, item Normal
 	// finds. Re-bind does that when the user wants it.
 	if models.IsManualForeignID(book.ForeignID) || strings.EqualFold(strings.TrimSpace(book.MetadataProvider), models.ManualMetadataProvider) {
 		slog.Debug("abs import: book was added by hand, left on its own identity", "title", item.Title, "bookId", book.ID)
+		return metadataMergeResult{}, nil
+	}
+	// As for authors: a book already linked to the primary provider is not
+	// looked up again on a re-run (#4264). cfg.Full runs the lookup anyway.
+	if !cfg.Full && i.bookLinkedToPrimary(book) {
 		return metadataMergeResult{}, nil
 	}
 
@@ -956,7 +989,7 @@ func (i *Importer) upsertBook(ctx context.Context, cfg ImportConfig, runID int64
 					if err := i.recordBookBeforeSnapshot(ctx, runID, cfg, item, externalID, existing, itemOutcomeUpdated, nil); err != nil {
 						return nil, false, false, metadataMergeResult{}, err
 					}
-					if err := i.applyLinkedBookFields(ctx, existing, author.ID, item, link); err != nil {
+					if err := i.applyLinkedBookFields(ctx, cfg, existing, author.ID, item, link); err != nil {
 						return nil, false, false, metadataMergeResult{}, err
 					}
 					if err := i.upsertBookProvenance(ctx, cfg, runID, existing.ID, item); err != nil {
@@ -986,7 +1019,7 @@ func (i *Importer) upsertBook(ctx context.Context, cfg ImportConfig, runID int64
 			if err := i.recordBookBeforeSnapshot(ctx, runID, cfg, item, externalID, existing, itemOutcomeUpdated, nil); err != nil {
 				return nil, false, false, metadataMergeResult{}, err
 			}
-			if err := i.applyLinkedBookFields(ctx, existing, author.ID, item, bookLink); err != nil {
+			if err := i.applyLinkedBookFields(ctx, cfg, existing, author.ID, item, bookLink); err != nil {
 				return nil, false, false, metadataMergeResult{}, err
 			}
 			if err := i.upsertBookProvenance(ctx, cfg, runID, existing.ID, item); err != nil {
@@ -1020,7 +1053,7 @@ func (i *Importer) upsertBook(ctx context.Context, cfg ImportConfig, runID int64
 			if err := i.recordBookBeforeSnapshot(ctx, runID, cfg, item, externalID, existing, itemOutcomeLinked, nil); err != nil {
 				return nil, false, false, metadataMergeResult{}, err
 			}
-			if err := i.applyBookFieldsKeepingIdentity(ctx, existing, item); err != nil {
+			if err := i.applyBookFieldsTo(ctx, cfg, existing, existing.AuthorID, item, true); err != nil {
 				return nil, false, false, metadataMergeResult{}, err
 			}
 			if err := i.upsertBookProvenanceKeeping(ctx, cfg, runID, existing.ID, item, true); err != nil {
@@ -1052,7 +1085,7 @@ func (i *Importer) upsertBook(ctx context.Context, cfg ImportConfig, runID int64
 			if err := i.recordBookBeforeSnapshot(ctx, runID, cfg, item, externalID, match, itemOutcomeLinked, nil); err != nil {
 				return nil, false, false, metadataMergeResult{}, err
 			}
-			if err := i.applyBookFields(ctx, match, author.ID, item); err != nil {
+			if err := i.applyBookFieldsTo(ctx, cfg, match, author.ID, item, false); err != nil {
 				return nil, false, false, metadataMergeResult{}, err
 			}
 			if err := i.upsertBookProvenance(ctx, cfg, runID, match.ID, item); err != nil {
@@ -1260,11 +1293,11 @@ func (i *Importer) upsertBookProvenanceKeeping(ctx context.Context, cfg ImportCo
 // applyLinkedBookFields applies the item to a book it is already linked to.
 // A link made by a file match keeps the book's own author and title (#1691);
 // any other link applies the item as it always did.
-func (i *Importer) applyLinkedBookFields(ctx context.Context, book *models.Book, authorID int64, item NormalizedLibraryItem, link *models.ABSProvenance) error {
+func (i *Importer) applyLinkedBookFields(ctx context.Context, cfg ImportConfig, book *models.Book, authorID int64, item NormalizedLibraryItem, link *models.ABSProvenance) error {
 	if link != nil && link.KeepIdentity && link.LocalID == book.ID {
-		return i.applyBookFieldsKeepingIdentity(ctx, book, item)
+		return i.applyBookFieldsTo(ctx, cfg, book, book.AuthorID, item, true)
 	}
-	return i.applyBookFields(ctx, book, authorID, item)
+	return i.applyBookFieldsTo(ctx, cfg, book, authorID, item, false)
 }
 
 // findBookByNormalizedTitle binds an incoming ABS item to an existing local
@@ -1406,20 +1439,50 @@ func sequencesEqual(a, b string) bool {
 }
 
 func (i *Importer) applyBookFields(ctx context.Context, book *models.Book, authorID int64, item NormalizedLibraryItem) error {
-	return i.applyBookFieldsTo(ctx, book, authorID, item, false)
+	return i.applyBookFieldsTo(ctx, ImportConfig{}, book, authorID, item, false)
 }
 
-// applyBookFieldsKeepingIdentity is applyBookFields for a book matched by its
-// files rather than by this item (#1691): the author and title stay as they
-// are, and everything else follows the same rules.
-func (i *Importer) applyBookFieldsKeepingIdentity(ctx context.Context, book *models.Book, item NormalizedLibraryItem) error {
-	return i.applyBookFieldsTo(ctx, book, book.AuthorID, item, true)
-}
-
-func (i *Importer) applyBookFieldsTo(ctx context.Context, book *models.Book, authorID int64, item NormalizedLibraryItem, keepTitle bool) error {
+// applyBookFieldsTo applies item to book. keepTitle is set for a book matched
+// by its files rather than by this item (#1691): the author and title stay as
+// they are, and everything else follows the same rules.
+func (i *Importer) applyBookFieldsTo(ctx context.Context, cfg ImportConfig, book *models.Book, authorID int64, item NormalizedLibraryItem, keepTitle bool) error {
+	fillOnly, err := i.bookFieldsToFillOnly(ctx, cfg, book)
+	if err != nil {
+		return err
+	}
 	return skipLostWrite(i.books.UpdateKeepingLocks(ctx, book, func(b *models.Book) {
-		i.mergeBookFields(b, authorID, item, keepTitle)
+		i.mergeBookFieldsFilling(b, authorID, item, keepTitle, fillOnly)
 	}), book)
+}
+
+// providerMergedBookFields are the book fields the source writes here and the
+// upstream merge in enrichBook used to put back from the provider.
+var providerMergedBookFields = []string{"description", "release_date", "language"}
+
+// bookFieldsToFillOnly returns the fields the source may only fill when they
+// are empty, because enrichBook will skip the lookup for this book (#4264).
+// Without it the source's description, date and language would stay
+// over the provider's for good, since no merge follows to put them back. A
+// field whose stored conflict prefers the source is left out, so the source
+// still wins there, as the merge would have let it.
+func (i *Importer) bookFieldsToFillOnly(ctx context.Context, cfg ImportConfig, book *models.Book) (map[string]bool, error) {
+	if cfg.Full || !i.bookLinkedToPrimary(book) || book.ID == 0 {
+		return nil, nil
+	}
+	fillOnly := make(map[string]bool, len(providerMergedBookFields))
+	for _, field := range providerMergedBookFields {
+		if i.conflicts != nil {
+			conflict, err := i.conflicts.GetByEntityField(ctx, entityTypeBook, book.ID, field)
+			if err != nil {
+				return nil, err
+			}
+			if conflict != nil && conflict.PreferredSource == MetadataSourceABS {
+				continue
+			}
+		}
+		fillOnly[field] = true
+	}
+	return fillOnly, nil
 }
 
 // skipLostWrite turns a lost guarded write into a skip for the item: the
@@ -1436,22 +1499,31 @@ func skipLostWrite(err error, book *models.Book) error {
 // mergeBookFields applies an item's fields to book in memory, honoring the
 // locks book carries. The caller writes the result.
 func (i *Importer) mergeBookFields(book *models.Book, authorID int64, item NormalizedLibraryItem, keepTitle bool) {
+	i.mergeBookFieldsFilling(book, authorID, item, keepTitle, nil)
+}
+
+// mergeBookFieldsFilling is mergeBookFields where a field named in fillOnly is
+// written only while the book has no value for it (see bookFieldsToFillOnly).
+func (i *Importer) mergeBookFieldsFilling(book *models.Book, authorID int64, item NormalizedLibraryItem, keepTitle bool, fillOnly map[string]bool) {
 	book.AuthorID = authorID
 	// Locked fields (#1237): a manual edit survives ABS re-imports.
 	if !keepTitle && !book.IsFieldLocked(models.BookFieldTitle) {
 		book.Title = strings.TrimSpace(item.Title)
 		book.SortTitle = book.Title
 	}
-	if desc := textutil.CleanDescription(item.Description); desc != "" && !book.IsFieldLocked(models.BookFieldDescription) {
+	if desc := textutil.CleanDescription(item.Description); desc != "" && !book.IsFieldLocked(models.BookFieldDescription) &&
+		(!fillOnly["description"] || strings.TrimSpace(book.Description) == "") {
 		book.Description = desc
 	}
-	if rd := parseABSDate(item.PublishedDate, item.PublishedYear); rd != nil && !book.IsFieldLocked(models.BookFieldReleaseDate) {
+	if rd := parseABSDate(item.PublishedDate, item.PublishedYear); rd != nil && !book.IsFieldLocked(models.BookFieldReleaseDate) &&
+		(!fillOnly["release_date"] || book.ReleaseDate == nil) {
 		book.ReleaseDate = rd
 	}
 	if genres := cleanStrings(item.Genres); len(genres) > 0 && !book.IsFieldLocked(models.BookFieldGenres) {
 		book.Genres = genres
 	}
-	if lang := normalizeLanguage(item.Language); lang != "" && !book.IsFieldLocked(models.BookFieldLanguage) {
+	if lang := normalizeLanguage(item.Language); lang != "" && !book.IsFieldLocked(models.BookFieldLanguage) &&
+		(!fillOnly["language"] || strings.TrimSpace(book.Language) == "") {
 		book.Language = lang
 	}
 	// A recording field the user set by hand is locked; ABS writes only the

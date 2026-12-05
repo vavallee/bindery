@@ -1082,6 +1082,7 @@ func sourceSnapshot(cfg ImportConfig) ImportSourceSnapshot {
 		PathRemap:  cfg.PathRemap,
 		Enabled:    cfg.Enabled,
 		DryRun:     cfg.DryRun,
+		Full:       cfg.Full,
 	}
 }
 
@@ -1139,6 +1140,7 @@ func resumeConfigFromRun(run models.ABSImportRun, fallback ImportConfig) ImportC
 		cfg.LibraryIDs = normalizeLibraryIDs(cfg.LibraryID, source.LibraryIDs)
 		cfg.Label = firstNonEmpty(source.Label, run.SourceLabel, cfg.Label)
 		cfg.PathRemap = source.PathRemap
+		cfg.Full = source.Full
 	} else {
 		cfg.SourceID = firstNonEmpty(run.SourceID, cfg.SourceID)
 		cfg.BaseURL = firstNonEmpty(run.BaseURL, cfg.BaseURL)
