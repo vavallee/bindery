@@ -33,7 +33,7 @@ What CI enforces (`.github/workflows/ci.yml`):
 
 - Required to merge: `lint`, `validate (Go)`, `Security Summary`, `codecov/patch`. `validate (Go)` runs the `go test` line above, without `-race`.
 - `validate (Go race)` runs on every PR in six shards but is not a required check. A red race shard won't block the merge, but treat it as a real failure; `make test-race` reproduces it locally.
-- Named suites run as their own jobs, not as part of `go test ./...`: `tests/smoke` (`make smoke`) and `tests/abscontract` (`make abs-contract`) on every CI run, `tests/predeploy` (`make predeploy-smoke`) on `v*` tags against dev, and `tests/canary` nightly from `.github/workflows/canary.yml`.
+- Named suites run as their own jobs, not as part of `go test ./...`: `tests/smoke` (`make smoke`) and `tests/abscontract` (`make abs-contract`) on every CI run, `tests/predeploy` (`make predeploy-smoke`) on `v*` tags against dev, `tests/canary` nightly from `.github/workflows/canary.yml`, and `tests/upgrade` (`make upgrade-test`, upgrades databases made by older releases) from `.github/workflows/db-upgrade.yml` on pull requests and main. A migration that rewrites or drops stored data on purpose adds it to `expectedChanges` or `droppedColumns` there.
 
 For wiring-level changes (handlers, scheduler jobs, downloader integrations, import flows), unit tests aren't enough. Escalate to `make smoke` — see the `smoke-testing` skill for the decision tree.
 
