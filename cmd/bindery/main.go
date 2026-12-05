@@ -1058,6 +1058,9 @@ func main() {
 		// A book no metadata provider knows, typed in by hand (#3840).
 		r.Post("/author/book/manual", authorHandler.AddManualBook)
 		r.Post("/author/bulk", bulkHandler.AuthorsBulk)
+		r.Post("/author/bulk-relink", authorHandler.StartBulkRelink)
+		r.Get("/author/bulk-relink", authorHandler.BulkRelinkStatus)
+		r.Delete("/author/bulk-relink", authorHandler.CancelBulkRelink)
 		r.Get("/author/{id}", authorHandler.Get)
 		r.Put("/author/{id}", authorHandler.Update)
 		r.Put("/author/{id}/genres", authorHandler.ApplyGenres)

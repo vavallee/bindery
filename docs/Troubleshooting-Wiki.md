@@ -71,6 +71,22 @@ Numbers that are not series numbers never drop a release: `01` (the first book),
 "of"), a four digit year, and a number equal to the book's own position (or
 inside a stored range such as `1-3`).
 
+Three narrower drops use two pieces of evidence, or an unambiguous opening:
+
+- A number followed by a year (`Hawk.2.2021`) is read as a series number only
+  when the release also names another of the author's library titles before
+  yours (`City.Of.The.Dead...Hawk.2.2021` for `Hawk`, book 1).
+- A library title that is yours with words in front of it (`More Tales of the
+  Black Widowers`) drops a release only when the release also numbers the
+  series with a different position (`[Black Widowers 02] - More Tales of the
+  Black Widowers` for book 1) and never carries your title on its own. A series
+  or franchise prefix with punctuation (`Star Wars: ...`) and an author's
+  possessive (`Tom Clancy's ...`) are not read this way.
+- A release name that opens with `Summary of`, `Summary and Analysis of`,
+  `Study Guide for` (or `to`, `of`) or `Workbook for` followed by your title is
+  dropped with `release is a summary or study guide of this book, not the book`.
+  The same words anywhere else (`Dune (with Study Guide)`) drop nothing.
+
 When the book has no stored position but its own title numbers it (`Corruption
 Wielder: Book 1`, `Stone vs. Viper, Book 2`), that number stands in for the
 position, so `Corruption Wielder 04` and `Stone vs. Viper 15` are dropped with
@@ -626,6 +642,10 @@ qBittorrent 5.x changed the reply it sends when a torrent is added: 4.x answered
 You may see `add torrent failed: {"added_torrent_ids":...}` or `failed to send to downloader`. Because Bindery believes the hand-off failed, it never records the download, so it is never imported and no `importFailed` event appears.
 
 **Fix:** upgrade to Bindery **1.12.1 or later** (the current release is recommended). Bindery 1.11.0 and earlier cannot complete torrent grabs against qBittorrent 5.x at all — it is a hard incompatibility. After upgrading, re-grab anything that was stuck.
+
+### rdt-client says finished but Bindery keeps downloading
+
+rdt-client (used as a qBittorrent client) can report a finished torrent as `pausedUP` at 100% while still saying bytes are left, reported with AllDebrid. Bindery 1.54.1 and earlier waited for the bytes left to reach zero, so the import never ran, and the Queue item failed once the torrent was removed from rdt-client. Upgrade: a `pausedUP` or `stoppedUP` torrent at 100% now imports. The debug log line `qbittorrent: torrent status` shows `qbit_state`, `progress` and `amount_left`.
 
 ### The file is in a language your profile does not allow
 
