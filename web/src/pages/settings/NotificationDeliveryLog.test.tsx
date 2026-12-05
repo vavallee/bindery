@@ -65,6 +65,22 @@ describe('NotificationDeliveryLog', () => {
     expect(await screen.findByText('settings.notifications.log.status.failed')).toBeInTheDocument()
   })
 
+  it('does not claim the log is empty while it is still loading', () => {
+    vi.mocked(api.listNotificationDeliveries).mockReturnValue(new Promise(() => {}))
+    render(<NotificationDeliveryLog />)
+    expect(screen.getByText('common.loading')).toBeInTheDocument()
+    expect(screen.queryByText('settings.notifications.log.empty')).not.toBeInTheDocument()
+  })
+
+  it('reloads when the targets change', async () => {
+    const { rerender } = render(<NotificationDeliveryLog targetsKey="1:true" />)
+    await screen.findByText('settings.notifications.log.empty')
+    rerender(<NotificationDeliveryLog targetsKey="1:true" />)
+    expect(api.listNotificationDeliveries).toHaveBeenCalledTimes(1)
+    rerender(<NotificationDeliveryLog targetsKey="1:false" />)
+    await waitFor(() => expect(api.listNotificationDeliveries).toHaveBeenCalledTimes(2))
+  })
+
   it('says when the log cannot be loaded', async () => {
     vi.mocked(api.listNotificationDeliveries).mockRejectedValue(new Error('down'))
     render(<NotificationDeliveryLog />)

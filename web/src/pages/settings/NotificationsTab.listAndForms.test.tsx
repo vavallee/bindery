@@ -262,3 +262,24 @@ describe('NotificationsTab edit form', () => {
     expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument()
   })
 })
+
+describe('NotificationsTab delivery log', () => {
+  it('reloads the log after a target is turned off or deleted', async () => {
+    const n = notification()
+    vi.mocked(api.listNotifications).mockResolvedValue([n])
+    vi.mocked(api.updateNotification).mockResolvedValue({ ...n, enabled: false })
+    vi.mocked(api.deleteNotification).mockResolvedValue(undefined as never)
+    render(<NotificationsTab />)
+    const toggle = await screen.findByRole('switch')
+    const loads = () => vi.mocked(api.listNotificationDeliveries).mock.calls.length
+
+    let before = loads()
+    fireEvent.click(toggle)
+    await waitFor(() => expect(loads()).toBeGreaterThan(before))
+
+    before = loads()
+    fireEvent.click(screen.getByText('common.delete'))
+    fireEvent.click(screen.getByText('common.yes'))
+    await waitFor(() => expect(loads()).toBeGreaterThan(before))
+  })
+})

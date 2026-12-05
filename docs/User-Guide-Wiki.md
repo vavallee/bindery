@@ -2133,8 +2133,11 @@ defined rather than translated per language.
 
 Settings, Notifications lists what was sent in the last 30 days under
 **Delivery log**: the event, the target, whether it arrived, and for a failure
-why and when the next try is. Tick **Problems only** to hide what arrived. A
-send that keeps failing is retried for about seven hours and then given up on.
+why and when the next try is. Tick **Problems only** to see only what failed or
+has been waiting. A send that keeps failing is retried for about seven hours
+and then given up on. Anything still unsent after 24 hours is given up on too,
+each target keeps at most 500 waiting events, and turning a target off gives up
+what is waiting for it.
 
 ---
 

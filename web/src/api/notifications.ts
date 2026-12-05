@@ -34,8 +34,8 @@ export interface NotificationDelivery {
   subject: string
   state: 'pending' | 'delivered' | 'failed'
   attempts: number
-  // http_status, timeout, connection, url_not_allowed, request, disabled, or
-  // empty on success.
+  // http_status, timeout, dns, connection, url_not_allowed, redirect, request,
+  // expired, overflow, disabled, or empty on success.
   errorCode: string
   statusCode?: number
   nextAttemptAt?: string

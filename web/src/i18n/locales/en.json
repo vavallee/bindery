@@ -2049,7 +2049,7 @@
       },
       "log": {
         "heading": "Delivery log",
-        "help": "What was sent in the last 30 days. A failed send is retried for about seven hours.",
+        "help": "What was sent in the last 30 days. A failed send is retried for about seven hours. Anything unsent after 24 hours is given up, and each notification keeps at most 500 waiting.",
         "problemsOnly": "Problems only",
         "refresh": "Refresh",
         "empty": "Nothing has been sent yet.",
@@ -2070,7 +2070,11 @@
           "connection": "Could not connect to the target",
           "url_not_allowed": "The URL is not allowed",
           "request": "The request could not be made",
-          "disabled": "The notification was turned off before this was sent"
+          "disabled": "The notification was turned off before this was sent",
+          "dns": "The target's host name could not be looked up",
+          "redirect": "The target redirected somewhere that is not allowed",
+          "expired": "Still unsent after 24 hours",
+          "overflow": "Too many were waiting for this notification"
         }
       },
       "testSent": "Test notification sent!",

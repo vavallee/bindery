@@ -158,7 +158,7 @@ export default function NotificationsTab() {
           onAdded={(n) => { setNotifications([...notifications, n]); setShowAddNotification(false) }}
         />
       )}
-      <NotificationDeliveryLog />
+      <NotificationDeliveryLog targetsKey={notifications.map(n => `${n.id}:${n.enabled}`).join()} />
     </div>
   )
 }

@@ -28,12 +28,14 @@ const STATUS_CLASS = {
   queued: 'bg-slate-200 dark:bg-zinc-800 text-fg-muted',
 }
 
-// The webhook delivery log (#4059), newest first.
-export default function NotificationDeliveryLog() {
+// The webhook delivery log (#4059), newest first. targetsKey changes when a
+// target is added, removed or switched, which changes what the log holds.
+export default function NotificationDeliveryLog({ targetsKey = '' }: { targetsKey?: string }) {
   const { t } = useTranslation()
-  const [rows, setRows] = useState<NotificationDelivery[]>([])
+  // null until the first answer for the current filter.
+  const [rows, setRows] = useState<NotificationDelivery[] | null>(null)
   const [problemsOnly, setProblemsOnly] = useState(false)
-  const [error, setError] = useState('')
+  const [error, setError] = useState<string | null>(null)
   const latest = useRef(0)
 
   const load = useCallback(async () => {
@@ -42,13 +44,13 @@ export default function NotificationDeliveryLog() {
       const data = await api.listNotificationDeliveries(problemsOnly)
       if (seq !== latest.current) return // an older answer arriving late
       setRows(data)
-      setError('')
+      setError(null)
     } catch (err: unknown) {
-      if (seq === latest.current) setError(errorText(err, t('common.unknownError')))
+      if (seq === latest.current) setError(errorText(err, ''))
     }
-  }, [problemsOnly, t])
+  }, [problemsOnly])
 
-  useEffect(() => { void load() }, [load])
+  useEffect(() => { void load() }, [load, targetsKey])
 
   const reason = (d: NotificationDelivery) =>
     d.errorCode === 'http_status'
@@ -61,7 +63,7 @@ export default function NotificationDeliveryLog() {
         <h3 id="notification-delivery-log" className="text-lg font-semibold">{t('settings.notifications.log.heading')}</h3>
         <div className="flex items-center gap-3 text-xs text-fg-muted">
           <label className="flex items-center gap-1.5">
-            <Checkbox checked={problemsOnly} onChange={setProblemsOnly} label={t('settings.notifications.log.problemsOnly')} />
+            <Checkbox checked={problemsOnly} onChange={v => { setRows(null); setProblemsOnly(v) }} label={t('settings.notifications.log.problemsOnly')} />
             {t('settings.notifications.log.problemsOnly')}
           </label>
           <button type="button" onClick={() => void load()} className="hover:text-slate-900 dark:hover:text-white">
@@ -70,10 +72,12 @@ export default function NotificationDeliveryLog() {
         </div>
       </div>
       <p className="text-xs text-fg-muted mb-3">{t('settings.notifications.log.help')}</p>
-      {error ? (
+      {error !== null ? (
         <div role="alert" className="px-3 py-1.5 rounded text-xs bg-danger-subtle text-danger-strong">
-          {t('settings.notifications.log.loadFailed', { error })}
+          {t('settings.notifications.log.loadFailed', { error: error || t('common.unknownError') })}
         </div>
+      ) : rows === null ? (
+        <p className="text-fg-muted text-sm">{t('common.loading')}</p>
       ) : rows.length === 0 ? (
         <p className="text-fg-muted text-sm">
           {t(problemsOnly ? 'settings.notifications.log.noProblems' : 'settings.notifications.log.empty')}
