@@ -122,6 +122,10 @@ type Download struct {
 	// the column, a manual import, or a grab whose format was never known;
 	// callers treat empty as "unknown" and fall back to deriving it.
 	MediaType string `json:"-"`
+	// HandedOffAt is the earliest moment the external import tool could have
+	// had this download's files (#4257). Nil for a download that was never
+	// handed off, and for one handed off before migration 142.
+	HandedOffAt *time.Time `json:"-"`
 }
 
 // EncodeHandedOffSources is the ImportPath value for an external hand-off of

@@ -20,7 +20,7 @@ const downloadSelectColumns = `
 	id, guid, book_id, edition_id, indexer_id, download_client_id,
 	title, nzb_url, size, sabnzbd_nzo_id, torrent_id, status, protocol,
 	quality, indexer_flags, error_message, added_at, grabbed_at, completed_at, imported_at,
-	dead_at, import_retry_count, COALESCE(owner_user_id, 0), import_path, media_type`
+	dead_at, import_retry_count, COALESCE(owner_user_id, 0), import_path, media_type, handed_off_at`
 
 // deadAtSQL is the moment a dead download's attempt ended, as the scheduler's
 // re-grab cooldown measures it. dead_at is the stamp written at the moment of
@@ -468,6 +468,7 @@ const regrabClaimSQL = `
 		    imported_at=NULL,
 		    dead_at=NULL,
 		    client_seen_at=NULL,
+		    handed_off_at=NULL,
 		    import_retry_count=0
 		WHERE id=? AND `
 
@@ -503,6 +504,7 @@ func (r *DownloadRepo) claimForRegrab(ctx context.Context, d *models.Download, q
 	d.DeadAt = nil
 	d.ImportRetryCount = 0
 	d.ImportPath = ""
+	d.HandedOffAt = nil
 	return true, nil
 }
 
@@ -977,6 +979,24 @@ func (r *DownloadRepo) Delete(ctx context.Context, id int64) error {
 	return err
 }
 
+// SetHandedOffAt records the earliest moment the external import tool could
+// have had a download's files (#4257).
+func (r *DownloadRepo) SetHandedOffAt(ctx context.Context, id int64, t time.Time) error {
+	_, err := r.db.ExecContext(ctx, "UPDATE downloads SET handed_off_at=? WHERE id=?", t.UTC(), id)
+	return err
+}
+
+// ListRetiredHandOffs returns the downloads a library scan retired from
+// StateImportExternal (#4257) whose book still has a file of that format. Their
+// recorded sources have already been handed off, so the manual import folder
+// scan must keep treating them that way.
+func (r *DownloadRepo) ListRetiredHandOffs(ctx context.Context) ([]models.Download, error) {
+	return r.query(ctx, "SELECT "+downloadSelectColumns+` FROM downloads
+		WHERE status = 'imported' AND handed_off_at IS NOT NULL AND EXISTS (
+			SELECT 1 FROM book_files bf
+			WHERE bf.book_id = downloads.book_id AND bf.format = downloads.media_type)`)
+}
+
 // GetOwnerByID returns the owner_user_id of a download. The second return
 // value reports whether the row exists; the int64 may be 0 even when the row
 // exists if the column is NULL (pre-migration-025 data, or a row inserted by
@@ -1118,7 +1138,7 @@ func (r *DownloadRepo) query(ctx context.Context, q string, args ...interface{})
 			&d.Title, &d.NZBURL, &d.Size, &d.SABnzbdNzoID, &d.TorrentID, &d.Status, &d.Protocol,
 			&d.Quality, &d.IndexerFlags, &d.ErrorMessage,
 			&d.AddedAt, &d.GrabbedAt, &d.CompletedAt, &d.ImportedAt, &d.DeadAt,
-			&d.ImportRetryCount, &d.OwnerUserID, &d.ImportPath, &d.MediaType,
+			&d.ImportRetryCount, &d.OwnerUserID, &d.ImportPath, &d.MediaType, &d.HandedOffAt,
 		); err != nil {
 			return nil, fmt.Errorf("scan download: %w", err)
 		}
