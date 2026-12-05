@@ -99,3 +99,12 @@ A bug fix ships with a regression test that fails before the fix, and the PR bod
 - Don't add new custom build tags (`//go:build foo`). The only one is `canary` on `tests/canary/*.go`, which keeps live-provider tests out of `go test ./...`; they run with `go test -tags canary ./tests/canary/`. The other constraints in the tree are platform (`windows`, `unix`) and `race` / `!race` test helpers.
 - Don't add `//nolint` without a reason on the same line; readers and CI both expect a justification.
 - Don't commit `coverage.out` or `web/coverage/` — they're build artifacts.
+
+## Mutation testing
+
+`.github/workflows/mutation.yml` runs [gremlins](https://github.com/go-gremlins/gremlins) nightly on `internal/{scheduler,indexer,importer,db}` and lists the surviving mutants (code changes no test noticed) in the job summary and the `mutation-<package>` artifact. It never blocks anything. The killed count can be too high: gremlins counts a mutant that does not compile as killed. `importer` and `db` are done a slice per night. To look at one slice locally (slow, and gremlins v0.7.0 needs a newer Go to build, hence `GOTOOLCHAIN=go1.27.4`):
+
+```bash
+GOTOOLCHAIN=go1.27.4 go install github.com/go-gremlins/gremlins/cmd/gremlins@v0.7.0
+scripts/ci/mutation.sh importer 8 0 /tmp/mutation
+```
