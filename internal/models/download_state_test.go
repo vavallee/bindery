@@ -36,8 +36,10 @@ func TestCanTransitionTo(t *testing.T) {
 		// External hand-off is non-terminal (issue #706 finding 3)
 		{StateImportPending, StateImportExternal, true},
 		{StateImportExternal, StateImportPending, true},
-		// ...but it does not jump straight to a terminal state
-		{StateImportExternal, StateImported, false},
+		// A library scan that finds the file retires it (#4257); a held format
+		// has not been handed to anything yet, so it cannot skip ahead.
+		{StateImportExternal, StateImported, true},
+		{StateImportHeld, StateImported, false},
 		{StateImportExternal, StateImporting, false},
 		{StateImportExternal, StateImportBlocked, false},
 
