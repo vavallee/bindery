@@ -51,7 +51,7 @@ CI uses `golangci-lint v2.11.4` exactly. `@latest` locally can disagree with CI 
 **Backend (Go)**
 
 - Tests go in the same package as the code they cover, usually starting from the sibling file (`internal/api/books.go` → `internal/api/books_test.go`). A source file may have several test files when the behaviours split cleanly; `internal/api` has far more test files than source files.
-- Name test files and test functions after the behaviour they pin (`add_book_dedup_existing_test.go`, `TestAudiobookImportMode_AutoOverridesExternal`), never after a metric. Don't add new `*_coverage_test.go` or `*.coverage.test.tsx` files; the existing ones predate this rule.
+- Name test files and test functions after the behaviour they pin (`add_book_dedup_existing_test.go`, `TestAudiobookImportMode_AutoOverridesExternal`), never after a metric. Don't add new `*_coverage_test.go` or `*.coverage.test.tsx` files.
 - DB-backed tests use `db.OpenMemory()` from `internal/db`. Never use temp files; never mock the DB. Mocked DB tests pass when migrations are broken.
 - HTTP handlers: `httptest.NewRecorder` + `httptest.NewRequest`, exercise routes through the same setup as production.
 - Assertions on wrapped errors: `errors.Is` / `errors.As` (errorlint rejects `==`).
