@@ -62,7 +62,8 @@ export const settingsApi = {
   deleteSetting: (key: string) => request<void>(`/setting/${encodeURIComponent(key)}`, { method: 'DELETE' }),
   // The descriptor registry. Admin only, and carries no stored values.
   listSettingDescriptors: () => request<SettingDescriptor[]>('/settings/descriptors'),
-  testHardcover: () => request<HardcoverTestResult>('/hardcover/test', { method: 'POST' }),
+  // With a token, that one is tested and not saved.
+  testHardcover: (token?: string) => request<HardcoverTestResult>('/hardcover/test', { method: 'POST', ...(token ? { body: JSON.stringify({ token }) } : {}) }),
 
   // Backup
   listBackups: () => request<Array<{ name: string; size: number; modTime: string }>>('/backup'),

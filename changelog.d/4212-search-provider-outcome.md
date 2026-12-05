@@ -1,2 +1,0 @@
-### Added
-- **Add to library says which providers were not searched** (#4212). When a book search comes back empty or short, the dialog names the metadata providers that were not used: Hardcover skipped because no API token is set, or a provider that timed out, was rate limited, rejected its token or failed. Admins also get a pointer to Settings, API Keys. `GET /api/v1/search/book` takes `withOutcome=1` to return this provider status next to the results; without it the response is unchanged.

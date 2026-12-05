@@ -627,6 +627,10 @@ You may see `add torrent failed: {"added_torrent_ids":...}` or `failed to send t
 
 **Fix:** upgrade to Bindery **1.12.1 or later** (the current release is recommended). Bindery 1.11.0 and earlier cannot complete torrent grabs against qBittorrent 5.x at all — it is a hard incompatibility. After upgrading, re-grab anything that was stuck.
 
+### rdt-client says finished but Bindery keeps downloading
+
+rdt-client (used as a qBittorrent client) can report a finished torrent as `pausedUP` at 100% while still saying bytes are left, reported with AllDebrid. Bindery 1.54.1 and earlier waited for the bytes left to reach zero, so the import never ran, and the Queue item failed once the torrent was removed from rdt-client. Upgrade: a `pausedUP` or `stoppedUP` torrent at 100% now imports. The debug log line `qbittorrent: torrent status` shows `qbit_state`, `progress` and `amount_left`.
+
 ### The file is in a language your profile does not allow
 
 The Queue row is **importBlocked** with a message like `file declares Swedish (swe), but the metadata profile "Standard" allows only English (eng)`. The release name did not say its language, so it passed the search filter, but the ebook inside (an EPUB, or a MOBI, AZW or AZW3 Kindle file) declares one the author's metadata profile does not allow. Bindery placed nothing, added the release to the Blocklist and left the book Wanted, so the next search picks a different release on its own. See [the file's language is checked at import](User-Guide-Wiki.md#from-wanted-to-your-library) for the full rule.
@@ -738,7 +742,14 @@ When the download client says the release itself is broken, Bindery does not wai
 | NZBGet | `FAILURE/PAR`, `FAILURE/UNPACK`, `FAILURE/HEALTH`, `FAILURE/SCAN`, and `FAILURE/BAD` (marked bad by you or by a script) |
 | SABnzbd | Missing articles (*Aborted, cannot be completed*, *Not on your server(s)*, *Download might fail*), a failed repair, an unpack that failed with a CRC error, a missing volume or a password, a corrupt or unusable RAR, failed verification, and a job aborted for encryption or an unwanted extension |
 
-Everything else keeps the six hour retry, because it says nothing about the release: SABnzbd running out of disk, a failed move (NZBGet's `FAILURE/MOVE`), a job you deleted by hand, NZBGet's duplicate handling, a script error, or a grab that never reached the client. SABnzbd's messages are matched in English; with SABnzbd set to another language its failures all keep the retry. Remove an entry under **Settings → Blocklist** to let that release be grabbed again.
+Nothing else is blocklisted on the first failure. SABnzbd's messages are matched in English; with SABnzbd set to another language none of them matches, and its failures are only retried. Remove an entry under **Settings → Blocklist** to let that release be grabbed again.
+
+Some releases fail every time with a message that does not name them. These, and only these, are counted per release: SABnzbd's *Post-processing was aborted*, *Unpacking failed, see logfile* and *Repairing failed, ...* (unless it mentions an errno, a disk, space or permissions), and NZBGet's `FAILURE/INTERNAL_ERROR`. The release is blocklisted after three such failures, at least an hour apart and spanning at least 24 hours, inside seven days, and only while the client is otherwise working:
+
+- no other release failed on that client in the last 24 hours (a broken release the rules above blocklist, a failed NZB fetch, a duplicate and a deleted job do not count here);
+- the client completed another job of the same media type (ebook or audiobook) since this release's last counted failure (for the first one, in the last 24 hours). **A client that completes nothing of that type for a while will not blocklist**, and the release is retried every six hours as before.
+
+At most one release is blocklisted this way per book and media type until that book imports that type through a download again. Removing the entry does not add it back, and a second bad release of the same book is not blocklisted automatically; use the Blocklist action on its History entry. A download that is not linked to a book is never blocklisted this way. The reason reads `downloadFailed: the download client could not process the release, failed 3 times in a row`. A client fault that only some jobs hit can still get one release blocklisted; remove the entry once the client is fixed. Two releases that keep failing side by side stop each other from counting.
 
 NZBGet does not keep its own problems apart from the release's. A missing or misconfigured unrar or 7z, a full disk while unpacking, a folder it cannot write, or a par2 memory error also end as `FAILURE/UNPACK`, `FAILURE/PAR` or `FAILURE/SCAN`, and then every job fails, not just one. `FAILURE/HEALTH` and `FAILURE/BAD` have no such cause, so they are always blocklisted. For the other three Bindery looks for evidence before it blocklists:
 
@@ -1018,7 +1029,7 @@ The catch is that **Hardcover's GraphQL API requires an API token for every quer
 
 If you want Hardcover to *define* author catalogues rather than only add to them, set it as the primary provider in `Settings → Metadata Profiles → Library Defaults`. The change applies to the next lookup, with no restart. The option stays disabled until a token is saved, and clearing the token is refused while Hardcover is primary, because a tokenless Hardcover primary would fail every lookup. If the token is removed out of band (direct DB edit, restored backup), Bindery logs a warning at startup and falls back to OpenLibrary rather than booting with dead metadata; saving a token again switches the primary back to Hardcover straight away.
 
-If results still don't appear with a token saved, look at the same line under a short result list. It names any provider that did not answer and why: it timed out, it is rate limited, it rejected the API token (admins again get the Settings, API Keys pointer), or it failed some other way. A timeout points at outbound HTTPS access to `api.hardcover.app`; a rejected token means the saved token is invalid or expired (Hardcover answers "Unable to verify token"), and Bindery pauses Hardcover requests until the token is changed.
+If results still don't appear with a token saved, look at the same line under a short result list. It names any provider that did not answer and why: it timed out, it is rate limited, it rejected the API token (admins again get the Settings, API Keys pointer), or it failed some other way. A timeout points at outbound HTTPS access to `api.hardcover.app`; a rejected token means the saved token is invalid or expired (Hardcover answers "Unable to verify token"), and Bindery pauses Hardcover requests until the token is changed. The same line is shown when Google Books refuses its API key: the key is invalid or expired, is restricted so this server may not use it, or its Google Cloud project does not have the Books API enabled. A provider you turned off, and Google Books with no key saved, is not listed at all, because it was never part of the search.
 
 ## Hardcover fails with HTTP 500, or the token test shows a Hardcover error page
 

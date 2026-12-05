@@ -2,6 +2,7 @@ package metadata
 
 import (
 	"context"
+	"errors"
 	"testing"
 
 	"github.com/vavallee/bindery/internal/models"
@@ -132,5 +133,23 @@ func TestAggregator_SearchAuthorCandidates_DoesNotMergeSamePersonRecords(t *test
 	}
 	if len(got) != 2 {
 		t.Fatalf("candidates = %d, want 2 — same-person records must stay separately selectable: %+v", len(got), got)
+	}
+}
+
+// A bulk provider change (#4231) must ask only the provider it was given.
+func TestAggregator_SearchAuthorCandidatesFromProvider_AsksOnlyThatProvider(t *testing.T) {
+	primary := &mockProvider{name: "openlibrary"}
+	hardcover := &mockProvider{name: "hardcover", searchAuthors: []models.Author{{ForeignID: "hc:one", Name: "One"}}}
+	agg := newTestAggregator(primary, hardcover)
+
+	got, err := agg.SearchAuthorCandidatesFromProvider(context.Background(), "hardcover", " One ")
+	if err != nil || len(got) != 1 || got[0].ForeignID != "hc:one" {
+		t.Fatalf("got %+v, %v", got, err)
+	}
+	if len(primary.searchAuthorQueries) != 0 {
+		t.Errorf("primary was asked: %v", primary.searchAuthorQueries)
+	}
+	if _, err := agg.SearchAuthorCandidatesFromProvider(context.Background(), "dnb", "One"); !errors.Is(err, ErrProviderNotConfigured) {
+		t.Errorf("missing provider error = %v", err)
 	}
 }

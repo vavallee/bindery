@@ -45,6 +45,13 @@ const (
 	// scoping is forbidden, and a plaintext hop cannot set it at all.
 	oidcFlowCookieHost = "__Host-" + oidcFlowCookie
 	oidcFlowMaxAge     = 10 * 60 // 10 minutes
+
+	// oidcUnavailableLocation sends a browser from
+	// /api/v1/auth/oidc/{provider}/login back to the login page. It is relative
+	// so it keeps any BINDERY_URL_BASE or proxy path prefix, and it is set as a
+	// header directly because http.Redirect would resolve it against the
+	// prefix stripped request path.
+	oidcUnavailableLocation = "../../../../../login?sso=unavailable"
 )
 
 // oidcFlowCookieName returns the flow cookie name this request can use, and
@@ -257,6 +264,14 @@ func (h *OIDCHandler) Login(w http.ResponseWriter, r *http.Request) {
 	redirectBase := h.resolveBase(r)
 	authURL, err := h.mgr.AuthURL(r.Context(), redirectBase, providerID, state, nonce, verifier)
 	if err != nil {
+		// A configured provider whose discovery has not succeeded: the browser
+		// is navigating, so land it on the login page with a message instead of
+		// a raw JSON error. No error detail goes with it.
+		if h.mgr.Status(providerID) != nil {
+			w.Header().Set("Location", oidcUnavailableLocation)
+			w.WriteHeader(http.StatusFound)
+			return
+		}
 		writeErr(w, http.StatusBadRequest, err.Error())
 		return
 	}
@@ -712,7 +727,7 @@ func (h *OIDCHandler) GetRedirectBase(w http.ResponseWriter, r *http.Request) {
 // its current runtime status (loaded vs failed-discovery). Status is decided
 // from the in-memory manager state, not the DB — a provider configured in the
 // DB but missing from the manager is "failed" and unusable for login until it
-// recovers (see EnsureLoaded).
+// recovers (see Manager.Start).
 type providerWithStatus struct {
 	oidc.ProviderPublicConfig
 	// ClientSecretFromEnv is true when BINDERY_OIDC_<ID>_CLIENT_SECRET supplies
@@ -766,6 +781,9 @@ func (h *OIDCHandler) GetProviders(w http.ResponseWriter, r *http.Request) {
 		writeServerError(w, r, err)
 		return
 	}
+	// Reading the list (the login page does) nudges failed providers. It does
+	// not wait for discovery, and it is single flight and rate limited.
+	h.mgr.RetryFailed()
 	if !h.callerIsAdmin(r) {
 		out := make([]publicProvider, 0, len(ps))
 		for _, p := range ps {
