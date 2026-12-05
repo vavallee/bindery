@@ -1275,7 +1275,7 @@ func (c *Client) parseResults(items []rssItem) []SearchResult {
 			case "title":
 				r.BookTitle = attr.Value
 			case "language":
-				r.Language = attr.Value
+				r.Language = joinLanguage(r.Language, attr.Value)
 			case "downloadvolumefactor":
 				// Ratio cost of this release (0 = freeleech). Parsed so the
 				// per-indexer freeleech-only policy can hold ratio-costing
@@ -1517,4 +1517,22 @@ func intSliceToCSV(ints []int) string {
 		parts[i] = strconv.Itoa(v)
 	}
 	return strings.Join(parts, ",")
+}
+
+// joinLanguage collects repeated language attributes (Prowlarr and Jackett
+// send one per language) into one comma separated value, without repeats.
+func joinLanguage(have, add string) string {
+	add = strings.TrimSpace(add)
+	switch {
+	case add == "":
+		return have
+	case have == "":
+		return add
+	}
+	for _, v := range strings.Split(have, ", ") {
+		if strings.EqualFold(v, add) {
+			return have
+		}
+	}
+	return have + ", " + add
 }

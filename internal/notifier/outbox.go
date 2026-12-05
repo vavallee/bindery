@@ -235,12 +235,10 @@ func (n *Notifier) deliver(ctx context.Context, row *models.NotificationDelivery
 
 	wctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), outboxWriteTimeout)
 	defer cancel()
-	keepGoing := true
-	switch {
-	case sendErr == nil:
+	keepGoing := sendErr == nil
+	if sendErr == nil {
 		err = n.outbox.MarkDelivered(wctx, row.ID, n.now())
-	default:
-		keepGoing = false
+	} else {
 		code, status := deliveryError(sendErr)
 		attempts := row.Attempts + 1
 		slog.Error("notifier: failed to send notification",

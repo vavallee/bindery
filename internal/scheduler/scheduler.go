@@ -464,15 +464,6 @@ func (s *Scheduler) WithCalibreDeliverer(d CalibreDeliverer) {
 	})
 }
 
-// WithNotificationDeliverer registers the webhook outbox job (#4059), every
-// minute. New events are sent as they happen; this tick is what retries the
-// failed ones and sends what a restart left queued.
-func (s *Scheduler) WithNotificationDeliverer(d interface{ DeliverDue(context.Context) }) {
-	s.addJob("@every 1m", "notification-deliver", func() {
-		d.DeliverDue(s.ctx())
-	})
-}
-
 // WithRecommender registers a recommendation engine that runs every 24 hours.
 // Must be called before Start.
 func (s *Scheduler) WithRecommender(engine RecommendationEngine) {
@@ -1535,7 +1526,7 @@ func (s *Scheduler) searchAndGrabFormat(ctx context.Context, book models.Book, m
 	if dbg != nil && len(results) < rawResults {
 		dbg.Filters = append(dbg.Filters, indexer.FilterDebug{
 			Stage:  "language",
-			Reason: "release name tagged with a language outside the profile",
+			Reason: "release name or indexer language attribute outside the profile",
 			Title:  "(" + strconv.Itoa(rawResults-len(results)) + " result(s) dropped)",
 		})
 	}

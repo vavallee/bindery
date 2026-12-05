@@ -50,6 +50,8 @@ export interface ScanItem {
   parsedTitle: string
   parsedAuthor: string
   detectedFormat: string
+  // An audiobook unit's ASIN, from its tags or name (#4200).
+  asin?: string
   book?: Book
   candidates?: Book[]
   // alreadyImported is true when this unit is already tracked in the library

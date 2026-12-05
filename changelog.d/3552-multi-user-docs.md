@@ -1,0 +1,2 @@
+### Changed
+- **The multi user guide now says what is shared and what is per account** (#3552). `docs/multi-user.md` states the supported model, lists what two accounts can each have and what exists only once, and says who owns what the background jobs create. It also corrects two statements: starting a library scan is admin only, and per user root folders are not planned. The API reference no longer says Soulseek results cannot be grabbed.
