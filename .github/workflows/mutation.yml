@@ -3,7 +3,11 @@
 # surviving mutant. Survivors are listed in the job summary and the artifact.
 #
 # Information only: no job depends on it, it is not a required check, it does not
-# run on tags and surviving mutants do not fail it. It fails when it cannot run.
+# run on tags and surviving mutants do not fail it. It fails when it cannot run,
+# tests no mutant, or is stopped at its time limit.
+#
+# gremlins cannot tell a mutant that does not compile, or a test run broken by
+# the runner, from a failing test: all of them count as killed.
 #
 # Cost: about 8,250 mutants in total. importer and db are too big for one night,
 # so each night does one slice of them (importer in 8, db in 3) and scheduler and
@@ -78,14 +82,15 @@ jobs:
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
         with:
           go-version: "1.26.11"
-          cache: true
+          # No shared cache: nothing a mutated build writes is saved for others.
+          cache: false
 
       # Pinned to the v0.7.0 commit. It needs a newer Go to build than Bindery
-      # uses, so only this step may fetch another toolchain; the tests it runs
-      # afterwards use the version set up above.
+      # uses, so this step names that toolchain. The step that runs the tests
+      # does not, and uses the version set up above.
       - name: Install gremlins v0.7.0
         env:
-          GOTOOLCHAIN: auto
+          GOTOOLCHAIN: go1.27.4
         run: go install github.com/go-gremlins/gremlins/cmd/gremlins@4b5a0122b2746e489192efe629eab25c1e54654e
 
       - name: Mutate

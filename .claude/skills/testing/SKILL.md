@@ -100,9 +100,9 @@ A bug fix ships with a regression test that fails before the fix, and the PR bod
 
 ## Mutation testing
 
-`.github/workflows/mutation.yml` runs [gremlins](https://github.com/go-gremlins/gremlins) nightly on `internal/{scheduler,indexer,importer,db}` and lists the surviving mutants (code changes no test noticed) in the job summary and the `mutation-<package>` artifact. It never blocks anything. `importer` and `db` are done a slice per night. To look at one slice locally (slow, and gremlins v0.7.0 needs a newer Go to build, hence `GOTOOLCHAIN=auto`):
+`.github/workflows/mutation.yml` runs [gremlins](https://github.com/go-gremlins/gremlins) nightly on `internal/{scheduler,indexer,importer,db}` and lists the surviving mutants (code changes no test noticed) in the job summary and the `mutation-<package>` artifact. It never blocks anything. The killed count can be too high: gremlins counts a mutant that does not compile as killed. `importer` and `db` are done a slice per night. To look at one slice locally (slow, and gremlins v0.7.0 needs a newer Go to build, hence `GOTOOLCHAIN=go1.27.4`):
 
 ```bash
-GOTOOLCHAIN=auto go install github.com/go-gremlins/gremlins/cmd/gremlins@v0.7.0
+GOTOOLCHAIN=go1.27.4 go install github.com/go-gremlins/gremlins/cmd/gremlins@v0.7.0
 scripts/ci/mutation.sh importer 8 0 /tmp/mutation
 ```

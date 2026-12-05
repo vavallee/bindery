@@ -7,6 +7,15 @@
 # <shards> groups of similar size and only group <shard> (0 based) is mutated.
 # The nightly workflow moves to the next group each night.
 #
+# It fails when no mutant was judged (killed or lived), or in a dry run when none
+# was found. gremlins is stopped after MUTATION_TIMEOUT (default 300m, under the
+# job's limit) so that the report is still written.
+#
+# gremlins only sees the exit code of go test, and exit 1 counts as killed. A
+# mutant that does not compile, or a run broken by the runner (disk full, a
+# flaky test), is therefore counted as killed. Survivors are not affected by
+# that; the killed count and efficacy can be too high.
+#
 # MUTATION_LIST=1 prints the files of the slice and stops. MUTATION_DRY_RUN=1
 # finds the mutants and runs the unmutated tests but tests no mutant. GREMLINS
 # names the binary (default: gremlins on PATH).
@@ -68,15 +77,47 @@ fi
 status=0
 # --timeout-min: the per mutant limit is derived from how long the unmutated
 # tests took, which for a fast package is too short once workers share the CPUs.
-"${GREMLINS:-gremlins}" unleash --timeout-min 2m --test-cpu 1 "${extra[@]}" "${excludes[@]}" \
+limit=${MUTATION_TIMEOUT:-300m}
+# INT lets gremlins stop its test processes; KILL follows if it does not.
+timeout --signal=INT --kill-after=5m "$limit" "${GREMLINS:-gremlins}" unleash --timeout-min 2m --test-cpu 1 "${extra[@]}" "${excludes[@]}" \
   -o "$out/report.json" "./internal/$pkg" 2>&1 | tee "$out/gremlins.log" || status=$?
 
 # From the log rather than the JSON, so a run cut short still reports.
+count() {
+  grep -cE "^ *$1 " "$out/gremlins.log" || true
+}
 grep -E '^ *LIVED ' "$out/gremlins.log" | sed 's/^ *//' >"$out/survivors.txt" || true
+
+problem=
+if [ "$status" -eq 124 ] || [ "$status" -eq 137 ]; then
+  problem="Stopped at the $limit time limit; the results below are partial."
+fi
+if [ -n "${MUTATION_DRY_RUN:-}" ]; then
+  judged=$(count RUNNABLE)
+  nothing="No runnable mutant was found, so nothing would have been tested."
+else
+  judged=$(($(count KILLED) + $(count LIVED)))
+  nothing="No mutant was killed or lived, so nothing was tested."
+fi
+if [ "$judged" -eq 0 ]; then
+  problem="${problem:+$problem }$nothing"
+  if [ "$status" -eq 0 ]; then status=1; fi
+fi
+
 {
   echo "### internal/$pkg, slice $((shard + 1)) of $shards"
   echo
-  grep -E '^(Killed|Timed out|Test efficacy|Mutator coverage|Runnable)' "$out/gremlins.log" || echo "The run did not finish."
+  if [ -n "$problem" ]; then
+    echo "**$problem**"
+    echo
+  fi
+  if [ -n "${MUTATION_DRY_RUN:-}" ]; then
+    echo "Dry run: runnable mutants found: $judged. None was tested."
+  else
+    echo "Killed: $(count KILLED), lived: $(count LIVED), timed out: $(count 'TIMED OUT'), not viable: $(count 'NOT VIABLE'), not covered: $(count 'NOT COVERED')"
+    echo
+    echo "A mutant that does not compile, or a test run broken by the runner, is counted as killed: gremlins cannot tell them from a failing test."
+  fi
   echo
   echo "Surviving mutants: $(wc -l <"$out/survivors.txt")"
   echo
@@ -85,4 +126,7 @@ grep -E '^ *LIVED ' "$out/gremlins.log" | sed 's/^ *//' >"$out/survivors.txt" ||
   echo '```'
 } >"$out/summary.md"
 
+if [ -n "$problem" ]; then
+  echo "::error::$problem"
+fi
 exit "$status"
