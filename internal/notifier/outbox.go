@@ -189,6 +189,12 @@ func (n *Notifier) wake(id int64) {
 // rest of its queue.
 func (n *Notifier) drain(ctx context.Context, id int64) {
 	for ctx.Err() == nil {
+		// Here as well as in DeliverDue: a new event can wake a worker before
+		// the first tick after a restart.
+		if err := n.outbox.Expire(ctx, n.now().Add(-outboxMaxAge), n.now()); err != nil {
+			slog.Error("notifier: failed to expire old notifications", "id", id, "error", err)
+			return
+		}
 		row, err := n.outbox.NextDue(ctx, id, n.now())
 		if err != nil {
 			slog.Error("notifier: failed to read the outbox", "id", id, "error", err)

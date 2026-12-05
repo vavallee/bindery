@@ -1592,7 +1592,9 @@ once a minute tick, so they can be up to a minute late, and a retried event can
 arrive after a newer one. After a failure the rest of that target's queue waits
 for the next event or tick, so a target that stays down builds a backlog. An
 event still unsent after 24 hours is given up on, tried or not, and a target
-keeps at most 500 waiting events, the oldest being given up first. Delivery is
+keeps at most 500 waiting events, the oldest being given up first. That limit
+applies to a healthy target too: a burst of more than 500 events faster than it
+accepts them, such as a very large import, drops the oldest ones. Delivery is
 at least once: a restart in the middle of a send can deliver an event twice.
 Queued events survive a restart. The URL, headers and topic are read when the
 event is sent, so fixing a target also fixes what is still waiting. Disabling a
@@ -1608,7 +1610,7 @@ still sends at once and reports the result; it is not logged.
 | `eventType`, `subject` | the event and the name of the book, author or indexer it was about. Never the message or a URL, so it is empty for a download client health event |
 | `state` | `pending` \| `delivered` \| `failed` (given up) |
 | `attempts` | requests tried so far |
-| `errorCode` | why the last attempt failed: `http_status`, `timeout`, `dns`, `connection`, `url_not_allowed`, `redirect` (refused redirect) or `request`; or why the event was given up: `expired` (older than 24 hours), `overflow` (queue full) or `disabled` (target turned off). Empty on success |
+| `errorCode` | why the last attempt failed: `http_status`, `timeout`, `dns`, `connection`, `url_not_allowed`, `redirect` (refused redirect) or `request`; or why the event was given up: `expired` (older than 24 hours and never tried; a tried one keeps its last failure), `overflow` (queue full) or `disabled` (target turned off). Empty on success |
 | `statusCode` | the HTTP status, with `http_status` |
 | `createdAt`, `updatedAt`, `deliveredAt`, `nextAttemptAt` | `nextAttemptAt` only while `pending` |
 

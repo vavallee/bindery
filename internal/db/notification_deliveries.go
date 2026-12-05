@@ -115,11 +115,14 @@ func (r *NotificationDeliveryRepo) MarkFailed(ctx context.Context, id int64, cod
 	return nil
 }
 
-// Expire gives up the pending rows created before cutoff, tried or not.
+// Expire gives up the pending rows created before cutoff, tried or not. A row
+// that was tried keeps its last error_code and status_code; one that never
+// was gets "expired".
 func (r *NotificationDeliveryRepo) Expire(ctx context.Context, cutoff, now time.Time) error {
 	_, err := r.db.ExecContext(ctx, `
 		UPDATE notification_deliveries
-		SET state = 'failed', error_code = 'expired', status_code = 0, payload = '', updated_at = ?
+		SET state = 'failed', error_code = CASE WHEN attempts > 0 THEN error_code ELSE 'expired' END,
+		    payload = '', updated_at = ?
 		WHERE state = 'pending' AND created_at < ?`,
 		calibreDeliveryTime(now), calibreDeliveryTime(cutoff))
 	if err != nil {

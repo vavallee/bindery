@@ -94,8 +94,8 @@ var cloudMetadataHosts = map[string]bool{
 }
 
 // ErrNotAllowed matches (errors.Is) a refusal by the address policy, whether
-// it comes from the check at validation or at connect time. A failed DNS
-// lookup is not one.
+// it comes from the check at validation or at connect time. A URL that does
+// not parse and a failed DNS lookup are not refusals and do not match.
 var ErrNotAllowed = errors.New("url not allowed by policy")
 
 type notAllowed string
@@ -125,17 +125,17 @@ func validateWithResolver(raw string, policy Policy, r Resolver) error {
 
 	scheme := strings.ToLower(u.Scheme)
 	if scheme != "http" && scheme != "https" {
-		return errors.New("url not allowed: scheme must be http or https")
+		return notAllowed("url not allowed: scheme must be http or https")
 	}
 
 	host := u.Hostname()
 	if host == "" {
-		return errors.New("url not allowed: missing host")
+		return notAllowed("url not allowed: missing host")
 	}
 
 	// Reject cloud-metadata hostnames before attempting DNS resolution.
 	if cloudMetadataHosts[strings.ToLower(host)] {
-		return errors.New("url not allowed: points to cloud metadata endpoint")
+		return notAllowed("url not allowed: points to cloud metadata endpoint")
 	}
 
 	// If host is already an IP literal, validate it directly; otherwise resolve

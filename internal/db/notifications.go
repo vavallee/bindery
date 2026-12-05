@@ -76,7 +76,12 @@ func (r *NotificationRepo) Create(ctx context.Context, n *models.Notification) e
 
 func (r *NotificationRepo) Update(ctx context.Context, n *models.Notification) error {
 	now := time.Now().UTC()
-	_, err := r.db.ExecContext(ctx, `
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("update notification: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	_, err = tx.ExecContext(ctx, `
 		UPDATE notifications
 		SET name=?, type=?, url=?, method=?, headers=?, topic=?,
 		    on_grab=?, on_import=?, on_upgrade=?, on_failure=?, on_health=?, on_book_announced=?, on_request_created=?,
@@ -89,15 +94,19 @@ func (r *NotificationRepo) Update(ctx context.Context, n *models.Notification) e
 		return fmt.Errorf("update notification: %w", err)
 	}
 	// Turning a target off gives up what is queued for it (#4059), so none of
-	// it is sent if the target is turned on again.
+	// it is sent if the target is turned on again. Same transaction: one never
+	// happens without the other.
 	if !n.Enabled {
-		if _, err := r.db.ExecContext(ctx, `
+		if _, err := tx.ExecContext(ctx, `
 			UPDATE notification_deliveries
 			SET state = 'failed', error_code = 'disabled', status_code = 0, payload = '', updated_at = ?
 			WHERE state = 'pending' AND notification_id = ?`,
 			calibreDeliveryTime(now), n.ID); err != nil {
 			return fmt.Errorf("drop disabled notification queue: %w", err)
 		}
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("update notification: %w", err)
 	}
 	n.UpdatedAt = now
 	return nil

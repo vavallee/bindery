@@ -55,7 +55,8 @@ type NotificationDelivery struct {
 	Attempts int    `json:"attempts"`
 	// ErrorCode says why the last attempt failed (http_status, timeout, dns,
 	// connection, url_not_allowed, redirect or request) or why the row was
-	// given up unsent (expired, overflow or disabled). Empty on success.
+	// given up unsent (expired, overflow or disabled). A tried row that expires
+	// keeps its last failure. Empty on success.
 	ErrorCode string `json:"errorCode"`
 	// StatusCode is the HTTP status when ErrorCode is http_status.
 	StatusCode    int        `json:"statusCode,omitempty"`

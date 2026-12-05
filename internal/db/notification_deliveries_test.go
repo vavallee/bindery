@@ -188,3 +188,67 @@ func TestNotificationDeliveryRepo_QueueLimits(t *testing.T) {
 		t.Fatalf("re-enabled target still has %+v, %v", row, err)
 	}
 }
+
+// An expired row that was tried keeps why its last attempt failed.
+func TestNotificationDeliveryRepo_ExpireKeepsTheLastFailure(t *testing.T) {
+	database, err := OpenMemory()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer database.Close()
+	ctx := context.Background()
+	target := &models.Notification{Name: "ntfy", URL: "https://example.com/hook", Enabled: true}
+	if err := NewNotificationRepo(database).Create(ctx, target); err != nil {
+		t.Fatal(err)
+	}
+	repo := NewNotificationDeliveryRepo(database)
+	now := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
+	if err := repo.Enqueue(ctx, target.ID, "grabbed", "x", `{}`, now); err != nil {
+		t.Fatal(err)
+	}
+	row, err := repo.NextDue(ctx, target.ID, now)
+	if err != nil || row == nil {
+		t.Fatalf("next = %+v, %v", row, err)
+	}
+	if err := repo.MarkRetry(ctx, row.ID, "http_status", 502, now.Add(time.Minute), now); err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.Expire(ctx, now.Add(time.Second), now); err != nil {
+		t.Fatal(err)
+	}
+	rows, err := repo.List(ctx, false, now, 10)
+	if err != nil || len(rows) != 1 || rows[0].State != models.NotificationDeliveryFailed ||
+		rows[0].ErrorCode != "http_status" || rows[0].StatusCode != 502 {
+		t.Fatalf("rows = %+v, %v; want failed with the 502 kept", rows, err)
+	}
+}
+
+// Disabling a target and giving up its queue happen together or not at all.
+func TestNotificationRepo_DisableIsAtomicWithDroppingTheQueue(t *testing.T) {
+	database, err := OpenMemory()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer database.Close()
+	ctx := context.Background()
+	targets := NewNotificationRepo(database)
+	target := &models.Notification{Name: "ntfy", URL: "https://example.com/hook", Enabled: true}
+	if err := targets.Create(ctx, target); err != nil {
+		t.Fatal(err)
+	}
+	if err := NewNotificationDeliveryRepo(database).Enqueue(ctx, target.ID, "grabbed", "x", `{}`, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := database.ExecContext(ctx, `CREATE TRIGGER block_drop BEFORE UPDATE ON notification_deliveries
+		BEGIN SELECT RAISE(ABORT, 'blocked'); END`); err != nil {
+		t.Fatal(err)
+	}
+	target.Enabled = false
+	if err := targets.Update(ctx, target); err == nil {
+		t.Fatal("update succeeded although the queue could not be dropped")
+	}
+	stored, err := targets.GetByID(ctx, target.ID)
+	if err != nil || stored == nil || !stored.Enabled {
+		t.Fatalf("stored = %+v, %v; want it still enabled", stored, err)
+	}
+}

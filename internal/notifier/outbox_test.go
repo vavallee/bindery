@@ -427,3 +427,35 @@ func TestDeliveryError_Codes(t *testing.T) {
 		t.Errorf("other: %q", got)
 	}
 }
+
+// A new event can wake a worker before the first DeliverDue tick after a
+// restart, so the worker itself has to enforce the maximum age.
+func TestOutbox_NewEventDoesNotSendExpiredRows(t *testing.T) {
+	f := newOutboxFixture(t)
+	var mu sync.Mutex
+	var bodies []string
+	srv := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		mu.Lock()
+		bodies = append(bodies, string(b))
+		mu.Unlock()
+	}))
+	defer srv.Close()
+	target := f.target(t, srv.URL)
+	if err := f.log.Enqueue(context.Background(), target.ID, EventGrabbed, "stale", `{"item":"stale"}`, f.now()); err != nil {
+		t.Fatal(err)
+	}
+
+	f.advance(72 * time.Hour)
+	f.send("fresh")
+	f.n.inflight.Wait()
+
+	mu.Lock()
+	defer mu.Unlock()
+	if len(bodies) != 1 || !strings.Contains(bodies[0], "fresh") {
+		t.Fatalf("sent %v, want only the new event", bodies)
+	}
+	if rows := f.rows(t, false); len(rows) != 2 || rows[1].State != models.NotificationDeliveryFailed || rows[1].ErrorCode != "expired" {
+		t.Fatalf("rows = %+v, want the old one expired", rows)
+	}
+}
