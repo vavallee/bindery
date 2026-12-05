@@ -263,6 +263,42 @@ func (h *AuthorHandler) recordAuthorRelinkAlias(ctx context.Context, author *mod
 	}
 }
 
+// relinkConflict is applyAuthorRelink refusing to write because the target
+// record, or the name, already belongs to another author in the library.
+type relinkConflict struct {
+	message   string
+	canonical *models.Author
+}
+
+func (c *relinkConflict) Error() string { return c.message }
+
+// applyAuthorRelink moves author onto the upstream record, keeping its books,
+// monitoring and profiles. It is the whole write path of a relink, shared by
+// the single author endpoint and the bulk job so both refuse the same cases.
+func (h *AuthorHandler) applyAuthorRelink(ctx context.Context, author, upstream *models.Author) error {
+	canonical, ambiguous, err := h.findCanonicalAuthorMatchExcluding(ctx, author.ID, author.Name, upstream.Name)
+	switch {
+	case err != nil:
+		return err
+	case ambiguous:
+		return &relinkConflict{message: "author name resolves ambiguously — merge manually"}
+	case canonical != nil && canonical.ID != author.ID:
+		return &relinkConflict{message: "author name already resolves to an existing author — confirm merge", canonical: canonical}
+	}
+	existing, err := h.authors.GetByAnyForeignIDForUser(ctx, upstream.ForeignID, auth.UserIDFromContext(ctx))
+	if err != nil {
+		return err
+	}
+	if existing != nil && existing.ID != author.ID {
+		return &relinkConflict{message: "upstream author already exists locally", canonical: existing}
+	}
+	err = h.relinkExistingAuthorToUpstream(ctx, author, upstream, author.Name, author.Monitored, author.MonitorMode, author.MonitorLatestCount, models.NormalizeAuthorMonitorNewItems(author.MonitorNewItems), author.QualityProfileID, author.MetadataProfileID, author.RootFolderID, author.AudiobookRootFolderID)
+	if isAuthorIdentityConflict(err) {
+		return &relinkConflict{message: "upstream author already exists locally"}
+	}
+	return err
+}
+
 func (h *AuthorHandler) RelinkUpstream(w http.ResponseWriter, r *http.Request) {
 	id, err := strconv.ParseInt(chi.URLParam(r, "id"), 10, 64)
 	if err != nil {
@@ -282,7 +318,6 @@ func (h *AuthorHandler) RelinkUpstream(w http.ResponseWriter, r *http.Request) {
 	req.ForeignID = strings.TrimSpace(req.ForeignID)
 	req.Name = strings.TrimSpace(req.Name)
 
-	userID := auth.UserIDFromContext(r.Context())
 	// Scope the lookup with ListScopeUserID (not UserIDFromContext), matching
 	// Get and Delete: unscoped unless tenancy enforcement is on and the caller
 	// is a non-admin. Passing the raw context user id here 404ed relinks for
@@ -340,33 +375,16 @@ func (h *AuthorHandler) RelinkUpstream(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusConflict, map[string]string{"error": "no confident upstream author match found"})
 		return
 	}
-	if canonical, ambiguous, err := h.findCanonicalAuthorMatchExcluding(r.Context(), author.ID, author.Name, upstream.Name); err != nil {
-		writeServerError(w, r, err)
+	var refused *relinkConflict
+	switch err := h.applyAuthorRelink(r.Context(), author, upstream); {
+	case err == nil:
+	case errors.As(err, &refused):
+		h.writeCanonicalAuthorConflict(w, refused.canonical, refused.message)
 		return
-	} else if ambiguous {
-		writeJSON(w, http.StatusConflict, map[string]string{"error": "author name resolves ambiguously — merge manually"})
+	case errors.Is(err, errAuthorRowChanged):
+		writeJSON(w, http.StatusConflict, map[string]string{"error": errAuthorChanged})
 		return
-	} else if canonical != nil && canonical.ID != author.ID {
-		h.writeCanonicalAuthorConflict(w, canonical, "author name already resolves to an existing author — confirm merge")
-		return
-	}
-	if existing, err := h.authors.GetByAnyForeignIDForUser(r.Context(), upstream.ForeignID, userID); err != nil {
-		writeServerError(w, r, err)
-		return
-	} else if existing != nil && existing.ID != author.ID {
-		h.writeCanonicalAuthorConflict(w, existing, "upstream author already exists locally")
-		return
-	}
-
-	if err := h.relinkExistingAuthorToUpstream(r.Context(), author, upstream, author.Name, author.Monitored, author.MonitorMode, author.MonitorLatestCount, models.NormalizeAuthorMonitorNewItems(author.MonitorNewItems), author.QualityProfileID, author.MetadataProfileID, author.RootFolderID, author.AudiobookRootFolderID); err != nil {
-		if isAuthorIdentityConflict(err) {
-			writeJSON(w, http.StatusConflict, map[string]string{"error": "upstream author already exists locally"})
-			return
-		}
-		if errors.Is(err, errAuthorRowChanged) {
-			writeJSON(w, http.StatusConflict, map[string]string{"error": errAuthorChanged})
-			return
-		}
+	default:
 		writeServerError(w, r, err)
 		return
 	}
