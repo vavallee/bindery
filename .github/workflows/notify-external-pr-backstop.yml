@@ -1,17 +1,12 @@
 name: Notify Discord on external PR (backstop)
 
-# Cron-driven backstop for notify-external-pr.yml. The event-driven workflow
-# has documented gaps (pull_request_target propagation lag for newly-merged
-# workflow files, fork-PR delivery inconsistencies, and the original miss in
-# #626/#616). This poll runs every 15 minutes, finds open external-contributor
-# PRs from the last 7 days that lack the bindery-notified label, and posts a
-# Discord message + applies the label so we don't double-notify.
+# Posts a Discord message for each open external contributor PR from the last
+# 7 days that lacks the bindery-notified label, then applies the label so it is
+# not posted twice. Runs every 15 minutes (GitHub may delay scheduled runs).
 #
-# Worst case: a real-time event arrives mid-poll. The label is added by
-# whichever workflow finishes first; the other observes the label and exits
-# without re-posting. Discord ratelimits are far above this volume so even a
-# brief race would not produce duplicate visible messages of consequence,
-# but the label ensures deduplication for the catalog of past PRs.
+# This is the only PR notification. The event driven notify-external-pr.yml was
+# removed because GitHub blocks pull_request_target on public repositories by
+# default from 2026-12-02, so it ended in startup_failure on every PR.
 
 on:
   schedule:
@@ -130,6 +125,6 @@ jobs:
           # and the next tick will do it again.
           if [ "$POSTED" -gt 3 ]; then
             echo "::error::backstop posted ${POSTED} notifications in a single run;" \
-                 "the event-driven workflow or the bindery-notified label is broken"
+                 "the bindery-notified label is broken"
             exit 1
           fi

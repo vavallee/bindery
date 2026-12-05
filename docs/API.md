@@ -81,6 +81,9 @@ POST   /api/v1/author                             add an author (triggers async 
 POST   /api/v1/author/book                        add one book by foreign id (creates its author if needed); with `searchOnAdd` the book in the response carries `searchRunId` (see search runs)
 POST   /api/v1/author/book/manual                 add a book no metadata provider knows, exactly as typed (#3840); see below
 POST   /api/v1/author/bulk                        bulk add/update
+POST   /api/v1/author/bulk-relink                 change several authors' metadata provider in the background (see below)
+GET    /api/v1/author/bulk-relink                 progress and review list of that job
+DELETE /api/v1/author/bulk-relink                 cancel it, or dismiss a finished one
 GET    /api/v1/author/{id}                        author detail
 PUT    /api/v1/author/{id}                        update monitored / metadata profile, or the bio: `description` set by hand is kept as the user's own and no refresh replaces it; an empty string clears it for the provider to fill again (#3287). 409 when the author changed since it was read, such as a scheduled refresh in between: reload and save again
 DELETE /api/v1/author/{id}                        remove (with optional file delete)
@@ -323,6 +326,33 @@ Records the author was linked to previously are returned with
 `"previouslyLinked": true` rather than being hidden, so a relink can be undone
 (#2688). The field is omitted on every other candidate.
 
+`POST /api/v1/author/bulk-relink` takes
+`{ "ids": [1, 2], "provider": "hardcover" }` (`openlibrary`, `hardcover`, `nb` or
+`bnf`, and only if set up on this install; the `providers` field of the GET lists
+them) and answers 202, or 409 while another such job runs. It asks only that
+provider, one author at a time. It links an author by itself only when the author
+has no real provider link yet (an Audiobookshelf or Calibre placeholder, not a
+hand typed author), the provider is OpenLibrary or Hardcover, it has exactly one
+record with that name, and the search returned fewer than 20 records. DNB is not
+offered because it has no usable author ids.
+Every other author, including all those already linked to another provider, is
+left unchanged and listed under `review` with up to five candidates and a
+`reason` (`confirm`, `ambiguous`, `no_exact_match`, `no_match`, `conflict`,
+`error`); resolve each with the single `relink-upstream` call below.
+`moreCandidates` is true when the provider has records the list leaves out. Authors
+already on the provider are counted as `skipped`. A rate limit, rejected token
+or unconfigured provider ends the job with `status: "failed"` and a
+`stopReason`. The job and its list are kept in memory, so a restart clears them.
+`DELETE` stops or dismisses your own job. Under tenancy an admin sees
+`otherRunning` while another user's job runs and can stop it with
+`DELETE /api/v1/author/bulk-relink?other=true`.
+
+A relink changes the author only: books, files and monitoring stay as they are,
+and no catalogue refresh is started. A later catalogue refresh reads the new
+provider and matches existing books by title. A book titled differently there can
+be added a second time if the author accepts new items, and automatic grabbing
+could then download it.
+
 `POST /api/v1/author/{id}/relink-upstream` may be called without a body for
 automatic upstream matching. Manual relink can send:
 
@@ -487,12 +517,15 @@ GET    /api/v1/book/{id}/calibre                  where the book stands in the C
 
 Soulseek results (#1717). With an enabled slskd client, `POST /book/{id}/search`
 and `GET /indexer/search` also return releases from Soulseek peers. They have
-`protocol: "soulseek"`, a `guid` starting `slskd:`, `indexerId: null`, an empty
-`nzbUrl`, and a `soulseek` object with `username`, `freeSlot`, `queueLength`,
-`uploadSpeed`, `fileCount` and `format`. `POST /queue/grab` refuses them with
-409 for now, because grabbing from Soulseek is not built yet. `debug.sources`
-lists each source asked, with its result count and any error. Automatic
-searches never ask Soulseek.
+`protocol: "soulseek"`, a `guid` starting `slskd:`, `indexerId: null`, an
+`nzbUrl` of `slskd://result` (a placeholder, the real address stays on the
+server), and a `soulseek` object with `username`, `freeSlot`, `queueLength`,
+`uploadSpeed`, `fileCount` and `format`. `POST /queue/grab` takes them like any
+other release: post the `guid`, `nzbUrl` and `protocol` back while Bindery
+still holds the search result (24 hours, or until a restart). After that the
+placeholder cannot be grabbed, so search again. `debug.sources` lists each
+source asked, with its result count and any error. Automatic searches never ask
+Soulseek.
 
 Clients written before this ignore the two new keys and see no change. Automatic
 searches never see a filtered release. The free text search
@@ -526,7 +559,7 @@ GET    /api/v1/series/duplicates                  series that share a title, sub
 POST   /api/v1/series/duplicates/merge            merge duplicate groups: {"groups":[{"keepId":1,"sourceIds":[2]}],"dryRun":true} (admin), see below
 POST   /api/v1/series/{id}/books                  add a book or update its position: {"bookId":1,"positionInSeries":"2","primarySeries":true}; positionInSeries is optional (admin)
 DELETE /api/v1/series/{id}/books/{bookId}         take a book out of the series, and keep it out on refresh (admin)
-POST   /api/v1/abs/import                         start an Audiobookshelf import (admin): {"dryRun":true,"libraryIds":[..],"full":true}, all optional. libraryIds must be a subset of the configured libraries (400 on an unknown id), full re-runs the Hardcover series match for every item
+POST   /api/v1/abs/import                         start an Audiobookshelf import (admin): {"dryRun":true,"libraryIds":[..],"full":true}, all optional. libraryIds must be a subset of the configured libraries (400 on an unknown id), full re-runs the Hardcover series match for every item and looks up authors and books already linked to the primary provider again
 GET    /api/v1/abs/import/runs                    recorded import runs, newest first (admin): ?limit (default 10, max 200) and ?offset. One row per library, so an import over many libraries spans several rows
 ```
 
@@ -1901,7 +1934,7 @@ GET    /api/v1/bookorbit/config            saved connection: {baseUrl, publicUrl
 PUT    /api/v1/bookorbit/config            save it: {"baseUrl":"http://bookorbit:3000","apiKey":"bok_...","libraryIds":["2"],"pathRemap":"/books:/media/books","publicUrl":"https://books.example.com"}. Omit apiKey or send it empty to keep the saved key. publicUrl is the address a browser uses for the Open in BookOrbit link (setting `bookorbit.public_url`): omit it to keep it, send an empty string to clear it and fall back to baseUrl. 400 for a bad URL, a publicUrl that is not http or https, a refused address, a bad library id or a bad remap
 POST   /api/v1/bookorbit/test              call BookOrbit with the saved URL: {message, username, authenticationMethod, libraryCount}. Optional {"apiKey":"bok_..."} tries a key before saving it. 400 when no URL or key is available, 502 with a reason when BookOrbit refuses or cannot be reached
 POST   /api/v1/bookorbit/libraries         libraries the key can see: [{id, name, folders[]}]. Same body and errors as /test
-POST   /api/v1/bookorbit/import            start a run: {"dryRun":true,"libraryIds":["2"]}. A dry run unless dryRun is exactly false. libraryIds is optional and must be a subset of the saved libraries (400 otherwise). 202 with the progress object, 409 while this or an Audiobookshelf import is running
+POST   /api/v1/bookorbit/import            start a run: {"dryRun":true,"libraryIds":["2"],"full":true}. A dry run unless dryRun is exactly false. A run leaves authors and books already linked to the primary metadata provider alone, so a repeat run spends provider quota only on new or unlinked items; full looks them up again. libraryIds is optional and must be a subset of the saved libraries (400 otherwise). 202 with the progress object, 409 while this or an Audiobookshelf import is running
 GET    /api/v1/bookorbit/import/status     progress of the current or last run: {running, dryRun, processed, message, error, stats, results[]}, the same shape as /abs/import/status
 GET    /api/v1/bookorbit/import/runs       recorded BookOrbit runs, newest first: ?limit (default 10, max 200) and ?offset. One row per library
 ```
