@@ -128,16 +128,20 @@ jobs:
           category: eslint-security
 
       # Semgrep and every transitive dependency are pinned by hash in
-      # .github/requirements/semgrep.txt (compiled from semgrep.in with
-      # pip-compile --generate-hashes under Python 3.12, which is why the
-      # interpreter is pinned here too). Dependabot keeps the pair current.
+      # .github/requirements/semgrep.txt (compiled for Python 3.12, which is
+      # why the interpreter is pinned here too). The header of that file holds
+      # the uv command. semgrep-overrides.txt lifts two of semgrep's pins past
+      # open advisories, so pip must not re-resolve (--no-deps), and the import
+      # line fails the step if the set is incomplete: the scan itself is
+      # `|| true` and would hide it.
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
 
       - name: Semgrep
         run: |
-          python -m pip install --require-hashes -r .github/requirements/semgrep.txt
+          python -m pip install --require-hashes --no-deps -r .github/requirements/semgrep.txt
+          python -c "import semgrep.commands.scan"
           semgrep scan \
             --config p/react --config p/typescript --config p/xss \
             --sarif --output semgrep.sarif . || true
