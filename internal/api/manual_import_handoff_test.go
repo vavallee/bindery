@@ -573,3 +573,41 @@ func TestHandedOffSources_NonUTF8SourceStaysHidden(t *testing.T) {
 		t.Errorf("index %q misses a handed off source", idx.paths)
 	}
 }
+
+// A scan retiring the hand off (#4257) must not put its sources back on offer:
+// the external tool may have rewritten the file, so nothing else recognises
+// them. Without a file of that format the book can be imported again.
+func TestManualImportScan_RetiredHandOffStaysHandedOff(t *testing.T) {
+	ctx := context.Background()
+	f := newHandoffFixture(t, "external")
+	src := f.write(t, mobyRel, "moby bytes")
+	dl := f.importAndWait(t, src, models.MediaTypeEbook, models.StateImportExternal)
+
+	// A manual import records no format, so stand in for a grab's retired row.
+	retired := &models.Download{GUID: "retired", BookID: &f.book.ID, Title: "retired", Status: models.StateImportExternal, MediaType: models.MediaTypeEbook}
+	if err := f.downloads.Create(ctx, retired); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.downloads.SetImportPath(ctx, retired.ID, src); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.downloads.SetHandedOffAt(ctx, retired.ID, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.downloads.UpdateStatus(ctx, retired.ID, models.StateImported); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.downloads.Delete(ctx, dl.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := f.scan(t, false)[src]; !ok {
+		t.Fatal("the book has no file, so the source should be offered")
+	}
+
+	if err := f.books.AddBookFile(ctx, f.book.ID, models.MediaTypeEbook, filepath.Join(f.dock, "rewritten.epub")); err != nil {
+		t.Fatal(err)
+	}
+	if it, ok := f.scan(t, false)[src]; ok {
+		t.Errorf("source of a retired hand off offered again: %+v", it)
+	}
+}

@@ -121,6 +121,9 @@ func (s *Scanner) tryImportInternal(ctx context.Context, dl *models.Download, do
 		// The files, not downloadPath: a Transmission path is the shared
 		// category folder, and recording it would hide every book in it.
 		s.recordHandedOffSource(ctx, dl, discoverBookFiles(ctx, downloadPath, explicitFiles))
+		// The tool has had the files since the download completed, which can
+		// be well before this tick.
+		s.recordHandOffStart(ctx, dl, s.completedAt(ctx, dl))
 		s.updateDownloadStatus(ctx, dl.ID, models.StateImportExternal)
 		slog.Info("external import: download handed off in place, awaiting library scan; the language and content checks do not run without a drop folder", "title", dl.Title)
 		s.createHistoryEvent(ctx, models.HistoryEventDownloadFolderImport, dl.Title, dl.BookID, dl.OwnerUserID, map[string]string{"mode": "external", "status": string(models.StateImportExternal)})
