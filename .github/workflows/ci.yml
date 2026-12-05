@@ -97,6 +97,15 @@ jobs:
       - run: npm ci --prefix web
       - run: npm run lint --prefix web
       - run: npm run typecheck --prefix web
+      # Hand-written Go and TypeScript source: fail over 1,500 lines, warn over
+      # 1,200. Files already past the limit are in tools/filesize/allowlist.txt
+      # with a ceiling each; growing past it, or leaving a split file listed,
+      # fails. Last in the job, and run even when an earlier step failed, so a
+      # size failure never hides golangci-lint, govulncheck, ESLint or the
+      # typecheck, and a failure in one of those never hides this.
+      - name: Source file size limit
+        if: ${{ !cancelled() }}
+        run: make filesize-check
 
   # Attribution drift gate. Regenerates THIRD_PARTY_LICENSES.md from the actual
   # dependency graph and fails if the committed copy differs — adding, dropping

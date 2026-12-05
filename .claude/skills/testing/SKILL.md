@@ -11,6 +11,7 @@ CI runs every check below on every push and PR. Mirror it locally before pushing
 
 ```bash
 # Go
+make filesize-check                        # source file size limit: fail over 1,500 lines, warn over 1,200
 gofmt -l . | tee /dev/stderr | (! read)    # exits non-zero if any file is unformatted
 go vet ./...
 golangci-lint run --timeout=5m             # pinned to v2.11.4 — see below
@@ -26,6 +27,7 @@ Make wrappers for convenience:
 - `make test` — Go tests + coverage, no race, same as the CI gate
 - `make test-race` — the race detector in CI's six shards (#2293)
 - `make test-web` — `vitest` + coverage
+- `make filesize-check` — the source file size limit the `lint` job enforces (rules in `AGENTS.md` §Conventions, allowlist in `tools/filesize/allowlist.txt`)
 
 What CI enforces (`.github/workflows/ci.yml`):
 
@@ -49,7 +51,7 @@ CI uses `golangci-lint v2.11.4` exactly. `@latest` locally can disagree with CI 
 **Backend (Go)**
 
 - Tests go in the same package as the code they cover, usually starting from the sibling file (`internal/api/books.go` → `internal/api/books_test.go`). A source file may have several test files when the behaviours split cleanly; `internal/api` has far more test files than source files.
-- Name test files and test functions after the behaviour they pin (`add_book_dedup_existing_test.go`, `TestAudiobookImportMode_AutoOverridesExternal`), never after a metric. Don't add new `*_coverage_test.go` or `*.coverage.test.tsx` files; the existing ones predate this rule.
+- Name test files and test functions after the behaviour they pin (`add_book_dedup_existing_test.go`, `TestAudiobookImportMode_AutoOverridesExternal`), never after a metric. Don't add new `*_coverage_test.go` or `*.coverage.test.tsx` files.
 - DB-backed tests use `db.OpenMemory()` from `internal/db`. Never use temp files; never mock the DB. Mocked DB tests pass when migrations are broken.
 - HTTP handlers: `httptest.NewRecorder` + `httptest.NewRequest`, exercise routes through the same setup as production.
 - Assertions on wrapped errors: `errors.Is` / `errors.As` (errorlint rejects `==`).
