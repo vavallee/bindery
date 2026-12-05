@@ -239,10 +239,10 @@ func New(repo *db.NotificationRepo) *Notifier {
 			// follow it blindly.
 			CheckRedirect: func(req *http.Request, via []*http.Request) error {
 				if len(via) >= 5 {
-					return fmt.Errorf("too many redirects")
+					return fmt.Errorf("%w: too many redirects", errRedirectBlocked)
 				}
 				if err := httpsec.ValidateOutboundURL(req.URL.String(), policy); err != nil {
-					return fmt.Errorf("redirect blocked: %w", err)
+					return fmt.Errorf("%w: %w", errRedirectBlocked, err)
 				}
 				return nil
 			},
@@ -271,7 +271,11 @@ func (n *Notifier) SetValidator(fn func(string) error) {
 // outbox (WithOutbox) it queues the event for each match and returns without
 // waiting on any webhook; without one it calls each webhook in turn.
 func (n *Notifier) Send(ctx context.Context, eventType string, payload map[string]interface{}) {
-	notifications, err := n.repo.List(ctx)
+	// The event has already happened: a caller that is being cancelled must
+	// not lose it before it reaches the outbox.
+	lctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), outboxWriteTimeout)
+	notifications, err := n.repo.List(lctx)
+	cancel()
 	if err != nil {
 		slog.Error("notifier: failed to load notifications", "error", err)
 		return

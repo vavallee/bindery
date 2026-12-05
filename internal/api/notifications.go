@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/vavallee/bindery/internal/db"
@@ -45,10 +46,13 @@ func (h *NotificationHandler) WithDeliveries(repo *db.NotificationDeliveryRepo) 
 const (
 	deliveryLogDefaultLimit = 50
 	deliveryLogMaxLimit     = 200
+	// deliveryStuckAfter is how long an untried row waits before
+	// problems=true lists it.
+	deliveryStuckAfter = 5 * time.Minute
 )
 
 // Deliveries is the delivery log, newest first (#4059). problems=true keeps
-// the rows that failed or are waiting to retry.
+// the rows that failed, are waiting to retry or are stuck in the queue.
 func (h *NotificationHandler) Deliveries(w http.ResponseWriter, r *http.Request) {
 	limit := deliveryLogDefaultLimit
 	if raw := r.URL.Query().Get("limit"); raw != "" {
@@ -59,7 +63,7 @@ func (h *NotificationHandler) Deliveries(w http.ResponseWriter, r *http.Request)
 		}
 		limit = min(v, deliveryLogMaxLimit)
 	}
-	rows, err := h.deliveries.List(r.Context(), r.URL.Query().Get("problems") == "true", limit)
+	rows, err := h.deliveries.List(r.Context(), r.URL.Query().Get("problems") == "true", time.Now().Add(-deliveryStuckAfter), limit)
 	if err != nil {
 		writeServerError(w, r, err)
 		return

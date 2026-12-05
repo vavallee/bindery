@@ -15,7 +15,7 @@ func TestNotificationDeliveryRepo_Lifecycle(t *testing.T) {
 	}
 	defer database.Close()
 	ctx := context.Background()
-	target := &models.Notification{Name: "ntfy", URL: "https://example.com/hook"}
+	target := &models.Notification{Name: "ntfy", URL: "https://example.com/hook", Enabled: true}
 	if err := NewNotificationRepo(database).Create(ctx, target); err != nil {
 		t.Fatal(err)
 	}
@@ -44,14 +44,14 @@ func TestNotificationDeliveryRepo_Lifecycle(t *testing.T) {
 	if err := repo.MarkRetry(ctx, first.ID+1, "timeout", 0, now.Add(time.Minute), now); err != nil {
 		t.Fatal(err)
 	}
-	if err := repo.MarkFailed(ctx, first.ID+2, "http_status", 410, true, now); err != nil {
+	if err := repo.MarkFailed(ctx, first.ID+2, "http_status", 410, now); err != nil {
 		t.Fatal(err)
 	}
 	if row, err := repo.NextDue(ctx, target.ID, now); err != nil || row != nil {
 		t.Fatalf("next after marking = %+v, %v", row, err)
 	}
 
-	rows, err := repo.List(ctx, false, 10)
+	rows, err := repo.List(ctx, false, now, 10)
 	if err != nil || len(rows) != 3 {
 		t.Fatalf("list = %+v, %v", rows, err)
 	}
@@ -65,7 +65,7 @@ func TestNotificationDeliveryRepo_Lifecycle(t *testing.T) {
 	if sent.State != models.NotificationDeliveryDelivered || sent.DeliveredAt == nil || sent.NotificationName != "ntfy" {
 		t.Errorf("delivered row = %+v", sent)
 	}
-	if problems, err := repo.List(ctx, true, 10); err != nil || len(problems) != 2 {
+	if problems, err := repo.List(ctx, true, now, 10); err != nil || len(problems) != 2 {
 		t.Fatalf("problems = %+v, %v", problems, err)
 	}
 	var kept int
@@ -77,7 +77,7 @@ func TestNotificationDeliveryRepo_Lifecycle(t *testing.T) {
 	if err := repo.Trim(ctx, now.Add(time.Hour)); err != nil {
 		t.Fatal(err)
 	}
-	if rows, err := repo.List(ctx, false, 10); err != nil || len(rows) != 1 || rows[0].Subject != "retried" {
+	if rows, err := repo.List(ctx, false, now, 10); err != nil || len(rows) != 1 || rows[0].Subject != "retried" {
 		t.Fatalf("after trim = %+v, %v", rows, err)
 	}
 }
@@ -93,19 +93,98 @@ func TestNotificationDeliveryRepo_ClosedDatabase(t *testing.T) {
 	now := time.Now()
 	_, dueErr := repo.DueTargets(ctx, now)
 	_, nextErr := repo.NextDue(ctx, 1, now)
-	_, listErr := repo.List(ctx, false, 1)
+	_, listErr := repo.List(ctx, false, now, 1)
 	for name, err := range map[string]error{
 		"enqueue":   repo.Enqueue(ctx, 1, "grabbed", "", "", now),
 		"due":       dueErr,
 		"next":      nextErr,
 		"delivered": repo.MarkDelivered(ctx, 1, now),
 		"retry":     repo.MarkRetry(ctx, 1, "", 0, now, now),
-		"failed":    repo.MarkFailed(ctx, 1, "", 0, false, now),
+		"failed":    repo.MarkFailed(ctx, 1, "", 0, now),
+		"expire":    repo.Expire(ctx, now, now),
+		"bound":     repo.Bound(ctx, 1, 1, now),
 		"trim":      repo.Trim(ctx, now),
 		"list":      listErr,
 	} {
 		if err == nil {
 			t.Errorf("%s: no error on a closed database", name)
 		}
+	}
+}
+
+// TestNotificationDeliveryRepo_QueueLimits covers the age and size limits,
+// disabling a target, and which waiting rows count as problems (#4059).
+func TestNotificationDeliveryRepo_QueueLimits(t *testing.T) {
+	database, err := OpenMemory()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer database.Close()
+	ctx := context.Background()
+	targets := NewNotificationRepo(database)
+	target := &models.Notification{Name: "ntfy", URL: "https://example.com/hook", Enabled: true}
+	if err := targets.Create(ctx, target); err != nil {
+		t.Fatal(err)
+	}
+	repo := NewNotificationDeliveryRepo(database)
+	now := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
+	add := func(subject string, at time.Time) {
+		t.Helper()
+		if err := repo.Enqueue(ctx, target.ID, "grabbed", subject, `{}`, at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	list := func(problemsOnly bool) []models.NotificationDelivery {
+		t.Helper()
+		rows, err := repo.List(ctx, problemsOnly, now.Add(-5*time.Minute), 100)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return rows
+	}
+	add("old", now.Add(-25*time.Hour))
+	add("stuck", now.Add(-time.Hour))
+	add("a", now)
+	add("b", now)
+
+	if got := list(true); len(got) != 2 || got[0].Subject != "stuck" || got[1].Subject != "old" {
+		t.Fatalf("problems = %+v, want the untried rows that have waited", got)
+	}
+	if err := repo.Expire(ctx, now.Add(-24*time.Hour), now); err != nil {
+		t.Fatal(err)
+	}
+	if got := list(false)[3]; got.State != models.NotificationDeliveryFailed || got.ErrorCode != "expired" || got.Attempts != 0 {
+		t.Fatalf("old row = %+v, want expired", got)
+	}
+	if err := repo.Bound(ctx, target.ID, 2, now); err != nil {
+		t.Fatal(err)
+	}
+	rows := list(false)
+	if rows[0].State != "pending" || rows[1].State != "pending" || rows[2].ErrorCode != "overflow" {
+		t.Fatalf("after bound = %+v, want the two newest pending", rows)
+	}
+	// A late result for a row already given up does not rewrite it.
+	if err := repo.MarkRetry(ctx, rows[2].ID, "timeout", 0, now, now); err != nil {
+		t.Fatal(err)
+	}
+	if got := list(false)[2]; got.ErrorCode != "overflow" || got.Attempts != 0 {
+		t.Fatalf("given up row rewritten: %+v", got)
+	}
+
+	target.Enabled = false
+	if err := targets.Update(ctx, target); err != nil {
+		t.Fatal(err)
+	}
+	add("while off", now)
+	rows = list(false)
+	if len(rows) != 4 || rows[0].State != "failed" || rows[0].ErrorCode != "disabled" || rows[1].ErrorCode != "disabled" {
+		t.Fatalf("after disable = %+v, want the queue given up and nothing added", rows)
+	}
+	target.Enabled = true
+	if err := targets.Update(ctx, target); err != nil {
+		t.Fatal(err)
+	}
+	if row, err := repo.NextDue(ctx, target.ID, now); err != nil || row != nil {
+		t.Fatalf("re-enabled target still has %+v, %v", row, err)
 	}
 }

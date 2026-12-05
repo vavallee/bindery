@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net"
 	"net/url"
+	"regexp"
 	"strconv"
 	"time"
 
@@ -35,9 +36,36 @@ const (
 	// caller's context being cancelled.
 	outboxWriteTimeout = 5 * time.Second
 	outboxSubjectRunes = 200
+	// outboxMaxAge is how long a row may wait, tried or not. A target that
+	// stays down builds a queue that gets one attempt per wake, so most of it
+	// would otherwise never be tried or given up on.
+	outboxMaxAge = 24 * time.Hour
+	// outboxMaxPending bounds one target's queue; the oldest rows go first.
+	outboxMaxPending = 500
 )
 
-var errURLNotAllowed = errors.New("url not allowed")
+var (
+	errURLNotAllowed   = errors.New("url not allowed")
+	errRedirectBlocked = errors.New("redirect blocked")
+)
+
+// subjectURL matches a URL, including one whose "://" SafeText has swapped
+// for fullwidth slashes.
+var subjectURL = regexp.MustCompile(`(?i)\b[a-z][a-z0-9+.-]*:(//|\x{FF0F}\x{FF0F})\S*`)
+
+// logSubject is what the delivery log shows an event was about: a name, never
+// the message, which on health and failure events is error text. Any URL in
+// the name is dropped.
+func logSubject(payload map[string]interface{}) string {
+	for _, key := range []string{"item", "author", "indexerName"} {
+		s, _ := payload[key].(string)
+		s = CleanText(subjectURL.ReplaceAllString(httpsec.RedactSecrets(s), ""), outboxSubjectRunes)
+		if s != "" {
+			return s
+		}
+	}
+	return ""
+}
 
 // statusError is a webhook that answered with a non 2xx status.
 type statusError struct{ code int }
@@ -62,13 +90,7 @@ func (n *Notifier) enqueue(ctx context.Context, targets []models.Notification, e
 		slog.Error("notifier: failed to encode event", "event", eventType, "error", err)
 		return
 	}
-	var subject string
-	for _, key := range []string{"item", "author", "indexerName", "message"} {
-		if s, _ := payload[key].(string); s != "" {
-			subject = CleanText(httpsec.RedactSecrets(s), outboxSubjectRunes)
-			break
-		}
-	}
+	subject := logSubject(payload)
 	wctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), outboxWriteTimeout)
 	defer cancel()
 	for _, target := range targets {
@@ -76,16 +98,22 @@ func (n *Notifier) enqueue(ctx context.Context, targets []models.Notification, e
 			slog.Error("notifier: failed to queue notification", "id", target.ID, "event", eventType, "error", err)
 			continue
 		}
+		if err := n.outbox.Bound(wctx, target.ID, outboxMaxPending, n.now()); err != nil {
+			slog.Warn("notifier: failed to bound the queue", "id", target.ID, "error", err)
+		}
 		n.wake(target.ID)
 	}
 }
 
-// DeliverDue trims the log and wakes a worker for every target with a row
+// DeliverDue expires old rows, trims the log and wakes a worker for every target with a row
 // due. It does not wait for the sends. The scheduler calls it every minute,
 // which is what drives retries and picks up rows left over from a restart.
 func (n *Notifier) DeliverDue(ctx context.Context) {
 	if n.outbox == nil {
 		return
+	}
+	if err := n.outbox.Expire(ctx, n.now().Add(-outboxMaxAge), n.now()); err != nil {
+		slog.Warn("notifier: failed to expire old notifications", "error", err)
 	}
 	if err := n.outbox.Trim(ctx, n.now().Add(-outboxRetention)); err != nil {
 		slog.Warn("notifier: failed to trim the delivery log", "error", err)
@@ -119,11 +147,23 @@ func (n *Notifier) wake(id int64) {
 
 	run := func(ctx context.Context) {
 		defer n.inflight.Done()
+		// A panic must not leave the entry behind, or the target is never
+		// sent to again. A normal exit removes it under the lock below, and
+		// by now the entry may belong to the next worker.
+		exited := false
+		defer func() {
+			if !exited {
+				n.mu.Lock()
+				delete(n.workers, id)
+				n.mu.Unlock()
+			}
+		}()
 		for {
 			n.drain(ctx, id)
 			n.mu.Lock()
 			if !n.workers[id] || ctx.Err() != nil {
 				delete(n.workers, id)
+				exited = true
 				n.mu.Unlock()
 				return
 			}
@@ -169,31 +209,28 @@ func (n *Notifier) deliver(ctx context.Context, row *models.NotificationDelivery
 		slog.Error("notifier: failed to load notification", "id", row.NotificationID, "error", err)
 		return false
 	}
-	if target == nil {
-		// A deleted target takes its rows with it, so this is only a race.
+	if target == nil || !target.Enabled {
+		// Deleting a target removes its rows and disabling one gives them
+		// up, so this is only a race.
 		return false
 	}
 
-	var sendErr error
-	if target.Enabled {
-		var payload map[string]interface{}
-		dec := json.NewDecoder(bytes.NewReader([]byte(row.Payload)))
-		dec.UseNumber() // keep sizes and ids exactly as they were queued
-		if sendErr = dec.Decode(&payload); sendErr == nil {
-			sendErr = n.send(ctx, target, payload)
-		}
-		if sendErr != nil && ctx.Err() != nil {
-			// Cut off by shutdown: not an attempt, the row stays due.
-			return false
-		}
+	var payload map[string]interface{}
+	dec := json.NewDecoder(bytes.NewReader([]byte(row.Payload)))
+	dec.UseNumber() // keep sizes and ids exactly as they were queued
+	sendErr := dec.Decode(&payload)
+	if sendErr == nil {
+		sendErr = n.send(ctx, target, payload)
+	}
+	if sendErr != nil && ctx.Err() != nil {
+		// Cut off by shutdown: not an attempt, the row stays due.
+		return false
 	}
 
 	wctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), outboxWriteTimeout)
 	defer cancel()
 	keepGoing := true
 	switch {
-	case !target.Enabled:
-		err = n.outbox.MarkFailed(wctx, row.ID, "disabled", 0, false, n.now())
 	case sendErr == nil:
 		err = n.outbox.MarkDelivered(wctx, row.ID, n.now())
 	default:
@@ -203,7 +240,7 @@ func (n *Notifier) deliver(ctx context.Context, row *models.NotificationDelivery
 		slog.Error("notifier: failed to send notification",
 			"id", target.ID, "name", target.Name, "event", row.EventType, "attempt", attempts, "error", sendErr)
 		if attempts > len(outboxBackoff) {
-			err = n.outbox.MarkFailed(wctx, row.ID, code, status, true, n.now())
+			err = n.outbox.MarkFailed(wctx, row.ID, code, status, n.now())
 		} else {
 			err = n.outbox.MarkRetry(wctx, row.ID, code, status, n.now().Add(outboxBackoff[attempts-1]), n.now())
 		}
@@ -221,12 +258,17 @@ func (n *Notifier) deliver(ctx context.Context, row *models.NotificationDelivery
 // header, and both can be credentials.
 func deliveryError(err error) (code string, status int) {
 	var se *statusError
+	var de *net.DNSError
 	var ne net.Error
 	var ue *url.Error
 	switch {
 	case errors.As(err, &se):
 		return "http_status", se.code
-	case errors.Is(err, errURLNotAllowed):
+	case errors.Is(err, errRedirectBlocked):
+		return "redirect", 0
+	case errors.As(err, &de):
+		return "dns", 0
+	case errors.Is(err, errURLNotAllowed), errors.Is(err, httpsec.ErrNotAllowed):
 		return "url_not_allowed", 0
 	case errors.As(err, &ne) && ne.Timeout():
 		return "timeout", 0

@@ -21,7 +21,7 @@ func TestNotificationDeliveries_ListsWithoutSecrets(t *testing.T) {
 	ctx := context.Background()
 	targets := db.NewNotificationRepo(database)
 	log := db.NewNotificationDeliveryRepo(database)
-	target := &models.Notification{Name: "ntfy", URL: "https://example.com/url-secret", Headers: `{"X-Key":"header-secret"}`}
+	target := &models.Notification{Name: "ntfy", URL: "https://example.com/url-secret", Headers: `{"X-Key":"header-secret"}`, Enabled: true}
 	if err := targets.Create(ctx, target); err != nil {
 		t.Fatal(err)
 	}
@@ -52,7 +52,13 @@ func TestNotificationDeliveries_ListsWithoutSecrets(t *testing.T) {
 		t.Errorf("limit ignored: %s", body)
 	}
 	if body := strings.TrimSpace(get("?problems=true").Body.String()); body != "[]" {
-		t.Errorf("untried rows are not problems: %s", body)
+		t.Errorf("rows just queued are not problems: %s", body)
+	}
+	if err := log.Enqueue(ctx, target.ID, "grabbed", "waiting", `{}`, time.Now().Add(-time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	if body := get("?problems=true").Body.String(); !strings.Contains(body, "waiting") {
+		t.Errorf("a stuck row is hidden: %s", body)
 	}
 	for _, bad := range []string{"?limit=0", "?limit=x"} {
 		if code := get(bad).Code; code != http.StatusBadRequest {

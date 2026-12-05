@@ -22,14 +22,15 @@ func NewNotificationDeliveryRepo(db *sql.DB) *NotificationDeliveryRepo {
 	return &NotificationDeliveryRepo{db: db}
 }
 
-// Enqueue adds one pending row, due at now.
+// Enqueue adds one pending row, due at now. It adds nothing when the target
+// is disabled or gone, which a caller holding an older list cannot know.
 func (r *NotificationDeliveryRepo) Enqueue(ctx context.Context, notificationID int64, eventType, subject, payload string, now time.Time) error {
 	ts := calibreDeliveryTime(now)
 	_, err := r.db.ExecContext(ctx, `
 		INSERT INTO notification_deliveries
 			(notification_id, event_type, subject, payload, next_attempt_at, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?)`,
-		notificationID, eventType, subject, payload, ts, ts, ts)
+		SELECT id, ?, ?, ?, ?, ?, ? FROM notifications WHERE id = ? AND enabled = 1`,
+		eventType, subject, payload, ts, ts, ts, notificationID)
 	if err != nil {
 		return fmt.Errorf("notification deliveries enqueue: %w", err)
 	}
@@ -94,27 +95,52 @@ func (r *NotificationDeliveryRepo) MarkRetry(ctx context.Context, id int64, code
 	_, err := r.db.ExecContext(ctx, `
 		UPDATE notification_deliveries
 		SET attempts = attempts + 1, error_code = ?, status_code = ?, next_attempt_at = ?, updated_at = ?
-		WHERE id = ?`, code, status, calibreDeliveryTime(next), calibreDeliveryTime(now), id)
+		WHERE id = ? AND state = 'pending'`, code, status, calibreDeliveryTime(next), calibreDeliveryTime(now), id)
 	if err != nil {
 		return fmt.Errorf("notification deliveries mark retry: %w", err)
 	}
 	return nil
 }
 
-// MarkFailed gives a row up and drops the payload. attempted says whether a
-// request was tried, as opposed to the row being dropped unsent.
-func (r *NotificationDeliveryRepo) MarkFailed(ctx context.Context, id int64, code string, status int, attempted bool, now time.Time) error {
-	add := 0
-	if attempted {
-		add = 1
-	}
+// MarkFailed gives a row up after a last attempt and drops the payload.
+func (r *NotificationDeliveryRepo) MarkFailed(ctx context.Context, id int64, code string, status int, now time.Time) error {
 	_, err := r.db.ExecContext(ctx, `
 		UPDATE notification_deliveries
-		SET state = 'failed', attempts = attempts + ?, error_code = ?, status_code = ?,
+		SET state = 'failed', attempts = attempts + 1, error_code = ?, status_code = ?,
 		    payload = '', updated_at = ?
-		WHERE id = ?`, add, code, status, calibreDeliveryTime(now), id)
+		WHERE id = ? AND state = 'pending'`, code, status, calibreDeliveryTime(now), id)
 	if err != nil {
 		return fmt.Errorf("notification deliveries mark failed: %w", err)
+	}
+	return nil
+}
+
+// Expire gives up the pending rows created before cutoff, tried or not.
+func (r *NotificationDeliveryRepo) Expire(ctx context.Context, cutoff, now time.Time) error {
+	_, err := r.db.ExecContext(ctx, `
+		UPDATE notification_deliveries
+		SET state = 'failed', error_code = 'expired', status_code = 0, payload = '', updated_at = ?
+		WHERE state = 'pending' AND created_at < ?`,
+		calibreDeliveryTime(now), calibreDeliveryTime(cutoff))
+	if err != nil {
+		return fmt.Errorf("notification deliveries expire: %w", err)
+	}
+	return nil
+}
+
+// Bound keeps the newest keep pending rows of one target and gives up the
+// older ones.
+func (r *NotificationDeliveryRepo) Bound(ctx context.Context, notificationID int64, keep int, now time.Time) error {
+	_, err := r.db.ExecContext(ctx, `
+		UPDATE notification_deliveries
+		SET state = 'failed', error_code = 'overflow', status_code = 0, payload = '', updated_at = ?
+		WHERE state = 'pending' AND notification_id = ? AND id <= (
+			SELECT id FROM notification_deliveries
+			WHERE state = 'pending' AND notification_id = ?
+			ORDER BY id DESC LIMIT 1 OFFSET ?)`,
+		calibreDeliveryTime(now), notificationID, notificationID, keep)
+	if err != nil {
+		return fmt.Errorf("notification deliveries bound: %w", err)
 	}
 	return nil
 }
@@ -131,16 +157,17 @@ func (r *NotificationDeliveryRepo) Trim(ctx context.Context, cutoff time.Time) e
 }
 
 // List returns the newest rows first, without payloads. problemsOnly keeps
-// the rows that were given up on or have failed at least once and are still
-// waiting.
-func (r *NotificationDeliveryRepo) List(ctx context.Context, problemsOnly bool, limit int) ([]models.NotificationDelivery, error) {
+// the rows that were given up on, and the waiting ones that have failed at
+// least once or were created before stuckBefore.
+func (r *NotificationDeliveryRepo) List(ctx context.Context, problemsOnly bool, stuckBefore time.Time, limit int) ([]models.NotificationDelivery, error) {
 	rows, err := r.db.QueryContext(ctx, `
 		SELECT d.id, d.notification_id, n.name, d.event_type, d.subject, d.state, d.attempts,
 		       d.error_code, d.status_code, d.next_attempt_at, d.created_at, d.updated_at, d.delivered_at
 		FROM notification_deliveries d
 		JOIN notifications n ON n.id = d.notification_id
-		WHERE ? = 0 OR d.state = 'failed' OR (d.state = 'pending' AND d.attempts > 0)
-		ORDER BY d.id DESC LIMIT ?`, problemsOnly, limit)
+		WHERE ? = 0 OR d.state = 'failed'
+		   OR (d.state = 'pending' AND (d.attempts > 0 OR d.created_at < ?))
+		ORDER BY d.id DESC LIMIT ?`, problemsOnly, calibreDeliveryTime(stuckBefore), limit)
 	if err != nil {
 		return nil, fmt.Errorf("notification deliveries list: %w", err)
 	}

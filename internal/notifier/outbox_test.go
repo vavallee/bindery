@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/vavallee/bindery/internal/db"
+	"github.com/vavallee/bindery/internal/httpsec"
 	"github.com/vavallee/bindery/internal/jobs"
 	"github.com/vavallee/bindery/internal/models"
 )
@@ -39,16 +40,18 @@ func newOutboxFixture(t *testing.T) *outboxFixture {
 	f.n = New(f.repo).WithOutbox(f.log, nil)
 	f.n.SetValidator(nil)
 	f.n.http = &http.Client{Timeout: 5 * time.Second}
-	f.n.now = func() time.Time {
-		f.mu.Lock()
-		defer f.mu.Unlock()
-		return f.at
-	}
+	f.n.now = f.now
 	t.Cleanup(func() {
 		f.n.inflight.Wait()
 		database.Close()
 	})
 	return f
+}
+
+func (f *outboxFixture) now() time.Time {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.at
 }
 
 func (f *outboxFixture) advance(d time.Duration) {
@@ -80,7 +83,7 @@ func (f *outboxFixture) runDue() {
 
 func (f *outboxFixture) rows(t *testing.T, problemsOnly bool) []models.NotificationDelivery {
 	t.Helper()
-	rows, err := f.log.List(context.Background(), problemsOnly, 100)
+	rows, err := f.log.List(context.Background(), problemsOnly, f.now().Add(-5*time.Minute), 1000)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -231,27 +234,115 @@ func TestOutbox_FailureStopsThatTargetsQueue(t *testing.T) {
 	}
 }
 
-func TestOutbox_DisabledAndDeletedTargets(t *testing.T) {
+func TestOutbox_DisablingDropsTheQueueAndDeletingRemovesIt(t *testing.T) {
 	f := newOutboxFixture(t)
 	ctx := context.Background()
-	target := f.target(t, "http://127.0.0.1:1/never")
-	if err := f.log.Enqueue(ctx, target.ID, EventGrabbed, "x", `{}`, f.at); err != nil {
-		t.Fatal(err)
+	var calls atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		calls.Add(1)
+		w.WriteHeader(http.StatusBadGateway)
+	}))
+	defer srv.Close()
+	target := f.target(t, srv.URL)
+	f.send("x")
+	f.n.inflight.Wait()
+
+	for _, enabled := range []bool{false, true} {
+		target.Enabled = enabled
+		if err := f.repo.Update(ctx, target); err != nil {
+			t.Fatal(err)
+		}
 	}
-	target.Enabled = false
-	if err := f.repo.Update(ctx, target); err != nil {
-		t.Fatal(err)
-	}
+	f.advance(time.Hour)
 	f.runDue()
 	rows := f.rows(t, false)
-	if len(rows) != 1 || rows[0].State != models.NotificationDeliveryFailed || rows[0].ErrorCode != "disabled" || rows[0].Attempts != 0 {
-		t.Fatalf("rows = %+v, want dropped unsent", rows)
+	if calls.Load() != 1 || len(rows) != 1 || rows[0].State != models.NotificationDeliveryFailed || rows[0].ErrorCode != "disabled" {
+		t.Fatalf("calls = %d rows = %+v, want nothing sent after disabling", calls.Load(), rows)
 	}
 	if err := f.repo.Delete(ctx, target.ID); err != nil {
 		t.Fatal(err)
 	}
 	if got := f.rows(t, false); len(got) != 0 {
 		t.Errorf("rows outlived their target: %+v", got)
+	}
+}
+
+// A target that stays down gets one attempt per wake, so its backlog has to
+// be bounded by age and by size.
+func TestOutbox_DeadTargetsBacklogIsBounded(t *testing.T) {
+	f := newOutboxFixture(t)
+	srv := httptest.NewServer(http.NotFoundHandler())
+	srv.Close()
+	f.target(t, srv.URL)
+	for range outboxMaxPending + 20 {
+		f.send("book")
+	}
+	f.n.inflight.Wait()
+	pending := func() (n int) {
+		for _, r := range f.rows(t, false) {
+			if r.State == models.NotificationDeliveryPending {
+				n++
+			}
+		}
+		return n
+	}
+	if got := pending(); got != outboxMaxPending {
+		t.Fatalf("pending = %d, want %d", got, outboxMaxPending)
+	}
+	f.advance(outboxMaxAge + time.Minute)
+	f.runDue()
+	if got := pending(); got != 0 {
+		t.Fatalf("pending = %d after the maximum age, want 0", got)
+	}
+}
+
+func TestOutbox_CancelledCallerStillQueues(t *testing.T) {
+	f := newOutboxFixture(t)
+	srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+	defer srv.Close()
+	f.target(t, srv.URL)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	f.n.Send(ctx, EventGrabbed, map[string]interface{}{"title": "x"})
+	f.n.inflight.Wait()
+	if rows := f.rows(t, false); len(rows) != 1 {
+		t.Fatalf("rows = %+v, want the event queued", rows)
+	}
+}
+
+func TestOutbox_PanicDoesNotStallTheTarget(t *testing.T) {
+	f := newOutboxFixture(t)
+	group := jobs.NewGroup(context.Background()) // recovers the panic
+	defer group.Shutdown(time.Second)
+	f.n.WithOutbox(f.log, group)
+	var calls atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { calls.Add(1) }))
+	defer srv.Close()
+	f.target(t, srv.URL)
+
+	f.n.SetValidator(func(string) error { panic("boom") })
+	f.send("x")
+	f.n.inflight.Wait()
+	f.n.SetValidator(nil)
+	f.runDue()
+	if calls.Load() != 1 {
+		t.Fatalf("calls = %d, want the row sent after the panic", calls.Load())
+	}
+}
+
+func TestOutbox_SubjectCarriesNoErrorTextOrURL(t *testing.T) {
+	for _, tc := range []struct {
+		payload map[string]interface{}
+		want    string
+	}{
+		{map[string]interface{}{"message": `Get "http://nas.lan/api/secret": refused`}, ""},
+		{map[string]interface{}{"indexerName": "My indexer", "message": "http://x/secret"}, "My indexer"},
+		{map[string]interface{}{"item": "Dune http://x.test/secret"}, "Dune"},
+		{map[string]interface{}{"item": SafeText("Dune https://x.test/secret", 100)}, "Dune"},
+	} {
+		if got := logSubject(tc.payload); got != tc.want {
+			t.Errorf("logSubject(%v) = %q, want %q", tc.payload, got, tc.want)
+		}
 	}
 }
 
@@ -289,22 +380,50 @@ func TestOutbox_ShutdownIsNotAnAttempt(t *testing.T) {
 
 func TestDeliveryError_Codes(t *testing.T) {
 	f := newOutboxFixture(t)
-	f.n.SetValidator(func(string) error { return context.Canceled })
-	err := f.n.send(context.Background(), &models.Notification{URL: "http://x.invalid"}, map[string]interface{}{})
-	if code, _ := deliveryError(err); code != "url_not_allowed" {
-		t.Errorf("blocked url: %q", code)
+	code := func(n *Notifier, url string) string {
+		t.Helper()
+		err := n.send(context.Background(), &models.Notification{URL: url}, map[string]interface{}{})
+		if err == nil {
+			t.Fatalf("send to %s succeeded", url)
+		}
+		c, _ := deliveryError(err)
+		return c
 	}
-	f.n.SetValidator(nil)
+	// Production validator and transport.
+	if got := code(New(f.repo), "http://127.0.0.1:1/"); got != "url_not_allowed" {
+		t.Errorf("blocked at validation: %q", got)
+	}
+	if got := code(New(f.repo), "http://nowhere.invalid/"); got != "dns" {
+		t.Errorf("lookup failed at validation: %q", got)
+	}
+	unchecked := New(f.repo)
+	unchecked.SetValidator(nil)
+	if got := code(unchecked, "http://127.0.0.1:1/"); got != "url_not_allowed" {
+		t.Errorf("blocked at dial: %q", got)
+	}
+	if got := code(unchecked, "http://nowhere.invalid/"); got != "dns" {
+		t.Errorf("lookup failed at dial: %q", got)
+	}
+
 	release := make(chan struct{})
-	srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { <-release }))
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/moved" {
+			http.Redirect(w, r, "http://169.254.169.254/", http.StatusFound)
+			return
+		}
+		<-release
+	}))
 	defer srv.Close()
 	defer close(release)
-	f.n.http = &http.Client{Timeout: 50 * time.Millisecond}
-	err = f.n.send(context.Background(), &models.Notification{URL: srv.URL}, map[string]interface{}{})
-	if code, _ := deliveryError(err); code != "timeout" {
-		t.Errorf("timeout: %q (%v)", code, err)
+	defer httpsec.AllowLoopbackForTests()()
+	if got := code(unchecked, srv.URL+"/moved"); got != "redirect" {
+		t.Errorf("refused redirect: %q", got)
 	}
-	if code, _ := deliveryError(context.Canceled); code != "request" {
-		t.Errorf("other: %q", code)
+	f.n.http = &http.Client{Timeout: 50 * time.Millisecond}
+	if got := code(f.n, srv.URL); got != "timeout" {
+		t.Errorf("timeout: %q", got)
+	}
+	if got, _ := deliveryError(context.Canceled); got != "request" {
+		t.Errorf("other: %q", got)
 	}
 }

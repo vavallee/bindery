@@ -88,6 +88,17 @@ func (r *NotificationRepo) Update(ctx context.Context, n *models.Notification) e
 	if err != nil {
 		return fmt.Errorf("update notification: %w", err)
 	}
+	// Turning a target off gives up what is queued for it (#4059), so none of
+	// it is sent if the target is turned on again.
+	if !n.Enabled {
+		if _, err := r.db.ExecContext(ctx, `
+			UPDATE notification_deliveries
+			SET state = 'failed', error_code = 'disabled', status_code = 0, payload = '', updated_at = ?
+			WHERE state = 'pending' AND notification_id = ?`,
+			calibreDeliveryTime(now), n.ID); err != nil {
+			return fmt.Errorf("drop disabled notification queue: %w", err)
+		}
+	}
 	n.UpdatedAt = now
 	return nil
 }
