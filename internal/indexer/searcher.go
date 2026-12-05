@@ -1160,6 +1160,8 @@ func filterRelevantKeepDropped(results []newznab.SearchResult, title, author str
 	subtitle := newSubtitleInfo(title).withContext(authorTokenSets, bc.seriesTitle).
 		withLibrary(bc.otherTitles, fullIdentity, fullIdentityElided, primaryIdentity, primaryIdentityElided, seriesIdentity)
 
+	derivative := derivativeOfRe(title)
+
 	authorConflict := func(r newznab.SearchResult) bool {
 		return conflictingTitleAuthor(r.Title, title, authorTokenSets) ||
 			conflictingTitleAuthor(r.Title, primaryTitle(title), authorTokenSets) ||
@@ -1223,6 +1225,10 @@ func filterRelevantKeepDropped(results []newznab.SearchResult, title, author str
 			dropped = append(dropped, drop(originalOf(i), "release names a different author for this title"))
 			continue
 		}
+		if derivative != nil && derivative.MatchString(n) {
+			dropped = append(dropped, drop(originalOf(i), "release is a summary or study guide of this book, not the book"))
+			continue
+		}
 		// Only insignificant connecting words may separate title keywords.
 		// Author corroboration cannot make inserted title words disappear.
 		identity := strings.Join(titleIdentityWords(r.Title), " ")
@@ -1281,6 +1287,26 @@ func filterRelevantKeepDropped(results []newznab.SearchResult, title, author str
 		dropped = append(dropped, drop(originalOf(i), reason))
 	}
 	return filtered, dropped
+}
+
+// derivativeOfRe matches a normalised release name that opens by saying it is
+// a summary or study guide OF the wanted title ("Summary of Dune by Frank
+// Herbert"). Only that shape is read: the words alone ("guide", "analysis",
+// "summary") occur in real titles and edition notes. nil when the wanted title
+// itself uses such a word.
+func derivativeOfRe(title string) *regexp.Regexp {
+	if derivativeWordRe.MatchString(title) {
+		return nil
+	}
+	words := strings.Fields(NormalizeRelease(primaryTitle(title)))
+	if len(words) > 1 && (words[0] == "the" || words[0] == "a" || words[0] == "an") {
+		words = words[1:]
+	}
+	if len(words) == 0 {
+		return nil
+	}
+	return regexp.MustCompile(`^(?:summary(?: and)?(?: analysis)? of|study guide (?:for|to|of)|workbook for) (?:(?:the|a|an) )?` +
+		regexp.QuoteMeta(strings.Join(words, " ")) + `(?: |$)`)
 }
 
 // foldResultTitles returns results with each Title run through
