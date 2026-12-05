@@ -333,6 +333,10 @@ func (a *Aggregator) SearchAuthorCandidates(ctx context.Context, query string) (
 	return a.load().SearchAuthorCandidates(ctx, query)
 }
 
+func (a *Aggregator) SearchAuthorCandidatesFromProvider(ctx context.Context, providerName, query string) ([]models.Author, error) {
+	return a.load().SearchAuthorCandidatesFromProvider(ctx, providerName, query)
+}
+
 func (a *Aggregator) EnrichAudiobook(ctx context.Context, book *models.Book) error {
 	return a.load().EnrichAudiobook(ctx, book)
 }
