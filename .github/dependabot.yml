@@ -62,8 +62,10 @@ updates:
           - version-update:semver-minor
 
   # Semgrep for the frontend SAST job, installed with --require-hashes from a
-  # pip-compile lockfile so Scorecard's Pinned-Dependencies check passes.
-  # Dependabot recompiles semgrep.txt from semgrep.in, hashes included.
+  # hash pinned lockfile so Scorecard's Pinned-Dependencies check passes.
+  # semgrep.txt is compiled by uv with semgrep-overrides.txt (command in its
+  # header). Before merging a bump here, recompile it by hand: a plain resolve
+  # drops the overrides and brings back the vulnerable mcp and wcmatch.
   - package-ecosystem: pip
     directory: "/.github/requirements"
     schedule:

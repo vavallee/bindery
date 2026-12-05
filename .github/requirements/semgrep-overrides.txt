@@ -1,0 +1,4 @@
+# semgrep pins mcp==1.29.0 and wcmatch~=8.3, both with open advisories.
+# Drop each line once a semgrep release allows the fixed version.
+mcp==1.30.0
+wcmatch==11.2
