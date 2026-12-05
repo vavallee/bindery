@@ -264,7 +264,7 @@ func (h *SearchHandler) SearchBooks(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	books, err := h.meta.SearchBooks(r.Context(), term)
+	books, outcome, err := h.meta.SearchBooksWithOutcome(r.Context(), term)
 	if err != nil {
 		writeUpstreamError(w, err)
 		return
@@ -275,7 +275,62 @@ func (h *SearchHandler) SearchBooks(w http.ResponseWriter, r *http.Request) {
 		results[i] = newBookSearchResult(books[i])
 	}
 	h.stampLibraryBooks(r.Context(), results)
+	// The bare array stays the default so existing callers (ABS settings,
+	// the book lookup helpers) keep working. withOutcome=1 opts into an
+	// envelope that also says which providers took part (#4212).
+	if r.URL.Query().Get("withOutcome") == "1" {
+		writeJSON(w, http.StatusOK, bookSearchEnvelope{
+			Results:   results,
+			Providers: newProviderOutcome(outcome),
+		})
+		return
+	}
 	writeJSON(w, http.StatusOK, results)
+}
+
+// providerOutcome is the user-facing view of a SearchOutcome: normalized
+// provider names ("hardcover") and failure categories only, never URLs,
+// tokens or error text. It holds no settings value, so it is safe for any
+// signed in user, requesters included.
+type providerOutcome struct {
+	// Answered providers returned without error, match or not.
+	Answered []string `json:"answered"`
+	// Failed providers errored or timed out; FailedReasons gives each one's
+	// metadata.FailureReason category ("timeout", "rate_limited",
+	// "token_rejected", "error").
+	Failed        []string          `json:"failed"`
+	FailedReasons map[string]string `json:"failedReasons"`
+	// Skipped providers were never asked because they are not configured
+	// (for Hardcover, no API token).
+	Skipped []string `json:"skipped"`
+}
+
+type bookSearchEnvelope struct {
+	Results   []bookSearchResult `json:"results"`
+	Providers providerOutcome    `json:"providers"`
+}
+
+func newProviderOutcome(o metadata.SearchOutcome) providerOutcome {
+	nonNil := func(s []string) []string {
+		if s == nil {
+			return []string{}
+		}
+		return s
+	}
+	reasons := map[string]string{}
+	for _, name := range o.FailedProviders {
+		reason := o.FailureReasons[name]
+		if reason == "" {
+			reason = metadata.FailureError
+		}
+		reasons[name] = reason
+	}
+	return providerOutcome{
+		Answered:      nonNil(o.Answered),
+		Failed:        nonNil(o.FailedProviders),
+		FailedReasons: reasons,
+		Skipped:       nonNil(o.Skipped),
+	}
 }
 
 // lookupResult wraps a single lookup hit the same way SearchBooks wraps a

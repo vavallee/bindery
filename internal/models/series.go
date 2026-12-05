@@ -91,6 +91,9 @@ type SeriesBook struct {
 	PositionInSeries string `json:"positionInSeries"`
 	PrimarySeries    bool   `json:"primarySeries"`
 
+	// InLibrary follows db.InLibraryPredicate (#4217).
+	InLibrary bool `json:"inLibrary"`
+
 	// Joined
 	Book *Book `json:"book,omitempty"`
 }

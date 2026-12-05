@@ -293,14 +293,37 @@ func (r *HistoryRepo) query(ctx context.Context, q string, args ...interface{}) 
 // older than since are ignored.
 func (r *HistoryRepo) ReleaseFailureStreak(ctx context.Context, guid, title string, bookID *int64, since time.Time,
 	classes []string, neverArrivedClass string, minGap time.Duration) (count int, lastCounted time.Time, pendingGrab bool, err error) {
+	s, err := r.ReleaseFailureRun(ctx, guid, title, bookID, since, classes, neverArrivedClass, "", minGap)
+	return s.Count, s.Last, s.Pending, err
+}
+
+// FailureRun is a release's current run of counted failures.
+type FailureRun struct {
+	// Count is the number of counted failures, Last the time of the latest.
+	Count int
+	Last  time.Time
+	// First is the time of the earliest counted failure of the run.
+	First time.Time
+	// Pending is true when the last grab has no failure or import after it.
+	Pending bool
+	// MarkSeen is true when a counted failure of the run has the class passed
+	// as markClass.
+	MarkSeen bool
+}
+
+// ReleaseFailureRun is ReleaseFailureStreak with the time of the first counted
+// failure and whether any counted failure of the run has class markClass
+// (empty for none).
+func (r *HistoryRepo) ReleaseFailureRun(ctx context.Context, guid, title string, bookID *int64, since time.Time,
+	classes []string, neverArrivedClass, markClass string, minGap time.Duration) (run FailureRun, err error) {
 	if len(classes) == 0 || guid == "" {
-		return 0, time.Time{}, false, nil
+		return FailureRun{}, nil
 	}
 	// The class list is bound as one JSON array and expanded by json_each, so
 	// the statement is constant text whatever the number of classes.
 	classJSON, err := json.Marshal(classes)
 	if err != nil {
-		return 0, time.Time{}, false, fmt.Errorf("release failure streak: %w", err)
+		return FailureRun{}, fmt.Errorf("release failure streak: %w", err)
 	}
 	args := []any{since, models.HistoryEventDownloadFailed, guid, string(classJSON),
 		models.HistoryEventGrabbed, guid, models.HistoryEventBookImported, guid, title, title, bookID}
@@ -313,42 +336,48 @@ func (r *HistoryRepo) ReleaseFailureStreak(ctx context.Context, guid, title stri
 		) ORDER BY created_at ASC, id ASC`
 	rows, err := r.db.QueryContext(ctx, q, args...)
 	if err != nil {
-		return 0, time.Time{}, false, fmt.Errorf("release failure streak: %w", err)
+		return FailureRun{}, fmt.Errorf("release failure streak: %w", err)
 	}
 	defer rows.Close()
 	for rows.Next() {
 		var typ, class string
 		var at time.Time
 		if err := rows.Scan(&typ, &class, &at); err != nil {
-			return 0, time.Time{}, false, fmt.Errorf("release failure streak: %w", err)
+			return FailureRun{}, fmt.Errorf("release failure streak: %w", err)
 		}
 		switch typ {
 		case models.HistoryEventBookImported:
-			count, lastCounted, pendingGrab = 0, time.Time{}, false
+			run = FailureRun{}
 		case models.HistoryEventGrabbed:
-			if pendingGrab {
-				count, lastCounted = 0, time.Time{}
+			if run.Pending {
+				run = FailureRun{Pending: true}
 			}
-			pendingGrab = true
+			run.Pending = true
 		default:
 			if class != neverArrivedClass {
 				// A failure that is not a never-arrived one was not preceded
 				// by a grab of its own.
-				if pendingGrab {
-					count, lastCounted = 0, time.Time{}
+				if run.Pending {
+					run = FailureRun{}
 				}
 			}
-			pendingGrab = false
-			if lastCounted.IsZero() || at.Sub(lastCounted) >= minGap {
-				count++
-				lastCounted = at
+			run.Pending = false
+			if run.Last.IsZero() || at.Sub(run.Last) >= minGap {
+				if run.Count == 0 {
+					run.First = at
+				}
+				run.Count++
+				run.Last = at
+				if markClass != "" && class == markClass {
+					run.MarkSeen = true
+				}
 			}
 		}
 	}
 	if err := rows.Err(); err != nil {
-		return 0, time.Time{}, false, fmt.Errorf("release failure streak: %w", err)
+		return FailureRun{}, fmt.Errorf("release failure streak: %w", err)
 	}
-	return count, lastCounted, pendingGrab, nil
+	return run, nil
 }
 
 // IndexerFailuresElsewhere counts the downloadFailed events of the given

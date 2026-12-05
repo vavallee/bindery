@@ -280,9 +280,11 @@ describe('BooksPage', () => {
         listCalls++
         return HttpResponse.json({ items: [], total: 0, limit: 50, offset: 0 })
       }),
-      http.get(apiUrl('/search/book'), () => HttpResponse.json([
-        makeBook({ id: 0, title: 'Dune', foreignBookId: 'OL1W' }),
-      ])),
+      // Add to library asks for the provider outcome envelope (#4212).
+      http.get(apiUrl('/search/book'), () => HttpResponse.json({
+        results: [makeBook({ id: 0, title: 'Dune', foreignBookId: 'OL1W' })],
+        providers: { answered: ['openlibrary'], failed: [], failedReasons: {}, skipped: [] },
+      })),
       http.post(apiUrl('/author/book'), () => HttpResponse.json(
         makeBook({ id: 1, title: 'Dune', foreignBookId: 'OL1W' }),
       )),
@@ -320,9 +322,11 @@ describe('BooksPage', () => {
       .mockReturnValueOnce(initial)
       .mockReturnValueOnce(refresh)
     server.use(
-      http.get(apiUrl('/search/book'), () => HttpResponse.json([
-        makeBook({ id: 0, title: 'Dune', foreignBookId: 'OL1W' }),
-      ])),
+      // Add to library asks for the provider outcome envelope (#4212).
+      http.get(apiUrl('/search/book'), () => HttpResponse.json({
+        results: [makeBook({ id: 0, title: 'Dune', foreignBookId: 'OL1W' })],
+        providers: { answered: ['openlibrary'], failed: [], failedReasons: {}, skipped: [] },
+      })),
       http.post(apiUrl('/author/book'), () => HttpResponse.json(addedBook)),
     )
 
@@ -421,6 +425,21 @@ describe('BooksPage — sortable column headers', () => {
     fireEvent.click(screen.getByRole('button', { name: /^Sort/ }))
     await waitFor(() => expect(screen.getByRole('radio', { name: 'Status A–Z' })).toHaveAttribute('aria-checked', 'true'))
     localStorage.clear()
+  })
+
+  it('offers added-date sorts and sends the sort key to the API (#4211)', async () => {
+    const sorts: (string | null)[] = []
+    server.use(
+      http.get(apiUrl('/book'), ({ request }) => {
+        sorts.push(new URL(request.url).searchParams.get('sort'))
+        return HttpResponse.json({ items: [makeBook({ id: 1, title: 'Dune' })], total: 1, limit: 50, offset: 0 })
+      }),
+    )
+    renderBooksPage()
+    fireEvent.click(await screen.findByRole('button', { name: /^Sort/ }))
+    expect(screen.getByRole('radio', { name: 'Added, oldest' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('radio', { name: 'Added, newest' }))
+    await waitFor(() => expect(sorts).toContain('added-new'))
   })
 
   it('marks every sortable header as clickable, not only the active one', async () => {

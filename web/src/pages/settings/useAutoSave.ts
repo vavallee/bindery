@@ -9,6 +9,8 @@ export interface AutoSaveOptions {
   name?: string
   /** Human readable new value ("External"), so the toast says what was chosen. */
   value?: string
+  /** Success toast in place of "<Field> saved", given the field name. */
+  success?: (name: string) => string
   /** Keep the error flowing to a caller that also shows it inline. */
   rethrow?: boolean
   /**
@@ -89,7 +91,9 @@ export function useAutoSave() {
       const result = await request()
       st.pending--
       if (mySeq > st.savedSeq && options.next !== undefined) { st.saved = options.next; st.savedSeq = mySeq }
-      publish('success', value
+      publish('success', options.success
+        ? options.success(name)
+        : value
         ? t('settings.toast.set', '{{name}} set to {{value}}', { name, value })
         : t('settings.toast.saved', '{{name}} saved', { name }))
       return result

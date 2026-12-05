@@ -72,9 +72,11 @@ export function metadataSourceLink(
 }
 
 // Human-readable name for a metadata provider key as stored in
-// books.metadata_provider / book_identifiers.provider (#1707). Unknown keys are
+// books.metadata_provider / book_identifiers.provider (#1707), and as the book
+// search names providers it skipped or lost (#4212). Unknown keys are
 // returned as-is so a provider added on the backend still shows something
-// truthful instead of being hidden.
+// truthful instead of being hidden. Every provider cmd/bindery registers must
+// have an entry: TestEveryRegisteredProviderHasADisplayName checks this file.
 const PROVIDER_NAMES: Record<string, string> = {
   openlibrary: 'OpenLibrary',
   hardcover: 'Hardcover',
@@ -82,6 +84,7 @@ const PROVIDER_NAMES: Record<string, string> = {
   dnb: 'DNB',
   nb: 'Nasjonalbiblioteket',
   bnf: 'BnF',
+  ranobedb: 'RanobeDB',
   calibre: 'Calibre',
   audiobookshelf: 'Audiobookshelf',
 }

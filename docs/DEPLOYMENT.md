@@ -194,6 +194,12 @@ bindery.exe
 
 SmartScreen will warn about the unsigned binary on first launch — choose **More info → Run anyway**. Signed Windows builds are on the roadmap.
 
+Folders and file paths typed into Settings, and new root folders, need a drive
+letter or a UNC share, such as `C:\books` or `\\server\books`. A rooted path
+without one, such as `\books` or `/books`, is no longer accepted there. Values
+already saved keep working, and the environment variables are not checked this
+way.
+
 #### Setting environment variables on Windows
 
 Paths without a drive letter, such as the `/books` default, resolve against whichever drive Bindery started on. Set `BINDERY_LIBRARY_DIR` (and `BINDERY_AUDIOBOOK_DIR` if you keep audiobooks apart) to real folders before your first import. If editing environment variables is a hassle, you can instead add your folders under Settings > Root Folders and pick them as the **Default root folder** and **Default audiobook root folder**; those UI defaults take priority over the env vars. The Windows binary has no default `BINDERY_DOWNLOAD_DIR`. Left unset, Bindery sends no save path with a grab, so the client uses its category or default folder, and the qBittorrent health check only asks that the category's folder exists on this machine. Set it when you want Bindery to check that the client saves where you expect, or to bulk import from that folder.
@@ -305,6 +311,49 @@ spec:
 
 `BINDERY_PUID` / `BINDERY_PGID` are **sanity checks, not user switchers.** If you set them but forget the `--user` / `runAsUser` side, Bindery fails fast at startup with a log line that shows exactly what flag was missing — replacing the usual silent `permission denied` on `/config` or the library mount. Leaving both unset skips the check entirely (Bindery runs as the default non-root UID `65532` from the distroless base).
 
+### Sharing a library through a default ACL
+
+Bindery creates the author, book and audiobook folders with mode `0750`. When the parent folder has a **default POSIX ACL** (the kind `setfacl -d` sets, used to let a second service such as Audiobookshelf write into the same library), Linux ignores the umask for new folders and ANDs the requested mode with the ACL. A `0750` request turns the new folder's ACL `mask::` into `r-x`, and the mask caps every named user and group entry, so the other service can read the folder but not write into it (for example, saving a `cover.jpg` fails). The ACL you set is fine. Bindery's mode argument was overriding it (#4175).
+
+`BINDERY_DIR_MODE=inherit` fixes that. Bindery asks `mkdir` for `0777` and never calls `chmod`, so the filesystem decides the result:
+
+- with a parent default ACL, the ACL decides. Your named entries keep the rights you gave them, and `other` stays whatever the ACL says;
+- with no default ACL, the process umask decides.
+
+That second case needs care. **Without an ACL and with the usual `022` umask, `inherit` gives `0755`, so every local account can read the library**, which is more open than the `0750` default. With umask `000` and no ACL it gives `0777`, so every local account can write to it; that happens on bare metal when Bindery is started from a shell or a NAS package manager with umask `000`. Containers normally run with umask `022`. On bare metal, pair `inherit` with `UMask=0027` in the systemd unit so new folders come out `0750` when there is no ACL:
+
+```ini
+[Service]
+Environment=BINDERY_DIR_MODE=inherit
+UMask=0027
+```
+
+Files follow the same rule without any setting. The importer creates files with `0666` and leaves the result to the umask or the parent default ACL, so a named ACL entry on a file keeps its rights too (#4213). With the usual `022` umask and no ACL, files still come out `0644`.
+
+Prefer a named user entry for the other service over giving a group write access. Group write widens access to every member of the group, and on a shared host that can be a general group such as `users`. If you do use a group, make it a dedicated group that holds only the services that need the library.
+
+Example for Bindery and Audiobookshelf sharing `/srv/media/audiobooks`, where Audiobookshelf runs as UID `1001` and Bindery as UID `1000`. Set the ACL on the host once, for existing content and as the default for new folders:
+
+```bash
+setfacl -R -m  u:1001:rwX /srv/media/audiobooks
+setfacl -R -d -m u::rwx,g::r-x,o::---,u:1001:rwx /srv/media/audiobooks
+```
+
+Then tell Bindery to leave the mode to the ACL:
+
+```yaml
+services:
+  bindery:
+    user: "1000:1000"
+    environment:
+      BINDERY_DIR_MODE: inherit
+      BINDERY_AUDIOBOOK_DIR: /audiobooks
+    volumes:
+      - /srv/media/audiobooks:/audiobooks
+```
+
+Check with `getfacl /srv/media/audiobooks/<author>` after the first import: `mask::` should be `rwx` and the named entry effective. `inherit` only applies to folders Bindery creates, so folders that already exist keep their mask until you run the `setfacl -R -m` line above. The filesystem must support ACLs and, for a network share, the server must honour them.
+
 ## Storage layout and hardlinks (single mount)
 
 Bindery imports in **`auto`** mode by default: it hardlinks when the completed download and the library destination are on the **same filesystem**, and copies otherwise. A hardlink is instant, uses no extra disk, and lets a torrent keep seeding from the original path. This is the recommended layout.
@@ -350,6 +399,8 @@ env:
 > **Don't point a library/download dir at an unmounted path.** `BINDERY_LIBRARY_DIR` / `BINDERY_DOWNLOAD_DIR` / `BINDERY_AUDIOBOOK_DIR` must resolve *inside* a mounted volume. A dir that isn't backed by a volume writes to ephemeral container storage and is lost on restart. The chart's stock defaults (`/downloads`, `/books`) are placeholders — override them to subpaths of your real mount.
 
 > **Importing from somewhere else.** To import from a folder that is neither a library root nor a download dir (an old library, an archive disk), mount it into the container and add it under Settings, File Naming, Import source folders (`import.source_folders`). It is not a root folder, never a destination for authors and never scanned as a library, and Bindery never writes new files into it. Importing in move mode (`import.mode=move`) does remove the imported files from it, and an imported audiobook folder is removed whole, so picking the source root as that folder deletes the root. Mount the folder read only if you want a move to fail instead of delete, or use copy or hardlink mode. Admin only, the path must exist inside the container, at most 32 paths, and a path that resolves to `/` or to Bindery's own data or database folder is refused.
+
+> **Bindery writes into the download folder for one thing, and only when you turn it on: ZIP files.** SABnzbd and NZBGet leave a `.zip` alone, so with the setting on, when a usenet job holds only one, Bindery unpacks it in place (setting `import.extract_zip`, **off by default**, Settings, File Naming: an operator opts in). It does so only for a job folder that resolves inside `BINDERY_DOWNLOAD_DIR`, `BINDERY_AUDIOBOOK_DOWNLOAD_DIR` or the Bindery side of a path remap, so the download folder must be writable by Bindery's user for it to work (on a read only mount the extraction fails and the download waits as it does for a RAR). Torrents and Soulseek folders are never written to. RAR and 7z are not unpacked. Limits and details are in [Troubleshooting](Troubleshooting-Wiki.md#waiting-for--to-be-extracted).
 
 If you genuinely can't use a single mount (the download client mounts the share at a different path than Bindery), keep them separate and use [path remapping](#path-remapping-multi-container--multi-pod-setups) below — but note imports will then **`copy`**, not hardlink.
 
@@ -547,7 +598,7 @@ Several variables below have a database equivalent that overrides them once it i
 | `BINDERY_AUDIOBOOK_DOWNLOAD_DIR` | falls back to `BINDERY_DOWNLOAD_DIR` | Separate watch folder for audiobook downloads; set this when your download client routes audiobook grabs to a dedicated category/path |
 | `BINDERY_LIBRARY_DIR` | `/books` (on Windows this has no drive letter, so set it to a real folder) | Destination for imported ebook files. **In `External` import mode this is not a write target** — Bindery does not place files here; it scans this directory to reconcile the managed copy your external tool produces, so it must point at where that tool ultimately writes (not the drop/ingest folder, and not `metadata.db`). See [Handing off to another library tool](#handing-off-to-another-library-tool-cwa-calibre-storyteller). |
 | `BINDERY_AUDIOBOOK_DIR` | falls back to `BINDERY_LIBRARY_DIR` | Destination for imported audiobook folders. Same `External`-mode caveat as `BINDERY_LIBRARY_DIR`: in external mode it is the directory Bindery scans to reconcile audiobooks the external tool places, not a write target. You can skip it and pick a **Default audiobook root folder** under Settings > Root Folders instead; when both are set the UI default wins. Audiobooks go to the author's own audiobook root folder first, then the Default audiobook root folder, then `BINDERY_AUDIOBOOK_DIR`, then `BINDERY_LIBRARY_DIR`. The ebook default root folder is never used for audiobooks. The library scan still walks only the two env var dirs, so a root folder outside them is a place to put files, not a place Bindery scans for untracked ones. |
-| `BINDERY_DIR_MODE` | `0750` | Mode for the author, book, audiobook, metadata-opf and drop-folder handoff directories the importer **creates**. Already-existing directories are left as they are. Accepts one of `0700`, `0750` or `0755` (leading zero optional); anything else logs a warning at startup and keeps the `0750` default. The set is limited to modes whose bits survive the usual `022` umask, so under that umask the value you set is the mode the directories get. A stricter umask can still tighten it (with `027`, `0755` lands as `0750`), so check with `ls -ld` after the first import if group or world access matters. Relax it when your storage rewrites client IDs server-side (NFS squash/mapall) or other programs need to read the library. |
+| `BINDERY_DIR_MODE` | `0750` | Mode for the author, book, audiobook, metadata-opf and drop-folder handoff directories the importer **creates**. Already-existing directories are left as they are. Accepts one of `0700`, `0750`, `0755` (leading zero optional) or `inherit` (any case); anything else, including `0770`, `0775` and `0777`, logs a warning at startup and keeps the `0750` default. The numeric modes survive the usual `022` umask, so under that umask the value you set is the mode the directories get. A stricter umask can still tighten it (with `027`, `0755` lands as `0750`), so check with `ls -ld` after the first import if group or world access matters. Relax it when your storage rewrites client IDs server-side (NFS squash/mapall) or other programs need to read the library. `inherit` asks `mkdir` for `0777` and never chmods, so the parent's default POSIX ACL decides the mode, or the process umask when there is no ACL. It exists for a library shared with another service such as Audiobookshelf through a default ACL, where a `0750` request collapses the ACL mask to `r-x` (#4175). With no ACL and umask `022` it yields `0755`, readable by every local account, so on bare metal set `UMask=0027` in the systemd unit. See [Sharing a library through a default ACL](#sharing-a-library-through-a-default-acl). |
 | `BINDERY_ENHANCED_HARDCOVER_API` | `true` | Set to `false` to disable token-backed Hardcover series search, linking, catalog diffs, and missing-book fill even when an admin enables the feature in Settings. |
 | `BINDERY_DOWNLOAD_PATH_REMAP` | _(empty)_ | Global comma-separated `from:to` pairs rewriting paths reported by download clients into paths Bindery can access. Per-client path remaps in Settings take precedence when they match. Longest-prefix match wins. See [Path remapping](#path-remapping-multi-container--multi-pod-setups). |
 | `BINDERY_PUID` | _(unset)_ | Sanity check — see [Running as a specific UID/GID](#running-as-a-specific-uidgid) |

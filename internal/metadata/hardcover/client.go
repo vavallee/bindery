@@ -110,6 +110,14 @@ func (c *Client) WithTokenSource(source func(context.Context) string) *Client {
 	return &Client{http: c.http, token: c.token, tokenSource: source, throttle: c.pacer(), dailyQuota: c.dailyQuota}
 }
 
+// WithTransport returns a copy of the client that sends its requests through
+// rt. Tests outside this package use it to stand in for Hardcover.
+func (c *Client) WithTransport(rt http.RoundTripper) *Client {
+	clone := *c
+	clone.http = &http.Client{Timeout: c.http.Timeout, Transport: rt}
+	return &clone
+}
+
 // NewAuthenticated creates a new client that sends Authorization: Bearer <token>
 // for authenticated queries (e.g. reading user lists).
 func NewAuthenticated(token string) *Client {

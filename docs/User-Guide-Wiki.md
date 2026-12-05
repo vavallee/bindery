@@ -212,6 +212,8 @@ Consequences:
 
 ### 4. Naming templates are for output, not input
 
+> **Zipped usenet releases.** Settings, File Naming, **Extract ZIP archives of usenet downloads** (off by default) lets Bindery unpack the `.zip` that SABnzbd and NZBGet leave behind, inside its own download folders only. With it off, such a download shows *waiting for ... to be extracted* in the Queue. Limits and details: [Troubleshooting](Troubleshooting-Wiki.md#waiting-for--to-be-extracted).
+
 The templates in Settings → File Naming control how Bindery names
 and organises files **it imports itself**. The Library Scan does **not** use
 them — it reads existing files with a fixed parser that prefers an
@@ -417,6 +419,13 @@ something to look for; once every monitored format is on disk it would do
 nothing, and the interactive button is the one that can still get you a
 different copy.
 
+Automatic search skips a format that already has a download in flight, the
+same way the sweep does (#4257). That includes a download handed to an
+external importer that no library scan has matched yet. The book page then
+says nothing was searched. To get another copy anyway, grab a release from
+**Search indexers**, or remove the download from the Queue and run
+**Automatic search** again.
+
 Each interactive result shows its indexer, size and grab count. Torrent
 results also show seeders and peers when the indexer reports them, as Prowlarr
 and Jackett do (#3819). Grabs is a lifetime download count, so a release with
@@ -465,6 +474,21 @@ search details panel, and the **Test** button is exempt so it still works when
 you are trying to diagnose a quiet indexer. Raising the search interval is not
 an alternative: it changes how often the burst happens, not how big one burst
 is.
+
+**Which books a sweep searches first.** The sweep works through the wanted
+list starting with the books it has never searched, in title order, and then
+the ones it searched longest ago. So when a daily query limit runs out part way
+through, or Bindery restarts in the middle of a sweep, the next sweep carries
+on with the books the last one did not reach, and a list too big for one day's
+allowance is covered over several days instead of the first titles being
+searched every time. A book counts as searched once its search has been sent
+to at least one indexer, whether or not anything came back. A search that
+every indexer skipped (the limit was spent, the indexer was resting after a
+rate limit, or it is disabled) does not count, so that book keeps its place at
+the front. Searching a book yourself, or adding one with auto-grab on, counts
+too, so the sweep does not repeat a search you just ran. Browsing releases in
+the interactive search does not. The order is one queue for the whole
+instance: every user's wanted books take turns in it together.
 
 **Rate limits.** When an indexer refuses a search because a request limit
 was reached, whether as a Newznab "request limit reached" error or as an HTTP
@@ -678,6 +702,17 @@ joined name whose first or last part is a language word (for example
 `DutchOven` or `FrenchPress`) is treated like its spaced form, so an English
 only profile drops those as well.
 
+**The indexer's language attribute is read when the name says nothing.** Some
+indexers send a `language` attribute with each result. When the release name
+carries no language tag, no word or code for an allowed language (`[GER]`,
+`(EN)`), and the attribute names exactly one language outside the profile other
+than English, the release is dropped, and interactive search lists it under
+**Filtered** with the language the indexer reported. An empty, unknown or multi
+language value (`English, German`, `Multi`) never drops anything, nor does an
+attribute saying `English` (feeds stamp it by default) or an indexer that sends
+no attribute. The attribute only filters; it does
+not change ranking.
+
 **A profile that restricts languages also prefers them.** The filter above can
 only reject a release that is tagged with a language the profile does not
 allow; an untagged release always passes. So that the untagged English file
@@ -695,8 +730,8 @@ format word (`Title.DE.2020.ABook.MP3-GRP`), is not seen by the filter or by
 this preference.
 
 **The file's language is checked at import.** The language filter at grab
-time can only read the release name, so a release that does not say its
-language gets through it. When the download arrives, Bindery reads the
+time can only read the release name and the indexer's attribute, so a release
+that says its language in neither gets through it. When the download arrives, Bindery reads the
 language the ebook declares (an EPUB's `dc:language`, or the language a MOBI,
 AZW or AZW3 file records in its header) and compares it with the
 languages the book may be in: the allowed languages on the author's metadata
@@ -1908,18 +1943,81 @@ on that field.
 
 ## How Settings save
 
-Settings save in one of two ways, and both tell you the result. A field with its
-own **Save** button, such as a folder path or a naming template, saves when you
-press the button, which shows Saving, then Saved or Error. Everything else saves
-the moment you change it: a select, a toggle, or a button like the Import Mode
-choices. Those show a short message in the bottom corner, such as "Import Mode
-set to External" or "Telemetry saved", and a red "Couldn't save ..." message if
-the request failed, so you no longer need to reload the page to check that a
-change stuck. Messages stack, up to five at a time, rather than replacing each
-other, so a failure is never hidden by a later success. A failed save also puts
-the control back on the value that is actually saved. A number field such as
-Latest book count saves when you leave the field or press Enter, not on each
-digit, and says so beside the field if the number is not valid.
+Settings follow one rule, and every save tells you the result.
+
+- **Choices save at once.** A select, a toggle, a radio or a button like the
+  Import Mode choices saves the moment you change it.
+- **Text saves when you finish typing.** A folder path, a naming template, an
+  API key, a URL or a list of words has no Save button (the Calibre plugin
+  connection, below, is the exception). It saves when you leave
+  the field or press Enter (Ctrl+Enter in a box that takes several lines),
+  and only if you changed it and it is valid. Nothing is saved while you type,
+  so a half typed path or key is never stored. While the value differs from the
+  saved one the field says "Unsaved" under it. Press Esc to put the saved value
+  back without saving. A naming template that is not valid is not saved and
+  stays marked as unsaved, with the reason shown under it.
+- **Keys and tokens** follow the same rule. They are never shown again after
+  they are saved, the box empties, and an empty box is never sent, so tabbing
+  through it cannot wipe a saved key. The Hardcover token and the Google Books
+  key each show whether one is saved, with a **Clear** button when it is.
+- **Test and Clear do not save what you typed.** A token or key box and its
+  **Test** and **Clear** buttons count as one: moving onto a button saves
+  nothing, and the text saves when you move on past all of them (or press Enter
+  in the box). **Test** on the Hardcover token tries the typed value without
+  storing it. If the test fails, or a Clear is refused, the saved one is
+  untouched and only Enter in the box saves what you typed. With an empty box
+  the saved value is tested.
+- **The Calibre plugin connection has a Save button.** Plugin URL, API key and
+  Push path remap are the exception to saving as you go: nothing there is saved
+  until you press **Save** (or Enter in one of the three boxes). Save sends only
+  what you changed, one at a time, the URL first, and stops at the first one
+  that fails. Saving a new URL removes the saved API key, so enter the key with
+  it. An empty key box keeps the saved key. A key cannot be saved or tested with
+  an empty URL box, and saving an emptied URL removes the saved key too. Esc
+  does nothing in these three boxes: **Cancel** drops what you typed, and so
+  does changing the mode or transport, or leaving the tab, as in the indexer and
+  download client forms. **Test connection** tries the typed URL and key without
+  storing them. It does not try a typed path remap.
+- **The saved plugin key stays with the saved URL.** Test connection on a
+  Plugin URL you have typed but not saved does not send the saved API key
+  there. Type the key in the API key box to test that URL with it, then press
+  **Save** to keep both.
+- **Leaving the page.** If you switch tab or page while the cursor is in a field
+  you changed, a valid value is saved on the way out. A value that is not valid
+  is dropped, and so is a key or token: a half pasted secret is not sent.
+- **Screen readers** hear "Unsaved" once when a field starts to differ from the
+  saved value, and "not valid" if it cannot be saved, along with the toast.
+
+Either way a short message appears in the bottom corner, such as "Import Mode
+set to External" or "Drop folder saved", and a red "Couldn't save ..." message
+if the request failed, so you no longer need to reload the page to check that a
+change stuck. The message names the setting and never the value. Messages
+stack, up to five at a time, rather than replacing each other, so a failure is
+never hidden by a later success. Clear, Reset to default and removing an
+unrecognised key on the Advanced tab confirm the same way.
+
+When a choice fails to save, the control goes back to the value that is actually
+saved. When a text field fails to save, because the request failed or the server
+refused the value, what you typed stays in the box and is marked unsaved: press
+Enter to try again, or Esc to go back to the saved value. Bindery does not send
+that same text again just because you leave the field or the page. A field that
+is hidden while its text is unsaved shows the saved value when it comes back.
+The reason
+the server gave stays under the field where it has one. Latest book count follows the same rule and says so beside the
+field if the number is not valid.
+
+A value Bindery would refuse says why under the box and is not sent: a number
+outside its range (Log retention takes 1 to 365 days), a folder or file path
+that is not absolute (on Windows it needs a drive letter or a UNC share, so
+`/books` is not enough there), or a per track audiobook template with no `{Part}`. A
+number saved by an earlier version outside its range stays visible with a note
+asking for a new one. The per track audiobook template shows a preview of the
+first track's file name, like the other naming templates.
+
+Forms that only make sense as a whole keep a **Save** button: adding or editing
+an indexer, a download client, a notification, a quality or metadata profile, a
+connection to Audiobookshelf, BookOrbit or Grimmory, and an OIDC provider.
+A host, port and credentials are only valid together, so they are saved together.
 
 ## Soulseek results in interactive search
 
@@ -1978,9 +2076,9 @@ moment a save lands and goes back with the control if a save fails. When
 nothing is stored it says "Not set", or "Default (...)" with the value Bindery
 uses instead. Choices show their name and not the stored key, a long folder
 path is cut to one line (hover it to read the whole path), and a secret such as
-an API key or token never shows its value, only "Set" or "Not set". Fields with
-their own Save button are left out on purpose, because what you have typed is
-not saved yet and the line would otherwise show something that is not true. A saved
+an API key or token never shows its value, only "Set" or "Not set". Text fields
+are left out on purpose, because what you have typed is not saved until you
+leave the field and the line would otherwise show something that is not true. A saved
 URL never shows a user name or password, only its host and path. The Edit Author
 dialog has the same line under its profile, root folder and monitor fields, but
 it shows what is saved for that author, not what you are picking: it stays put

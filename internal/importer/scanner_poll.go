@@ -77,7 +77,7 @@ func (s *Scanner) checkSABnzbdDownloads(ctx context.Context, client *models.Down
 				}
 				slog.Info("download completed", "title", dl.Title, "path", localPath)
 				s.updateDownloadStatus(ctx, dl.ID, models.StateCompleted)
-				s.tryImportSABnzbd(withClientDownloadRoots(ctx, s.usenetClientRoots(client, slot.Category)), sab, dl, slot.NzoID, localPath)
+				s.tryImportSABnzbd(withZipExtractRoots(withClientDownloadRoots(ctx, s.usenetClientRoots(client, slot.Category)), s.usenetExtractRoots(client)), sab, dl, slot.NzoID, localPath)
 			} else if dl.Status == models.StateImportFailed && dl.ImportRetryCount < importRetryLimit {
 				// Bug #7: retry a previously failed import.
 				localPath := s.remapDownloadClientPath(client, slot.Path)
@@ -90,16 +90,22 @@ func (s *Scanner) checkSABnzbdDownloads(ctx context.Context, client *models.Down
 				if err := s.downloads.IncrementImportRetryCount(ctx, dl.ID); err != nil {
 					slog.Warn("failed to increment import retry count", "download_id", dl.ID, "error", err)
 				}
-				s.tryImportSABnzbd(withClientDownloadRoots(ctx, s.usenetClientRoots(client, slot.Category)), sab, dl, slot.NzoID, localPath)
+				s.tryImportSABnzbd(withZipExtractRoots(withClientDownloadRoots(ctx, s.usenetClientRoots(client, slot.Category)), s.usenetExtractRoots(client)), sab, dl, slot.NzoID, localPath)
 			}
 		case "Failed":
 			if dl.Status != models.StateFailed {
 				slog.Warn("download failed", "title", dl.Title, "message", slot.FailMessage)
 				s.setDownloadError(ctx, dl.ID, slot.FailMessage)
-				s.createHistoryEvent(ctx, models.HistoryEventDownloadFailed, dl.Title, dl.BookID, dl.OwnerUserID, map[string]string{"guid": dl.GUID, "message": slot.FailMessage})
 				// A content failure fails again on every re-send, so the
 				// #2710 cooldown alone would re-grab it each sweep (#3024).
-				if sabnzbd.IsContentFailure(slot.FailMessage) {
+				// Any other one is counted per release (#4272).
+				content := sabnzbd.IsContentFailure(slot.FailMessage)
+				var class releasefail.Class
+				if !content {
+					class = sabnzbdFailureClass(slot.FailMessage)
+				}
+				s.recordUsenetFailure(ctx, client, dl, slot.FailMessage, class)
+				if content {
 					s.blocklistRejectedRelease(ctx, dl, models.BlocklistScopeRelease, "downloadFailed: "+slot.FailMessage)
 				}
 				s.notify(ctx, notifierEventDownloadFailed, map[string]interface{}{
@@ -168,7 +174,7 @@ func (s *Scanner) checkNZBGetDownloads(ctx context.Context, client *models.Downl
 				slog.Info("download completed", "title", dl.Title, "path", localPath)
 				s.noteNZBGetCompletion(client, item)
 				s.updateDownloadStatus(ctx, dl.ID, models.StateCompleted)
-				s.tryImportNZBGet(withClientDownloadRoots(ctx, s.usenetClientRoots(client, item.Category)), ng, dl, item.NZBID, localPath)
+				s.tryImportNZBGet(withZipExtractRoots(withClientDownloadRoots(ctx, s.usenetClientRoots(client, item.Category)), s.usenetExtractRoots(client)), ng, dl, item.NZBID, localPath)
 			} else if dl.Status == models.StateImportFailed && dl.ImportRetryCount < importRetryLimit {
 				// Bug #7: retry a previously failed import.
 				localPath := s.remapDownloadClientPath(client, item.DestDir)
@@ -181,17 +187,22 @@ func (s *Scanner) checkNZBGetDownloads(ctx context.Context, client *models.Downl
 				if err := s.downloads.IncrementImportRetryCount(ctx, dl.ID); err != nil {
 					slog.Warn("failed to increment import retry count", "download_id", dl.ID, "error", err)
 				}
-				s.tryImportNZBGet(withClientDownloadRoots(ctx, s.usenetClientRoots(client, item.Category)), ng, dl, item.NZBID, localPath)
+				s.tryImportNZBGet(withZipExtractRoots(withClientDownloadRoots(ctx, s.usenetClientRoots(client, item.Category)), s.usenetExtractRoots(client)), ng, dl, item.NZBID, localPath)
 			}
 		} else if nzbget.IsFailure(item.Status) {
 			if dl.Status != models.StateFailed {
 				msg := fmt.Sprintf("NZBGet reported status: %s", item.Status)
 				slog.Warn("download failed", "title", dl.Title, "status", item.Status)
 				s.setDownloadError(ctx, dl.ID, msg)
-				s.createHistoryEvent(ctx, models.HistoryEventDownloadFailed, dl.Title, dl.BookID, dl.OwnerUserID, map[string]string{"guid": dl.GUID, "message": msg})
 				// See the SABnzbd branch. For the statuses NZBGet also uses for
 				// its own faults, the job log is read first (#3024).
-				if nzbget.IsContentFailure(item.Status) {
+				content := nzbget.IsContentFailure(item.Status)
+				var class releasefail.Class
+				if !content {
+					class = nzbgetFailureClass(item.Status)
+				}
+				s.recordUsenetFailure(ctx, client, dl, msg, class)
+				if content {
 					s.handleNZBGetContentFailure(ctx, client, ng, dl, item)
 				}
 				s.notify(ctx, notifierEventDownloadFailed, map[string]interface{}{
@@ -442,6 +453,14 @@ var qbitPayloadNotInPlaceStates = map[string]bool{
 //     This is the authoritative "not done" fact and outranks progress, which is
 //     a display value that can lead the counters.
 //
+// One narrow exception to the second (#4310): pausedUP (stoppedUP since
+// qBittorrent 5) with progress 1.0 is complete whatever amount_left says.
+// rdt-client sets that pair once its own downloads have finished, but derives
+// amount_left from the debrid provider's progress, which can stay short of 100.
+// qBittorrent itself does not send the combination: outside a recheck (which
+// has its own states) progress is 1.0 only when completed equals wanted, and
+// amount_left is the difference of the two. Every other state keeps the veto.
+//
 // missingFiles is deliberately NOT treated as failed: a torrent whose data was
 // moved into the library by a prior Bindery import legitimately reports that
 // state, and the caller's already-in-library check (#769) is what must resolve
@@ -451,6 +470,9 @@ func qbitCompletion(t qbittorrent.Torrent) (complete, failed bool) {
 	state := strings.ToLower(strings.TrimSpace(t.State))
 	if strings.Contains(state, "error") {
 		return false, true
+	}
+	if (state == "pausedup" || state == "stoppedup") && t.Progress >= 1.0 {
+		return true, false
 	}
 	if qbitPayloadNotInPlaceStates[state] || t.AmountLeft > 0 {
 		return false, false
@@ -626,6 +648,7 @@ func (s *Scanner) checkQbittorrentDownloads(ctx context.Context, client *models.
 			"title", dl.Title,
 			"qbit_state", torrent.State,
 			"progress", fmt.Sprintf("%.1f%%", torrent.Progress*100),
+			"amount_left", torrent.AmountLeft,
 			"dl_status", dl.Status,
 			"is_complete", isComplete)
 

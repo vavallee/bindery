@@ -737,6 +737,11 @@ func numbersAfter(raw, n string, guarded bool, idents ...[]string) []int {
 	if !found {
 		return nil
 	}
+	return numbersAfterAt(toks, k, guarded)
+}
+
+// numbersAfterAt is numbersAfter reading from toks[k].
+func numbersAfterAt(toks []relTok, k int, guarded bool) []int {
 	var out []int
 	afterMarker := false
 	for i := k; i < len(toks); i++ {

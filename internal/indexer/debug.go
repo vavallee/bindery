@@ -133,6 +133,21 @@ type IndexerDebug struct {
 	// limit is also the row's Error, since it fails the search for this
 	// indexer.
 	ApostropheError string `json:"apostropheError,omitempty"`
+	// VolumeMarkerQuery is the title with its abbreviated volume marker spelled
+	// out, sent as one extra query after the search found nothing relevant
+	// (#4176), and VolumeMarkerResults how many results it returned. Empty on
+	// the common search.
+	VolumeMarkerQuery   string `json:"volumeMarkerQuery,omitempty"`
+	VolumeMarkerResults int    `json:"volumeMarkerResults,omitempty"`
+	// VolumeMarkerError is why that query failed, if it did.
+	VolumeMarkerError string `json:"volumeMarkerError,omitempty"`
+	// SubtitleQuery is the author's surname and the title's subtitle, sent as
+	// one extra last resort query (#4183), and SubtitleResults how many of its
+	// results named both and were kept. Empty on the common search.
+	SubtitleQuery   string `json:"subtitleQuery,omitempty"`
+	SubtitleResults int    `json:"subtitleResults,omitempty"`
+	// SubtitleError is why that query failed, if it did.
+	SubtitleError string `json:"subtitleError,omitempty"`
 }
 
 // PipelineDebug counts how results flowed through each filter stage in the
@@ -243,6 +258,10 @@ func (s *Searcher) SearchBookWithDebug(ctx context.Context, indexers []models.In
 			entry.NumberWordError = trace.NumberWordError
 			entry.ApostropheQueries, entry.ApostropheResults = trace.ApostropheQueries, trace.ApostropheResults
 			entry.ApostropheError = trace.ApostropheError
+			entry.VolumeMarkerQuery, entry.VolumeMarkerResults = trace.VolumeMarkerQuery, trace.VolumeMarkerResults
+			entry.VolumeMarkerError = trace.VolumeMarkerError
+			entry.SubtitleQuery, entry.SubtitleResults = trace.SubtitleQuery, trace.SubtitleResults
+			entry.SubtitleError = trace.SubtitleError
 			if trace.BudgetExhausted {
 				s.flushQuota(ctx, idx, true)
 			}

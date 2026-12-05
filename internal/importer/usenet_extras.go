@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"log/slog"
 	"os"
@@ -150,6 +151,15 @@ func (s *Scanner) sweepUsenetJobExtras(ctx context.Context, downloadPath string,
 		return
 	}
 
+	// A job whose ZIP Bindery extracted (the marker is Bindery's own, and an
+	// archive entry of that name is never written) is swept with its zip, so a
+	// fully imported job folder is cleaned up as before the extraction existed.
+	// Only a zip directly in the job folder counts; the book files extracted from
+	// it were imported and moved like any other, and anything else it left
+	// (an .exe, say) still keeps the folder.
+	var zipCands []string // the zips and the marker directly in the job folder
+	markerSeen := false
+	markerPath := ""
 	var extras, dirs []string
 	blocker := ""
 	walkErr := filepath.WalkDir(pruneRoot, func(path string, d fs.DirEntry, err error) error {
@@ -159,6 +169,12 @@ func (s *Scanner) sweepUsenetJobExtras(ctx context.Context, downloadPath string,
 		switch {
 		case d.IsDir():
 			dirs = append(dirs, path)
+		case d.Type().IsRegular() && filepath.Dir(path) == pruneRoot &&
+			(strings.EqualFold(d.Name(), zipExtractedMarker) || strings.EqualFold(filepath.Ext(d.Name()), ".zip")):
+			if strings.EqualFold(d.Name(), zipExtractedMarker) {
+				markerSeen, markerPath = true, path
+			}
+			zipCands = append(zipCands, path)
 		case d.Type().IsRegular() && isReleaseExtra(d.Name()) && !unplaced[filepath.Clean(path)] && !plausibleBookFile(path, d):
 			extras = append(extras, path)
 		default:
@@ -170,6 +186,17 @@ func (s *Scanner) sweepUsenetJobExtras(ctx context.Context, downloadPath string,
 	if walkErr != nil {
 		slog.Info("usenet job folder kept: could not read it", "folder", pruneRoot, "error", walkErr)
 		return
+	}
+	if blocker == "" && len(zipCands) > 0 {
+		if markerSeen && markerListsSkippedEntries(markerPath) {
+			// The extraction left entries out by name: the zip still holds them,
+			// so the folder and the zip stay.
+			blocker = zipCands[0]
+		} else if markerSeen {
+			extras = append(extras, zipCands...)
+		} else {
+			blocker = zipCands[0] // a zip nobody extracted is not an extra
+		}
 	}
 	if blocker != "" {
 		slog.Info("usenet job folder kept: it holds a file that is not a release extra", "folder", pruneRoot, "file", blocker)
@@ -245,4 +272,17 @@ func plausibleBookFile(path string, d fs.DirEntry) bool {
 		return true // cannot tell, so keep it
 	}
 	return !TooSmallToBeABook(path, info.Size())
+}
+
+// markerListsSkippedEntries reports whether the extraction marker at path says
+// the extraction left entries out by name. It reads at most 4 KiB.
+func markerListsSkippedEntries(path string) bool {
+	f, err := os.Open(path) // #nosec G304 -- a regular file found by walking the job folder
+	if err != nil {
+		return false
+	}
+	defer func() { _ = f.Close() }()
+	buf := make([]byte, 4096)
+	n, _ := io.ReadFull(f, buf)
+	return strings.Contains(string(buf[:n]), zipSkippedTag)
 }
