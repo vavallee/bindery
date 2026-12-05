@@ -68,6 +68,19 @@ an arbitrary release is unreliable. The escape hatches:
   creates the book (and its author, if new) and links the file to it, so an
   unmatched file is no longer a dead end.
 
+  In **From a folder**, an audiobook's ASIN is read from its audio tags and
+  from its file or folder name. A `B...` ASIN written in the name matches a
+  library book with that ASIN outright, as before. An ASIN from the tags alone
+  never ticks a row: a library book carrying it is offered as a candidate for
+  you to pick. The metadata search box starts with the ASIN, and **Search**
+  looks up that exact audiobook; **Search by title and author instead** is
+  there once it has answered. Nothing is looked up until you press one of the
+  two. Both ASIN forms are read: `B07X7KKYSC`, and the numeric kind
+  (`177424845X`), which must be a valid ISBN-10 and, in a name, must be in
+  square brackets. For a folder, up to five tracks spread across it are read and
+  all must carry the same ASIN tag. The lookup needs the audnex source turned on
+  in Settings, Metadata. The library scan is not affected.
+
 Both still end by attaching a file to a catalogue record.
 
 The **Search library** box in the header is the other kind of search: it looks
