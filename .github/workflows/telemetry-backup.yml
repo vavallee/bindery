@@ -57,7 +57,6 @@ jobs:
             "https://api.getbindery.dev/api/backup")
           if [ "$HTTP" != "200" ]; then
             echo "::error::backup endpoint returned HTTP $HTTP"
-            head -c 500 "$OUT" || true
             exit 1
           fi
           # Sanity: a valid SQLite file starts with the literal string
