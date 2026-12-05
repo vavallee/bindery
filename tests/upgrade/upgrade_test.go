@@ -40,11 +40,14 @@ import (
 // straight to the current commit. The job reads it from here and nowhere else.
 //
 // v1.13.0 is the first release that records migrations by filename number.
-// A database last opened by v1.12.3 or older fails to open with the current
-// code ("duplicate column name"), because 010_noop.sql makes its positional
-// version numbers look like filename numbers, so they are never reconciled.
-// Lower this when that is fixed, and keep testdata/seed_base.sql within the
-// tables the new floor has.
+// Earlier ones record positions, which 010_noop.sql makes look like filename
+// numbers, so they are never reconciled and one applied migration runs again.
+// Where that migration cannot be repeated the database no longer opens
+// ("duplicate column name"): databases last opened by v0.14.0, v0.19.0 to
+// v0.22.0, v1.0.0 to v1.1.7, v1.2.0, v1.2.2 to v1.2.7 and v1.12.0 to v1.12.3.
+// The other releases below v1.13.0 open, which is all that was checked for
+// them. Lower this when that is fixed, and keep testdata/seed_base.sql within
+// the tables the new floor has.
 const oldestSupportedRelease = "v1.13.0"
 
 // recentSeedFrom is the first release that testdata/seed_recent.sql applies to.
