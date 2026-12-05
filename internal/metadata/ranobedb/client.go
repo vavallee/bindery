@@ -369,6 +369,12 @@ func (p *pacer) acquire(ctx context.Context) (func(), error) {
 	}
 	var once sync.Once
 	release := func() { once.Do(func() { <-p.slot }) }
+	// select picks at random between ready cases, so a context that was
+	// already canceled can still have taken a free slot (#4356).
+	if err := ctx.Err(); err != nil {
+		release()
+		return nil, err
+	}
 
 	p.mu.Lock()
 	start := time.Now()
