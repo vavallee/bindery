@@ -702,6 +702,17 @@ joined name whose first or last part is a language word (for example
 `DutchOven` or `FrenchPress`) is treated like its spaced form, so an English
 only profile drops those as well.
 
+**The indexer's language attribute is read when the name says nothing.** Some
+indexers send a `language` attribute with each result. When the release name
+carries no language tag, no word or code for an allowed language (`[GER]`,
+`(EN)`), and the attribute names exactly one language outside the profile other
+than English, the release is dropped, and interactive search lists it under
+**Filtered** with the language the indexer reported. An empty, unknown or multi
+language value (`English, German`, `Multi`) never drops anything, nor does an
+attribute saying `English` (feeds stamp it by default) or an indexer that sends
+no attribute. The attribute only filters; it does
+not change ranking.
+
 **A profile that restricts languages also prefers them.** The filter above can
 only reject a release that is tagged with a language the profile does not
 allow; an untagged release always passes. So that the untagged English file
@@ -719,8 +730,8 @@ format word (`Title.DE.2020.ABook.MP3-GRP`), is not seen by the filter or by
 this preference.
 
 **The file's language is checked at import.** The language filter at grab
-time can only read the release name, so a release that does not say its
-language gets through it. When the download arrives, Bindery reads the
+time can only read the release name and the indexer's attribute, so a release
+that says its language in neither gets through it. When the download arrives, Bindery reads the
 language the ebook declares (an EPUB's `dc:language`, or the language a MOBI,
 AZW or AZW3 file records in its header) and compares it with the
 languages the book may be in: the allowed languages on the author's metadata

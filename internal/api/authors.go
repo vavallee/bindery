@@ -65,6 +65,9 @@ type AuthorHandler struct {
 	syncEnrichWindow time.Time
 	syncEnrichCount  int
 
+	// bulkRelinks holds the bulk "change metadata provider" jobs (#4231).
+	bulkRelinks bulkRelinkJobs
+
 	// coverStore holds photos uploaded through POST /author/{id}/photo,
 	// the same store book covers are uploaded to (#3017).
 	coverStore                  *covers.Store

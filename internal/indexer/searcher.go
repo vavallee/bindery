@@ -2072,10 +2072,12 @@ func sceneJoint(sep string) bool {
 }
 
 // FilterByAllowedLanguages drops results whose release name is tagged with a
-// language outside the metadata profile's allowed set. Untagged releases
-// always pass — most releases carry no language marker, and dropping them
-// would empty nearly every search; the tag check can only ever be a negative
-// signal. An empty allowed list disables the filter.
+// language outside the metadata profile's allowed set, and untagged results
+// whose indexer language attribute names one such language (see
+// attrLanguageCode). Releases with neither always pass: most releases carry no
+// language marker, and dropping them would empty nearly every search, so both
+// checks are only ever a negative signal. An empty allowed list disables the
+// filter.
 //
 // Profile codes are reduced through models.NormalizeLanguageCode, the same
 // canonicaliser models.IsLanguageAllowed runs the book-level filter through,
@@ -2100,9 +2102,9 @@ func SplitByAllowedLanguages(results []newznab.SearchResult, allowed []string) (
 
 	filtered := make([]newznab.SearchResult, 0, len(results))
 	for _, r := range results {
-		norm := NormalizeRelease(r.Title)
-		ok := true
-		for _, code := range append(append(releaseLanguageCodes(norm), sceneLanguageCodes(r.Title)...), gluedLanguageCodes(r.Title)...) {
+		codes := filterNameLanguageCodes(r.Title)
+		ok := languageAttrOutside(r, codes, set) == ""
+		for _, code := range codes {
 			if !set[code] {
 				ok = false
 				break
