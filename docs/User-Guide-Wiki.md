@@ -68,6 +68,19 @@ an arbitrary release is unreliable. The escape hatches:
   creates the book (and its author, if new) and links the file to it, so an
   unmatched file is no longer a dead end.
 
+  In **From a folder**, an audiobook's ASIN is read from its audio tags and
+  from its file or folder name. A `B...` ASIN written in the name matches a
+  library book with that ASIN outright, as before. An ASIN from the tags alone
+  never ticks a row: a library book carrying it is offered as a candidate for
+  you to pick. The metadata search box starts with the ASIN, and **Search**
+  looks up that exact audiobook; **Search by title and author instead** is
+  there once it has answered. Nothing is looked up until you press one of the
+  two. Both ASIN forms are read: `B07X7KKYSC`, and the numeric kind
+  (`177424845X`), which must be a valid ISBN-10 and, in a name, must be in
+  square brackets. For a folder, up to five tracks spread across it are read and
+  all must carry the same ASIN tag. The lookup needs the audnex source turned on
+  in Settings, Metadata. The library scan is not affected.
+
 Both still end by attaching a file to a catalogue record.
 
 The **Search library** box in the header is the other kind of search: it looks
@@ -702,6 +715,17 @@ joined name whose first or last part is a language word (for example
 `DutchOven` or `FrenchPress`) is treated like its spaced form, so an English
 only profile drops those as well.
 
+**The indexer's language attribute is read when the name says nothing.** Some
+indexers send a `language` attribute with each result. When the release name
+carries no language tag, no word or code for an allowed language (`[GER]`,
+`(EN)`), and the attribute names exactly one language outside the profile other
+than English, the release is dropped, and interactive search lists it under
+**Filtered** with the language the indexer reported. An empty, unknown or multi
+language value (`English, German`, `Multi`) never drops anything, nor does an
+attribute saying `English` (feeds stamp it by default) or an indexer that sends
+no attribute. The attribute only filters; it does
+not change ranking.
+
 **A profile that restricts languages also prefers them.** The filter above can
 only reject a release that is tagged with a language the profile does not
 allow; an untagged release always passes. So that the untagged English file
@@ -719,8 +743,8 @@ format word (`Title.DE.2020.ABook.MP3-GRP`), is not seen by the filter or by
 this preference.
 
 **The file's language is checked at import.** The language filter at grab
-time can only read the release name, so a release that does not say its
-language gets through it. When the download arrives, Bindery reads the
+time can only read the release name and the indexer's attribute, so a release
+that says its language in neither gets through it. When the download arrives, Bindery reads the
 language the ebook declares (an EPUB's `dc:language`, or the language a MOBI,
 AZW or AZW3 file records in its header) and compares it with the
 languages the book may be in: the allowed languages on the author's metadata

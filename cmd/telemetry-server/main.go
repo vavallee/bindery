@@ -24,6 +24,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 )
@@ -59,8 +60,12 @@ type server struct {
 	db            *sql.DB
 	dbDir         string // directory holding the DB, the writable data volume
 	latestVersion atomic.Pointer[string]
-	statsToken    string
-	limiter       *rateLimiter
+	// maintenance serialises the retention sweep and the aggregate snapshot.
+	// Both loops start together and tick every 24h, so without it they collide
+	// on the write lock every time.
+	maintenance sync.Mutex
+	statsToken  string
+	limiter     *rateLimiter
 	// trustedProxies are the peers whose X-Real-Ip / X-Forwarded-For are
 	// believed for rate limiting. Empty means use the TCP peer address.
 	trustedProxies []*net.IPNet
