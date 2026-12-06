@@ -22,7 +22,7 @@
 1922 cmd/bindery/main.go
 1891 internal/api/books.go
 1747 internal/db/series.go
-1710 internal/db/db.go
+1675 internal/db/db.go
 1659 internal/api/requests.go
 1645 internal/calibre/importer.go
 1631 web/src/pages/AuthorDetailPage.tsx
