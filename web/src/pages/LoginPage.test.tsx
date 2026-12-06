@@ -30,6 +30,7 @@ vi.mock('react-i18next', () => ({
   useTranslation: () => ({
     t: (key: string, options?: Record<string, unknown>) => {
       if (key === 'login.signInWith') return `Sign in with ${String(options?.name ?? '')}`
+      if (key === 'login.ssoTryAgain') return `Try again with ${String(options?.name ?? '')}`
       if (key === 'login.hostNotAllowed') {
         return `Bindery is in ${String(options?.mode)} mode. ${String(options?.host)} is not local. Add ${String(options?.host)} to BINDERY_ALLOWED_HOSTS.`
       }
@@ -45,6 +46,10 @@ vi.mock('react-i18next', () => ({
         'login.proxyHint': 'Sign in via your SSO provider',
         'login.orLocal': 'or',
         'login.contactAdmin': 'Contact your administrator for access',
+        'login.ssoUnavailable': 'Single sign on is temporarily unavailable.',
+        'login.ssoStillUnavailable': 'The sign in provider could not be reached.',
+        'login.providersLoadFailed': 'Could not load the sign in options.',
+        'common.retry': 'Retry',
         'login.hostNotAllowedTitle': 'Sign in is required at this address',
         'login.hostNotAllowedDocs': 'How host names are checked',
       }
@@ -149,7 +154,7 @@ describe('LoginPage', () => {
     expect(navigateMock).not.toHaveBeenCalled()
   })
 
-  it('renders only usable OIDC providers with encoded login links', async () => {
+  it('renders OIDC providers with encoded login links, failed ones as a retry', async () => {
     useOidcProviders([
       { id: 'ok/provider', name: 'Company SSO', status: { state: 'ok' } },
       { id: 'failed', name: 'Broken SSO', status: { state: 'failed' } },
@@ -165,6 +170,10 @@ describe('LoginPage', () => {
       '/api/v1/auth/oidc/legacy/login',
     )
     expect(screen.queryByText('Sign in with Broken SSO')).not.toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Try again with Broken SSO' })).toHaveAttribute(
+      'href',
+      '/api/v1/auth/oidc/failed/login',
+    )
   })
 
   it('renders the proxy sign-in hint instead of the local form', () => {
@@ -200,6 +209,59 @@ describe('LoginPage', () => {
     expect(screen.queryByLabelText('Username')).not.toBeInTheDocument()
     // Contact admin message should appear
     expect(await screen.findByText('Contact your administrator for access')).toBeInTheDocument()
+  })
+
+  it('offers a retry, not the admin message, when SSO only and every provider failed', async () => {
+    authState.status = makeAuthStatus({ localAuthEnabled: false })
+    useOidcProviders([{ id: 'corp', name: 'Corp SSO', status: { state: 'failed' } }])
+
+    renderLoginPage()
+
+    expect(await screen.findByRole('link', { name: 'Try again with Corp SSO' })).toHaveAttribute(
+      'href',
+      '/api/v1/auth/oidc/corp/login',
+    )
+    expect(screen.getByRole('status')).toHaveTextContent('Single sign on is temporarily unavailable.')
+    expect(screen.queryByText('Contact your administrator for access')).not.toBeInTheDocument()
+    expect(screen.queryByLabelText('Username')).not.toBeInTheDocument()
+  })
+
+  it('keeps the password form and adds the note when local auth is on', async () => {
+    useOidcProviders([{ id: 'corp', name: 'Corp SSO', status: { state: 'failed' } }])
+
+    renderLoginPage()
+
+    expect(await screen.findByRole('link', { name: 'Try again with Corp SSO' })).toBeInTheDocument()
+    expect(screen.getByRole('status')).toHaveTextContent('Single sign on is temporarily unavailable.')
+    expect(screen.getByLabelText('Username')).toBeInTheDocument()
+    expect(screen.getByText('or')).toBeInTheDocument()
+  })
+
+  it('says the provider is still unreachable after the server sends the browser back', async () => {
+    authState.status = makeAuthStatus({ localAuthEnabled: false })
+    useOidcProviders([{ id: 'corp', name: 'Corp SSO', status: { state: 'failed' } }])
+
+    renderWithRouter(<LoginPage />, { initialEntries: ['/login?sso=unavailable'] })
+
+    expect(await screen.findByRole('link', { name: 'Try again with Corp SSO' })).toBeInTheDocument()
+    expect(screen.getByRole('status')).toHaveTextContent('The sign in provider could not be reached.')
+    expect(screen.queryByText('Single sign on is temporarily unavailable.')).not.toBeInTheDocument()
+  })
+
+  it('offers a reload when the provider list cannot be fetched', async () => {
+    authState.status = makeAuthStatus({ localAuthEnabled: false })
+    server.use(http.get(apiUrl('/auth/oidc/providers'), () => HttpResponse.json({ error: 'boom' }, { status: 500 })))
+
+    renderLoginPage()
+
+    const retry = await screen.findByRole('button', { name: 'Retry' })
+    expect(screen.queryByText('Contact your administrator for access')).not.toBeInTheDocument()
+
+    useOidcProviders([{ id: 'corp', name: 'Corp SSO', status: { state: 'ok' } }])
+    fireEvent.click(retry)
+
+    expect(await screen.findByRole('link', { name: 'Sign in with Corp SSO' })).toBeInTheDocument()
+    expect(screen.queryByText('Could not load the sign in options.')).not.toBeInTheDocument()
   })
 
   it('explains a refused host name and names BINDERY_ALLOWED_HOSTS', () => {

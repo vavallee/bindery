@@ -77,7 +77,7 @@ func (s *Scanner) checkSABnzbdDownloads(ctx context.Context, client *models.Down
 				}
 				slog.Info("download completed", "title", dl.Title, "path", localPath)
 				s.updateDownloadStatus(ctx, dl.ID, models.StateCompleted)
-				s.tryImportSABnzbd(withClientDownloadRoots(ctx, s.usenetClientRoots(client, slot.Category)), sab, dl, slot.NzoID, localPath)
+				s.tryImportSABnzbd(withZipExtractRoots(withClientDownloadRoots(ctx, s.usenetClientRoots(client, slot.Category)), s.usenetExtractRoots(client)), sab, dl, slot.NzoID, localPath)
 			} else if dl.Status == models.StateImportFailed && dl.ImportRetryCount < importRetryLimit {
 				// Bug #7: retry a previously failed import.
 				localPath := s.remapDownloadClientPath(client, slot.Path)
@@ -90,16 +90,22 @@ func (s *Scanner) checkSABnzbdDownloads(ctx context.Context, client *models.Down
 				if err := s.downloads.IncrementImportRetryCount(ctx, dl.ID); err != nil {
 					slog.Warn("failed to increment import retry count", "download_id", dl.ID, "error", err)
 				}
-				s.tryImportSABnzbd(withClientDownloadRoots(ctx, s.usenetClientRoots(client, slot.Category)), sab, dl, slot.NzoID, localPath)
+				s.tryImportSABnzbd(withZipExtractRoots(withClientDownloadRoots(ctx, s.usenetClientRoots(client, slot.Category)), s.usenetExtractRoots(client)), sab, dl, slot.NzoID, localPath)
 			}
 		case "Failed":
 			if dl.Status != models.StateFailed {
 				slog.Warn("download failed", "title", dl.Title, "message", slot.FailMessage)
 				s.setDownloadError(ctx, dl.ID, slot.FailMessage)
-				s.createHistoryEvent(ctx, models.HistoryEventDownloadFailed, dl.Title, dl.BookID, dl.OwnerUserID, map[string]string{"guid": dl.GUID, "message": slot.FailMessage})
 				// A content failure fails again on every re-send, so the
 				// #2710 cooldown alone would re-grab it each sweep (#3024).
-				if sabnzbd.IsContentFailure(slot.FailMessage) {
+				// Any other one is counted per release (#4272).
+				content := sabnzbd.IsContentFailure(slot.FailMessage)
+				var class releasefail.Class
+				if !content {
+					class = sabnzbdFailureClass(slot.FailMessage)
+				}
+				s.recordUsenetFailure(ctx, client, dl, slot.FailMessage, class)
+				if content {
 					s.blocklistRejectedRelease(ctx, dl, models.BlocklistScopeRelease, "downloadFailed: "+slot.FailMessage)
 				}
 				s.notify(ctx, notifierEventDownloadFailed, map[string]interface{}{
@@ -168,7 +174,7 @@ func (s *Scanner) checkNZBGetDownloads(ctx context.Context, client *models.Downl
 				slog.Info("download completed", "title", dl.Title, "path", localPath)
 				s.noteNZBGetCompletion(client, item)
 				s.updateDownloadStatus(ctx, dl.ID, models.StateCompleted)
-				s.tryImportNZBGet(withClientDownloadRoots(ctx, s.usenetClientRoots(client, item.Category)), ng, dl, item.NZBID, localPath)
+				s.tryImportNZBGet(withZipExtractRoots(withClientDownloadRoots(ctx, s.usenetClientRoots(client, item.Category)), s.usenetExtractRoots(client)), ng, dl, item.NZBID, localPath)
 			} else if dl.Status == models.StateImportFailed && dl.ImportRetryCount < importRetryLimit {
 				// Bug #7: retry a previously failed import.
 				localPath := s.remapDownloadClientPath(client, item.DestDir)
@@ -181,17 +187,22 @@ func (s *Scanner) checkNZBGetDownloads(ctx context.Context, client *models.Downl
 				if err := s.downloads.IncrementImportRetryCount(ctx, dl.ID); err != nil {
 					slog.Warn("failed to increment import retry count", "download_id", dl.ID, "error", err)
 				}
-				s.tryImportNZBGet(withClientDownloadRoots(ctx, s.usenetClientRoots(client, item.Category)), ng, dl, item.NZBID, localPath)
+				s.tryImportNZBGet(withZipExtractRoots(withClientDownloadRoots(ctx, s.usenetClientRoots(client, item.Category)), s.usenetExtractRoots(client)), ng, dl, item.NZBID, localPath)
 			}
 		} else if nzbget.IsFailure(item.Status) {
 			if dl.Status != models.StateFailed {
 				msg := fmt.Sprintf("NZBGet reported status: %s", item.Status)
 				slog.Warn("download failed", "title", dl.Title, "status", item.Status)
 				s.setDownloadError(ctx, dl.ID, msg)
-				s.createHistoryEvent(ctx, models.HistoryEventDownloadFailed, dl.Title, dl.BookID, dl.OwnerUserID, map[string]string{"guid": dl.GUID, "message": msg})
 				// See the SABnzbd branch. For the statuses NZBGet also uses for
 				// its own faults, the job log is read first (#3024).
-				if nzbget.IsContentFailure(item.Status) {
+				content := nzbget.IsContentFailure(item.Status)
+				var class releasefail.Class
+				if !content {
+					class = nzbgetFailureClass(item.Status)
+				}
+				s.recordUsenetFailure(ctx, client, dl, msg, class)
+				if content {
 					s.handleNZBGetContentFailure(ctx, client, ng, dl, item)
 				}
 				s.notify(ctx, notifierEventDownloadFailed, map[string]interface{}{
@@ -354,7 +365,7 @@ func (s *Scanner) checkTransmissionDownloads(ctx context.Context, client *models
 			// Bug #7: retry a previously failed import.
 			downloadPath := s.remapDownloadClientPath(client, torrent.DownloadDir)
 			bookFiles := s.transmissionFilesFor(ctx, trans, client, torrent)
-			if !importSourcePresent(downloadPath, bookFiles) {
+			if !s.retryWorthwhile(ctx, &dl, downloadPath, bookFiles) {
 				s.skipImportRetry(ctx, &dl, downloadPath)
 				continue
 			}
@@ -442,6 +453,14 @@ var qbitPayloadNotInPlaceStates = map[string]bool{
 //     This is the authoritative "not done" fact and outranks progress, which is
 //     a display value that can lead the counters.
 //
+// One narrow exception to the second (#4310): pausedUP (stoppedUP since
+// qBittorrent 5) with progress 1.0 is complete whatever amount_left says.
+// rdt-client sets that pair once its own downloads have finished, but derives
+// amount_left from the debrid provider's progress, which can stay short of 100.
+// qBittorrent itself does not send the combination: outside a recheck (which
+// has its own states) progress is 1.0 only when completed equals wanted, and
+// amount_left is the difference of the two. Every other state keeps the veto.
+//
 // missingFiles is deliberately NOT treated as failed: a torrent whose data was
 // moved into the library by a prior Bindery import legitimately reports that
 // state, and the caller's already-in-library check (#769) is what must resolve
@@ -451,6 +470,9 @@ func qbitCompletion(t qbittorrent.Torrent) (complete, failed bool) {
 	state := strings.ToLower(strings.TrimSpace(t.State))
 	if strings.Contains(state, "error") {
 		return false, true
+	}
+	if (state == "pausedup" || state == "stoppedup") && t.Progress >= 1.0 {
+		return true, false
 	}
 	if qbitPayloadNotInPlaceStates[state] || t.AmountLeft > 0 {
 		return false, false
@@ -626,6 +648,7 @@ func (s *Scanner) checkQbittorrentDownloads(ctx context.Context, client *models.
 			"title", dl.Title,
 			"qbit_state", torrent.State,
 			"progress", fmt.Sprintf("%.1f%%", torrent.Progress*100),
+			"amount_left", torrent.AmountLeft,
 			"dl_status", dl.Status,
 			"is_complete", isComplete)
 
@@ -745,7 +768,7 @@ func (s *Scanner) checkQbittorrentDownloads(ctx context.Context, client *models.
 			}
 			downloadPath := s.remapDownloadClientPath(client, rawPath)
 			bookFiles := s.qbittorrentFilesFor(ctx, qb, client, torrent)
-			if !importSourcePresent(downloadPath, bookFiles) {
+			if !s.retryWorthwhile(ctx, &dl, downloadPath, bookFiles) {
 				s.skipImportRetry(ctx, &dl, downloadPath)
 				continue
 			}
@@ -831,7 +854,7 @@ func (s *Scanner) checkDelugeDownloads(ctx context.Context, client *models.Downl
 			s.tryImportDeluge(ctx, &dl, downloadPath, bookFiles)
 		case isComplete && dl.Status == models.StateImportFailed && dl.ImportRetryCount < importRetryLimit:
 			downloadPath, bookFiles := s.delugeImportSources(ctx, dlc, client, t)
-			if !importSourcePresent(downloadPath, bookFiles) {
+			if !s.retryWorthwhile(ctx, &dl, downloadPath, bookFiles) {
 				s.skipImportRetry(ctx, &dl, downloadPath)
 				continue
 			}
@@ -892,7 +915,7 @@ func (s *Scanner) delugeFilesFor(ctx context.Context, dlc *deluge.Client, client
 	}
 	conv := make([]torrentFile, 0, len(files))
 	for _, f := range files {
-		conv = append(conv, torrentFile{Name: f.Name, Size: f.Size})
+		conv = append(conv, torrentFile{Name: f.Name, Size: f.Size, Skipped: f.Skipped})
 	}
 	return s.resolveTorrentFiles(client, savePath, conv)
 }
@@ -970,7 +993,7 @@ func (s *Scanner) checkRtorrentDownloads(ctx context.Context, client *models.Dow
 			s.tryImportRtorrent(ctx, &dl, downloadPath, bookFiles)
 		case t.Complete && dl.Status == models.StateImportFailed && dl.ImportRetryCount < importRetryLimit:
 			downloadPath, bookFiles := s.rtorrentImportSources(ctx, rt, client, t)
-			if !importSourcePresent(downloadPath, bookFiles) {
+			if !s.retryWorthwhile(ctx, &dl, downloadPath, bookFiles) {
 				s.skipImportRetry(ctx, &dl, downloadPath)
 				continue
 			}
@@ -1037,7 +1060,7 @@ func (s *Scanner) rtorrentFilesFor(ctx context.Context, rt *rtorrent.Client, cli
 	}
 	conv := make([]torrentFile, 0, len(files))
 	for _, f := range files {
-		conv = append(conv, torrentFile{Name: f.Name, Size: f.Size})
+		conv = append(conv, torrentFile{Name: f.Name, Size: f.Size, Skipped: f.Skipped})
 	}
 	return s.resolveTorrentFiles(client, directory, conv)
 }
@@ -1319,40 +1342,6 @@ func (s *Scanner) qbittorrentRemoveOnImportCleanup(ctx context.Context, qb *qbit
 	}
 }
 
-// torrentFile is the minimal shape resolveTorrentFiles consumes; it matches
-// transmission.File / qbittorrent.File / deluge.File / rtorrent.File without taking a
-// dependency on any of them. Each downloader's File type is converted to
-// []torrentFile at the call site.
-type torrentFile struct {
-	Name string
-	Size int64
-}
-
-// resolveTorrentFiles maps a downloader's per-torrent file list onto absolute
-// Bindery-side book-file paths. For each file:
-//
-//  1. Join the client's save path with the file's relative name, producing
-//     the path the download client sees on its filesystem.
-//  2. Apply the download-client's PathRemap (and the global scanner remapper
-//     when no client-level rule matches) so Bindery sees the file at its
-//     local mount point. This is the same helper checkXxxDownloads already
-//     uses for the per-torrent downloadPath, so a single shared rule covers
-//     both the parent dir and the files inside it.
-//  3. Filter to book files via IsBookFile to match what the legacy
-//     filepath.Walk path produced.
-//
-// Files with empty or path-traversing names ("..", absolute paths) are
-// rejected and logged at WARN; they shouldn't reach here from a sane client
-// response and treating them as legitimate could resolve outside the
-// download root.
-//
-// The Bindery-side absolute path is returned with filepath.Clean applied so
-// downstream code (cleanupMovedSources, alreadyImportedPath) compares clean
-// forms consistently.
-func (s *Scanner) resolveTorrentFiles(client *models.DownloadClient, clientSavePath string, files []torrentFile) []string {
-	return s.resolveTorrentFilesWithContentFallback(client, clientSavePath, "", files)
-}
-
 // resolveTorrentFilesWithContentFallback is resolveTorrentFiles with a second
 // join base, for clients that speak the qBittorrent API but do not shape the
 // files list the way qBittorrent does (#2878).
@@ -1395,6 +1384,7 @@ func (s *Scanner) resolveTorrentFilesWithContentFallback(client *models.Download
 		return contentDir, contentRoot
 	}
 	out := make([]string, 0, len(files))
+	var skipped []string
 	for _, f := range files {
 		name := strings.TrimSpace(f.Name)
 		if name == "" {
@@ -1415,7 +1405,7 @@ func (s *Scanner) resolveTorrentFilesWithContentFallback(client *models.Download
 			continue
 		}
 		binderyPath := filepath.Clean(s.remapClientJoin(client, clientSavePath, name))
-		if !IsBookFile(binderyPath) {
+		if !IsBookFile(binderyPath) && !models.IsAudioPath(binderyPath) {
 			continue
 		}
 		if clientContentPath != "" && !pathOnHost(binderyPath) {
@@ -1428,9 +1418,17 @@ func (s *Scanner) resolveTorrentFilesWithContentFallback(client *models.Download
 				}
 			}
 		}
+		// .aac is audio but not a book file: listed only while missing, so
+		// incompleteDownloadReason sees it.
+		if !IsBookFile(binderyPath) && pathOnHost(binderyPath) {
+			continue
+		}
+		if f.Skipped {
+			skipped = append(skipped, binderyPath)
+		}
 		out = append(out, binderyPath)
 	}
-	return out
+	return dropDeselected(out, skipped, files)
 }
 
 // contentDirForFallback returns the client-side content directory (cleaned)
@@ -1779,7 +1777,7 @@ func (s *Scanner) transmissionFilesFor(ctx context.Context, trans *transmission.
 	}
 	conv := make([]torrentFile, 0, len(files))
 	for _, f := range files {
-		conv = append(conv, torrentFile{Name: f.Name, Size: f.Size})
+		conv = append(conv, torrentFile{Name: f.Name, Size: f.Size, Skipped: f.Skipped})
 	}
 	return s.resolveTorrentFiles(client, torrent.DownloadDir, conv)
 }
@@ -1813,7 +1811,7 @@ func (s *Scanner) qbittorrentFilesFor(ctx context.Context, qb *qbittorrent.Clien
 	}
 	conv := make([]torrentFile, 0, len(files))
 	for _, f := range files {
-		conv = append(conv, torrentFile{Name: f.Name, Size: f.Size})
+		conv = append(conv, torrentFile{Name: f.Name, Size: f.Size, Skipped: f.Skipped})
 	}
 	return s.resolveTorrentFilesWithContentFallback(client, torrent.SavePath, torrent.ContentPath, conv)
 }

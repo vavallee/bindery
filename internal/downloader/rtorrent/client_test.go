@@ -708,8 +708,8 @@ func TestAddTorrent_SeedRatioIgnored(t *testing.T) {
 
 func TestFiles(t *testing.T) {
 	resp := `<?xml version="1.0"?><methodResponse><params><param><value><array><data>
-<value><array><data><value><string>book.epub</string></value><value><i8>2048</i8></value></data></array></value>
-<value><array><data><value><string>sub/cover.jpg</string></value><value><i8>512</i8></value></data></array></value>
+<value><array><data><value><string>book.epub</string></value><value><i8>2048</i8></value><value><i8>1</i8></value></data></array></value>
+<value><array><data><value><string>sub/cover.jpg</string></value><value><i8>512</i8></value><value><i8>0</i8></value></data></array></value>
 <value><array><data><value><string></string></value><value><i8>0</i8></value></data></array></value>
 </data></array></value></param></params></methodResponse>`
 	f := newFakeRtorrent(t, map[string]func(recordedCall) string{
@@ -731,6 +731,9 @@ func TestFiles(t *testing.T) {
 	}
 	if files[1].Name != "sub/cover.jpg" || files[1].Size != 512 {
 		t.Errorf("file 1: %+v", files[1])
+	}
+	if files[0].Skipped || !files[1].Skipped {
+		t.Errorf("skipped flags: %+v", files)
 	}
 
 	// rTorrent is addressed by upper-case hex.

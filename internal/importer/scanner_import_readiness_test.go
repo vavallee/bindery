@@ -119,6 +119,34 @@ func TestQbitCompletion(t *testing.T) {
 			wantComplete: true,
 		},
 
+		// --- #4310: rdt-client's finished torrent with amount_left > 0 ---
+		{
+			name:         "pausedUP at progress 1.0 with bytes reported outstanding",
+			torrent:      qbittorrent.Torrent{State: "pausedUP", Progress: 1.0, Size: 100, AmountLeft: 40},
+			wantComplete: true,
+		},
+		{
+			name:         "stoppedUP at progress 1.0 with the whole size reported outstanding",
+			torrent:      qbittorrent.Torrent{State: "stoppedUP", Progress: 1.0, Size: 100, AmountLeft: 100},
+			wantComplete: true,
+		},
+		{
+			name:    "pausedUP short of progress 1.0 keeps the amount_left veto",
+			torrent: qbittorrent.Torrent{State: "pausedUP", Progress: 0.99, Size: 100, AmountLeft: 1},
+		},
+		{
+			name:    "queuedUP keeps the amount_left veto",
+			torrent: qbittorrent.Torrent{State: "queuedUP", Progress: 1.0, Size: 100, AmountLeft: 40},
+		},
+		{
+			name:    "uploading keeps the amount_left veto",
+			torrent: qbittorrent.Torrent{State: "uploading", Progress: 1.0, Size: 100, AmountLeft: 40},
+		},
+		{
+			name:    "pausedDL at progress 1.0 is still not in place",
+			torrent: qbittorrent.Torrent{State: "pausedDL", Progress: 1.0, Size: 100, AmountLeft: 40},
+		},
+
 		// --- failure ---
 		{
 			name:       "errored torrent",
@@ -417,6 +445,52 @@ func TestCheckQbittorrentDownloads_TempPathDownloadIsNotImportedEarly(t *testing
 	if got.Status != models.StateImported {
 		t.Fatalf("expected the import to run once the payload landed, got status %q (error %q)",
 			got.Status, got.ErrorMessage)
+	}
+}
+
+// TestCheckQbittorrentDownloads_RdtClientFinishedWithAmountLeft replays #4310.
+// rdt-client reports a finished torrent as pausedUP at progress 1.0 while its
+// amount_left, taken from the debrid provider's own progress, stays above zero.
+// The import must run when the file is on disk, and nothing may be imported
+// when it is not.
+func TestCheckQbittorrentDownloads_RdtClientFinishedWithAmountLeft(t *testing.T) {
+	const hash = "72a6692b1f4f55bca3974f113b76564c39d270ff"
+	const fileName = "A Readiness Book.epub"
+
+	for _, tc := range []struct {
+		name   string
+		onDisk bool
+		want   models.DownloadState
+	}{
+		{name: "payload on disk is imported", onDisk: true, want: models.StateImported},
+		{name: "payload missing is not imported", want: models.StateImportFailed},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			saveRoot := t.TempDir()
+			f := newReadinessFixture(t, t.TempDir(), "", models.MediaTypeEbook, hash)
+
+			content := filepath.Join(saveRoot, fileName)
+			if tc.onDisk {
+				if err := os.WriteFile(content, bookSized("epub"), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			f.qbit.set(map[string]any{
+				"hash":         hash,
+				"name":         fileName,
+				"state":        "pausedUP",
+				"progress":     1.0,
+				"size":         339970,
+				"amount_left":  339970,
+				"save_path":    saveRoot,
+				"content_path": content,
+			}, []map[string]any{{"name": fileName, "size": 339970}})
+
+			got := f.poll(t, 1)
+			if got.Status != tc.want {
+				t.Fatalf("status = %q (error %q), want %q", got.Status, got.ErrorMessage, tc.want)
+			}
+		})
 	}
 }
 

@@ -55,6 +55,9 @@ type Config struct {
 	PathRemap  string
 	LibraryIDs []int64
 	DryRun     bool
+	// Full looks up authors and books that already have a provider identity
+	// again, instead of leaving them as they are (#4264).
+	Full bool
 }
 
 func (c Config) validate() error {
@@ -157,6 +160,7 @@ func (i *Importer) engineConfig(cfg Config) abs.ImportConfig {
 		Label:      Label,
 		Enabled:    true,
 		DryRun:     cfg.DryRun,
+		Full:       cfg.Full,
 	}
 }
 

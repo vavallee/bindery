@@ -1,0 +1,24 @@
+# Advisory only. GitHub asks the owner for a review when a pull request touches
+# these paths. Branch protection must not require code owner review: an author
+# cannot approve their own pull request, so with one owner that setting would
+# block the owner's own changes here.
+
+# Sign in. The handler patterns are spelled out because auth*.go would also
+# match every authors*.go file.
+/internal/auth*/              @vavallee
+/internal/api/auth.go         @vavallee
+/internal/api/auth_*.go       @vavallee
+/internal/api/oidc*.go        @vavallee
+
+# Database migrations
+/internal/db/migrations/      @vavallee
+
+# CI and agent instructions
+/.github/workflows/           @vavallee
+/.claude/                     @vavallee
+AGENTS.md                     @vavallee
+CLAUDE.md                     @vavallee
+
+# Licence and dependencies
+/LICENSE*                     @vavallee
+/go.mod                       @vavallee

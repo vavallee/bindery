@@ -94,6 +94,23 @@ describe.each(locales)('%s locale', (locale, bundle) => {
   })
 })
 
+// The settings strings a tester found still in English (#4212 follow up). A
+// fixed list, not a completeness check: a locale may stay partial.
+describe.each(locales)('%s settings strings', (_locale, bundle) => {
+  it('supplies the tab names, descriptions, current values, import folders and ZIP setting', () => {
+    const translated = flatten(bundle)
+    const keys = [
+      'settings.tabs.naming', 'settings.tabs.storage', 'settings.tabs.schedules',
+      'settings.general.desc.general', 'settings.general.desc.naming',
+      'settings.general.desc.storage', 'settings.general.desc.schedules',
+      'settings.currentValue.current', 'settings.currentValue.default', 'settings.currentValue.notSet',
+      'settings.general.importSources', 'settings.general.importSourcesHint',
+      'settings.general.extractZip', 'settings.general.extractZipHint',
+    ]
+    expect(keys.filter(key => !translated.has(key))).toEqual([])
+  })
+})
+
 describe('language detection', () => {
   afterEach(() => {
     localStorage.removeItem('bindery.lang')

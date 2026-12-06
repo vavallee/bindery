@@ -21,7 +21,7 @@ internal/webui/      go:embed wrapper for web/dist
 web/                 React 19 + TS + Tailwind, Vite, vitest
 charts/bindery/      Helm chart (image tag auto-bumped by CI)
 docs/                deployment, ABS import, hardcover, calibre, roadmap
-tests/{smoke,predeploy,abscontract}/
+tests/{smoke,predeploy,abscontract,upgrade}/
                      out-of-process suites, each run by its own make target
 tests/{integration,security}/
                      in-process suites, part of `make test`
@@ -46,6 +46,7 @@ Use `make help` to discover targets. The ones agents need most:
 | ABS contract suite (slow) | `make abs-contract` |
 | Local security scanners | `make security` |
 | Helm chart lint | `make helm-lint` |
+| Source file size limit | `make filesize-check` (seconds; part of the required `lint` job) |
 
 Before reporting work complete, run the relevant subset — see the **`testing`** skill for the full pre-PR matrix and pinned tool versions, or [CONTRIBUTING.md §Running the full local check suite](CONTRIBUTING.md#running-the-full-local-check-suite) for the canonical reference.
 
@@ -58,6 +59,14 @@ Before reporting work complete, run the relevant subset — see the **`testing`*
 - DB access goes through `internal/db`; do not open `database/sql` connections elsewhere.
 - Outbound HTTP must use the SSRF-guarded clients in `internal/httpsec`. Never `http.Get` raw user-provided URLs.
 - Errors: wrap with `%w`, compare with `errors.Is/As`.
+
+**File size**
+
+- A hand-written `.go`, `.ts` or `.tsx` source file may hold at most **1,500 lines**. `make filesize-check` (run by the required `lint` job) fails over that and warns over 1,200. Tests, `testdata`, generated files and `*.d.ts` are exempt; JSON, SQL and docs are out of scope.
+- **Split, don't grow.** When a change would push a file over the limit, or the file already warns, put the new code in a new file in the same package (`series_reconcile.go` next to `series.go`, a child component next to the page) instead of appending.
+- Files already over the limit are in `tools/filesize/allowlist.txt`, each with the line count it had when listed as a ceiling. They may shrink but not grow: adding to one fails the check, so new code for those areas goes in a sibling file. Never add a file to the allowlist or raise a ceiling to get a PR green.
+- When you split an allowlisted file to 1,500 lines or fewer, delete its line in the same PR (the check fails on the stale entry until you do). `make filesize-update` lowers ceilings and drops stale entries for you.
+- A pure rename or move of an allowlisted file is the one allowed path edit: change the path on its line and keep the ceiling exactly as it was. That is not a way to list a new file or raise a ceiling.
 
 **Frontend**
 
@@ -75,7 +84,7 @@ Test patterns (`db.OpenMemory`, `httptest`, `vitest` + `@testing-library/react`)
 - **Helm `values.yaml`** image tag is set by CI at each `v*` release with `[skip ci]`. Don't hand-edit it.
 - **Secrets in source are blocked** by gitleaks + GitHub Push Protection. Use the SQLite-backed settings store (configured at runtime) for any credential — see `internal/auth` and `internal/config`.
 - **New dependencies need a licence check first.** Bindery is MIT and statically links everything, so a GPL/AGPL/SSPL/BUSL module makes the shipped binary undistributable under our own licence. Read the actual `LICENSE` in the module cache, not the ecosystem's reputation — both Go FuzzyWuzzy ports are GPL-3.0, and one shipped in MIT binaries for months (#1988). Don't copy dependency choices from the *arr projects; they are GPL-3.0 and the same choice is safe for them.
-- **The frontend talks to the backend over `/api/v1` only** (plus the `*arr-compatible `/api/queue` and `/opds/`). Auth rules per route live in `internal/api/auth.go`.
+- **The frontend talks to the backend over `/api/v1` only** (plus the `*arr-compatible `/api/queue` and `/opds/`). Auth rules live in `internal/auth/` (`middleware.go`, `requester.go`) and the route registrations in `cmd/bindery/`.
 
 ## Working on a feature — lifecycle
 

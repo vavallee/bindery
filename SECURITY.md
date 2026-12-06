@@ -85,14 +85,16 @@ CSP, cookie Secure auto-detect, container hardening, CI scans).
 - **Headers**: CSP (no `unsafe-eval`, no remote script origins),
   `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`,
   `Referrer-Policy: strict-origin-when-cross-origin`.
-- **Container**: distroless base, non-root UID, read-only root filesystem,
-  all Linux capabilities dropped, RuntimeDefault seccomp, digest-pinned
-  base images.
+- **Container**: distroless base, non-root UID, digest-pinned base images.
+  The Helm chart adds a read-only root filesystem, drops all Linux
+  capabilities and applies RuntimeDefault seccomp.
 - **Kubernetes**: dedicated ServiceAccount with token automount disabled,
-  API key sourced from a Secret, optional NetworkPolicy.
+  API key (when set through `auth.*`) sourced from a Secret, optional
+  NetworkPolicy.
 - **CI**: gosec, govulncheck, CodeQL, semgrep, gitleaks, ESLint security,
   Hadolint, Grype, Syft SBOM, ZAP baseline, OpenSSF Scorecard, Checkov,
-  helm-unittest — SARIF uploaded to the Security tab; weekly rerun on a cron.
+  helm-unittest — SARIF uploaded to the Security tab; the security workflow
+  reruns weekly on a cron (govulncheck runs on pushes and pull requests).
 - **Supply chain**: SLSA build provenance via
   `actions/attest-build-provenance` for both the container image and the
   release archives (plus their checksums file), verifiable with

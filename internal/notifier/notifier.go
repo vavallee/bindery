@@ -12,10 +12,12 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/vavallee/bindery/internal/db"
 	"github.com/vavallee/bindery/internal/httpsec"
+	"github.com/vavallee/bindery/internal/jobs"
 	"github.com/vavallee/bindery/internal/models"
 	"github.com/vavallee/bindery/internal/useragent"
 )
@@ -212,6 +214,14 @@ type Notifier struct {
 	// tests can point at httptest.NewServer (which binds on loopback and
 	// would otherwise be rejected by the production validator).
 	validate func(url string) error
+
+	// outbox is nil until WithOutbox; the rest drives it (see outbox.go).
+	outbox   *db.NotificationDeliveryRepo
+	jobs     *jobs.Group
+	now      func() time.Time
+	mu       sync.Mutex
+	workers  map[int64]bool // running target workers; true means look again
+	inflight sync.WaitGroup
 }
 
 // New creates a Notifier backed by the given repo.
@@ -219,6 +229,7 @@ func New(repo *db.NotificationRepo) *Notifier {
 	policy := httpsec.PolicyFromEnv(httpsec.PolicyStrict, "BINDERY_NOTIFICATIONS_ALLOW_PRIVATE")
 	return &Notifier{
 		repo: repo,
+		now:  time.Now,
 		http: &http.Client{
 			Timeout:   10 * time.Second,
 			Transport: guardedTransport(policy),
@@ -228,10 +239,10 @@ func New(repo *db.NotificationRepo) *Notifier {
 			// follow it blindly.
 			CheckRedirect: func(req *http.Request, via []*http.Request) error {
 				if len(via) >= 5 {
-					return fmt.Errorf("too many redirects")
+					return fmt.Errorf("%w: too many redirects", errRedirectBlocked)
 				}
 				if err := httpsec.ValidateOutboundURL(req.URL.String(), policy); err != nil {
-					return fmt.Errorf("redirect blocked: %w", err)
+					return fmt.Errorf("%w: %w", errRedirectBlocked, err)
 				}
 				return nil
 			},
@@ -256,23 +267,35 @@ func (n *Notifier) SetValidator(fn func(string) error) {
 	n.validate = fn
 }
 
-// Send loads all enabled notifications, filters by eventType, and fires HTTP
-// webhooks for each matching notification.
+// Send loads all enabled notifications and filters by eventType. With an
+// outbox (WithOutbox) it queues the event for each match and returns without
+// waiting on any webhook; without one it calls each webhook in turn.
 func (n *Notifier) Send(ctx context.Context, eventType string, payload map[string]interface{}) {
-	notifications, err := n.repo.List(ctx)
+	// The event has already happened: a caller that is being cancelled must
+	// not lose it before it reaches the outbox.
+	lctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), outboxWriteTimeout)
+	notifications, err := n.repo.List(lctx)
+	cancel()
 	if err != nil {
 		slog.Error("notifier: failed to load notifications", "error", err)
 		return
 	}
 
-	out := normalizeEventPayload(eventType, payload)
+	var targets []models.Notification
 	for _, notif := range notifications {
-		if !notif.Enabled {
-			continue
+		if notif.Enabled && n.matchesEvent(&notif, eventType) {
+			targets = append(targets, notif)
 		}
-		if !n.matchesEvent(&notif, eventType) {
-			continue
-		}
+	}
+	if len(targets) == 0 {
+		return
+	}
+	out := normalizeEventPayload(eventType, payload)
+	if n.outbox != nil {
+		n.enqueue(ctx, targets, eventType, out)
+		return
+	}
+	for _, notif := range targets {
 		if err := n.send(ctx, &notif, out); err != nil {
 			slog.Error("notifier: failed to send notification",
 				"id", notif.ID,
@@ -313,7 +336,7 @@ func (n *Notifier) matchesEvent(notif *models.Notification, eventType string) bo
 // send performs the actual HTTP request for a single notification.
 func (n *Notifier) send(ctx context.Context, notif *models.Notification, payload map[string]interface{}) error {
 	if notif.URL == "" {
-		return fmt.Errorf("notification %d has no URL configured", notif.ID)
+		return fmt.Errorf("%w: notification %d has no URL configured", errURLNotAllowed, notif.ID)
 	}
 
 	// Revalidate URL at send time. A bad URL should never have reached here
@@ -321,7 +344,7 @@ func (n *Notifier) send(ctx context.Context, notif *models.Notification, payload
 	// the validator, and DNS can shift after a row was saved.
 	if n.validate != nil {
 		if err := n.validate(notif.URL); err != nil {
-			return fmt.Errorf("url not allowed: %w", redactWebhookValidation(err, notif.URL))
+			return fmt.Errorf("%w: %w", errURLNotAllowed, redactWebhookValidation(err, notif.URL))
 		}
 	}
 
@@ -411,7 +434,7 @@ func (n *Notifier) send(ctx context.Context, notif *models.Notification, payload
 	_, _ = io.Copy(io.Discard, resp.Body)
 
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return fmt.Errorf("webhook returned HTTP %d", resp.StatusCode)
+		return &statusError{code: resp.StatusCode}
 	}
 	return nil
 }
