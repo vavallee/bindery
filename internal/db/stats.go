@@ -97,6 +97,17 @@ type SeriesProgress struct {
 type CollectionSeries struct {
 	Complete       int              `json:"complete"`
 	NearlyComplete []SeriesProgress `json:"nearlyComplete"`
+	// complete is every complete series with its owned books, kept (not
+	// serialised) so YearStats can date each completion without walking
+	// the series again.
+	complete []completeSeries
+}
+
+// completeSeries is one complete series and the books it owns.
+type completeSeries struct {
+	id       int64
+	title    string
+	ownedIDs []int64
 }
 
 // AuthorProgress is one author and how many of their books the library holds.
@@ -312,6 +323,9 @@ type seriesAgg struct {
 	coverPos  float64
 	cover     string
 	hardcover int
+	// ownedIDs are the owned books, for the year recap's "completed this
+	// year" rule.
+	ownedIDs []int64
 }
 
 // series reads every visible series membership and folds it per series in
@@ -330,23 +344,9 @@ type seriesAgg struct {
 // filter decides.
 func (r *StatsRepo) series(ctx context.Context, userID int64, opts CollectionStatsOptions) (CollectionSeries, int, error) {
 	res := CollectionSeries{NearlyComplete: []SeriesProgress{}}
-
-	parts, err := r.books.ListCoveredSplitEditionParts(ctx, 0)
+	aggs, err := r.seriesAggregates(ctx, userID, opts.HardcoverTotals)
 	if err != nil {
 		return res, 0, err
-	}
-	split := make(map[seriesBookKey]struct{}, len(parts))
-	for _, p := range parts {
-		split[seriesBookKey{p.SeriesID, p.BookID}] = struct{}{}
-	}
-	aggs, err := r.seriesMembership(ctx, userID, split)
-	if err != nil {
-		return res, 0, err
-	}
-	if opts.HardcoverTotals && len(aggs) > 0 {
-		if err := r.applyHardcoverCounts(ctx, aggs); err != nil {
-			return res, 0, err
-		}
 	}
 
 	tracked := 0
@@ -359,13 +359,11 @@ func (r *StatsRepo) series(ctx context.Context, userID int64, opts CollectionSta
 		if a.rows > 0 {
 			tracked++
 		}
-		missing := a.gaps
-		if opts.HardcoverTotals {
-			missing = max(missing, a.hardcover-a.rows)
-		}
+		missing := a.missing(opts.HardcoverTotals)
 		if missing == 0 {
 			if a.rows > 0 {
 				res.Complete++
+				res.complete = append(res.complete, completeSeries{id: a.id, title: a.title, ownedIDs: a.ownedIDs})
 			}
 			continue
 		}
@@ -398,6 +396,39 @@ func (r *StatsRepo) series(ctx context.Context, userID int64, opts CollectionSta
 }
 
 type seriesBookKey struct{ series, book int64 }
+
+// missing is how many books the series lacks: the local gaps, or with
+// Hardcover totals on the larger of those and the Hardcover estimate.
+func (a *seriesAgg) missing(hardcoverTotals bool) int {
+	if hardcoverTotals {
+		return max(a.gaps, a.hardcover-a.rows)
+	}
+	return a.gaps
+}
+
+// seriesAggregates folds every visible series membership into one aggregate
+// per series, split edition parts recognised and, with hardcoverTotals, each
+// linked Hardcover count applied.
+func (r *StatsRepo) seriesAggregates(ctx context.Context, userID int64, hardcoverTotals bool) (map[int64]*seriesAgg, error) {
+	parts, err := r.books.ListCoveredSplitEditionParts(ctx, 0)
+	if err != nil {
+		return nil, err
+	}
+	split := make(map[seriesBookKey]struct{}, len(parts))
+	for _, p := range parts {
+		split[seriesBookKey{p.SeriesID, p.BookID}] = struct{}{}
+	}
+	aggs, err := r.seriesMembership(ctx, userID, split)
+	if err != nil {
+		return nil, err
+	}
+	if hardcoverTotals && len(aggs) > 0 {
+		if err := r.applyHardcoverCounts(ctx, aggs); err != nil {
+			return nil, err
+		}
+	}
+	return aggs, nil
+}
 
 // seriesMembership folds the visible series memberships into one aggregate
 // per series, skipping split edition parts. Its rows are closed on return,
@@ -435,6 +466,7 @@ func (r *StatsRepo) seriesMembership(ctx context.Context, userID int64, split ma
 			continue
 		}
 		a.owned++
+		a.ownedIDs = append(a.ownedIDs, bid)
 		// The cover is the earliest owned volume's.
 		if p := seriesPosition(pos); img != "" && (a.cover == "" || p < a.coverPos) {
 			a.cover, a.coverPos = img, p
