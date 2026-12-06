@@ -40,7 +40,7 @@ jobs:
     timeout-minutes: 20
     steps:
       - name: Harden the runner (block non-allowlisted egress)
-        uses: step-security/harden-runner@46b06cea07f9e64621fdf066ba77ac6915163d43 # v2.22.3
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
         with:
           # block (#1401): this job hands ANTHROPIC_API_KEY and a write-scoped
           # token to an LLM agent that reads untrusted issue/PR text. The
