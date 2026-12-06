@@ -735,7 +735,7 @@ function BookDetailPageInner() {
   // itself. This posts the book's single id to the bulk endpoint, which is the
   // only API entry point into scheduler.SearchAndGrabBook and already carries
   // the ownership check and the auto-grab refusal (see api/bulk.ts).
-  const noIndexerMessage = async (runId: string): Promise<string | null> => {
+  const finishedRunMessage = async (runId: string): Promise<string | null> => {
     // Up to 3 looks about 300 ms apart, stopping at the first finished state.
     let run: Awaited<ReturnType<typeof api.getSearchRun>> | null = null
     for (let i = 0; i < 3; i++) {
@@ -743,10 +743,16 @@ function BookDetailPageInner() {
       run = await api.getSearchRun(runId).catch(() => null)
       if (!run || run.state === 'finished') break
     }
+    if (!run || run.state !== 'finished') return null
+    // Every format the book needs already has a download on its way, for
+    // example one handed to an external importer that no scan has matched
+    // yet, so nothing was searched (#4257). Such a row does not clear by
+    // itself, so name both ways out instead of saying "started".
+    if (run.outcome === 'download in flight') return t('bookDetail.autoSearchInFlight')
     // 'no results' is the outcome of a run that asked its indexers and got
     // nothing, which is also what no enabled indexer looks like. Skips
     // (unmonitored, auto-grab off, not searched) and failures keep "started".
-    if (!run || run.state !== 'finished' || run.outcome !== 'no results') return null
+    if (run.outcome !== 'no results') return null
     try {
       const list = await api.listIndexers()
       if (list.some(i => i.enabled)) return null
@@ -784,7 +790,7 @@ function BookDetailPageInner() {
       // real enabled count: the run's own indexer count includes disabled
       // ones. Any failure here keeps the "started" wording.
       if (item?.runId) {
-        const msg = await noIndexerMessage(item.runId)
+        const msg = await finishedRunMessage(item.runId)
         if (msg) {
           setAutoSearchStatus({ ok: false, text: msg })
           return

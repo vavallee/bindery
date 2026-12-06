@@ -93,6 +93,18 @@ var cloudMetadataHosts = map[string]bool{
 	"metadata.google.internal": true,
 }
 
+// ErrNotAllowed matches (errors.Is) a refusal by the address policy, whether
+// it comes from the check at validation or at connect time. A URL that does
+// not parse and a failed DNS lookup are not refusals and do not match.
+var ErrNotAllowed = errors.New("url not allowed by policy")
+
+type notAllowed string
+
+func (e notAllowed) Error() string { return string(e) }
+
+// Is makes every policy refusal match ErrNotAllowed.
+func (e notAllowed) Is(target error) bool { return target == ErrNotAllowed }
+
 // ValidateOutboundURL returns an error if raw should not be fetched under
 // policy. It rejects non-http/https schemes, cloud-metadata hostnames, and
 // (depending on policy) private / loopback IP ranges. All A/AAAA records for
@@ -113,17 +125,17 @@ func validateWithResolver(raw string, policy Policy, r Resolver) error {
 
 	scheme := strings.ToLower(u.Scheme)
 	if scheme != "http" && scheme != "https" {
-		return errors.New("url not allowed: scheme must be http or https")
+		return notAllowed("url not allowed: scheme must be http or https")
 	}
 
 	host := u.Hostname()
 	if host == "" {
-		return errors.New("url not allowed: missing host")
+		return notAllowed("url not allowed: missing host")
 	}
 
 	// Reject cloud-metadata hostnames before attempting DNS resolution.
 	if cloudMetadataHosts[strings.ToLower(host)] {
-		return errors.New("url not allowed: points to cloud metadata endpoint")
+		return notAllowed("url not allowed: points to cloud metadata endpoint")
 	}
 
 	// If host is already an IP literal, validate it directly; otherwise resolve
@@ -179,7 +191,7 @@ func checkIP(ip net.IP, policy Policy) error {
 	// so without this it bypasses the loopback block under every policy,
 	// including PolicyStrict (image proxy / notifier) and PolicyLANLoopback.
 	if ip.IsUnspecified() {
-		return errors.New("url not allowed: points to unspecified address")
+		return notAllowed("url not allowed: points to unspecified address")
 	}
 
 	// Loopback is blocked except under PolicyLANLoopback (admin-configured
@@ -187,7 +199,7 @@ func checkIP(ip net.IP, policy Policy) error {
 	// the intended, normal case) or when explicitly allowed for tests via
 	// AllowLoopbackForTests (never opt in from production code).
 	if ip.IsLoopback() && policy != PolicyLANLoopback && policy != PolicyService && !testAllowLoopback {
-		return errors.New("url not allowed: points to loopback address")
+		return notAllowed("url not allowed: points to loopback address")
 	}
 
 	// Blocked: link-local (169.254/16, fe80::/10). The one exception is the
@@ -195,14 +207,14 @@ func checkIP(ip net.IP, policy Policy) error {
 	// checked next and is never excused.
 	if ip.IsLinkLocalUnicast() && (policy != PolicyService || !linkLocalServicesAllowed()) {
 		if policy == PolicyService && !isCloudMetadata(ip) {
-			return errors.New("url not allowed: points to link-local address (set " + LinkLocalServicesEnvVar + "=1 to allow link-local service URLs, e.g. rootless Podman with pasta)")
+			return notAllowed("url not allowed: points to link-local address (set " + LinkLocalServicesEnvVar + "=1 to allow link-local service URLs, e.g. rootless Podman with pasta)")
 		}
-		return errors.New("url not allowed: points to link-local address")
+		return notAllowed("url not allowed: points to link-local address")
 	}
 
 	// Always blocked: cloud metadata IPs.
 	if isCloudMetadata(ip) {
-		return errors.New("url not allowed: points to cloud metadata endpoint")
+		return notAllowed("url not allowed: points to cloud metadata endpoint")
 	}
 
 	if policy == PolicyStrict {
@@ -216,17 +228,17 @@ func checkIP(ip net.IP, policy Policy) error {
 		}
 		// Block RFC1918 private ranges.
 		if isRFC1918(ip) {
-			return errors.New("url not allowed: points to private network")
+			return notAllowed("url not allowed: points to private network")
 		}
 		// Block shared address space (100.64.0.0/10: CGNAT, Tailscale, the
 		// Alibaba metadata address 100.100.100.200) and the reserved
 		// benchmarking and IETF protocol ranges.
 		if isReservedIPv4(ip) {
-			return errors.New("url not allowed: points to reserved address range")
+			return notAllowed("url not allowed: points to reserved address range")
 		}
 		// Block IPv6 ULA (fc00::/7).
 		if isIPv6ULA(ip) {
-			return errors.New("url not allowed: points to private network")
+			return notAllowed("url not allowed: points to private network")
 		}
 	}
 

@@ -1,8 +1,19 @@
 # Multi-User
 
-Bindery v1.0 introduces per-user library scoping: authors, books and downloads can be owned by a specific user, and users log in with their own credentials. Quality and metadata profiles are shared across the instance and managed by admins.
+Several people can sign in to one Bindery with their own credentials. Authors, books, downloads, history, requests, recommendations and import lists can be owned by an account. Quality and metadata profiles are shared across the instance and managed by admins.
 
-> **Root folders are not per-user.** They are a single shared, admin-managed pool (Settings → Root Folders), and import destinations resolve per-author plus a global default — there is no per-user library directory today. Regular users don't get their own root folders. Per-user root folders are a tracked future enhancement, not current behaviour.
+## The supported model
+
+One install, run by an administrator, with accounts for the people it is shared with. There are two ways to run it:
+
+- **One shared library** (the default). Accounts differ by role only. Every `admin` and `user` sees the same library.
+- **A library per account** (`BINDERY_ENFORCE_TENANCY=true`). A `user` sees and changes their own library records, can see but not change shared ones (no owner), and admins see everything.
+
+Neither is the same as separate instances. There is one database, one library tree on disk, one set of indexers, download clients, profiles and settings, and one copy of each book. People who need any of those to be their own should run their own Bindery. [What is shared and what is per account](#what-is-shared-and-what-is-per-account) has the detail.
+
+With tenancy on, some 409 responses confirm that another account holds a work or release ([GHSA-5vf9-gfvx-h828](https://github.com/vavallee/bindery/security/advisories/GHSA-5vf9-gfvx-h828)).
+
+> **Root folders are not per-user.** They are a single shared, admin-managed pool (Settings → Root Folders), and import destinations resolve per-author plus a global default. There is no per-user library directory. Every `admin` and `user` can list the root folders and pick any of them for an author. Only admins add or remove them. Per-user root folders are not planned ([#1220](https://github.com/vavallee/bindery/issues/1220) was closed without being built).
 
 > **Important — data isolation is opt-in.** Per-user data isolation is gated behind the `BINDERY_ENFORCE_TENANCY` environment variable, which **defaults OFF**. With it unset (the default), any authenticated user can see and manage *all* data — Bindery behaves like a single-user instance regardless of how many accounts exist. To make users see only their own library, set `BINDERY_ENFORCE_TENANCY=true`. With it off, a `user` account can also delete another account's books together with their files on disk (`DELETE /api/v1/book/{id}?deleteFiles=true`); the startup warning says so.
 >
@@ -36,6 +47,76 @@ Bindery v1.0 introduces per-user library scoping: authors, books and downloads c
 > **The Calibre delivery queue is install wide.** There is one Calibre target per install, so the queue under `/api/v1/calibre/deliveries` is admin only and not scoped by owner: it holds every user's ebooks. The same goes for the Calibre bridge pull routes under `/bridge/v1`: whoever holds the Calibre plugin key can list and download every queued book, whichever account imported it. Treat that key like an admin credential. See [API.md](API.md#calibre-bridge-pull).
 
 For upgrade instructions and migration steps, see [docs/upgrade-v1.md](upgrade-v1.md).
+
+## What is shared and what is per account
+
+This section describes an install with `BINDERY_ENFORCE_TENANCY` on. With it off, `admin` and `user` accounts share the library records in the first table. Requests and recommendations stay per account in both modes, and whatever the [capability matrix](#capability-matrix) reserves for admins stays admin only. The `requester` role is described under [Requester](#requester).
+
+### Library records
+
+| Records | What a `user` sees | Notes |
+|---------|--------------------|-------|
+| Authors, books and their files | Own and shared | Shared rows are read only |
+| Series | Series linking at least one book they can see | Stored once for the instance. Changes are admin only |
+| Downloads, queue, pending grabs | Own | |
+| History | Own, plus ownerless entries for books they can see | The full rule is in the History bullet above |
+| Wanted list, library search, library export, language counts, duplicate review, OPDS | Built from the books and authors they can see | |
+| Requests | Own | Admins see and decide all of them |
+| Recommendations, dismissals, excluded authors | Own | |
+| Import lists | None | Admin only. A list syncs into the library of the account in its `ownerUserId`, or into the shared library when it has none |
+| Blocklist | None | The list is admin only. A `user` can add to it from their own History. Scope is described under [Grabbing as a user](#grabbing-as-a-user) |
+
+### Shared by design
+
+Admins manage these for the whole instance. There is no per account copy.
+
+- **Profiles and naming:** quality profiles, metadata profiles, delay profiles, naming templates, root folders and the default root folders.
+- **Settings:** auto grab, default media type and monitoring, search, refresh, scan and sync schedules, metadata providers and their tokens, and the rest of Settings. Changing one changes it for everybody.
+- **Sources:** indexers, Prowlarr and download clients, including their categories, query limits and provider quotas. Every account's grabs go through the same clients, so whoever can open a client's own interface sees all of them.
+- **Outputs:** notification webhooks (they carry events for every account's books), and the Calibre, Grimmory, Audiobookshelf and BookOrbit integrations.
+- **Operations:** logs, backups (the whole database), library scan, unmatched files and adoption, manual import, reorganize and the database check.
+- **Credentials:** the API key acts as the administrator, and the Calibre plugin key covers every queued book.
+- **Metrics:** `/metrics` needs no login and reports instance wide figures (see [metrics.md](metrics.md)).
+
+### What only exists once
+
+When two accounts want the same thing, these are the rules.
+
+| Thing | Unique across | What happens for the second account |
+|-------|---------------|-------------------------------------|
+| Author | Owner and provider id | It gets its own copy. If the author is shared, or the second account is an admin, the add answers 409 "author already exists" |
+| Author alias name | Instance | The spelling is not recorded a second time. A merge lists it under `AliasesSkipped` |
+| Book, edition | Instance | The work cannot be added again (409 "book is held by another user"), and a catalogue sync skips it |
+| Series | Instance (provider id) | It uses the same series and sees its own and shared books in it |
+| Download | Instance (release GUID) | A `user`'s grab is refused. An admin can grab over a stale entry. See [Grabbing as a user](#grabbing-as-a-user) |
+| Pending release | Release and book | It gets its own entry |
+| Request | Account, kind and provider id | It gets its own request |
+| Book file | Path | The import takes a numbered name such as `Name (2).epub`, or is blocked. See [Downloads, queue messages and shared folders](#downloads-queue-messages-and-shared-folders) |
+| Quality profile name, root folder path, setting | Instance | One admin managed value for everyone |
+
+For a format missing from a book a `user` cannot change, they file a request and an admin decides (see **Tenancy** under [Requester](#requester)).
+
+### Files on disk
+
+All accounts write into the same library tree. The layout comes from the naming templates and the author's root folder, not from the account, so two accounts' copies of an author can share a folder. Anyone with access to the volume, or to a server that reads it, sees every account's files.
+
+### Background jobs
+
+Jobs run once for the instance, on the instance's schedules. None of them signs in as a user.
+
+| Job | Works over | Owner of what it creates |
+|-----|------------|--------------------------|
+| Wanted and upgrade search | Every account's books | A download takes the book's owner |
+| Download check, stall check, download trim | Every download | Existing rows keep their owner |
+| Metadata refresh, author discovery | Eligible authors, each account's copy separately | A new book takes the author's owner |
+| Series monitoring | Monitored series, except one with no recorded account that holds several accounts' books, which is left alone | A new book takes its author's owner, so one under a shared author is shared. An author the check creates belongs to the account that turned monitoring on, or, with none recorded, the one account whose books are in the series |
+| Hardcover list sync | Every enabled list | The list's owner |
+| Recommendations | Each account in turn | That account |
+| Library scan | The whole library | Matches files to existing books |
+| Calibre library import | The one Calibre library | A book takes the author's owner. An author the import creates is shared |
+| Calibre delivery, download client health, file sizes, log trim, telemetry | The instance | Nothing owned |
+
+The 2026-10 review of multi user separation, what it fixed and how it was rechecked, is recorded in [audits/2026-10-multi-user.md](audits/2026-10-multi-user.md).
 
 ## Role model
 
@@ -77,8 +158,10 @@ Three roles exist: `admin`, `user` and `requester`.
 | Configure system-wide settings | Yes | No | No |
 | View admin settings tabs in UI | Yes | No | No |
 | Trigger a backup or a migration import | Yes | No | No |
-| Start a library scan | Yes | Yes | No |
-| See server filesystem paths (storage health, path settings, last library scan) | Yes | No | No |
+| Start a library scan | Yes | No | No |
+| See server path configuration (storage health, path settings, last library scan) | Yes | No | No |
+| See root folder paths, and the file paths of books they can see | Yes | Yes | No |
+| Change series, import lists or delay profiles; manual import, reorganize, adopt unmatched files | Yes | No | No |
 | Read stored settings (`GET /api/v1/setting`) | Yes, all but secrets | Only the few a user screen reads (see below) | No |
 
 ### Grabbing as a user
@@ -202,7 +285,7 @@ curl -X DELETE "http://bindery:8787/api/v1/auth/users/2?strategy=purge" \
 ```
 
 - **`reassign`** hands every row the account owns, plus its history, to the account in `reassignTo`. Leave `reassignTo` out and the rows lose their owner, which makes them shared (with tenancy on, every user can see them and only an admin can change them). `reassignTo` must be an existing account other than the one being deleted.
-- **`purge`** deletes the downloads, books, authors, import lists and history the account owns, along with any other rows recorded against it. Books that other accounts (or nobody) own are kept, even when they sit under one of the account's authors. That author stays: it goes to the account that owns the remaining books, or becomes shared when they have several owners or one has no owner. The `counts` object reports these as `othersBooks` and `othersBookFiles`; they do not trigger the `409`, and the dialog tells you how many books are kept.
+- **`purge`** deletes the downloads, books, authors, import lists and history the account owns, along with any other rows recorded against it. Quality profiles, metadata profiles and root folders are instance wide and are kept under either strategy, even when this account created them. Books that other accounts (or nobody) own are kept, even when they sit under one of the account's authors. That author stays: it goes to the account that owns the remaining books, or becomes shared when they have several owners or one has no owner. The `counts` object reports these as `othersBooks` and `othersBookFiles`; they do not trigger the `409`, and the dialog tells you how many books are kept.
 
 Under either strategy:
 
@@ -216,7 +299,7 @@ An unknown `strategy` or a `reassignTo` that is not a number answers `400`. `rea
 
 ## Settings UI layout
 
-Everyone sees the **General** tab (appearance, and the Security section, which is where a user changes their own password) and **About**. The API key, the session secret rotation and backup render inside General for admins only. The remaining tabs are admin-only, in four groups:
+Everyone sees the **General** tab (appearance, and the Security section, which is where a user changes their own password) and **About**. The auth mode, the API key, the session secret rotation and the OIDC providers render inside that Security section for admins only. Backups are under Logs. The remaining tabs are admin-only, in four groups:
 
 - **Sources** — Indexers, Download Clients
 - **Library** — Quality Profiles, Metadata Profiles, File Naming, Root Folders, Storage

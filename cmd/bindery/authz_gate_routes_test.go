@@ -34,6 +34,12 @@ func (h *stubAuthzGateHandler) Update(w http.ResponseWriter, _ *http.Request) {
 func (h *stubAuthzGateHandler) Delete(w http.ResponseWriter, _ *http.Request) {
 	h.record("delete", w)
 }
+func (h *stubAuthzGateHandler) Test(w http.ResponseWriter, _ *http.Request) {
+	h.record("test", w)
+}
+func (h *stubAuthzGateHandler) Deliveries(w http.ResponseWriter, _ *http.Request) {
+	h.record("deliveries", w)
+}
 func (h *stubAuthzGateHandler) BulkDelete(w http.ResponseWriter, _ *http.Request) {
 	h.record("bulk-delete", w)
 }
@@ -236,5 +242,33 @@ func TestOIDCRedirectBaseRouteAllowsAdmin(t *testing.T) {
 	rec, h := serveAuthzGateRoute(t, registerOIDCRedirectBaseStub, oidcRedirectBaseRoute, "admin")
 	if rec.Code != http.StatusNoContent || len(h.called) != 1 || h.called[0] != "redirect-base" {
 		t.Fatalf("status = %d called = %v; want 204 [redirect-base]", rec.Code, h.called)
+	}
+}
+
+// notificationRoutes is every /notification route. The delivery log (#4059)
+// is as sensitive as the targets: it says what every user's events were about.
+var notificationRoutes = []authzGateRoute{
+	{name: "list notifications", method: http.MethodGet, path: "/notification", called: "list"},
+	{name: "create notification", method: http.MethodPost, path: "/notification", called: "create"},
+	{name: "delivery log", method: http.MethodGet, path: "/notification/deliveries", called: "deliveries"},
+	{name: "get notification", method: http.MethodGet, path: "/notification/3", called: "get"},
+	{name: "update notification", method: http.MethodPut, path: "/notification/3", called: "update"},
+	{name: "delete notification", method: http.MethodDelete, path: "/notification/3", called: "delete"},
+	{name: "test notification", method: http.MethodPost, path: "/notification/3/test", called: "test"},
+}
+
+func TestNotificationRoutesAreAdminOnly(t *testing.T) {
+	register := func(r chi.Router, h *stubAuthzGateHandler) { registerNotificationRoutes(r, h) }
+	for _, rt := range notificationRoutes {
+		t.Run(rt.name, func(t *testing.T) {
+			rec, h := serveAuthzGateRoute(t, register, rt, "user")
+			if rec.Code != http.StatusForbidden || len(h.called) != 0 {
+				t.Fatalf("user: status = %d called = %v; want 403 and no handler call", rec.Code, h.called)
+			}
+			rec, h = serveAuthzGateRoute(t, register, rt, "admin")
+			if rec.Code != http.StatusNoContent || len(h.called) != 1 || h.called[0] != rt.called {
+				t.Fatalf("admin: status = %d called = %v; want 204 [%s]", rec.Code, h.called, rt.called)
+			}
+		})
 	}
 }

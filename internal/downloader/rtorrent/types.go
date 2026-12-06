@@ -70,4 +70,6 @@ func (t Torrent) ETA() int64 {
 type File struct {
 	Name string
 	Size int64
+	// Skipped is set when the client was told not to download this file.
+	Skipped bool
 }

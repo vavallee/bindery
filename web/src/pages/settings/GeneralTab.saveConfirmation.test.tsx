@@ -47,33 +47,38 @@ beforeEach(() => {
   vi.mocked(api.setSetting).mockReset()
 })
 
-// #1668 — the File Naming fields saved silently. These assert the confirmation
-// is wired end to end through GeneralTab's saveSetting, which had to start
-// rethrowing: it used to swallow the error, so a failed save would still have
-// shown "Saved ✓".
+// #1668 and #4074: the File Naming fields have no Save button. They commit on
+// blur or Enter and confirm it under the field. These assert that is wired end
+// to end through GeneralTab, and that a failed save is reported as one.
 describe('GeneralTab file-naming save confirmation', () => {
   it.each([
-    ['naming-save-book', 'naming.bookTemplate'],
-    ['naming-save-audiobook', 'naming_template_audiobook'],
-    ['naming-save-audiobook-file', 'naming.audiobook_file_template'],
-  ])('confirms the save on %s', async (testId, key) => {
+    ['{Author}/{Title}.{ext}', 'naming.bookTemplate', '{Title}.{ext}'],
+    ['{Author}/{Title}', 'naming_template_audiobook', '{Title}'],
+    ['{Title}.{ext}', 'naming.audiobook_file_template', '{Title} - Part {Part:3}.{ext}'],
+  ])('confirms the save on the field holding %s', async (initial, key, next) => {
     vi.mocked(api.setSetting).mockResolvedValue(undefined as never)
     render(<GeneralTab />)
 
-    const btn = await screen.findByTestId(testId)
-    fireEvent.click(btn)
+    const input = await screen.findByDisplayValue(initial)
+    fireEvent.change(input, { target: { value: next } })
+    expect(api.setSetting).not.toHaveBeenCalled()
+    fireEvent.blur(input)
 
-    await waitFor(() => expect(api.setSetting).toHaveBeenCalledWith(key, expect.any(String)))
-    await waitFor(() => expect(screen.getByTestId(testId)).toHaveTextContent('Saved ✓'))
+    await waitFor(() => expect(api.setSetting).toHaveBeenCalledWith(key, next))
+    await waitFor(() => expect(screen.getByText('Saved ✓')).toBeInTheDocument())
   })
 
-  it('reports a failed template save as an error, not as saved', async () => {
+  it('reports a failed template save as an error and keeps the typed template', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
     vi.mocked(api.setSetting).mockRejectedValue(new Error('disk full'))
     render(<GeneralTab />)
 
-    fireEvent.click(await screen.findByTestId('naming-save-book'))
+    const input = await screen.findByDisplayValue('{Author}/{Title}.{ext}')
+    fireEvent.change(input, { target: { value: '{Title}.{ext}' } })
+    fireEvent.keyDown(input, { key: 'Enter' })
 
-    await waitFor(() => expect(screen.getByTestId('naming-save-book')).toHaveTextContent('Error'))
-    expect(screen.getByTestId('naming-save-book')).not.toHaveTextContent('Saved ✓')
+    await waitFor(() => expect(screen.getByText(/Not saved/)).toBeInTheDocument())
+    expect(input).toHaveValue('{Title}.{ext}')
+    expect(screen.queryByText('Saved ✓')).not.toBeInTheDocument()
   })
 })

@@ -15,7 +15,7 @@ Every label comes from a fixed set, and a value outside the set is recorded as `
 | Label | Values |
 | --- | --- |
 | `media_type` | `ebook`, `audiobook`, `other` |
-| `client_type` | `sabnzbd`, `nzbget`, `transmission`, `qbittorrent`, `deluge`, `rtorrent`, `other` |
+| `client_type` | `sabnzbd`, `nzbget`, `transmission`, `qbittorrent`, `deluge`, `rtorrent`, `slskd`, `other` |
 | `indexer_type` | `newznab`, `torznab`, `other` |
 | `state` | every download state (`grabbed`, `downloading`, `completed`, `importPending`, `importing`, `imported`, `failed`, `importFailed`, `importBlocked`, `importExternal`, `importHeld`), plus `other` |
 | `job` | the scheduler's job names, fixed in code (`check-downloads`, `search-wanted`, `scan-library` and so on) |

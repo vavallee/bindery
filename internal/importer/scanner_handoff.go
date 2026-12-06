@@ -534,6 +534,7 @@ func (s *Scanner) dropToFolder(ctx context.Context, dl *models.Download, downloa
 		return s.dropPairGated(ctx, dl, book, author, downloadPath, bookFiles, explicitFiles, detectedFormat, folder, layout, linkMode, contentCheck)
 	}
 
+	s.recordHandOffStart(ctx, dl, time.Now())
 	dest, sources, blocked, err := s.placeDroppedFormat(ctx, book, author, downloadPath, bookFiles, explicitFiles, detectedFormat, folder, layout, linkMode)
 	if err != nil {
 		s.failDrop(ctx, dl, blocked, err)

@@ -1,5 +1,5 @@
 import { FormEvent, useEffect, useState } from 'react'
-import { Navigate, useNavigate } from 'react-router'
+import { Navigate, useNavigate, useSearchParams } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import { api, BINDERY_BASE, OidcProvider } from '../api/client'
 import { useAuth } from '../auth/AuthContext'
@@ -10,7 +10,15 @@ export default function LoginPage() {
   const { t } = useTranslation()
   const [error, setError] = useState('')
   const [submitting, setSubmitting] = useState(false)
-  const [oidcProviders, setOidcProviders] = useState<OidcProvider[]>([])
+  // null until the list has loaded, so nothing claims there is no way to sign
+  // in before we know.
+  const [oidcProviders, setOidcProviders] = useState<OidcProvider[] | null>(null)
+  const [providersFailed, setProvidersFailed] = useState(false)
+  const [loadAttempt, setLoadAttempt] = useState(0)
+  // Set by the server when a sign in button led to a provider it still cannot
+  // reach.
+  const [searchParams] = useSearchParams()
+  const ssoUnreachable = searchParams.get('sso') === 'unavailable'
   const { status, refresh } = useAuth()
   const navigate = useNavigate()
 
@@ -19,13 +27,14 @@ export default function LoginPage() {
     // settles late does not call setState on a torn down component.
     let cancelled = false
     api.oidcProviders()
-      // Hide providers that failed startup discovery so users don't click
-      // into a flow that's guaranteed to error. Older backends omit `status`
-      // entirely — fall through and show those buttons unfiltered.
-      .then(ps => { if (!cancelled) setOidcProviders(ps.filter(p => !p.status || p.status.state === 'ok')) })
-      .catch(() => { if (!cancelled) setOidcProviders([]) })
+      .then(ps => {
+        if (cancelled) return
+        setOidcProviders(ps)
+        setProvidersFailed(false)
+      })
+      .catch(() => { if (!cancelled) setProvidersFailed(true) })
     return () => { cancelled = true }
-  }, [])
+  }, [loadAttempt])
 
   // Read values from the form at submit time instead of React state.
   // Browser autofill sets input.value directly without firing onChange, which
@@ -62,6 +71,13 @@ export default function LoginPage() {
   }
 
   const localAuthEnabled = status?.localAuthEnabled !== false
+  const providers = oidcProviders ?? []
+  // Older backends omit `status` entirely; treat those as ready.
+  const ready = providers.filter(p => p.status?.state !== 'failed')
+  // A failed provider keeps a button: following it retries discovery on the
+  // server, which sends the browser back here if the provider is still down.
+  const unavailable = providers.filter(p => p.status?.state === 'failed')
+  const loginHref = (id: string) => `${BINDERY_BASE}/api/v1/auth/oidc/${encodeURIComponent(id)}/login`
 
   if (status?.mode === 'proxy') {
     return (
@@ -76,15 +92,26 @@ export default function LoginPage() {
   return (
     <CardShell title={t('login.title')} subtitle="">
       {status?.hostNotAllowed && <HostNotAllowedNotice mode={status.mode} host={status.refusedHost || window.location.host} />}
-      {oidcProviders.length > 0 && (
+      {ssoUnreachable && <div className="mb-4"><SsoNotice>{t('login.ssoStillUnavailable')}</SsoNotice></div>}
+      {providersFailed && (
+        <div className="mb-4 space-y-2">
+          <SsoNotice>{t('login.providersLoadFailed')}</SsoNotice>
+          <button type="button" onClick={() => setLoadAttempt(n => n + 1)} className={providerButtonClass}>
+            {t('common.retry')}
+          </button>
+        </div>
+      )}
+      {providers.length > 0 && (
         <div className="space-y-2 mb-4">
-          {oidcProviders.map(p => (
-            <a
-              key={p.id}
-              href={`${BINDERY_BASE}/api/v1/auth/oidc/${encodeURIComponent(p.id)}/login`}
-              className="flex items-center justify-center w-full border border-slate-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 hover:bg-slate-50 dark:hover:bg-zinc-700 rounded-md py-2 text-sm font-medium transition-colors"
-            >
+          {ready.map(p => (
+            <a key={p.id} href={loginHref(p.id)} className={providerButtonClass}>
               {t('login.signInWith', { name: p.name })}
+            </a>
+          ))}
+          {unavailable.length > 0 && !ssoUnreachable && <SsoNotice>{t('login.ssoUnavailable')}</SsoNotice>}
+          {unavailable.map(p => (
+            <a key={p.id} href={loginHref(p.id)} className={providerButtonClass}>
+              {t('login.ssoTryAgain', { name: p.name })}
             </a>
           ))}
           {localAuthEnabled && (
@@ -140,12 +167,23 @@ export default function LoginPage() {
           {submitting ? t('login.submitting') : t('login.submit')}
         </button>
       </form>
-      ) : oidcProviders.length === 0 ? (
+      ) : oidcProviders?.length === 0 ? (
         <p className="text-sm text-fg-muted text-center py-2">
           {t('login.contactAdmin')}
         </p>
       ) : null}
     </CardShell>
+  )
+}
+
+const providerButtonClass =
+  'flex items-center justify-center w-full border border-slate-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 hover:bg-slate-50 dark:hover:bg-zinc-700 rounded-md py-2 text-sm font-medium transition-colors'
+
+function SsoNotice({ children }: { children: React.ReactNode }) {
+  return (
+    <p role="status" className="rounded-md border border-warning-border bg-warning-subtle px-3 py-2 text-sm text-warning-strong">
+      {children}
+    </p>
   )
 }
 

@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/vavallee/bindery/internal/db"
@@ -29,10 +30,45 @@ func annotatePrivateNetworkError(err error) string {
 type NotificationHandler struct {
 	notifications *db.NotificationRepo
 	notifier      *notifier.Notifier
+	deliveries    *db.NotificationDeliveryRepo
 }
 
 func NewNotificationHandler(notifications *db.NotificationRepo, notif *notifier.Notifier) *NotificationHandler {
 	return &NotificationHandler{notifications: notifications, notifier: notif}
+}
+
+// WithDeliveries attaches the outbox behind the delivery log.
+func (h *NotificationHandler) WithDeliveries(repo *db.NotificationDeliveryRepo) *NotificationHandler {
+	h.deliveries = repo
+	return h
+}
+
+const (
+	deliveryLogDefaultLimit = 50
+	deliveryLogMaxLimit     = 200
+	// deliveryStuckAfter is how long an untried row waits before
+	// problems=true lists it.
+	deliveryStuckAfter = 5 * time.Minute
+)
+
+// Deliveries is the delivery log, newest first (#4059). problems=true keeps
+// the rows that failed, are waiting to retry or are stuck in the queue.
+func (h *NotificationHandler) Deliveries(w http.ResponseWriter, r *http.Request) {
+	limit := deliveryLogDefaultLimit
+	if raw := r.URL.Query().Get("limit"); raw != "" {
+		v, err := strconv.Atoi(raw)
+		if err != nil || v < 1 {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid limit"})
+			return
+		}
+		limit = min(v, deliveryLogMaxLimit)
+	}
+	rows, err := h.deliveries.List(r.Context(), r.URL.Query().Get("problems") == "true", time.Now().Add(-deliveryStuckAfter), limit)
+	if err != nil {
+		writeServerError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, rows)
 }
 
 func (h *NotificationHandler) List(w http.ResponseWriter, r *http.Request) {
