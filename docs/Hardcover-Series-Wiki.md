@@ -38,6 +38,8 @@ Next to the search, the filter buttons narrow the list without changing anything
 - **Not linked to Hardcover** shows series with no Hardcover link. It appears only when enhanced Hardcover data is on.
 - **Shortlisted** shows series you added to your shortlist.
 
+With **Missing books** selected, a further row narrows by release date: **All missing**, **Released** (dated today or earlier) or **Upcoming** (dated later, or no release date). It is kept in the address as `?missing=released` or `?missing=upcoming`. With Hardcover linking on, catalog books you do not have count here only once the series card has been opened.
+
 A second row of buttons filters by how many books a series holds: **Any size**, **1 book** and **2+ books**. It uses the number of books the series already lists, so it needs no Hardcover data. It is a quick way to see the one book series in a large library. It combines with the status filter and the title search, and the "N of M series" count follows it.
 
 The filter combines with the title search and is kept in the page address (`?filter=missing`, and `?size=single` or `?size=multi` for the size), so reloading, going back or sharing the link keeps it. Filtering never marks books wanted, monitors them, runs searches or fills gaps.
@@ -178,7 +180,7 @@ A refresh does not put a book back into a series you took it out of, here or fro
 - The fill action can also contact configured indexers because it queues searches immediately. Switching **Auto-grab** off in `Settings -> Metadata Profiles` stops that, for fill as well as for the scheduled sweep.
 - A linked series can still have local-only or uncertain entries when local metadata does not cleanly match the Hardcover catalog.
 - **View on Hardcover** is built from the series slug, which is the only identifier hardcover.app routes series pages on. Series linked before Bindery started recording the slug have none stored, so their link appears the next time the catalog diff is loaded. If Hardcover reports a series with no slug at all, Bindery shows no link rather than one that leads to a missing page.
-- **Shortlisting** a series only marks it so you can find it again. No job checks a shortlisted series for new books, and Fill gaps ignores the flag.
+- **Shortlisting** a series only marks it until series checking is turned on (see [Monitoring a series](#monitoring-a-series)). Fill gaps ignores the flag.
 - Removing a Hardcover link does not delete the local series or local books.
 - Deleting a local series does not delete linked books from your library.
 
