@@ -4,6 +4,9 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/vavallee/bindery/internal/api"
 	"github.com/vavallee/bindery/internal/auth"
+	"github.com/vavallee/bindery/internal/db"
+	"github.com/vavallee/bindery/internal/downloader"
+	"github.com/vavallee/bindery/internal/indexer"
 	"github.com/vavallee/bindery/internal/scheduler"
 	"net/http"
 	"time"
@@ -243,6 +246,20 @@ func (a schedulerHealthJobs) HealthJobs() map[string]api.HealthJob {
 }
 
 func (a schedulerHealthJobs) StartedAt() time.Time { return a.s.StartedAt() }
+
+// newSystemHealthHandler wires the Dashboard health list (GET /system/health)
+// to the state Bindery already holds in memory and the database. It makes no
+// network calls.
+func newSystemHealthHandler(
+	indexers *db.IndexerRepo, searcher *indexer.Searcher, clients *db.DownloadClientRepo,
+	clientHealth *downloader.HealthStore, downloads *db.DownloadRepo, roots *db.RootFolderRepo,
+	sched *scheduler.Scheduler,
+) *api.SystemHealthHandler {
+	return api.NewSystemHealthHandler(api.SystemHealthDeps{
+		Indexers: indexers, Cooldowns: searcher, Clients: clients, ClientHealth: clientHealth,
+		Downloads: downloads, RootFolders: roots, Jobs: schedulerHealthJobs{sched},
+	})
+}
 
 type systemHealthRouteHandler interface {
 	Get(http.ResponseWriter, *http.Request)

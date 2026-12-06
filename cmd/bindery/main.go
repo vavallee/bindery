@@ -696,17 +696,7 @@ func main() {
 	duplicateReviewHandler := api.NewDuplicateReviewHandler(bookRepo, seriesRepo)
 	// Collection dashboard figures (GET /stats/collection), cached per scope.
 	statsHandler := api.NewStatsHandler(db.NewStatsRepo(database), bookRepo, settingsRepo, cfg.EnhancedHardcoverAPI)
-	// Dashboard health list (GET /system/health), admin only. Reads state
-	// already held in memory and the DB; no network calls.
-	systemHealthHandler := api.NewSystemHealthHandler(api.SystemHealthDeps{
-		Indexers:     indexerRepo,
-		Cooldowns:    idxSearcher,
-		Clients:      dlClientRepo,
-		ClientHealth: downloadHealth,
-		Downloads:    downloadRepo,
-		RootFolders:  rootFolderRepo,
-		Jobs:         schedulerHealthJobs{sched},
-	})
+	systemHealthHandler := newSystemHealthHandler(indexerRepo, idxSearcher, dlClientRepo, downloadHealth, downloadRepo, rootFolderRepo, sched)
 	// Library-root containment checker (Wave 1 / Bundle B): used by the book
 	// and author delete handlers to refuse on-disk removal of any path that
 	// isn't inside a configured root. Defaults to the legacy single-root env
@@ -1102,8 +1092,7 @@ func main() {
 		// Paged read only export for companion tools (#3328).
 		r.Get("/library/export", api.NewLibraryExportHandler(bookRepo, db.NewBookFileRepo(database), editionRepo, seriesRepo).Export)
 		r.Get("/book/languages", bookHandler.Languages)
-		// Collection dashboard. Owner scoped inside the handler; not in the
-		// requester allow list, so requesters get 403.
+		// Collection dashboard: owner scoped in the handler, 403 for requesters.
 		r.Get("/stats/collection", statsHandler.Collection)
 		r.Post("/book/bulk", bulkHandler.BooksBulk)
 		r.Get("/book/{id}", bookHandler.Get)
@@ -1299,9 +1288,7 @@ func main() {
 		// Storage paths, admin-only (see registerStorageRoutes).
 		registerStorageRoutes(r, api.NewStorageHandler(cfg))
 
-		// Dashboard health list, admin-only (see registerSystemHealthRoute).
-		registerSystemHealthRoute(r, systemHealthHandler)
-
+		registerSystemHealthRoute(r, systemHealthHandler) // dashboard health list, admin-only
 		// Foreign key drift report, admin-only and on demand (see
 		// registerDBIntegrityRoutes).
 		registerDBIntegrityRoutes(r, api.NewDBIntegrityHandler(database, cfg.DBPath, backupHandler))

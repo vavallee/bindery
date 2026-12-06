@@ -1,9 +1,12 @@
 package scheduler
 
 import (
+	"log/slog"
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/vavallee/bindery/internal/metrics"
 )
 
 // JobStatus is what the dashboard health list needs to know about one
@@ -102,4 +105,44 @@ func everyInterval(spec string) time.Duration {
 		return 0
 	}
 	return d
+}
+
+// runJob wraps a cron callback so each invocation is recorded via the
+// metrics package — duration, completion count, and panic count. Jobs that
+// panic are recovered here so a single buggy job doesn't tear down the
+// scheduler goroutine; the panic is logged and counted with result="panic".
+func runJob(name string, fn func()) func() {
+	return runTrackedJob(name, fn, nil)
+}
+
+// runTrackedJob is runJob that also hands a clean run's completion time to
+// onSuccess, for the in memory last success map the health list reads. A
+// panicking run does not call it, the same rule as the gauge.
+func runTrackedJob(name string, fn func(), onSuccess func(name string, at time.Time)) func() {
+	return func() {
+		start := time.Now()
+		result := "ok"
+		defer func() {
+			if r := recover(); r != nil {
+				result = "panic"
+				slog.Error("scheduler job panicked", "job", name, "panic", r)
+			}
+			metrics.ObserveSchedulerRun(name, result, time.Since(start))
+			if result == "ok" && onSuccess != nil {
+				onSuccess(name, time.Now())
+			}
+		}()
+		fn()
+	}
+}
+
+// addJob registers fn under name on spec, wrapped by runJob. A spec cron
+// cannot parse is logged with the job name and the job is skipped; it never
+// panics, so one bad interval cannot take the other jobs down with it.
+func (s *Scheduler) addJob(spec, name string, fn func()) {
+	if _, err := s.cron.AddFunc(spec, runTrackedJob(name, fn, s.jobs.succeeded)); err != nil {
+		slog.Error("scheduler: could not register job", "job", name, "spec", spec, "error", err)
+		return
+	}
+	s.jobs.register(name, everyInterval(spec))
 }
