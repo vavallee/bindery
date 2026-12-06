@@ -259,3 +259,17 @@ func TestRecordPositionalTailMarksTheHistory(t *testing.T) {
 		t.Errorf("highest version = %s, want 38", got)
 	}
 }
+
+// An up to date database has nothing left to write, the mark included, so a
+// boot must not fail just because it cannot write at that step.
+func TestMigrateUpToDateWritesNothing(t *testing.T) {
+	database, err := OpenMemory()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer database.Close()
+	execEach(t, database, `PRAGMA query_only = 1`)
+	if err := migrate(database); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+}

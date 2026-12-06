@@ -105,7 +105,16 @@ func takeOverHistory(database *sql.DB) error {
 	if err := ensureDualFormatColumns(database); err != nil {
 		return err
 	}
-	if _, err := database.ExecContext(context.Background(), markHistoryTakenOver); err != nil {
+	// Write the mark once. An up to date database must not need a write here.
+	ctx := context.Background()
+	var mark int
+	if err := database.QueryRowContext(ctx, "PRAGMA user_version").Scan(&mark); err != nil {
+		return fmt.Errorf("read migration history mark: %w", err)
+	}
+	if mark != 0 {
+		return nil
+	}
+	if _, err := database.ExecContext(ctx, markHistoryTakenOver); err != nil {
 		return fmt.Errorf("mark migration history: %w", err)
 	}
 	return nil
