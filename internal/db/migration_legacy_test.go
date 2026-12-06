@@ -39,32 +39,23 @@ func queryString(t *testing.T, database *sql.DB, query string) string {
 
 const sessionSecretRow = `INSERT INTO settings (key, value) VALUES ('auth.session_secret', 'x')`
 
-// A release that has booted wrote its session secret, so file n+1 of its
-// positional history ran there and must not run again, whether or not it
-// leaves anything in the schema. A first boot of a current build that stopped
-// after file n never got that far.
-func TestRecordPositionalTail_EveryHistory(t *testing.T) {
-	for _, n := range []int{16, 17, 19, 20, 21, 22, 23, 24, 27, 33, 34, 37, 38, 39} {
+// Every entry has to recognise its own history, and leave alone a current build
+// that stopped after file n, which records the same 1..n.
+func TestRecordPositionalTail_EveryEntry(t *testing.T) {
+	for n := range positionalTails {
 		recorded := make([]int, n)
 		for i := range recorded {
 			recorded[i] = i + 1
 		}
 		for _, positional := range []bool{true, false} {
-			var database *sql.DB
+			last, skip := n, []int(nil)
 			if positional {
-				var skip []int
+				last = n + 1
 				if n == 16 {
 					skip = []int{14}
 				}
-				last := n + 1
-				if n == 17 {
-					last = n // v0.15.x had these statements as file 10
-				}
-				database = memoryAt(t, last, skip...)
-				execEach(t, database, sessionSecretRow)
-			} else {
-				database = memoryAt(t, n)
 			}
+			database := memoryAt(t, last, skip...)
 			recordPositions(t, database, n)
 			if err := recordPositionalTail(database, recorded); err != nil {
 				t.Fatalf("n=%d positional=%v: %v", n, positional, err)
@@ -77,21 +68,6 @@ func TestRecordPositionalTail_EveryHistory(t *testing.T) {
 				t.Errorf("n=%d positional=%v: file %d recorded = %v", n, positional, n+1, !positional)
 			}
 		}
-	}
-}
-
-// v1.9.0 had already run 038. An operator who chose "move" again afterwards
-// must keep it.
-func TestMigrateKeepsImportModeSetAfter038(t *testing.T) {
-	database := memoryAt(t, 38)
-	execEach(t, database, sessionSecretRow,
-		`INSERT INTO settings (key, value) VALUES ('import.mode', 'move')`)
-	recordPositions(t, database, 37)
-	if err := migrate(database); err != nil {
-		t.Fatalf("migrate: %v", err)
-	}
-	if got := queryString(t, database, `SELECT COUNT(*) FROM settings WHERE key = 'import.mode' AND value = 'move'`); got != "1" {
-		t.Error("import.mode = move was deleted")
 	}
 }
 
@@ -172,104 +148,21 @@ func TestMigrateAfterOldPreFlightRefusal(t *testing.T) {
 	}
 }
 
-// A booted install whose upgrade by the current runner stops at file n+1 is
-// left at 1..n with users and a session secret, like a positional history. The
-// retry must still run the file.
-func TestMigrateRetryRunsTheFileThatFailed(t *testing.T) {
-	for _, tc := range []struct {
-		file    string
-		origin  int // positional history the upgrade starts from
-		setup   []string
-		trigger string // makes the file fail
-		ran     string // returns 1 once the file has run
-	}{
-		{
-			file: "018", origin: 16,
-			setup:   []string{`DELETE FROM settings WHERE key LIKE 'calibre.%'`},
-			trigger: `BEFORE INSERT ON settings WHEN NEW.key = 'calibre.sync_on_startup'`,
-			ran:     `SELECT COUNT(*) FROM settings WHERE key = 'calibre.sync_on_startup'`,
-		},
-		{
-			file: "020", origin: 16,
-			setup:   []string{`INSERT INTO downloads (guid, title, nzb_url, status) VALUES ('g', 't', 'u', 'queued')`},
-			trigger: `BEFORE UPDATE ON downloads WHEN OLD.status = 'queued'`,
-			ran:     `SELECT COUNT(*) FROM downloads WHERE status = 'grabbed'`,
-		},
-		{
-			file: "038", origin: 34,
-			trigger: `BEFORE DELETE ON settings WHEN OLD.key = 'import.mode'`,
-			ran:     `SELECT NOT EXISTS (SELECT 1 FROM settings WHERE key = 'import.mode')`,
-		},
-		{
-			file: "039", origin: 34,
-			setup: []string{`PRAGMA foreign_keys = OFF`,
-				`INSERT INTO authors (foreign_id, name, sort_name, owner_user_id) VALUES ('OL1A', 'A', 'A', 999)`,
-				`PRAGMA foreign_keys = ON`,
-				// A later file clears the orphan too, so note who got there:
-				// 039 runs while 38 is the highest version recorded.
-				`CREATE TABLE seen (v INTEGER)`,
-				`CREATE TRIGGER watch AFTER UPDATE ON authors WHEN NEW.owner_user_id IS NULL
-					BEGIN INSERT INTO seen SELECT MAX(version) FROM schema_migrations; END`},
-			trigger: `BEFORE UPDATE ON authors WHEN NEW.owner_user_id IS NULL`,
-			ran:     `SELECT EXISTS (SELECT 1 FROM seen WHERE v = 38)`,
-		},
-	} {
-		t.Run(tc.file, func(t *testing.T) {
-			var skip []int
-			if tc.origin == 16 {
-				skip = []int{14}
-			}
-			database := memoryAt(t, tc.origin+1, skip...)
-			recordPositions(t, database, tc.origin)
-			execEach(t, database, sessionSecretRow,
-				`INSERT INTO users (username, password_hash) VALUES ('admin', 'x')`)
-			execEach(t, database, tc.setup...)
-			execEach(t, database, `CREATE TRIGGER fail_once `+tc.trigger+` BEGIN SELECT RAISE(ABORT, 'injected'); END`)
-			if err := migrate(database); err == nil || !strings.Contains(err.Error(), "injected") {
-				t.Fatalf("first migrate: %v, want the injected failure", err)
-			}
-			execEach(t, database, `DROP TRIGGER fail_once`)
-			if err := migrate(database); err != nil {
-				t.Fatalf("retry: %v", err)
-			}
-			if got := queryString(t, database, tc.ran); got != "1" {
-				t.Errorf("migration %s was recorded without running", tc.file)
-			}
-		})
+// A repair that cannot finish stops the boot and leaves nothing half done.
+func TestEnsureDualFormatColumnsFailure(t *testing.T) {
+	// The second ALTER of 012 fails here, after the first has run.
+	database := memoryAt(t, 13, 12)
+	execEach(t, database, `INSERT INTO schema_migrations (version) VALUES (12)`,
+		`ALTER TABLE books ADD COLUMN audiobook_file_path TEXT NOT NULL DEFAULT ''`)
+	if err := migrate(database); err == nil || !strings.Contains(err.Error(), "repair migration 012") {
+		t.Fatalf("migrate: %v, want the repair to fail", err)
 	}
-}
+	if got := queryString(t, database, `SELECT COUNT(*) FROM pragma_table_info('books') WHERE name = 'ebook_file_path'`); got != "0" {
+		t.Error("the failed repair left ebook_file_path behind")
+	}
 
-// Recording n+1 and marking the history as taken over commit together. Apart,
-// a stop between them would leave a v1.9.0 database at 1..38 unmarked, and 039
-// would be recorded without running.
-func TestRecordPositionalTailMarksTheHistory(t *testing.T) {
-	database := memoryAt(t, 38)
-	execEach(t, database, sessionSecretRow)
-	recordPositions(t, database, 37)
-	for range 2 {
-		recorded, err := readRecordedVersions(database)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if err := recordPositionalTail(database, recorded); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if got := queryString(t, database, `SELECT MAX(version) FROM schema_migrations`); got != "38" {
-		t.Errorf("highest version = %s, want 38", got)
-	}
-}
-
-// An up to date database has nothing left to write, the mark included, so a
-// boot must not fail just because it cannot write at that step.
-func TestMigrateUpToDateWritesNothing(t *testing.T) {
-	database, err := OpenMemory()
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer database.Close()
-	execEach(t, database, `PRAGMA query_only = 1`)
-	if err := migrate(database); err != nil {
-		t.Fatalf("migrate: %v", err)
+	database.Close()
+	if err := ensureDualFormatColumns(database); err == nil {
+		t.Error("no error on a closed database")
 	}
 }
