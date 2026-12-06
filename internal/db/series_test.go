@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"maps"
 	"strings"
 	"testing"
 
@@ -313,6 +314,87 @@ func TestSeriesDisplayQueriesReturnExcludedFlag(t *testing.T) {
 	if got := collect(one.Books); got[kept.ID] != want[kept.ID] || got[hidden.ID] != want[hidden.ID] {
 		t.Errorf("GetByIDForUser excluded flags = %+v, want %+v", got, want)
 	}
+}
+
+func TestSeriesBooksInLibrary(t *testing.T) {
+	database, err := OpenMemory()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer database.Close()
+	ctx := context.Background()
+	author := &models.Author{ForeignID: "OL-4217-A", Name: "Author", SortName: "Author"}
+	if err := NewAuthorRepo(database).Create(ctx, author); err != nil {
+		t.Fatal(err)
+	}
+	seriesRepo, bookRepo := NewSeriesRepo(database), NewBookRepo(database)
+	series := &models.Series{ForeignID: "OL-4217-S", Title: "Series"}
+	if err := seriesRepo.CreateOrGet(ctx, series); err != nil {
+		t.Fatal(err)
+	}
+
+	want := map[int64]bool{}
+	for _, tc := range []struct {
+		title, status string
+		formats       []string
+		excluded      bool
+		owned         bool
+	}{
+		{"Partial", models.BookStatusWanted, []string{"ebook"}, false, true},
+		{"Missing", models.BookStatusWanted, nil, false, false},
+		{"Imported", models.BookStatusImported, nil, false, true},
+		// Dual format book with both files but status not yet flipped: one row, owned.
+		{"Dual", models.BookStatusWanted, []string{"ebook", "audiobook"}, false, true},
+		// Skipped records a user decision, so a stray file does not make it owned.
+		{"Skipped", models.BookStatusSkipped, []string{"ebook"}, false, false},
+		{"SkippedEmpty", models.BookStatusSkipped, nil, false, false},
+		// The flag follows the predicate only; the page filters excluded books itself.
+		{"ExcludedFile", models.BookStatusWanted, []string{"ebook"}, true, true},
+		{"ExcludedEmpty", models.BookStatusWanted, nil, true, false},
+	} {
+		book := &models.Book{ForeignID: "OL-4217-" + tc.title, AuthorID: author.ID, Title: tc.title,
+			SortTitle: tc.title, Status: tc.status, MediaType: models.MediaTypeBoth}
+		if err := bookRepo.Create(ctx, book); err != nil {
+			t.Fatal(err)
+		}
+		if err := seriesRepo.LinkBook(ctx, series.ID, book.ID, "", true); err != nil {
+			t.Fatal(err)
+		}
+		for _, format := range tc.formats {
+			if _, err := database.ExecContext(ctx, `INSERT INTO book_files (book_id, format, path) VALUES (?, ?, ?)`, book.ID, format, "/"+tc.title+"."+format); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if tc.excluded {
+			if _, err := database.ExecContext(ctx, `UPDATE books SET excluded = 1 WHERE id = ?`, book.ID); err != nil {
+				t.Fatal(err)
+			}
+		}
+		want[book.ID] = tc.owned
+	}
+
+	check := func(name string, rows []models.Series, err error) {
+		t.Helper()
+		if err != nil || len(rows) != 1 {
+			t.Fatalf("%s: got %d series, err %v", name, len(rows), err)
+		}
+		got := map[int64]bool{}
+		for _, book := range rows[0].Books {
+			got[book.BookID] = book.InLibrary
+		}
+		if !maps.Equal(got, want) {
+			t.Errorf("%s: InLibrary flags = %v, want %v", name, got, want)
+		}
+	}
+	list, err := seriesRepo.ListWithBooksForUser(ctx, 0)
+	check("list", list, err)
+	list, err = seriesRepo.ListByAuthorAndUser(ctx, author.ID, 0)
+	check("by author", list, err)
+	detail, err := seriesRepo.GetByIDForUser(ctx, series.ID, 0)
+	if err != nil || detail == nil {
+		t.Fatalf("get series: got %v, err %v", detail, err)
+	}
+	check("detail", []models.Series{*detail}, nil)
 }
 
 func TestSeriesManualManagement(t *testing.T) {

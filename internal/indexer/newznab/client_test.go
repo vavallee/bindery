@@ -1852,3 +1852,26 @@ func TestTitleHasRelevantResult_DecomposedReleaseTitle(t *testing.T) {
 		t.Fatal("a decomposed release title was judged irrelevant to its composed book title")
 	}
 }
+
+// TestParseResultsKeepsEveryCategory pins that Categories carries each
+// category attribute of an item while Category stays the last one (#4206).
+func TestParseResultsKeepsEveryCategory(t *testing.T) {
+	const rss = `<?xml version="1.0"?>
+<rss version="2.0" xmlns:newznab="http://www.newznab.com/DTD/2010/feeds/attributes/"><channel>
+<item><title>X</title><guid>g1</guid><enclosure url="https://example.com/x" length="1" type="application/x-nzb"/>
+<newznab:attr name="category" value="2000"/><newznab:attr name="category" value="3030"/></item>
+</channel></rss>`
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/xml")
+		w.Write([]byte(rss))
+	}))
+	defer srv.Close()
+	results, err := testNew(srv.URL, "k").Search(context.Background(), "x", nil)
+	if err != nil || len(results) != 1 {
+		t.Fatalf("search: %v %d", err, len(results))
+	}
+	r := results[0]
+	if r.Category != "3030" || len(r.Categories) != 2 || r.Categories[0] != "2000" || r.Categories[1] != "3030" {
+		t.Errorf("Category=%q Categories=%v", r.Category, r.Categories)
+	}
+}

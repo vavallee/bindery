@@ -20,7 +20,7 @@ const downloadSelectColumns = `
 	id, guid, book_id, edition_id, indexer_id, download_client_id,
 	title, nzb_url, size, sabnzbd_nzo_id, torrent_id, status, protocol,
 	quality, indexer_flags, error_message, added_at, grabbed_at, completed_at, imported_at,
-	dead_at, import_retry_count, COALESCE(owner_user_id, 0), import_path, media_type`
+	dead_at, import_retry_count, COALESCE(owner_user_id, 0), import_path, media_type, handed_off_at`
 
 // deadAtSQL is the moment a dead download's attempt ended, as the scheduler's
 // re-grab cooldown measures it. dead_at is the stamp written at the moment of
@@ -54,10 +54,39 @@ func (r *DownloadRepo) ListByUser(ctx context.Context, userID int64) ([]models.D
 	return r.query(ctx, q, args...)
 }
 
-// activeWhere selects the rows the queue view shows: every row except an
-// imported one that finished before the bound time. Its two arguments are the
-// imported state and that time. See ListActive.
-const activeWhere = "WHERE (status <> ? OR COALESCE(imported_at, completed_at, added_at) >= ?)"
+// The queue view's list is two selects joined by UNION ALL, one per kind of
+// row it shows, so that each can use its own index (migration 140) and neither
+// reads an import that is too old to list:
+//
+//   - activeOpenSelect: every row that is not imported, however old. The state
+//     is written into the SQL rather than bound because SQLite only uses the
+//     partial index idx_downloads_not_imported when the query repeats the
+//     index's own predicate.
+//   - activeRecentSelect: imported rows that finished at or after the bound
+//     time, found through idx_downloads_status_finished. The COALESCE must stay
+//     identical to the one in that index.
+//
+// As one statement with an OR between the two conditions, SQLite walked
+// idx_downloads_added_at and fetched every row of the table to test it.
+// TestActiveQueueSelectsMatchStateImported pins the literal to
+// models.StateImported.
+const (
+	activeOpenSelect   = "SELECT " + downloadSelectColumns + " FROM downloads WHERE status <> 'imported'"
+	activeRecentSelect = "SELECT " + downloadSelectColumns + " FROM downloads WHERE status = 'imported'" +
+		" AND COALESCE(imported_at, completed_at, added_at) >= ?"
+)
+
+// activeQuery builds the queue view's statement and its arguments. userID 0
+// lists every owner's rows; any other value adds QueryScope's strict owner
+// equality to both selects. Rows come back newest first, and rows added at the
+// same instant highest id first, which is the order the single index walk this
+// replaced produced.
+func activeQuery(userID int64, importedSince time.Time) (string, []any) {
+	open, openArgs := QueryScope(activeOpenSelect, userID)
+	recent, recentArgs := QueryScope(activeRecentSelect, userID, importedSince.UTC())
+	return "SELECT * FROM (" + open + " UNION ALL " + recent + ") ORDER BY added_at DESC, id DESC",
+		append(openArgs, recentArgs...)
+}
 
 // ListActive returns the downloads the queue view shows, newest first: every
 // row EXCEPT an imported one that finished before importedSince.
@@ -75,18 +104,19 @@ const activeWhere = "WHERE (status <> ? OR COALESCE(imported_at, completed_at, a
 // then added_at for a row written before imported_at was stamped.
 //
 // It exists so the queue endpoint, which the UI polls every 5 seconds, does not
-// load and serialise the whole table on every request. The table gains a row
-// per grab and nothing removed old ones before TrimTerminal.
+// load and serialise the whole table on every request, and since migration 140
+// does not read the hidden rows either. The table gains a row per grab and
+// nothing removed old ones before TrimTerminal.
 func (r *DownloadRepo) ListActive(ctx context.Context, importedSince time.Time) ([]models.Download, error) {
-	return r.query(ctx, "SELECT "+downloadSelectColumns+" FROM downloads "+activeWhere+" ORDER BY added_at DESC",
-		models.StateImported, importedSince.UTC())
+	q, args := activeQuery(0, importedSince)
+	return r.query(ctx, q, args...)
 }
 
 // ListActiveByUser is ListActive scoped to one owner with the strict equality
 // ListByUser uses.
 func (r *DownloadRepo) ListActiveByUser(ctx context.Context, userID int64, importedSince time.Time) ([]models.Download, error) {
-	where, args := QueryScope(activeWhere, userID, models.StateImported, importedSince.UTC())
-	return r.query(ctx, "SELECT "+downloadSelectColumns+" FROM downloads "+where+" ORDER BY added_at DESC", args...)
+	q, args := activeQuery(userID, importedSince)
+	return r.query(ctx, q, args...)
 }
 
 // ListByNzoIDs returns the downloads whose sabnzbd_nzo_id is one of ids, keyed
@@ -438,6 +468,7 @@ const regrabClaimSQL = `
 		    imported_at=NULL,
 		    dead_at=NULL,
 		    client_seen_at=NULL,
+		    handed_off_at=NULL,
 		    import_retry_count=0
 		WHERE id=? AND `
 
@@ -473,6 +504,7 @@ func (r *DownloadRepo) claimForRegrab(ctx context.Context, d *models.Download, q
 	d.DeadAt = nil
 	d.ImportRetryCount = 0
 	d.ImportPath = ""
+	d.HandedOffAt = nil
 	return true, nil
 }
 
@@ -489,12 +521,16 @@ func (r *DownloadRepo) claimForRegrab(ctx context.Context, d *models.Download, q
 // the field on the way through UpdateStatus, and the external hand-off settles
 // in StateImportExternal instead, where the row lives in the queue permanently
 // and would display the stale error next to an import that demonstrably worked.
+//
+// An incomplete download keeps a short marker (#4361). Without it the scanner
+// cannot tell that an empty file list from the client must not be imported.
 func (r *DownloadRepo) ResetImportRetry(ctx context.Context, id int64) (accepted bool, found bool, err error) {
 	// dead_at is cleared with the rest: a re-armed row is no longer dead, and
 	// leaving the stamp would have it describe an attempt that is being
 	// retried (#2710).
 	result, err := r.db.ExecContext(ctx,
-		"UPDATE downloads SET import_retry_count=0, error_message='', dead_at=NULL, status=? WHERE id=? AND status IN (?, ?)",
+		"UPDATE downloads SET import_retry_count=0, error_message=CASE WHEN instr(error_message, ?)=1 THEN ? ELSE '' END, dead_at=NULL, status=? WHERE id=? AND status IN (?, ?)",
+		models.IncompleteDownloadPrefix, models.IncompleteDownloadPrefix+"checking again for the missing files",
 		models.StateImportFailed, id, models.StateImportFailed, models.StateImportBlocked)
 	if err != nil {
 		return false, false, fmt.Errorf("reset import retry: %w", err)
@@ -947,6 +983,24 @@ func (r *DownloadRepo) Delete(ctx context.Context, id int64) error {
 	return err
 }
 
+// SetHandedOffAt records the earliest moment the external import tool could
+// have had a download's files (#4257).
+func (r *DownloadRepo) SetHandedOffAt(ctx context.Context, id int64, t time.Time) error {
+	_, err := r.db.ExecContext(ctx, "UPDATE downloads SET handed_off_at=? WHERE id=?", t.UTC(), id)
+	return err
+}
+
+// ListRetiredHandOffs returns the downloads a library scan retired from
+// StateImportExternal (#4257) whose book still has a file of that format. Their
+// recorded sources have already been handed off, so the manual import folder
+// scan must keep treating them that way.
+func (r *DownloadRepo) ListRetiredHandOffs(ctx context.Context) ([]models.Download, error) {
+	return r.query(ctx, "SELECT "+downloadSelectColumns+` FROM downloads
+		WHERE status = 'imported' AND handed_off_at IS NOT NULL AND EXISTS (
+			SELECT 1 FROM book_files bf
+			WHERE bf.book_id = downloads.book_id AND bf.format = downloads.media_type)`)
+}
+
 // GetOwnerByID returns the owner_user_id of a download. The second return
 // value reports whether the row exists; the int64 may be 0 even when the row
 // exists if the column is NULL (pre-migration-025 data, or a row inserted by
@@ -1088,7 +1142,7 @@ func (r *DownloadRepo) query(ctx context.Context, q string, args ...interface{})
 			&d.Title, &d.NZBURL, &d.Size, &d.SABnzbdNzoID, &d.TorrentID, &d.Status, &d.Protocol,
 			&d.Quality, &d.IndexerFlags, &d.ErrorMessage,
 			&d.AddedAt, &d.GrabbedAt, &d.CompletedAt, &d.ImportedAt, &d.DeadAt,
-			&d.ImportRetryCount, &d.OwnerUserID, &d.ImportPath, &d.MediaType,
+			&d.ImportRetryCount, &d.OwnerUserID, &d.ImportPath, &d.MediaType, &d.HandedOffAt,
 		); err != nil {
 			return nil, fmt.Errorf("scan download: %w", err)
 		}

@@ -46,12 +46,14 @@ describe('AdvancedTab current value subtitles (#3989)', () => {
     seed([descriptor({ key: 'search.interval', default: '12h' })])
     render(<AdvancedTab />)
     const input = await screen.findByLabelText('search.interval')
-    const sub = () => document.getElementById(input.getAttribute('aria-describedby')!)!
+    // The id is read once: while the field is unsaved its status line joins the description.
+    const subId = input.getAttribute('aria-describedby')!
+    const sub = () => document.getElementById(subId)!
     expect(sub()).toHaveTextContent('Current: Default (12h)')
     fireEvent.change(input, { target: { value: '6h' } })
     // Typing is a draft, not the saved value.
     expect(sub()).toHaveTextContent('Current: Default (12h)')
-    fireEvent.click(screen.getByRole('button', { name: 'Save search.interval' }))
+    fireEvent.blur(input)
     await waitFor(() => expect(sub()).toHaveTextContent('Current: 6h'))
   })
 
@@ -61,10 +63,12 @@ describe('AdvancedTab current value subtitles (#3989)', () => {
     vi.mocked(api.setSetting).mockRejectedValue(new Error('boom'))
     render(<AdvancedTab />)
     const input = await screen.findByLabelText('search.interval')
-    const sub = () => document.getElementById(input.getAttribute('aria-describedby')!)!
+    // The id is read once: while the field is unsaved its status line joins the description.
+    const subId = input.getAttribute('aria-describedby')!
+    const sub = () => document.getElementById(subId)!
     expect(sub()).toHaveTextContent('Current: 24h')
     fireEvent.change(input, { target: { value: '6h' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Save search.interval' }))
+    fireEvent.blur(input)
     await waitFor(() => expect(api.setSetting).toHaveBeenCalled())
     expect(sub()).toHaveTextContent('Current: 24h')
   })

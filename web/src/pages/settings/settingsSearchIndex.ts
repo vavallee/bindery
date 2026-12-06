@@ -49,6 +49,7 @@ export const HEADINGS: HeadingEntry[] = [
   { tab: 'indexers', key: 'settings.prowlarr.heading' },
   { tab: 'clients', key: 'settings.clients.heading' },
   { tab: 'notifications', key: 'settings.notifications.heading' },
+  { tab: 'notifications', key: 'settings.notifications.log.heading' },
   { tab: 'quality', key: 'settings.quality.heading' },
   { tab: 'metadata', key: 'settings.metadata.heading' },
   { tab: 'metadata', key: 'settings.metadata.libraryDefaults' },

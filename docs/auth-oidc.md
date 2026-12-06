@@ -1,6 +1,6 @@
 # OIDC Authentication
 
-Bindery supports native OpenID Connect (Authorization Code + PKCE), added in v0.24.0. Users sign in via Google, GitHub, Authelia, Authentik, Keycloak, or any OIDC-compliant provider. Local password login continues to work alongside OIDC.
+Bindery supports native OpenID Connect (Authorization Code + PKCE), added in v1.0.0. Users sign in via Google, GitHub, Authelia, Authentik, Keycloak, or any OIDC-compliant provider. Local password login continues to work alongside OIDC.
 
 ## How it works
 
@@ -436,9 +436,9 @@ Bindery caches the IdP's JWKS (public keys) to avoid a round-trip to the identit
 - Token validation is fast and does not hit the IdP per-request.
 - If you rotate IdP signing keys, Bindery will re-fetch on the next cache miss (typically within minutes).
 
-## Provider load status and on-demand recovery
+## Provider load status and recovery
 
-Bindery performs OIDC discovery (`<issuer>/.well-known/openid-configuration`) when providers are loaded — at startup and whenever an admin saves the provider list. If discovery fails for a provider (e.g. the IdP is briefly unreachable while Bindery's pod is starting), the provider is recorded as **failed** instead of being dropped silently. Two consequences:
+Bindery performs OIDC discovery (`<issuer>/.well-known/openid-configuration`) when providers are loaded — at startup, whenever an admin saves the provider list, and again for any provider that failed (see below). If discovery fails for a provider (e.g. the IdP is briefly unreachable while Bindery's pod is starting), the provider is recorded as **failed** instead of being dropped silently. Two consequences:
 
 1. `GET /api/v1/auth/oidc/providers` returns a `status` block per provider:
 
@@ -467,9 +467,15 @@ Bindery performs OIDC discovery (`<issuer>/.well-known/openid-configuration`) wh
     ]
     ```
 
-2. The **first login attempt** for a failed provider triggers an on-demand re-discovery, rate-limited to once per 30 seconds per provider. If discovery now succeeds, the provider transitions to `ok` and the login flow continues normally. If it still fails, the user gets the same `unknown oidc provider` error as before, and the failed entry's `last_error` and `last_attempt` are updated for the admin to inspect.
+2. A failed provider recovers by itself. No restart and no settings save is needed:
 
-The login page only renders **Sign in with X** buttons for providers in `ok` state — failed providers are intentionally hidden so users don't click into a flow that's guaranteed to error.
+    - Bindery retries discovery in the background, 5 seconds after the first failure and then with a delay that doubles up to 2 minutes, until it succeeds.
+    - Reading the provider list (which the login page does) and following a sign in button also start a retry. Neither starts one within 10 seconds of the previous attempt, and only one attempt per provider runs at a time, so these unauthenticated routes cannot be used to hammer the identity provider. The list does not wait for the retry. The sign in button does.
+    - Each discovery attempt gives up after 15 seconds, including the ones at startup.
+
+    `last_error` and `last_attempt` are updated by each attempt for the admin to inspect.
+
+On the login page a provider in `ok` state has a **Sign in with X** button. A failed one is listed under "Single sign on is temporarily unavailable" with a **Try again with X** button. If the identity provider is still unreachable, `GET /api/v1/auth/oidc/<id>/login` redirects back to `/login?sso=unavailable`, which shows a message and carries no error detail. This applies in SSO only mode too: "Contact your administrator for access" appears only when no sign in method is configured at all.
 
 `GET /api/v1/auth/oidc/providers` is public so the login page can draw its buttons, and what it returns depends on who asks. An admin (a session, the API key, or an auth mode that admits the caller as the admin) gets everything shown above. Anyone else gets `id`, `name`, `issuer`, `client_id`, `scopes` and `status.state` only: no `allowed_groups`, and no `last_error` or `last_attempt`, because the error text is a raw lookup or connect failure that can name internal hosts. Read the discovery error from the settings screen, or call the endpoint with the API key.
 
@@ -492,14 +498,14 @@ Bindery issues its own HMAC-signed session cookie when OIDC login succeeds. That
 
 ## Client secret storage
 
-OIDC client secrets are stored as plaintext in the `settings` table — the same posture as indexer API keys and download client passwords. This is an accepted trade-off for a self-hosted application: all sensitive values are in one place, and protecting the database file protects everything.
+OIDC client secrets entered in Settings are stored as plaintext in the `settings` table — the same posture as indexer API keys and download client passwords. This is an accepted trade-off for a self-hosted application: all sensitive values are in one place, and protecting the database file protects everything.
 
 **What this means in practice:**
 - Anyone with read access to `bindery.db` can extract OIDC client secrets.
 - Protect the database file: `chmod 600 /config/bindery.db`, ensure the volume mount is not world-readable, and restrict `kubectl exec` / `docker exec` access to the container.
 - The Bindery backup API (`POST /api/v1/backup`) creates a copy of the database — treat backup files with the same care.
 
-An env-var reference pattern (reading secrets from environment variables rather than storing them in the DB) is planned for a future release.
+To keep a client secret out of the database and its backups, supply it with `BINDERY_OIDC_<ID>_CLIENT_SECRET`, see [Client secret from the environment](#client-secret-from-the-environment).
 
 ## Helm / Kubernetes
 
@@ -525,15 +531,15 @@ Migration `024_oidc.sql` is additive-only (nullable columns). Rolling back the b
 |---------|-------|-----|
 | Browser loops between Bindery login and IdP without completing | `BINDERY_OIDC_REDIRECT_BASE_URL` mismatch — IdP receives a callback URL that doesn't match its registration | Set `BINDERY_OIDC_REDIRECT_BASE_URL` to the exact public URL your proxy exposes (including scheme, domain, and any path prefix). The value must match the redirect URI registered in your IdP character-for-character. See [Redirect URL construction](#redirect-url-construction). |
 | `redirect_uri_mismatch` error from IdP on callback | Callback URL sent by Bindery does not match the URI registered in the IdP | Same cause as redirect loop. Confirm `BINDERY_OIDC_REDIRECT_BASE_URL` is set and correct. Copy the exact URL from the IdP error message and register it. |
-| `state mismatch` or `nonce mismatch` error on callback | State/nonce cookie set during login redirect was lost or altered before the callback arrived | Two common causes: (1) reverse proxy strips `Set-Cookie` response headers — ensure `Set-Cookie` passes through unchanged; (2) login and callback served on different domains or subdomains — the session cookie won't be sent cross-domain. Both must use the same origin. With path-prefix deployments, verify the cookie `Path` attribute is not restricted. |
+| `missing flow cookie`, `invalid flow state` or `state mismatch` on callback, or `token exchange failed` with `nonce mismatch` in the log | The flow cookie set during the login redirect was lost or altered before the callback arrived | Two common causes: (1) reverse proxy strips `Set-Cookie` response headers — ensure `Set-Cookie` passes through unchanged; (2) login and callback served on different domains or subdomains — the session cookie won't be sent cross-domain. Both must use the same origin. With path-prefix deployments, verify the cookie `Path` attribute is not restricted. |
 | `invalid_client` or `unauthorized_client` from IdP on callback | Client ID / secret mismatch, or redirect URI not registered | Verify the redirect URI in your IdP exactly matches `<BINDERY_OIDC_REDIRECT_BASE_URL>/api/v1/auth/oidc/<id>/callback`. Check client ID and secret. |
 | Login button does not appear on login page | Provider not configured, or OIDC settings not saved | Check **Settings → General → Security → SSO / OIDC Providers**. Verify the provider record has `issuer`, `client_id`, `client_secret` set. |
-| `issuer mismatch` in token validation | Bindery's configured `issuer` does not match the `iss` claim in the ID token | For Keycloak, issuer includes the realm: `https://keycloak.example.com/realms/<realm>`. For Authentik, it includes the app slug. Use `BINDERY_LOG_LEVEL=debug` to log the received `iss` value. |
+| Callback answers `token exchange failed` and the log says `id token issued by a different provider` | Bindery's configured `issuer` does not match the `iss` claim in the ID token | The log line `oidc: token exchange failed` shows the expected and received issuer. For Keycloak, issuer includes the realm: `https://keycloak.example.com/realms/<realm>`. For Authentik, it includes the app slug. |
 | Two different real users map to the same Bindery account | Two providers emitting the same `sub` for different people | This cannot happen — Bindery keys on `(issuer, sub)`, not `sub` alone. If it does occur, file a bug. |
 | OIDC logout from IdP doesn't log out of Bindery | Session cookie is independent of IdP session; an OIDC cookie always has the 30 day TTL | Rotate the session secret in **Settings → General → Security** twice to invalidate every session signed under the old secret. To evict one account, reset that user's password, which bumps their session epoch. |
-| `connection refused` or timeout fetching discovery URL | IdP not reachable from Bindery container/pod at startup | Check network policy / firewall. Bindery must reach `<issuer>/.well-known/openid-configuration`. Test with `curl` from inside the container. |
+| `connection refused` or timeout fetching discovery URL | IdP not reachable from the Bindery container/pod | Check network policy / firewall. Bindery must reach `<issuer>/.well-known/openid-configuration`. The image has no shell or `curl`, so test from another container or pod on the same network. |
 | JWKS fetch fails after IdP key rotation | Stale cached JWKS | No action needed: the key set re-fetches when it sees a key id it does not hold. If logins keep failing after a rotation, the IdP is serving a key the token was not signed with. Restarting Bindery does not change the behaviour. |
-| `allowed_groups` filter blocks all users | Group claim name or format differs from config value | Enable `BINDERY_LOG_LEVEL=debug` to log decoded ID token claims. Keycloak groups are prefixed with `/` (e.g. `/bindery-users`); match this exactly. |
+| `allowed_groups` filter blocks all users | Group claim name or format differs from config value | Read the log line `oidc: login rejected by AllowedGroups policy`: `claim_present=false` means the IdP sent no group claim, otherwise compare the names with `allowed_groups`. Keycloak groups are prefixed with `/` (e.g. `/bindery-users`); match this exactly. |
 | Login page shows "Contact your administrator for access" with no login form | `BINDERY_LOCAL_AUTH_ENABLED=false` and no OIDC providers configured | Either configure an OIDC provider or restart with `BINDERY_LOCAL_AUTH_ENABLED=true` to restore local login. |
 | OIDC login returns 403 "account not provisioned" | `BINDERY_OIDC_AUTO_PROVISION=false` and no account pre-created for this OIDC identity | Admin must create an account for this user first (`POST /api/v1/auth/users`, which needs `BINDERY_LOCAL_AUTH_ENABLED=true` at the time of the call), then ask the user to log in again. Or set `BINDERY_OIDC_AUTO_PROVISION=true` to allow self-registration. |
 | First OIDC login creates a duplicate account instead of linking to existing local account | `BINDERY_OIDC_EMAIL_LINK=false` (default) | Set `BINDERY_OIDC_EMAIL_LINK=true` to link by email on first login. After enabling, the next login attempt will link if the email matches. Existing duplicate account must be removed manually if already created. |

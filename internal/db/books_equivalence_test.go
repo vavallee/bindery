@@ -317,7 +317,7 @@ func TestBookQueries_EquivalentToCTEShape(t *testing.T) {
 	check("GetByForeignID EMPTYFIRST", func(r *BookRepo) (any, error) { return r.GetByForeignID(ctx, "EMPTYFIRST") })
 
 	// The filtered pager: every sort x status x media type x search x monitored x user.
-	sorts := []string{"", "title-az", "title-za", "date-new", "date-old", "author-az", "author-za", "type-az", "type-za",
+	sorts := []string{"", "title-az", "title-za", "date-new", "date-old", "added-new", "added-old", "author-az", "author-za", "type-az", "type-za",
 		"status-az", "status-za", "rating-asc", "rating-desc"}
 	no := false
 	pages, combo := 0, 0

@@ -90,7 +90,7 @@ Mount the parent once, as `/data`, in both containers. Three separate mounts loo
 
 `BINDERY_LIBRARY_DIR` must be BookOrbit's final library, not the dock. Bindery never writes there in this mode. It only reads it during a scan. If it points at the wrong place the book stays Wanted.
 
-Bindery creates the folders it makes with mode `0750` by default, so a BookOrbit running as a different user may not be able to move files out of them. Running both as the same user avoids the question. Setting `BINDERY_DIR_MODE` to `0755` (the accepted values are `0700`, `0750` and `0755`) should open them up. Both the different user case and that fix are untested here.
+Bindery creates the folders it makes with mode `0750` by default, so a BookOrbit running as a different user may not be able to move files out of them. Running both as the same user avoids the question. Setting `BINDERY_DIR_MODE` to `0755` (the accepted values are `0700`, `0750`, `0755` and `inherit`, see [Sharing a library through a default ACL](./DEPLOYMENT.md#sharing-a-library-through-a-default-acl)) should open them up. Both the different user case and that fix are untested here.
 
 `BINDERY_PUID` and `BINDERY_PGID` are sanity checks only, not user switchers. Set the user on the container itself, `user: "UID:GID"` in Compose, as in the example below. See [Running as a specific UID/GID](./DEPLOYMENT.md#running-as-a-specific-uidgid).
 
@@ -175,7 +175,7 @@ A parked book is silent on the Bindery side: the book stays Wanted, the download
 
 ### Importing from a folder
 
-**Import, From a folder** works in this mode too: the file you pick is dropped into the dock like a finished download, and the original stays where it was. A rescan of that folder does not offer it again while its download is handed off, so one click cannot drop a second copy. Tick **Show already imported** to see it, labelled as already handed off to your import tool and left unticked. It is offered again once the hand off ends: the drop failed or was blocked, or you removed the row from the Queue. Once BookOrbit has filed the book and a library scan has found it, the source counts as already imported, as it does in Auto mode.
+**Import, From a folder** works in this mode too: the file you pick is dropped into the dock like a finished download, and the original stays where it was. A rescan of that folder does not offer it again while its download is handed off, so one click cannot drop a second copy. Tick **Show already imported** to see it, labelled as already handed off to your import tool and left unticked. It is offered again once the hand off fails: the drop failed or was blocked, or you removed the row from the Queue. Once BookOrbit has filed the book and a library scan has found it, the source counts as already imported, as it does in Auto mode.
 
 ### Checks before the drop
 
@@ -198,7 +198,7 @@ Since #3947, Reorganize shows a warning in External mode that names the affected
 - **The library scan needs the author as the top level folder.** It reads `Author/Title/...` and takes the author from the first folder, even when the file's own metadata names the author. BookOrbit's default naming fits. A pattern like `Genre/Author/Series/NN - Title` does not: every file under that shape came back unmatched, with the genre read as the author.
 - **No `.opf` reaches the dock.** `import.write_opf_sidecar` applies to books Bindery files itself, so it does nothing on this path, flat or templated. Reorganize leaves External mode formats out of its sidecar refresh too, except for a file you confirm and it moves.
 - **Empty folders stay behind in the dock** after an audiobook or a templated drop is filed. They are harmless. A later drop of the same audiobook goes to `Title - Author (2)`.
-- **The handed off download stays in Bindery's queue** after the book is imported, and no Book imported history event is written for a book the scan reconciles. That is how External mode works with every tool.
+- **The handed off download leaves Bindery's queue only through a library scan.** When the scan matches a newly arrived file to the same book and format, the download becomes imported and a Book imported history event is written. A download with no recorded format, or whose file was attached some other way, stays until you remove it. That is how External mode works with every tool.
 - **A new book can take up to one scan interval to leave Wanted.** Lower `library.scan_interval` or run a scan by hand.
 - **Pair gating** (`import.drop_pair_gating`) was not tried with BookOrbit.
 

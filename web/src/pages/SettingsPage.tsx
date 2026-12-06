@@ -51,6 +51,7 @@ type Tab = 'naming' | 'storage' | 'schedules' | 'indexers' | 'clients' | 'notifi
 
 // Classes added to a field for a moment after search or a deep link lands on it.
 const HIGHLIGHT_CLASSES = ['ring-2', 'ring-accent-ring', 'ring-offset-2', 'dark:ring-offset-zinc-950', 'rounded-md']
+const FIELD_CONTROL = 'input:not([type=hidden]):not(:disabled), select:not(:disabled), textarea:not(:disabled)'
 const FOCUSABLE = 'input:not([type=hidden]):not(:disabled), select:not(:disabled), textarea:not(:disabled), button:not(:disabled)'
 
 const ADMIN_TABS: Tab[] = ['naming', 'storage', 'schedules', 'indexers', 'clients', 'notifications', 'quality', 'metadata', 'import', 'rootfolders', 'logs', 'blocklist', 'calibre', 'abs', 'bookorbit', 'grimmory', 'api-keys', 'advanced']
@@ -284,7 +285,10 @@ export default function SettingsPage() {
       el.classList.add(...HIGHLIGHT_CLASSES)
       highlighted.current = el
       highlightTimer.current = window.setTimeout(clearHighlight, 2500)
-      const control = el.matches(FOCUSABLE) ? el : el.querySelector<HTMLElement>(FOCUSABLE)
+      // A field control beats a button that happens to sit before it, such as
+      // the token chips above a naming template: the text field is what a deep
+      // link is for now that it has no Save button to land on (#4074).
+      const control = el.matches(FOCUSABLE) ? el : (el.querySelector<HTMLElement>(FIELD_CONTROL) ?? el.querySelector<HTMLElement>(FOCUSABLE))
       control?.focus({ preventScroll: true })
       setPendingAnchor(null)
     }

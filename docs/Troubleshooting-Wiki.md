@@ -71,6 +71,22 @@ Numbers that are not series numbers never drop a release: `01` (the first book),
 "of"), a four digit year, and a number equal to the book's own position (or
 inside a stored range such as `1-3`).
 
+Three narrower drops use two pieces of evidence, or an unambiguous opening:
+
+- A number followed by a year (`Hawk.2.2021`) is read as a series number only
+  when the release also names another of the author's library titles before
+  yours (`City.Of.The.Dead...Hawk.2.2021` for `Hawk`, book 1).
+- A library title that is yours with words in front of it (`More Tales of the
+  Black Widowers`) drops a release only when the release also numbers the
+  series with a different position (`[Black Widowers 02] - More Tales of the
+  Black Widowers` for book 1) and never carries your title on its own. A series
+  or franchise prefix with punctuation (`Star Wars: ...`) and an author's
+  possessive (`Tom Clancy's ...`) are not read this way.
+- A release name that opens with `Summary of`, `Summary and Analysis of`,
+  `Study Guide for` (or `to`, `of`) or `Workbook for` followed by your title is
+  dropped with `release is a summary or study guide of this book, not the book`.
+  The same words anywhere else (`Dune (with Study Guide)`) drop nothing.
+
 When the book has no stored position but its own title numbers it (`Corruption
 Wielder: Book 1`, `Stone vs. Viper, Book 2`), that number stands in for the
 position, so `Corruption Wielder 04` and `Stone vs. Viper 15` are dropped with
@@ -131,8 +147,53 @@ and three more:
   A release that names the subtitle too (`Prelude to Foundation`) is not a main
   title only release.
 - A subtitle that only numbers the book as the first (`Dune: Part One`, `Foo:
-  I`, `Foo: 1`) is exempt, because releases drop such a subtitle as a matter of
-  course.
+  I`, `Foo: 1`, `Wayward Pines: osa I`) is exempt, because releases drop such a
+  subtitle as a matter of course. The exception is a release that names a later
+  number right after the main title (`[Wayward Pines 02]`), which is dropped
+  with `release names a different series number after this title`. A count
+  such as `2 of 3` is not a number here.
+- A main title only release that also names another of the author's library
+  books is dropped with `release carries only the main title, and names another
+  of the author's books`, wherever that title sits (`Mercy Kill Star Wars
+  X-Wing` for `X-Wing: Iron Fist` with `Mercy Kill` in your library). A library
+  title counts only when it has a word of its own beyond the wanted title, its
+  main title and its series, and that word is not a number, a volume word, an
+  edition word or the author's name. So `Mistborn 1`, `Overlord, Vol. 1`,
+  `Star Wars: X-Wing` and `Star Wars: Fate of the Jedi` are the wanted book's
+  series written another way and never count. A series number in the library
+  title is ignored, so `Fate of the Jedi 6: Vortex` matches
+  `Fate of the Jedi - Vortex`. The series in brackets does not hide the name after it:
+  `Will Wight - [Cradle 05] - Ghostwater (epub)` is dropped for `Cradle:
+  Wintersteel` with `Cradle: Ghostwater` in your library. One word library
+  titles never count, and neither does a library title used as a series label
+  in the release (its own words inside brackets, or followed by a number:
+  `(X-Wing Rogue Squadron)`, `Rogue Squadron 6`). The rule is off for a
+  wanted omnibus, whose releases list the books it holds: a wanted title that
+  names a set (`Mistborn: The Original Trilogy`, `The Expanse: Books 1-3`), a
+  stored position that is a range (`1-3`), and a release that is several
+  books. A release is several books when it carries a range right after the
+  main title that holds the stored position (`[Cradle 07-09]` for book 8) or
+  when nothing is stored, a pack marker (`Books 1-3`, `Omnibus`), or when it
+  lists two or more of your library books as items of a list (`Cradle -
+  Unsouled, Soulsmith, Blackflame`, also with `&` or `and`) and the wanted
+  book has no single stored position. With one stored position, a range or a
+  list that leaves the wanted book out is still dropped (`[Cradle 01-03] -
+  Unsouled, Soulsmith, Blackflame` for book 8), and a second book named only
+  in brackets or as one stray word does not count. Shapes this does not read,
+  so such a release is still kept: a library title that puts the series after
+  the name (`Vortex (Star Wars: Fate of the Jedi, #6)`), one that names only
+  the franchise (`Star Wars: Vortex`), one whose own word is already a main
+  title word (`Wayward Pines: Wayward`), and a release that writes a one word
+  title before the main title (`Vortex (Fate of the Jedi 6)`).
+- With a known series position, a decimal series number right after the main
+  title that is not this book (`[A Thousand Li 03.5]` for book 4) is dropped
+  with `release names a different series number after this title`. A calibre
+  style `08.0` reads as 8, so it is kept for book 8. Dates (`12.05.2014`) and
+  sizes (`1.5 GB`) are not read. A range on its own after the main title is
+  kept, since it is as often an audiobook's tracks (`The Hobbit 02-24 (mp3)`,
+  `Discworld 1-24 MP3`); it counts only beside another library book, as
+  above. Part, disc and episode ranges (`Part 1-2`) and dates are not read as
+  ranges.
 - A main title only release is dropped with `release carries only the main
   title, but this book is a later entry or the main title is another of the
   author's books` in two cases, both positive evidence: the main title is itself
@@ -238,6 +299,102 @@ matches a release named `Path of the Deathless Book 1`, and the reverse.
   if one failed. Nothing more is sent to an indexer after a failure, and a rate
   limit on one of these queries puts the indexer in cooldown like any other.
   Spellings that would leave next to nothing (`It's` as `Its`) are not sent.
+- **Abbreviated volume markers.** A title such as `Under the Oak Tree (Novel),
+  Vol. 1` never matches an indexer that needs every query word in a release
+  named `Under the Oak Tree: Volume 1`, because `Vol` is not `Volume`. When a
+  search still has nothing relevant after everything above, Bindery sends ONE
+  more title only query per indexer with the marker spelled out (`Under the Oak
+  Tree, Volume 1`). `Vol` and `Vol.` become `Volume`, `Bk` becomes `Book` and
+  `Pt` becomes `Part`, and only when a digit follows, so `Volcano 1` and `Chapter
+  2` are left alone. A title that already says `Volume`, or has no marker, never
+  pays for it, and it counts against the daily query cap like any other query. It
+  shows in the debug panel's indexer row as `volumeMarkerQuery`, with
+  `volumeMarkerResults` and `volumeMarkerError`. The reverse direction (`Volume`
+  to `Vol.`) is not sent.
+- **Subtitle only query.** A title such as `Path to Transcendence, Book 1: Will
+  of Mana` is sometimes listed as `Will of Mana by Ryan Arelius`, and an indexer
+  that needs every query word in the release name returns nothing for a query
+  that carries the series and position. When a search still has nothing relevant
+  after everything above, Bindery sends ONE more query per indexer made of the
+  author's surname and the subtitle (`Arelius Will of Mana`). It counts against
+  the daily query cap like any other query, and shows in the debug panel's indexer
+  row as `subtitleQuery`, with `subtitleResults` (results kept) and
+  `subtitleError`. It is skipped when a relevant result exists, and after an
+  earlier extra query failed or hit the cap. It is also not sent when:
+  - The part before the first colon does not end in a position number (`Book 1`,
+    `Feral Mage 4`, `Book One`). `Dune: Messiah` and `Dune: Part Two` are not
+    sent, because the relevance filter would not approve `Messiah by Frank
+    Herbert` for them anyway.
+  - The subtitle has fewer than two significant words (three letters or more, not
+    `the`, `of`, `and` and the like), so `Mana` alone, `Go` and `To Be Or` are not
+    sent. A subtitle made only of generic words (`A Novel`, `Book Two`, `Volume
+    3`, `Omnibus Edition`) is not sent either, since it would match every book by
+    the author.
+  - The title has no author, an author such as `Various`, or one with only an
+    initial.
+
+  What the query holds: only the first colon splits, and the text after it is sent
+  as written, later colons included (`Series 2: A Big: Small Thing` by Ann Lee
+  sends `Lee A Big: Small Thing`). A trailing ` - tag` is cut (`Will of Mana - A
+  LitRPG Adventure` sends `Will of Mana`), a leading `The` is left out, and `&`
+  and `and` are left out, so both spellings of a release are found. The surname is
+  the last word of the first listed author, after notes in brackets
+  (`Ann Lee (Narrator)`) and `Jr.` are dropped; for a list (`A & B`, `A, B`, `A
+  and B`) it is the first author's.
+
+  A result from this query is kept only when all of these hold:
+  - The name holds the whole subtitle as consecutive words.
+  - Before the subtitle there is only the author's name, `by` or a language or
+    format tag (`ENG`, `M4B`, `epub`, a year); a leading `The` is allowed when the
+    subtitle starts with it.
+  - After it, outside brackets, there is the author's name, `by`, a tag, or, once
+    the author's name has been seen, a credit that ends the name: `narrated by`,
+    `read by`, `performed by`, `with`, or `and` or `&`, followed by two to four
+    capitalised name words (`van`, `von`, `de`, `la`, `del`, `der`, `bin`, `Jr`
+    and the like may be lowercase), with no stop word (`the`, `of`, `a`...) and no
+    digit. One word (`with Dragons`) is refused. Any other word or a number
+    refuses the release.
+  - After it, a `[...]` or `(...)` segment is accepted only when EVERY word in it
+    is a known tag: a format (`M4B`, `MP3`, `epub`, `PDF`...), `audiobook`,
+    `ebook`, `unabridged`, `retail`, `complete`, `Audible`, `English`, `ENG`, `US`,
+    `UK`, a year, a duration (`12h 30m`), a bitrate (`64 kbps`), a publisher
+    (`Podium`, `Tantor`, `Blackstone`, `Brilliance`, `Recorded Books`, with `Audio`,
+    `Publishing` or `Press` after it) or a genre tag (`LitRPG`, `GameLit`,
+    `Progression Fantasy`, `Fantasy`, `Sci-Fi`, `Cultivation`). The list is closed
+    on purpose: accepting an unknown bracket costs a wrong book, refusing one costs
+    a missed grab you can still make by hand. `unabridged` is in, `abridged` is
+    not (a different product).
+  - The author's surname is a whole word elsewhere in the name, or in the
+    indexer's author attribute (`Lee-Smith` is not `Lee`).
+
+  Kept: `Will of Mana by Ryan Arelius [ENG / M4B]`, `Ryan Arelius - Will of Mana`,
+  `Will.of.Mana.Ryan.Arelius.M4B`, `Will of Mana by Ryan Arelius, narrated by
+  Travis Baldree [M4B]`, `Will of Mana by Ryan Arelius & Jane Doe [M4B]`, `Ryan
+  Arelius - Will of Mana [Audible] [M4B]`, `Will of Mana - Ryan Arelius [LitRPG]
+  [M4B]`, `Ryan Arelius - Will of Mana (Audiobook) [12h 30m]`. Refused: `Will of
+  Mana by Jane Doe` (another author, the loose reading removed in #3268), `Will of
+  Mana Rising`, `The Will of Mana Wars`, `Will of Mana 2`, `Will of Mana Companion
+  Guide`, `(Other Saga Book 5)`, `Dragon Saga, Book 1 Will of Mana`, an omnibus,
+  `(German)`, `[Vol. 1]`, `[Sequel]`, `[Companion]`, `[Prequel Novella]`, `[Study
+  Guide]`, `[Abridged]`, `(Graphic Novel)`, `(Movie Tie-In)`, `with Dragons`, `and
+  the Dragon Queen`. The usual relevance filter still judges what is kept.
+
+  Known limits: a release that spells the position another way (`Fifth` for
+  `5th`), writes an apostrophe as a space, names the author only by a non-Latin
+  alias, carries `[Vol. 1]` or a bracket with a publisher or tag not in the list,
+  or credits a narrator in lowercase scene style is refused. A credit such as `...
+  and Rising Storm` (two capitalised words) can still pass, because a name cannot
+  be told apart from a title fragment; the author check and the relevance filter
+  still judge it. A different author with the same first
+  name and surname is not told apart. If the cascade already returned something
+  that looks relevant (another book of the same series, say), this query is not
+  sent.
+
+  Cost: a failing search on a qualifying title costs one extra query per indexer,
+  and the wanted sweep repeats it each time, with no per book backoff (the 90
+  second query cache does not span sweeps). 1,000 unfindable qualifying books on 5
+  indexers at the default 12 hour sweep is about 10,000 extra queries a day,
+  bounded by each indexer's daily query cap.
 - **Relevance.** A different position still does not match: `Book One` is not
   `Book 10`, `Book 2` or `Book Two`, and the part and set rules (`Book 1 of 2`,
   `Part 3 of 5`, box sets) judge a `Book One` title exactly as they judge `Book 1`.
@@ -410,6 +567,35 @@ inherits whatever that data gets wrong. Known limits:
   saved on the download. Bindery does not record that it was a guess, so Retry
   import on such a download checks the saved book as if it had been grabbed for it.
 
+### An audiobook never shows up because its name says WEB-DL
+
+Bindery drops a search result whose name carries video markers, so a movie that
+shares a few words with your book is never grabbed as its audiobook. The reason
+shows in the Filter decisions panel of the search debug view, stage `non-book`.
+There are two texts:
+
+- `release name carries video markers (resolution, codec or rip tag)`: the name
+  has a resolution (720p, 1080p, 2160p), a video codec (x264, x265, h264, HEVC,
+  AVC, AV1, VP9, Xvid), BluRay, HDTV or another rip tag, `SxxExx`, a season or
+  `1x05` marker, HDR, UHD, DV, MULTi, SUBBED, a surround layout such as DD5.1,
+  DDP.5.1 or AAC.5.1, a streaming service tag such as DSNP or HMAX, or an `.mkv`
+  or `.avi` extension. Nothing rescues these, even a name that says audiobook.
+- `release name carries a WEB-DL or WEBRip tag and nothing marks it as an
+  audiobook`: `WEB-DL` and `WEBRip` alone do not decide, because Nordic and
+  German web store audiobook rips are named like
+  `Author.Title.2020.DANISH.AUDIOBOOK.WEB-DL-GRP`. The result is kept when its
+  name says audiobook (audiobook, hörbuch, hörspiel, lydbog, lydbok, ljudbok,
+  audiobog, luisterboek, aanikirja, livre audio, audiolibro, unabridged, `M4B`,
+  or `MP3` with narrated) or when the indexer filed it only under audio
+  categories (3000 to 3999, not 3020 music video). A name that also carries
+  AC3, DTS, DD2.0, NF or AMZN needs the audiobook word in the name itself, the
+  category alone is not enough.
+
+A bare `WEB-DL` title with no video tag at all and an audio category is kept.
+That is a deliberate tradeoff, taken from the indexer's own statement that the
+file is audio. A result the indexer filed under both a video and an audio
+category is not kept on the category.
+
 ## Bindery will not start after upgrading: "foreign_key_check found N violation(s)"
 
 ```
@@ -445,6 +631,22 @@ Bare-metal: `bindery db-check` / `bindery db-repair --yes` (add the database pat
 
 If your platform can't run a different command, set `BINDERY_DB_FK_CHECK=report` (or `=repair`), start the container once, read the log, and unset it.
 
+## A very old library with no user account upgrades with no owner
+
+If your database is from v0.5.2 or older, or you never created an account, your
+books and authors have no owner after the upgrade. Bindery treats them as shared:
+
+- Every account sees them, including accounts you add later.
+- With `BINDERY_ENFORCE_TENANCY` on, a `user` can see them but only an admin can
+  change them. With it off (the default) nothing changes.
+- First run setup creates your admin account as usual. It does not take ownership
+  of the existing books, which is different from an upgrade where an account
+  already existed.
+
+Releases v1.0.0 to v1.54.1 refuse to upgrade a library from before 1.0 that has
+no account, with `025_multiuser.sql pre-flight`. Upgrade to a later release. See
+[multi-user.md](multi-user.md) for what shared means.
+
 ## A grabbed book never imports
 
 The book shows **grabbed** in History and reaches 100% in your download client, but Bindery never imports it. Usually one of the causes below.
@@ -456,6 +658,22 @@ qBittorrent 5.x changed the reply it sends when a torrent is added: 4.x answered
 You may see `add torrent failed: {"added_torrent_ids":...}` or `failed to send to downloader`. Because Bindery believes the hand-off failed, it never records the download, so it is never imported and no `importFailed` event appears.
 
 **Fix:** upgrade to Bindery **1.12.1 or later** (the current release is recommended). Bindery 1.11.0 and earlier cannot complete torrent grabs against qBittorrent 5.x at all — it is a hard incompatibility. After upgrading, re-grab anything that was stuck.
+
+### rdt-client says finished but Bindery keeps downloading
+
+rdt-client (used as a qBittorrent client) can report a finished torrent as `pausedUP` at 100% while still saying bytes are left, reported with AllDebrid. Bindery 1.54.1 and earlier waited for the bytes left to reach zero, so the import never ran, and the Queue item failed once the torrent was removed from rdt-client. Upgrade: a `pausedUP` or `stoppedUP` torrent at 100% now imports. The debug log line `qbittorrent: torrent status` shows `qbit_state`, `progress` and `amount_left`.
+
+### "Incomplete download: audio files are not on this host"
+
+The torrent client calls the download complete, but some of the audio files it lists are not where Bindery looks, or are symlinks, which Bindery does not import. Nothing is imported, so you never get part of a book marked as imported. Bindery waits without spending import retries and imports once every file is there. After about 30 minutes with no change it blocks the download.
+
+- Finish the download in the client. With rdt-client, check the host download action: **Download none** marks a torrent complete without fetching anything.
+- Check PathRemap if only some folders are visible to Bindery.
+- Files you deselected in the client (priority "do not download") are not waited for. rdt-client with AllDebrid reports that priority for every file, so there all audio files are expected.
+- To take only what you have, or if you removed or renamed tracks on purpose, use manual import.
+- If an audiobook import in **move** mode stopped partway, the other tracks are already in the library folder. Move them together, or manual import the rest.
+
+Ebook files are not checked this way: several ebook files in one download are alternative formats.
 
 ### The file is in a language your profile does not allow
 
@@ -508,7 +726,33 @@ If the files never appear, it does not wait forever: after about 30 minutes of f
 
 ### "Waiting for … to be extracted"
 
-The download's folder holds an archive (`Title.part1.rar`, or `Title.rar` and `Title.r00`…, a `.zip`, a `.7z` or a split `.7z.001`) and no book file yet. `.zip`, `.7z` and split `.7z` archives are recognised like `.rar`, and the message names the archive and its type. Bindery does not unpack archives, so it waits, without spending import retries, for an unpacker such as unpackerr, or the download client, to extract the files into the download's folder, and imports them as soon as they appear. If nothing extracts it within about 30 minutes, the download is blocked with *this download holds only an archive*. Set up an unpacker as described in [Storage and Hardlinks, RAR-packed torrent releases](Storage-And-Hardlinks-Wiki.md#rar-packed-torrent-releases), or extract the archive into the folder yourself, then use **Retry import**. A `.cbz` or `.epub` is a book file, not an archive, and is imported as one.
+The download's folder holds an archive (`Title.part1.rar`, or `Title.rar` and `Title.r00`…, a `.7z`, or a `.zip`) and no book file yet. Bindery waits, without spending import retries, for the files to be extracted into the download's folder, and imports them as soon as they appear. If nothing extracts it within about 30 minutes, the download is blocked with *this download holds only an archive*. The message names the archive and its type.
+
+- **RAR and 7z** are never unpacked by Bindery. Usenet clients unpack them before they report a job complete. For torrents, or a client that does not, set up an unpacker as described in [Storage and Hardlinks, RAR-packed torrent releases](Storage-And-Hardlinks-Wiki.md#rar-packed-torrent-releases), such as unpackerr, or extract the archive into the folder yourself, then use **Retry import**.
+- **ZIP** is the container SABnzbd and NZBGet leave alone, and scene ebook releases, German ones especially, are often a zip that holds a rar that holds the EPUB. Bindery unpacks the zip itself, with no external tool, when the setting **Extract ZIP archives of usenet downloads** (`import.extract_zip`, Settings, File Naming) is on. It is **off by default**: a zip is an archive from the internet, so you opt in. While it is off, the Queue says the download is waiting for the zip to be extracted and that extraction is switched off. It extracts one level: a zip that comes out of a zip is left alone, and so is a RAR that comes out of it, which then waits for an unpacker as above. The zip stays in the folder with a small marker file (`.bindery-extracted-zip`) that stops a retry from opening anything again. In copy mode nothing in the folder is removed afterwards: the zip, the extracted files and the marker stay with the download client's job, as the other files of a job do. Hardlink mode behaves like move mode for a usenet job (Bindery moves usenet files rather than hardlinking them), and in both, once every book file has imported, the job folder is removed as before, and the zip and the marker go with it, unless the zip held a file the cleanup does not recognise as a release extra (an `.exe`, say), which keeps the folder.
+
+Bindery extracts a ZIP only when all of this holds, and otherwise says why in the Queue message and leaves the folder as it was:
+
+- the download came from SABnzbd or NZBGet, never a torrent or a Soulseek folder, and the import is not a manual one;
+- the folder sits inside `BINDERY_DOWNLOAD_DIR`, `BINDERY_AUDIOBOOK_DOWNLOAD_DIR`, or the Bindery side of the client's path remap (or `BINDERY_DOWNLOAD_PATH_REMAP`), after symlinks are resolved. A path the client reports outside those folders is never written to, and neither is the download folder itself;
+- the folder holds no book file yet, and the zip is directly in it.
+
+Limits, checked before anything is written and again while copying: at most 20 zips in a folder, 2000 entries in all of them, a central directory of at most about 2.6 MB (Bindery reads no more than that of it, whatever size the archive declares, as the directory is held in memory whole), 4 GiB unpacked in total, 2 GiB for one file, and a compression ratio of at most 100 to 1, so a zip bomb is refused. Before the first write Bindery also checks that the folder's disk has room for everything the zip declares, plus a 64 MiB margin, and writes nothing if it does not (not measured on Windows). An entry name is at most 1024 bytes, 255 bytes per path segment and 32 levels deep, and all the zips together may create at most 2000 folders; one entry over any of these refuses the whole archive. An entry whose name is absolute, contains `..` or a drive letter (a backslash counts as a separator) refuses the whole archive too. Password protected entries, links and special files are skipped, and the message says how many. A file that is already in the folder is never overwritten. A failed extraction removes what it wrote. Files are created with the permissions your umask or the folder's default ACL give them, never with an archive's own mode bits (no setuid, no execute), and folders follow `BINDERY_DIR_MODE`, like the library folders.
+
+The extraction stops after 10 minutes in all, or when Bindery shuts down, removes what it wrote, and the Queue says so. It also refuses to treat a folder as a download folder when it is `/`, your home, or equals or contains a library folder or root folder, so a path remap to `/data` that also holds your library does not switch the guard off. If the job folder is swapped for a link while Bindery is opening it, nothing is written.
+
+What happens with awkward archives, all of it skipping and never overwriting:
+
+- **A colon in a name** (`Dune: Messiah.epub`, `book.epub:Zone.Identifier`) becomes an underscore, so no book is lost. A leading drive path (`C:/x`) still refuses the archive.
+- **An entry named `.bindery-extracted-zip` (any case, any folder)**, or on a Windows host a device name (`CON`, `nul.txt`) or a name ending in a dot or space, is skipped. The rest of the archive extracts, the Queue message names the first few skipped entries, the marker file lists them, and in move mode the job folder and the zip are kept so the skipped entry is not deleted. On Linux and macOS those Windows names are ordinary and extracted. Extraction on Windows is unverified.
+
+- **Two entries with the same name:** the first copy is kept, the second is skipped.
+- **A directory entry, then a file of the same name:** the file is skipped and the empty directory stays.
+- **`A.txt` and `a.txt`:** on Linux both are written, as they are two names there.
+- **A name that is not valid UTF-8** (an older zip with a CP437 umlaut), or that holds a control character: each bad byte run or control character is written as an underscore.
+- **A zip that holds nothing that looks like a book** (an `.exe` and a notes file, say): the extraction is undone, the Queue says Bindery extracted it and found no book, and the marker stays so a retry does not repeat it. A tiny notes file beside the zip does not stop the extraction; a real book file does.
+
+If a zip is refused, extract it yourself, then use **Retry import**. To turn the feature off, untick the setting; the download then waits for an unpacker, as a RAR does.
 
 ### "Already grabbed" when re-grabbing a release
 
@@ -542,7 +786,14 @@ When the download client says the release itself is broken, Bindery does not wai
 | NZBGet | `FAILURE/PAR`, `FAILURE/UNPACK`, `FAILURE/HEALTH`, `FAILURE/SCAN`, and `FAILURE/BAD` (marked bad by you or by a script) |
 | SABnzbd | Missing articles (*Aborted, cannot be completed*, *Not on your server(s)*, *Download might fail*), a failed repair, an unpack that failed with a CRC error, a missing volume or a password, a corrupt or unusable RAR, failed verification, and a job aborted for encryption or an unwanted extension |
 
-Everything else keeps the six hour retry, because it says nothing about the release: SABnzbd running out of disk, a failed move (NZBGet's `FAILURE/MOVE`), a job you deleted by hand, NZBGet's duplicate handling, a script error, or a grab that never reached the client. SABnzbd's messages are matched in English; with SABnzbd set to another language its failures all keep the retry. Remove an entry under **Settings → Blocklist** to let that release be grabbed again.
+Nothing else is blocklisted on the first failure. SABnzbd's messages are matched in English; with SABnzbd set to another language none of them matches, and its failures are only retried. Remove an entry under **Settings → Blocklist** to let that release be grabbed again.
+
+Some releases fail every time with a message that does not name them. These, and only these, are counted per release: SABnzbd's *Post-processing was aborted*, *Unpacking failed, see logfile* and *Repairing failed, ...* (unless it mentions an errno, a disk, space or permissions), and NZBGet's `FAILURE/INTERNAL_ERROR`. The release is blocklisted after three such failures, at least an hour apart and spanning at least 24 hours, inside seven days, and only while the client is otherwise working:
+
+- no other release failed on that client in the last 24 hours (a broken release the rules above blocklist, a failed NZB fetch, a duplicate and a deleted job do not count here);
+- the client completed another job of the same media type (ebook or audiobook) since this release's last counted failure (for the first one, in the last 24 hours). **A client that completes nothing of that type for a while will not blocklist**, and the release is retried every six hours as before.
+
+At most one release is blocklisted this way per book and media type until that book imports that type through a download again. Removing the entry does not add it back, and a second bad release of the same book is not blocklisted automatically; use the Blocklist action on its History entry. A download that is not linked to a book is never blocklisted this way. The reason reads `downloadFailed: the download client could not process the release, failed 3 times in a row`. A client fault that only some jobs hit can still get one release blocklisted; remove the entry once the client is fixed. Two releases that keep failing side by side stop each other from counting.
 
 NZBGet does not keep its own problems apart from the release's. A missing or misconfigured unrar or 7z, a full disk while unpacking, a folder it cannot write, or a par2 memory error also end as `FAILURE/UNPACK`, `FAILURE/PAR` or `FAILURE/SCAN`, and then every job fails, not just one. `FAILURE/HEALTH` and `FAILURE/BAD` have no such cause, so they are always blocklisted. For the other three Bindery looks for evidence before it blocklists:
 
@@ -563,9 +814,11 @@ What counts, and what does not:
 | Failure | Effect |
 |---|---|
 | The indexer answered the download link with 404 or 410 (the link is gone) | Counts, but only while the indexer is otherwise serving (see below). |
+| The indexer answered the download link with a 500, 502, 503, 504 or 520 to 527 and no "disabled till" notice or Retry-After (Prowlarr's 500 `Download failed`) | Counts under the same conditions, and the first and last counted failure must also be at least 24 hours apart, so a flapping tracker is not held against a release inside a day. Prowlarr answers a rate limit or a ban with 429 and a failed fetch of that release with 500, so a 500 on one release while the indexer serves others points at the release. Each one also pauses the indexer, as below, so a single 5xx only ever backs off. A flapping tracker can look the same as a bad release: if a good release was blocklisted this way, remove its entry under **Settings, Blocklist**. |
+| The indexer answered with a 5xx that carries a Retry-After, or with 501, 505 or 511 | Never counts. A Retry-After is the tracker rate limiting or in maintenance, the same as a 429. The indexer is paused until the time given. |
 | The grab was sent but no poll ever found the torrent in the client | Counts under the same conditions. A single occurrence is usually a client restart and is retried as before. Bindery cannot tell why the client never listed it: a Bindery side fault (an unsigned indexer URL, a dropped add) and a client that was down both look the same. The Queue message reads `never reached the download client`. |
 | The client listed the torrent at some point and later no longer has it | Recorded as `clientRemoved`, never counts. This is you removing it in the client, the client dropping it, or a wiped client. The row is failed and the book is searched again as before. The Queue message reads `removed from the download client`. Downloads that were already running when you upgraded to this version are treated this way too, so an upgrade cannot make an old download count. |
-| The indexer answered the link with HTTP 429, a 5xx or a "disabled till" notice | Never counts. A daily quota and a dead link look the same from here. The indexer is paused instead: until the time it gave (capped at 24 hours, at least 5 minutes), otherwise one hour. Its releases are skipped, the search tries the next one, and the search outcome reads `indexer backing off until ...`. The pause is held in memory, so a restart forgets it. |
+| The indexer answered the link with HTTP 429 or a "disabled till" notice | Never counts. A daily quota and a dead link look the same from here. The indexer is paused instead: until the time it gave (capped at 24 hours, at least 5 minutes), otherwise one hour. Its releases are skipped, the search tries the next one, and the search outcome reads `indexer backing off until ...`. The pause is held in memory, so a restart forgets it. |
 | qBittorrent or Deluge reports the torrent as errored | Recorded in History, never counts. qBittorrent's error state is usually a full disk or an unwritable save path, which would otherwise blocklist every release in turn. The Queue message says so. |
 | The client is unreachable, a timeout, a rejected credential, or an HTTP error from the client itself | Never counts. Retried after the six hour wait. |
 
@@ -573,7 +826,7 @@ What counts, and what does not:
 
 What this does not do, so you are not surprised:
 
-- An indexer that fails every release (a 500 on all of them, or a banned account) is only paused, never held against a release, and a release that fails every cycle on an indexer that serves nothing else never reaches three. A release that is dead for good on a quiet indexer, and two dead releases of one book on the same indexer, can therefore be retried every six hours for ever.
+- An indexer that fails every release (a 500 on all of them, or a banned account) is only paused, never held against a release, because each release's failure makes the others indexer wide, and a release that fails every cycle on an indexer that serves nothing else never reaches three. A release that is dead for good on a quiet indexer, and two dead releases of one book on the same indexer, can therefore be retried every six hours for ever.
 - A once a day quota that rejects the last release of an otherwise healthy indexer is treated as the indexer's problem and is never blocklisted.
 - **Removing a torrent in your client is safe.** Bindery records the first time a poll finds a download in the client. A release you cancel there, however often, is only ever retried, never blocklisted. The limit is a torrent you remove within about ten minutes of the grab, before a poll has listed it: that looks like one that never arrived.
 - **A fault on Bindery's side can leave failures behind.** If an earlier Bindery version or setting problem (an unsigned indexer URL, a dropped add) made a release never arrive once or twice, those failures stay in the seven day window and the next one can be the third. Fix the cause and remove the Blocklist entry if a good release is caught; Bindery does not reset the count when it is upgraded.
@@ -581,6 +834,8 @@ What this does not do, so you are not surprised:
 - The Grab button is not paused and does not count: a manual grab always goes through.
 
 For those cases, blocklist the release by hand. On the History page, the `downloadFailed` entry for the release has a Blocklist action. The release then stays out of every future search until you remove its entry on the Blocklist page.
+
+In short, only three torrent failures can blocklist a release on their own: a 404 or 410 on the link, an origin 5xx on the link without a "disabled till" notice or Retry-After (over at least 24 hours), and a grab the client never listed. To undo an automatic entry, open **Settings → Blocklist**, find the release (its reason starts with `downloadFailed:`) and remove it; the next search can pick it again.
 
 `importBlocked` is deliberately left to you. Those files downloaded fine and are still on disk; what failed was the import. The sweep cannot tell whether they are still there, and re-downloading them would fetch bytes you already have and leave the old torrent in your client with nothing tracking it, so a blocked row is only ever re-grabbed when you ask for it. Use **Retry import** if the files are still in place, and **Grab** if they are gone.
 
@@ -716,7 +971,7 @@ There is **no user-side workaround**:
 - Adding the indexer to Bindery directly doesn't help either: the whitelist covers the whole newznab API, so searches fail with the same error 203 even with a valid API key (#1404).
 - Bindery always identifies itself honestly as `bindery/<version>` and will not impersonate Prowlarr or an arr to get around a whitelist.
 
-**Fix:** the indexer has to add Bindery to its approved applications. For NZBFinder that request is underway (#1425 tracks it) — if you're a member there, asking them too genuinely helps. For other whitelisting indexers, point them at Bindery's stable User-Agent (`bindery/<version>`) and the request pattern (standard newznab caps/search/download on the user's own API key, same as Readarr).
+**Fix:** the indexer has to add Bindery to its approved applications. NZBFinder has been asked and has not approved Bindery (#1425, closed as not planned), so use another indexer for grabs. For other whitelisting indexers, point them at Bindery's stable User-Agent (`bindery/<version>`) and the request pattern (standard newznab caps/search/download on the user's own API key, same as Readarr).
 
 ## Grab fails with "SABnzbd rejected download" and the book goes back to Wanted
 
@@ -812,13 +1067,13 @@ Bindery's primary metadata provider is OpenLibrary, DNB (the German national lib
 
 Hardcover does not have to be the primary provider for its titles to show up: it always runs as a **search enricher** too. The Add to library dialog (behind both **Add Author** and **Add Book**) fans the query out to the primary provider **plus** Hardcover (and Google Books, if an API key is set), then merges in any titles the primary didn't return. Books that only exist on hardcover.app are exactly what that path is meant to surface.
 
-The catch is that **Hardcover's GraphQL API requires an API token for every query, including search**: an unauthenticated request returns `{"error":"Unable to verify token"}`. With no token saved, Bindery skips Hardcover before sending anything, so it contributes nothing silently and you only see OpenLibrary / DNB results. Startup says so too: the log reads `hardcover enrichment idle: no api token configured` after the `metadata providers configured` line. Saving a token takes effect on the next lookup, with no restart.
+The catch is that **Hardcover's GraphQL API requires an API token for every query, including search**: an unauthenticated request returns `{"error":"Unable to verify token"}`. With no token saved, Bindery skips Hardcover before sending anything, so you only see OpenLibrary / DNB results. The dialog says so: when a search comes back with fewer than five rows, a line under the results reads "Hardcover was not searched: no API token is set", and an admin also sees where to fix it (Settings, API Keys). Startup logs it as well: `hardcover enrichment idle: no api token configured` after the `metadata providers configured` line. Saving a token takes effect on the next lookup, with no restart.
 
 **Fix:** add a Hardcover API token in `Settings → API Keys` (the same token used for [Enhanced Hardcover Series](./Hardcover-Series-Wiki.md) and wishlist features), then re-run the search. Hardcover-only titles should appear in the merged results.
 
 If you want Hardcover to *define* author catalogues rather than only add to them, set it as the primary provider in `Settings → Metadata Profiles → Library Defaults`. The change applies to the next lookup, with no restart. The option stays disabled until a token is saved, and clearing the token is refused while Hardcover is primary, because a tokenless Hardcover primary would fail every lookup. If the token is removed out of band (direct DB edit, restored backup), Bindery logs a warning at startup and falls back to OpenLibrary rather than booting with dead metadata; saving a token again switches the primary back to Hardcover straight away.
 
-If results still don't appear with a token saved, confirm the instance has outbound HTTPS access to `api.hardcover.app` and that the token is valid (a bad token produces the same "Unable to verify token" error, which is logged and skipped).
+If results still don't appear with a token saved, look at the same line under a short result list. It names any provider that did not answer and why: it timed out, it is rate limited, it rejected the API token (admins again get the Settings, API Keys pointer), or it failed some other way. A timeout points at outbound HTTPS access to `api.hardcover.app`; a rejected token means the saved token is invalid or expired (Hardcover answers "Unable to verify token"), and Bindery pauses Hardcover requests until the token is changed. The same line is shown when Google Books refuses its API key: the key is invalid or expired, is restricted so this server may not use it, or its Google Cloud project does not have the Books API enabled. A provider you turned off, and Google Books with no key saved, is not listed at all, because it was never part of the search.
 
 ## Hardcover fails with HTTP 500, or the token test shows a Hardcover error page
 

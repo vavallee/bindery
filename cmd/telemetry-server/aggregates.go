@@ -427,6 +427,19 @@ func (s *server) loadLedgerBackfill(ctx context.Context, path string) (int, erro
 // rollover) is healed by any later tick inside this window.
 const aggregateHealDays = 7
 
+// snapshotRecent is one aggregate tick: today and the heal window.
+func (s *server) snapshotRecent(ctx context.Context) {
+	s.maintenance.Lock()
+	defer s.maintenance.Unlock()
+	now := time.Now().UTC()
+	for i := 0; i <= aggregateHealDays; i++ {
+		day := now.AddDate(0, 0, -i)
+		if err := retryBusy(ctx, func() error { return s.snapshotDay(ctx, day) }); err != nil {
+			slog.Warn("snapshot failed", "days_ago", i, "error", err)
+		}
+	}
+}
+
 // runAggregateLoop drives snapshotDay on the same daily cadence as
 // retention. Each tick snapshots today plus the trailing aggregateHealDays
 // days from the ledger: today keeps the live dashboard row fresh, and the
@@ -436,13 +449,7 @@ func (s *server) runAggregateLoop(ctx context.Context) {
 	tick := time.NewTicker(aggregateInterval)
 	defer tick.Stop()
 	for {
-		now := time.Now().UTC()
-		for i := 0; i <= aggregateHealDays; i++ {
-			day := now.AddDate(0, 0, -i)
-			if err := retryBusy(ctx, func() error { return s.snapshotDay(ctx, day) }); err != nil {
-				slog.Warn("snapshot failed", "days_ago", i, "error", err)
-			}
-		}
+		s.snapshotRecent(ctx)
 		select {
 		case <-ctx.Done():
 			return

@@ -31,6 +31,14 @@ vi.mock('react-i18next', () => ({
         'addToLibrary.resultProvider': 'from {{provider}}',
         'addToLibrary.noResults': 'No results found',
         'addToLibrary.searchError': 'Could not reach the metadata provider - {{error}}',
+        'addToLibrary.providerSkippedHardcover': 'Hardcover was not searched: no API token is set.',
+        'addToLibrary.providerSkippedHardcoverAdmin': 'Hardcover was not searched: no API token is set (Settings, API Keys).',
+        'addToLibrary.providerSkipped': 'Not searched: {{providers}}.',
+        'addToLibrary.providerFailedTimeout': '{{provider}} did not answer in time.',
+        'addToLibrary.providerFailedRateLimited': '{{provider}} is rate limited right now.',
+        'addToLibrary.providerFailedTokenRejected': '{{provider}} rejected the API key or token.',
+        'addToLibrary.providerFailedTokenRejectedAdmin': '{{provider}} rejected the API key or token (Settings, API Keys).',
+        'addToLibrary.providerFailed': '{{provider}} could not be searched this time.',
         'addToLibrary.partialError': 'Some results could not be loaded: {{error}}',
         'addToLibrary.showHiddenResults': 'Show {{count}} hidden results',
         'addToLibrary.backToResults': 'Back to results',
@@ -83,6 +91,7 @@ vi.mock('../api/client', () => ({
     listDownloadClients: vi.fn().mockResolvedValue([{ id: 1, enabled: true, type: 'sabnzbd' }]),
     searchAuthors: vi.fn(),
     searchBooks: vi.fn(),
+    searchBooksWithOutcome: vi.fn(),
     lookupISBN: vi.fn(),
     lookupHardcover: vi.fn(),
     lookupASIN: vi.fn(),
@@ -93,14 +102,24 @@ vi.mock('../api/client', () => ({
 }))
 
 // A requester asks for books instead of adding them; flipped per test.
-const authState = vi.hoisted(() => ({ requester: false }))
+const authState = vi.hoisted(() => ({ requester: false, admin: true }))
 vi.mock('../auth/AuthContext', async importOriginal => ({
   ...await importOriginal<typeof import('../auth/AuthContext')>(),
   useIsRequester: () => authState.requester,
+  useIsAdmin: () => authState.admin,
 }))
 
 import { api } from '../api/client'
 import type { Author, Book } from '../api/client'
+
+// Most tests stub searchBooks with a plain list; the modal asks for the
+// outcome envelope, so wrap the list unless a test overrides this.
+beforeEach(() => {
+  vi.mocked(api.searchBooksWithOutcome).mockImplementation(async term => ({
+    results: (await api.searchBooks(term)) ?? [],
+    providers: { answered: [], failed: [], failedReasons: {}, skipped: [] },
+  }))
+})
 
 function author(overrides: Partial<Author>): Author {
   return {
@@ -994,5 +1013,85 @@ describe('AddToLibraryModal - add by hand (#3840)', () => {
     authState.requester = true
     render(<AddToLibraryModal onClose={onClose} onAdded={onAdded} />)
     expect(screen.queryByRole('button', { name: 'Add by hand' })).not.toBeInTheDocument()
+  })
+})
+
+describe('AddToLibraryModal - providers not used by the search (#4212)', () => {
+  type Outcome = { answered: string[]; failed: string[]; failedReasons: Record<string, 'timeout' | 'rate_limited' | 'token_rejected' | 'error'>; skipped: string[] }
+  const outcome = (o: Partial<Outcome>): Outcome => ({ answered: ['openlibrary'], failed: [], failedReasons: {}, skipped: [], ...o })
+  const run = async (providers: Outcome, results: Book[] = []) => {
+    vi.mocked(api.searchAuthors).mockResolvedValue([])
+    vi.mocked(api.searchBooksWithOutcome).mockResolvedValue({ results, providers })
+    render(<AddToLibraryModal onClose={vi.fn()} onAdded={vi.fn()} />)
+    typeAndSearch('Howl of the Hearthworld')
+    await waitFor(() => expect(api.searchBooksWithOutcome).toHaveBeenCalledWith('Howl of the Hearthworld'))
+  }
+  const books = (n: number) => Array.from({ length: n }, (_, i) => book({ foreignBookId: `OL${i}W`, title: `Howl ${i}` }))
+
+  beforeEach(() => {
+    authState.requester = false
+    authState.admin = true
+  })
+
+  it('tells an admin Hardcover was not searched and where the token goes', async () => {
+    await run(outcome({ skipped: ['hardcover'] }))
+    expect(await screen.findByText('No results found')).toBeInTheDocument()
+    expect(screen.getByTestId('provider-note')).toHaveTextContent('Hardcover was not searched: no API token is set (Settings, API Keys).')
+  })
+
+  it('leaves the Settings hint out for someone who cannot open Settings', async () => {
+    authState.admin = false
+    await run(outcome({ skipped: ['hardcover'] }))
+    const note = await screen.findByTestId('provider-note')
+    expect(note).toHaveTextContent('Hardcover was not searched: no API token is set.')
+    expect(note).not.toHaveTextContent('Settings')
+  })
+
+  it('names other skipped providers together', async () => {
+    await run(outcome({ skipped: ['nb', 'bnf'] }))
+    expect(await screen.findByTestId('provider-note')).toHaveTextContent('Not searched: Nasjonalbiblioteket, BnF.')
+  })
+
+  it('names each failed provider with its reason', async () => {
+    await run(outcome({
+      failed: ['hardcover', 'dnb', 'googlebooks', 'bnf'],
+      failedReasons: { hardcover: 'timeout', dnb: 'rate_limited', googlebooks: 'token_rejected', bnf: 'error' },
+    }))
+    const note = await screen.findByTestId('provider-note')
+    expect(within(note).getByText('Hardcover did not answer in time.')).toBeInTheDocument()
+    expect(within(note).getByText('DNB is rate limited right now.')).toBeInTheDocument()
+    expect(within(note).getByText('Google Books rejected the API key or token (Settings, API Keys).')).toBeInTheDocument()
+    expect(within(note).getByText('BnF could not be searched this time.')).toBeInTheDocument()
+  })
+
+  it('points only an admin at Settings for a rejected token', async () => {
+    authState.admin = false
+    await run(outcome({ failed: ['hardcover'], failedReasons: { hardcover: 'token_rejected' } }))
+    const note = await screen.findByTestId('provider-note')
+    expect(note).toHaveTextContent('Hardcover rejected the API key or token.')
+    expect(note).not.toHaveTextContent('Settings')
+  })
+
+  it('names RanobeDB by its display name', async () => {
+    await run(outcome({ failed: ['ranobedb'], failedReasons: { ranobedb: 'error' } }))
+    expect(await screen.findByTestId('provider-note')).toHaveTextContent('RanobeDB could not be searched this time.')
+  })
+
+  it('keeps the plain message when every provider answered', async () => {
+    await run(outcome({ answered: ['openlibrary', 'hardcover'] }))
+    expect(await screen.findByText('No results found')).toBeInTheDocument()
+    expect(screen.queryByTestId('provider-note')).not.toBeInTheDocument()
+  })
+
+  it('shows the note under a short result list', async () => {
+    await run(outcome({ skipped: ['hardcover'] }), books(2))
+    expect(await screen.findByText('Howl 0')).toBeInTheDocument()
+    expect(screen.getByTestId('provider-note')).toHaveTextContent('Hardcover was not searched')
+  })
+
+  it('stays quiet when the list is long', async () => {
+    await run(outcome({ skipped: ['hardcover'] }), books(5))
+    expect(await screen.findByText('Howl 4')).toBeInTheDocument()
+    expect(screen.queryByTestId('provider-note')).not.toBeInTheDocument()
   })
 })

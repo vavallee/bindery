@@ -69,6 +69,8 @@ If both containers mount the storage at the same path, leave the remap empty.
 
 Running the import again is safe. Books it has already imported are recognised by their BookOrbit id and nothing is created twice. Run it again whenever BookOrbit has new books.
 
+A re-run does not look up an author or book that is already linked to your primary metadata provider. For such a book it only fills an empty description, release date or language. To look everything up again, start the run over the API with `"full": true` (`POST /api/v1/bookorbit/import`, admin only). The API treats a request as a preview unless it also sends `"dryRun": false`.
+
 An Audiobookshelf import and a BookOrbit import cannot run at the same time. The second one is refused until the first finishes.
 
 ### What the counts mean
@@ -118,7 +120,7 @@ Nothing is ever sent back to BookOrbit.
 ## Known limits
 
 - **One author per book.** Bindery files a book under a single author, so a co written book lands under the first author BookOrbit lists.
-- **No review queue.** The Audiobookshelf import can park an ambiguous match for a decision. The BookOrbit import does not yet: a book whose match is ambiguous is reported as failed with the reason, and nothing is guessed.
+- **No review queue.** The Audiobookshelf import can park an ambiguous match for a decision. The BookOrbit import does not yet: a book whose match is ambiguous is reported as failed with the reason, and nothing is guessed. When the cause is a file that Bindery already tracks on a book filed under a different author, the reason names that book and author, for example `book match is ambiguous; file already tracked on "The Phoenix Project" (book 3826) under a different author ("Kevin Behr")`, and the run logs it at INFO. If the file sits on a book filed under any author BookOrbit credits for the book, not only the first, it is the same book and is linked. The credited name has to match exactly (initials and name order are normalised, near spellings such as "Heather Gray" and "Heather Graham" are not), or resolve through a trusted alias or the author id.
 - **No rollback button.** Runs are recorded, but the run history has no undo. Preview first.
 - **Unmatched books show Audiobookshelf as their provider.** A book that matches nothing upstream gets a placeholder id from the engine the two importers share, and Bindery currently labels that namespace Audiobookshelf. The book and its files are correct.
 - **Multi track audiobooks are registered as a folder,** not as individual tracks. When a book's audio files sit directly in a library folder, or in folders with nothing but a library folder in common, no folder is registered for it and the log says so.

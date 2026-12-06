@@ -174,6 +174,27 @@ func TestPacer_RefusesPastTheDeadlineAsRateLimited(t *testing.T) {
 	}
 }
 
+// With a slot free and the context already canceled, both cases of the select
+// are ready and Go picks one at random, hence the loop (#4356).
+func TestPacer_RefusesACanceledContextWithAFreeSlot(t *testing.T) {
+	p := newPacer(time.Nanosecond, 1)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	for i := range 200 {
+		release, err := p.acquire(ctx)
+		if err == nil {
+			release()
+			t.Fatalf("attempt %d: a canceled context got a slot", i)
+		}
+		if !errors.Is(err, context.Canceled) {
+			t.Fatalf("attempt %d: err = %v, want context.Canceled", i, err)
+		}
+	}
+	if len(p.slots) != 0 {
+		t.Fatal("a refused request kept its slot")
+	}
+}
+
 func TestRetryAfterIsHonoured(t *testing.T) {
 	var calls atomic.Int32
 	var mu sync.Mutex

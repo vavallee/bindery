@@ -5,6 +5,10 @@ import (
 	"slices"
 )
 
+// IncompleteDownloadPrefix starts the error message of a download held back
+// because part of it is missing (#4361). Retry import keeps the marker.
+const IncompleteDownloadPrefix = "incomplete download: "
+
 // DownloadState is the typed state of a download record.
 type DownloadState string
 
@@ -25,7 +29,9 @@ const (
 	// once the external tool places it; searchWanted skips the FORMAT this
 	// download is working toward so the release is not re-grabbed forever while
 	// the hand-off is outstanding (issue #706 finding 3). The book's other
-	// format, if it wants one, is still searched (#2365).
+	// format, if it wants one, is still searched (#2365). It becomes
+	// StateImported only when a library scan matches a newly arrived file to
+	// the same book and format (#4257).
 	StateImportExternal DownloadState = "importExternal"
 	// StateImportHeld marks a completed drop-folder download whose format is
 	// being held back under pair gating (#942): a media_type=both book only
@@ -59,10 +65,14 @@ var validTransitions = map[DownloadState][]DownloadState{
 	// it: back into the import flow directly (StateImportPending), or back to
 	// StateImportFailed so the scanner re-polls with a fresh retry budget (#1589).
 	StateImportBlocked: {StateImportPending, StateImportFailed},
-	// External hand-off is non-terminal. It can only be retired by a manual
-	// retry (which routes through StateImportPending) — there is no automatic
-	// path out, by design: ScanLibrary reconciles the file independently.
-	StateImportExternal: {StateImportPending},
+	// External hand-off is non-terminal. Nothing times it out: it stays until
+	// there is proof the file arrived, because calling it imported on the hand
+	// off alone made the wanted sweep re-grab it forever (#706). That proof is
+	// a library scan matching a newly arrived file to the same book and format,
+	// which retires it to StateImported (#4257, see
+	// importer.Scanner.retireHandOffs). The other way out is a manual retry
+	// (StateImportPending).
+	StateImportExternal: {StateImportPending, StateImported},
 	// A held format (#942) releases into the external hand-off once its sibling
 	// arrives or the pair-gating timeout fires (StateImportExternal), fails there
 	// if the placement can't complete (StateImportFailed) or the destination is

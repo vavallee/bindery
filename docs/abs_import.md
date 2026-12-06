@@ -51,11 +51,13 @@ Persistence:
 
 - [../internal/db/abs_imports.go](../internal/db/abs_imports.go): run, provenance, run-entity, and review repositories
 - [../internal/db/abs_metadata_conflicts.go](../internal/db/abs_metadata_conflicts.go): conflict persistence
+- [../internal/db/abs_series_match.go](../internal/db/abs_series_match.go): recorded series match outcomes
 - [../internal/db/migrations/029_abs_imports.sql](../internal/db/migrations/029_abs_imports.sql)
 - [../internal/db/migrations/030_abs_metadata_conflicts.sql](../internal/db/migrations/030_abs_metadata_conflicts.sql)
 - [../internal/db/migrations/031_abs_import_run_tracking.sql](../internal/db/migrations/031_abs_import_run_tracking.sql)
 - [../internal/db/migrations/032_abs_review_queue.sql](../internal/db/migrations/032_abs_review_queue.sql)
 - [../internal/db/migrations/033_abs_review_resolution.sql](../internal/db/migrations/033_abs_review_resolution.sql)
+- [../internal/db/migrations/111_abs_series_match_state.sql](../internal/db/migrations/111_abs_series_match_state.sql)
 
 Frontend:
 
@@ -93,6 +95,8 @@ With enhanced Hardcover enabled, every item used to be searched against Hardcove
 - **dry runs** read the records but never write them, so a dry run omits the Hardcover part (series link, upstream merge, catalog linking) of every skipped item.
 - **what a skip leaves out**: the upstream metadata merge and the late linking of other catalog volumes that a match performs also do not run for a skipped item, because both need a Hardcover call. A volume Hardcover adds to a series later is not linked, and upstream metadata is not re-merged, until the item changes, a miss expires, or you send `full: true`. `full: true` is the way to refresh.
 - **`full: true`** on the import request bypasses the records for that run and rewrites them.
+
+A re-run also leaves alone an author or book that is already linked to the primary metadata provider, so a library too big for one day's Hardcover quota moves on to new items instead of looking up the finished ones again (#4264). Authors and books on another provider, or still carrying the importer's placeholder id, are looked up as before. For a linked book a normal re-run no longer merges the provider's metadata or raises metadata conflicts: the item only fills the description, release date and language when the book has none, except a field whose conflict you settled for the ABS side, which still takes the ABS value. `full: true` looks everything up again and merges as before.
 
 Limits: the hash covers Bindery's view of the inputs, not ABS `updatedAt` (which Bindery does not decode), so a change that does not touch those inputs does not re-match. A matched item whose series link a user later removes is not re-linked until it changes or a full run is requested. The per item series count in a run's results omits a skipped item's Hardcover series. A run limited with `libraryIds` replaces the single stored resume checkpoint, so an interrupted run of other libraries restarts from the beginning of its library, and it stamps `abs.last_import_at` like any run (nothing reads that setting).
 
@@ -240,6 +244,7 @@ Run and provenance persistence adds these tables:
 - `abs_provenance`: ABS-to-Bindery entity linkage
 - `abs_review_queue`: deferred/manual review work
 - `abs_metadata_conflicts`: source-choice conflicts between ABS and upstream metadata
+- `abs_series_match_state`: the recorded Hardcover series match outcome per item
 
 This gives the importer idempotent reruns, traceability, and rollback planning without overloading the generic settings store with run state.
 
@@ -267,6 +272,7 @@ Review and conflict handling:
 - `POST /api/v1/abs/review/{id}/resolve-author`
 - `POST /api/v1/abs/review/{id}/resolve-book`
 - `POST /api/v1/abs/review/{id}/dismiss`
+- `POST /api/v1/abs/review/dismiss-run/{runID}`: dismiss every review item queued by one run
 - `GET /api/v1/abs/conflicts`
 - `POST /api/v1/abs/conflicts/{id}/resolve`
 

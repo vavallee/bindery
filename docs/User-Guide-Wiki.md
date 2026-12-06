@@ -68,6 +68,19 @@ an arbitrary release is unreliable. The escape hatches:
   creates the book (and its author, if new) and links the file to it, so an
   unmatched file is no longer a dead end.
 
+  In **From a folder**, an audiobook's ASIN is read from its audio tags and
+  from its file or folder name. A `B...` ASIN written in the name matches a
+  library book with that ASIN outright, as before. An ASIN from the tags alone
+  never ticks a row: a library book carrying it is offered as a candidate for
+  you to pick. The metadata search box starts with the ASIN, and **Search**
+  looks up that exact audiobook; **Search by title and author instead** is
+  there once it has answered. Nothing is looked up until you press one of the
+  two. Both ASIN forms are read: `B07X7KKYSC`, and the numeric kind
+  (`177424845X`), which must be a valid ISBN-10 and, in a name, must be in
+  square brackets. For a folder, up to five tracks spread across it are read and
+  all must carry the same ASIN tag. The lookup needs the audnex source turned on
+  in Settings, Metadata. The library scan is not affected.
+
 Both still end by attaching a file to a catalogue record.
 
 The **Search library** box in the header is the other kind of search: it looks
@@ -212,6 +225,8 @@ Consequences:
 
 ### 4. Naming templates are for output, not input
 
+> **Zipped usenet releases.** Settings, File Naming, **Extract ZIP archives of usenet downloads** (off by default) lets Bindery unpack the `.zip` that SABnzbd and NZBGet leave behind, inside its own download folders only. With it off, such a download shows *waiting for ... to be extracted* in the Queue. Limits and details: [Troubleshooting](Troubleshooting-Wiki.md#waiting-for--to-be-extracted).
+
 The templates in Settings → File Naming control how Bindery names
 and organises files **it imports itself**. The Library Scan does **not** use
 them — it reads existing files with a fixed parser that prefers an
@@ -276,6 +291,7 @@ monitored.
 | **Add to library → Add by hand** | One book exactly as you type it, for a book no metadata source knows. See [Adding a book by hand](#adding-a-book-by-hand) |
 | **Discover → Add to Wanted** | One recommended book |
 | **Series → Fill gaps** | The missing books of a linked series, wanted + monitored |
+| **Series checking** (Settings → Schedules, off by default) | New books of a shortlisted series, wanted + monitored ([guide](Hardcover-Series-Wiki.md#monitoring-a-series)) |
 | **Import lists** (Settings → Import / Migrate, Hardcover reading lists) | Every list item, re-synced on the Hardcover list sync interval (Settings → Schedules, 24h by default). Whether the items are also marked wanted is the per-list **Download books from this list** checkbox: on (the default) creates them monitored and queues downloads; off catalogues them unmonitored, so you can browse a Want to Read shelf in Bindery and fetch books one at a time. Authors created by a list never pull their back-catalogue in — only the listed books are added. **Sync now** starts the sync in the background and the row reports its progress, so a large shelf isn't cut short by a request timeout |
 | **Library imports** (Calibre, Readarr, ABS, Goodreads CSV, author list) | Your existing catalogue — see the next section |
 
@@ -401,7 +417,7 @@ which setting to change, keeping your selection; so does a book's
 is how you search and grab by hand with grabbing off. Books are
 still created and still marked wanted, so the Wanted page is complete when
 you come back to it. Searches also fire when an author is added
-("Search for books on add") and when a book flips to wanted.
+("Auto-grab books on add") and when a book flips to wanted.
 
 **Two search buttons on a book page.** They do different things, and for a
 long time only the first one existed (#2668). **Search ebook indexers** (the
@@ -416,6 +432,13 @@ monitored for, because that is the point at which the automatic path has
 something to look for; once every monitored format is on disk it would do
 nothing, and the interactive button is the one that can still get you a
 different copy.
+
+Automatic search skips a format that already has a download in flight, the
+same way the sweep does (#4257). That includes a download handed to an
+external importer that no library scan has matched yet. The book page then
+says nothing was searched. To get another copy anyway, grab a release from
+**Search indexers**, or remove the download from the Queue and run
+**Automatic search** again.
 
 Each interactive result shows its indexer, size and grab count. Torrent
 results also show seeders and peers when the indexer reports them, as Prowlarr
@@ -465,6 +488,21 @@ search details panel, and the **Test** button is exempt so it still works when
 you are trying to diagnose a quiet indexer. Raising the search interval is not
 an alternative: it changes how often the burst happens, not how big one burst
 is.
+
+**Which books a sweep searches first.** The sweep works through the wanted
+list starting with the books it has never searched, in title order, and then
+the ones it searched longest ago. So when a daily query limit runs out part way
+through, or Bindery restarts in the middle of a sweep, the next sweep carries
+on with the books the last one did not reach, and a list too big for one day's
+allowance is covered over several days instead of the first titles being
+searched every time. A book counts as searched once its search has been sent
+to at least one indexer, whether or not anything came back. A search that
+every indexer skipped (the limit was spent, the indexer was resting after a
+rate limit, or it is disabled) does not count, so that book keeps its place at
+the front. Searching a book yourself, or adding one with auto-grab on, counts
+too, so the sweep does not repeat a search you just ran. Browsing releases in
+the interactive search does not. The order is one queue for the whole
+instance: every user's wanted books take turns in it together.
 
 **Rate limits.** When an indexer refuses a search because a request limit
 was reached, whether as a Newznab "request limit reached" error or as an HTTP
@@ -678,6 +716,17 @@ joined name whose first or last part is a language word (for example
 `DutchOven` or `FrenchPress`) is treated like its spaced form, so an English
 only profile drops those as well.
 
+**The indexer's language attribute is read when the name says nothing.** Some
+indexers send a `language` attribute with each result. When the release name
+carries no language tag, no word or code for an allowed language (`[GER]`,
+`(EN)`), and the attribute names exactly one language outside the profile other
+than English, the release is dropped, and interactive search lists it under
+**Filtered** with the language the indexer reported. An empty, unknown or multi
+language value (`English, German`, `Multi`) never drops anything, nor does an
+attribute saying `English` (feeds stamp it by default) or an indexer that sends
+no attribute. The attribute only filters; it does
+not change ranking.
+
 **A profile that restricts languages also prefers them.** The filter above can
 only reject a release that is tagged with a language the profile does not
 allow; an untagged release always passes. So that the untagged English file
@@ -695,8 +744,8 @@ format word (`Title.DE.2020.ABook.MP3-GRP`), is not seen by the filter or by
 this preference.
 
 **The file's language is checked at import.** The language filter at grab
-time can only read the release name, so a release that does not say its
-language gets through it. When the download arrives, Bindery reads the
+time can only read the release name and the indexer's attribute, so a release
+that says its language in neither gets through it. When the download arrives, Bindery reads the
 language the ebook declares (an EPUB's `dc:language`, or the language a MOBI,
 AZW or AZW3 file records in its header) and compares it with the
 languages the book may be in: the allowed languages on the author's metadata
@@ -979,7 +1028,7 @@ and waits for Match to book or Retry import) and **Failed**. A state chip with
 nothing in it is hidden. Failed also holds the rows Needs attention shows, plus
 downloads that never produced a file. The chosen chip is kept in the address
 (`/queue?view=held`), and the older `?view=active` and `?view=failed` links work
-as before. A **Handed off** row has a **Scan library** button (admins only): it runs the same library scan as Settings, which picks up the file your External import tool placed in your library, and the book then shows as owned. The row stays under Handed off until you use **Remove** on it. The scan covers the whole library, since there is no narrower scan, and the page says so if a scan is already running. Held rows have nothing to act on until the paired format arrives, and Needs attention rows keep Match to book and Retry import. History records every grab/import/failure and can
+as before. A **Handed off** row has a **Scan library** button (admins only): it runs the same library scan as Settings, which picks up the file your External import tool placed in your library, and the book then shows as owned. When a scan matches a file that arrived after the hand off to the same book and format, the row moves to imported on its own and History records **Book imported**. A row stays under Handed off until you use **Remove** on it when the scan cannot be sure: the grab recorded no format (a manual import, or a grab that did not know it), the matched file was already there before the hand off, something other than a library scan attached the file, or the download was handed off before this behaviour was added. The scan covers the whole library, since there is no narrower scan, and the page says so if a scan is already running. Held rows have nothing to act on until the paired format arrives, and Needs attention rows keep Match to book and Retry import. History records every grab/import/failure and can
 blocklist a bad release in one click. A release NZBGet or SABnzbd fails as
 broken (missing articles, a failed repair or unpack, a corrupt archive) is
 blocklisted for you, with the client's verdict as the reason, so the next
@@ -1531,9 +1580,9 @@ the old book identity are skipped.
 
 Audnex enrichment follows the same rule. When an Audiobookshelf import or a
 Hardcover list sync enriches a book you edited while the Audnex lookup was in
-flight, your edit is kept and that enrichment is skipped. The **Enrich** button
-on the book page retries once on top of your edit; if the book keeps changing
-it asks you to try again. **Rebind** does the same when the book changes while
+flight, your edit is kept and that enrichment is skipped. The **Enrich from
+audnex** button on the book page retries once on top of your edit; if the book
+keeps changing it asks you to try again. **Rebind** does the same when the book changes while
 the new record is being fetched.
 
 The same goes for the other writes that follow a provider lookup. When an
@@ -1566,8 +1615,15 @@ When metadata is wrong, you have three levels of fix:
 
 1. **Edit metadata** on the book — edited fields are **locked** so refreshes
    never overwrite them ([guide](Metadata-Editing-Wiki.md)).
-2. **Re-bind** the book, or **relink** the author ("Find better match"), to a
-   different provider record when the match itself is wrong.
+2. **Re-bind** the book, or **relink** the author ("Find better metadata", or
+   "Link metadata" for an author with no provider link yet), to a different
+   provider record when the match itself is wrong. To move many authors to
+   another provider, select them on the Authors page and choose **Change
+   metadata provider**. Only authors with no provider link yet and exactly one
+   match by name are linked straight away, and only on OpenLibrary or
+   Hardcover; the rest are listed for you to check. A later refresh reads the
+   new provider, so a differently titled book can be added twice and, with
+   automatic grabbing on, downloaded again.
 3. A **metadata profile** (languages, minimum page count, minimum edition
    count, skip part books) filters what a catalogue sync lets in, and what
    **Fill gaps** or **add all** on a series creates
@@ -1696,11 +1752,11 @@ you. The profile filters, the small hourly batch and the `bookAnnounced`
 message are the mitigations, and *Don't add them* on an author, or leaving
 discovery Off, removes it entirely.
 
-Discovery follows authors only. Watching a **series** for its next entry is
-planned separately
-([#2523](https://github.com/vavallee/bindery/issues/2523)). The **Add to
-shortlist** toggle on a series marks it so you can find it again; it does not
-make Bindery check the series.
+Discovery follows authors only. A **series** has its own check: turn on **Add
+to shortlist** on the series and pick an interval under Settings → Schedules →
+**Series checking**. It ships off, and picking an interval makes every series
+already shortlisted start adding books. See
+[Monitoring a series](Hardcover-Series-Wiki.md#monitoring-a-series).
 
 Changing a provider or tightening a metadata profile does not silently delete
 old catalogue rows during refresh. To apply the new catalogue rules to an
@@ -1889,6 +1945,21 @@ commas or new lines: `Graphic Audio, Full Cast, abridged`. The key is
   and you can still grab it by hand. The same reason appears in the search debug
   view.
 
+## When a webhook fails
+
+Notifications are sent in the background, so a slow or unreachable target never
+delays an import. A failed send is retried after 1 minute, 5 minutes, 15
+minutes, 1 hour and 6 hours, then given up on. Anything still unsent after 24
+hours is given up on too, and a target keeps at most 500 waiting events, so a
+very large burst can drop the oldest ones even when the target works. Fixing
+the target's URL or headers also fixes what is still waiting; turning the
+target off drops it. The
+**Test** button sends at once and shows the result. Admins can read what was
+sent and what failed from `GET /api/v1/notification/deliveries` (see
+[API.md](API.md#delivery-and-retries)); rows are kept for 30 days.
+
+---
+
 ## Where settings live
 
 General used to be one long page. It is now four, each with a one line
@@ -1908,18 +1979,81 @@ on that field.
 
 ## How Settings save
 
-Settings save in one of two ways, and both tell you the result. A field with its
-own **Save** button, such as a folder path or a naming template, saves when you
-press the button, which shows Saving, then Saved or Error. Everything else saves
-the moment you change it: a select, a toggle, or a button like the Import Mode
-choices. Those show a short message in the bottom corner, such as "Import Mode
-set to External" or "Telemetry saved", and a red "Couldn't save ..." message if
-the request failed, so you no longer need to reload the page to check that a
-change stuck. Messages stack, up to five at a time, rather than replacing each
-other, so a failure is never hidden by a later success. A failed save also puts
-the control back on the value that is actually saved. A number field such as
-Latest book count saves when you leave the field or press Enter, not on each
-digit, and says so beside the field if the number is not valid.
+Settings follow one rule, and every save tells you the result.
+
+- **Choices save at once.** A select, a toggle, a radio or a button like the
+  Import Mode choices saves the moment you change it.
+- **Text saves when you finish typing.** A folder path, a naming template, an
+  API key, a URL or a list of words has no Save button (the Calibre plugin
+  connection, below, is the exception). It saves when you leave
+  the field or press Enter (Ctrl+Enter in a box that takes several lines),
+  and only if you changed it and it is valid. Nothing is saved while you type,
+  so a half typed path or key is never stored. While the value differs from the
+  saved one the field says "Unsaved" under it. Press Esc to put the saved value
+  back without saving. A naming template that is not valid is not saved and
+  stays marked as unsaved, with the reason shown under it.
+- **Keys and tokens** follow the same rule. They are never shown again after
+  they are saved, the box empties, and an empty box is never sent, so tabbing
+  through it cannot wipe a saved key. The Hardcover token and the Google Books
+  key each show whether one is saved, with a **Clear** button when it is.
+- **Test and Clear do not save what you typed.** A token or key box and its
+  **Test** and **Clear** buttons count as one: moving onto a button saves
+  nothing, and the text saves when you move on past all of them (or press Enter
+  in the box). **Test** on the Hardcover token tries the typed value without
+  storing it. If the test fails, or a Clear is refused, the saved one is
+  untouched and only Enter in the box saves what you typed. With an empty box
+  the saved value is tested.
+- **The Calibre plugin connection has a Save button.** Plugin URL, API key and
+  Push path remap are the exception to saving as you go: nothing there is saved
+  until you press **Save** (or Enter in one of the three boxes). Save sends only
+  what you changed, one at a time, the URL first, and stops at the first one
+  that fails. Saving a new URL removes the saved API key, so enter the key with
+  it. An empty key box keeps the saved key. A key cannot be saved or tested with
+  an empty URL box, and saving an emptied URL removes the saved key too. Esc
+  does nothing in these three boxes: **Cancel** drops what you typed, and so
+  does changing the mode or transport, or leaving the tab, as in the indexer and
+  download client forms. **Test connection** tries the typed URL and key without
+  storing them. It does not try a typed path remap.
+- **The saved plugin key stays with the saved URL.** Test connection on a
+  Plugin URL you have typed but not saved does not send the saved API key
+  there. Type the key in the API key box to test that URL with it, then press
+  **Save** to keep both.
+- **Leaving the page.** If you switch tab or page while the cursor is in a field
+  you changed, a valid value is saved on the way out. A value that is not valid
+  is dropped, and so is a key or token: a half pasted secret is not sent.
+- **Screen readers** hear "Unsaved" once when a field starts to differ from the
+  saved value, and "not valid" if it cannot be saved, along with the toast.
+
+Either way a short message appears in the bottom corner, such as "Import Mode
+set to External" or "Drop folder saved", and a red "Couldn't save ..." message
+if the request failed, so you no longer need to reload the page to check that a
+change stuck. The message names the setting and never the value. Messages
+stack, up to five at a time, rather than replacing each other, so a failure is
+never hidden by a later success. Clear, Reset to default and removing an
+unrecognised key on the Advanced tab confirm the same way.
+
+When a choice fails to save, the control goes back to the value that is actually
+saved. When a text field fails to save, because the request failed or the server
+refused the value, what you typed stays in the box and is marked unsaved: press
+Enter to try again, or Esc to go back to the saved value. Bindery does not send
+that same text again just because you leave the field or the page. A field that
+is hidden while its text is unsaved shows the saved value when it comes back.
+The reason
+the server gave stays under the field where it has one. Latest book count follows the same rule and says so beside the
+field if the number is not valid.
+
+A value Bindery would refuse says why under the box and is not sent: a number
+outside its range (Log retention takes 1 to 365 days), a folder or file path
+that is not absolute (on Windows it needs a drive letter or a UNC share, so
+`/books` is not enough there), or a per track audiobook template with no `{Part}`. A
+number saved by an earlier version outside its range stays visible with a note
+asking for a new one. The per track audiobook template shows a preview of the
+first track's file name, like the other naming templates.
+
+Forms that only make sense as a whole keep a **Save** button: adding or editing
+an indexer, a download client, a notification, a quality or metadata profile, a
+connection to Audiobookshelf, BookOrbit or Grimmory, and an OIDC provider.
+A host, port and credentials are only valid together, so they are saved together.
 
 ## Soulseek results in interactive search
 
@@ -1978,9 +2112,9 @@ moment a save lands and goes back with the control if a save fails. When
 nothing is stored it says "Not set", or "Default (...)" with the value Bindery
 uses instead. Choices show their name and not the stored key, a long folder
 path is cut to one line (hover it to read the whole path), and a secret such as
-an API key or token never shows its value, only "Set" or "Not set". Fields with
-their own Save button are left out on purpose, because what you have typed is
-not saved yet and the line would otherwise show something that is not true. A saved
+an API key or token never shows its value, only "Set" or "Not set". Text fields
+are left out on purpose, because what you have typed is not saved until you
+leave the field and the line would otherwise show something that is not true. A saved
 URL never shows a user name or password, only its host and path. The Edit Author
 dialog has the same line under its profile, root folder and monitor fields, but
 it shows what is saved for that author, not what you are picking: it stays put
@@ -2010,9 +2144,9 @@ setting that only appears while another option is on, such as the Calibre plugin
 URL, is found by search but the link has nothing to land on until that option is
 set.
 
-Not searchable yet: the fields of the Audiobookshelf, Grimmory, Quality,
-Import and Notifications tabs, which save through their own forms rather than as
-stored settings, and rows you created yourself (individual indexers, download
+Not searchable yet: the profile forms on the Quality tab and the fields of the
+Audiobookshelf, BookOrbit, Grimmory, Import and Notifications tabs, which save
+through their own forms rather than as stored settings, and rows you created yourself (individual indexers, download
 clients, notification targets). Those are found through their tab or section.
 Non admins are only offered the tabs, sections and settings they can see: the
 admin tabs that used to be sections of General (File Naming, Storage and Schedules) are left out for
@@ -2041,6 +2175,18 @@ purpose:
 
 Every entry carries its own description, in English, written where the setting is
 defined rather than translated per language.
+
+## Webhook delivery log
+
+Settings, Notifications lists what was sent in the last 30 days under
+**Delivery log**: the event, the target, whether it arrived, and for a failure
+why and when the next try is. Tick **Problems only** to see only what failed or
+has been waiting. A send that keeps failing is retried for about seven hours
+and then given up on. Anything still unsent after 24 hours is given up on too,
+each target keeps at most 500 waiting events, and turning a target off gives up
+what is waiting for it.
+
+---
 
 ## What Bindery deliberately does not do
 

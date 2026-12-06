@@ -241,17 +241,17 @@ var settingDescriptors = []SettingDescriptor{
 		State:       SettingStateActive,
 	},
 	{
-		Key: "stall.timeout_minutes", Type: SettingTypeInt, Default: "120", Min: "1",
+		Key: "stall.timeout_minutes", Type: SettingTypeInt, Default: "120", Min: "1", Max: "43200",
 		Description: "How long a download may sit in downloading before it is failed, blocklisted and searched for again.",
 		State:       SettingStateActive,
 	},
 	{
-		Key: "log.retention_days", Type: SettingTypeInt, Default: "14", Min: "1",
+		Key: "log.retention_days", Type: SettingTypeInt, Default: "14", Min: "1", Max: "365",
 		Description: "How many days of log entries the daily trim job keeps.",
 		State:       SettingStateActive,
 	},
 	{
-		Key: SettingProwlarrSearchTimeoutSeconds, Type: SettingTypeInt, Default: "60", Min: "1",
+		Key: SettingProwlarrSearchTimeoutSeconds, Type: SettingTypeInt, Default: "60", Min: "1", Max: "3600",
 		Description: "HTTP timeout for Prowlarr searches and syncs.",
 		State:       SettingStateActive,
 	},
@@ -341,6 +341,11 @@ var settingDescriptors = []SettingDescriptor{
 	{
 		Key: SettingImportWriteOPFSidecar, Type: SettingTypeBool, Default: "false",
 		Description: "Write a Calibre style metadata.opf next to each imported book (and refresh it on Reorganize), carrying Bindery's own canonical metadata regardless of what the source file's embedded tags say.",
+		State:       SettingStateActive,
+	},
+	{
+		Key: SettingImportExtractZip, Type: SettingTypeBool, Default: "false",
+		Description: "Off by default. Unpack the .zip a SABnzbd or NZBGet job leaves behind, inside Bindery's download folders only, then import the book. RAR and 7z are not unpacked.",
 		State:       SettingStateActive,
 	},
 	{

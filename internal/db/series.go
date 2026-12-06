@@ -56,6 +56,32 @@ func (r *SeriesRepo) List(ctx context.Context) ([]models.Series, error) {
 	return series, nil
 }
 
+// IDsWithBooksVisibleTo returns the ids of the series that link at least one
+// book the user can see (their own or unowned; excluded books count, as they
+// do in GetByIDForUser). It lets the OPDS series list scope itself with one
+// query where it used to re-read every series and its books.
+func (r *SeriesRepo) IDsWithBooksVisibleTo(ctx context.Context, userID int64) (map[int64]struct{}, error) {
+	rows, err := r.db.QueryContext(ctx, `
+		SELECT DISTINCT sb.series_id
+		FROM series_books sb
+		JOIN books b ON b.id = sb.book_id
+		WHERE b.owner_user_id = ? OR b.owner_user_id IS NULL`, userID)
+	if err != nil {
+		return nil, fmt.Errorf("list series visible to user %d: %w", userID, err)
+	}
+	defer rows.Close()
+
+	ids := map[int64]struct{}{}
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, fmt.Errorf("scan series id: %w", err)
+		}
+		ids[id] = struct{}{}
+	}
+	return ids, rows.Err()
+}
+
 // ListWithBooks returns all series rows with their linked books populated.
 func (r *SeriesRepo) ListWithBooks(ctx context.Context) ([]models.Series, error) {
 	return r.ListWithBooksForUser(ctx, 0)
@@ -183,7 +209,8 @@ func (r *SeriesRepo) listWithBooksForUser(ctx context.Context, userID int64, ser
 		SELECT s.id, s.foreign_id, s.title, s.description, s.monitored, s.genre_override, s.created_at,
 		       sb.series_id, sb.book_id, sb.position_in_series, sb.primary_series,
 		       b.id, b.foreign_id, b.author_id, b.title, b.sort_title, b.status,
-		       b.monitored, b.image_url, b.release_date, b.created_at, b.updated_at, b.excluded
+		       b.monitored, b.image_url, b.release_date, b.created_at, b.updated_at, b.excluded, COALESCE(`+InLibraryPredicate("b", "")+`, 0),
+		       COALESCE(b.media_type, '')
 		FROM series s
 		LEFT JOIN series_books sb ON sb.series_id = s.id
 		`+bookJoin+where+`
@@ -203,12 +230,15 @@ func (r *SeriesRepo) listWithBooksForUser(ctx context.Context, userID int64, ser
 		var position sql.NullString
 		var primarySeries, bookMonitored, bookExcluded sql.NullInt64
 		var foreignID, title, sortTitle, status, imageURL sql.NullString
+		var inLibrary bool
+		var mediaType string
 		var releaseDate, bookCreatedAt, bookUpdatedAt sql.NullTime
 		if err := rows.Scan(
 			&s.ID, &s.ForeignID, &s.Title, &s.Description, &monitored, &genreOverride, &s.CreatedAt,
 			&sbSeriesID, &sbBookID, &position, &primarySeries,
 			&bookID, &foreignID, &authorID, &title, &sortTitle, &status,
-			&bookMonitored, &imageURL, &releaseDate, &bookCreatedAt, &bookUpdatedAt, &bookExcluded,
+			&bookMonitored, &imageURL, &releaseDate, &bookCreatedAt, &bookUpdatedAt, &bookExcluded, &inLibrary,
+			&mediaType,
 		); err != nil {
 			return nil, fmt.Errorf("scan series with books: %w", err)
 		}
@@ -237,6 +267,7 @@ func (r *SeriesRepo) listWithBooksForUser(ctx context.Context, userID int64, ser
 			Monitored: bookMonitored.Int64 == 1,
 			Excluded:  bookExcluded.Int64 == 1,
 			ImageURL:  imageURL.String,
+			MediaType: mediaType,
 		}
 		if releaseDate.Valid {
 			book.ReleaseDate = &releaseDate.Time
@@ -252,6 +283,7 @@ func (r *SeriesRepo) listWithBooksForUser(ctx context.Context, userID int64, ser
 			BookID:           sbBookID.Int64,
 			PositionInSeries: position.String,
 			PrimarySeries:    primarySeries.Int64 == 1,
+			InLibrary:        inLibrary,
 			Book:             &book,
 		})
 	}
@@ -480,7 +512,8 @@ func (r *SeriesRepo) GetByIDForUser(ctx context.Context, id, userID int64) (*mod
 		SELECT sb.series_id, sb.book_id, sb.position_in_series, sb.primary_series,
 		       b.id, b.foreign_id, b.author_id, b.title, b.sort_title, b.status,
 		       b.monitored, b.image_url, b.created_at, b.updated_at, b.excluded,
-		       COALESCE(b.owner_user_id, 0)
+		       COALESCE(b.owner_user_id, 0), ` + InLibraryPredicate("b", "") + `,
+		       COALESCE(b.media_type, '')
 		FROM series_books sb
 		JOIN books b ON b.id = sb.book_id
 		` + scope + `
@@ -499,7 +532,7 @@ func (r *SeriesRepo) GetByIDForUser(ctx context.Context, id, userID int64) (*mod
 			&sb.SeriesID, &sb.BookID, &sb.PositionInSeries, &primarySeries,
 			&b.ID, &b.ForeignID, &b.AuthorID, &b.Title, &b.SortTitle, &b.Status,
 			&monitored, &b.ImageURL, &b.CreatedAt, &b.UpdatedAt, &excluded,
-			&b.OwnerUserID,
+			&b.OwnerUserID, &sb.InLibrary, &b.MediaType,
 		)
 		if err != nil {
 			return nil, fmt.Errorf("scan series book: %w", err)
@@ -1246,7 +1279,8 @@ func (r *SeriesRepo) ListByAuthorAndUser(ctx context.Context, authorID, userID i
 		SELECT s.id, s.foreign_id, s.title, s.description, s.monitored, s.genre_override, s.created_at,
 		       sb.series_id, sb.book_id, sb.position_in_series, sb.primary_series,
 		       b.id, b.foreign_id, b.author_id, b.title, b.sort_title, b.status,
-		       b.monitored, b.image_url, b.release_date, b.created_at, b.updated_at
+		       b.monitored, b.image_url, b.release_date, b.created_at, b.updated_at, `+InLibraryPredicate("b", "")+`,
+		       COALESCE(b.media_type, '')
 		FROM series s
 		JOIN series_books sb ON sb.series_id = s.id
 		JOIN books b ON b.id = sb.book_id
@@ -1266,12 +1300,15 @@ func (r *SeriesRepo) ListByAuthorAndUser(ctx context.Context, authorID, userID i
 		var position sql.NullString
 		var primarySeries, bookMonitored sql.NullInt64
 		var foreignID, title, sortTitle, status, imageURL sql.NullString
+		var inLibrary bool
+		var mediaType string
 		var releaseDate, bookCreatedAt, bookUpdatedAt sql.NullTime
 		if err := rows.Scan(
 			&s.ID, &s.ForeignID, &s.Title, &s.Description, &monitored, &genreOverride, &s.CreatedAt,
 			&sbSeriesID, &sbBookID, &position, &primarySeries,
 			&bookID, &foreignID, &bAuthorID, &title, &sortTitle, &status,
-			&bookMonitored, &imageURL, &releaseDate, &bookCreatedAt, &bookUpdatedAt,
+			&bookMonitored, &imageURL, &releaseDate, &bookCreatedAt, &bookUpdatedAt, &inLibrary,
+			&mediaType,
 		); err != nil {
 			return nil, fmt.Errorf("scan series by author: %w", err)
 		}
@@ -1299,6 +1336,7 @@ func (r *SeriesRepo) ListByAuthorAndUser(ctx context.Context, authorID, userID i
 			Status:    status.String,
 			Monitored: bookMonitored.Int64 == 1,
 			ImageURL:  imageURL.String,
+			MediaType: mediaType,
 		}
 		if releaseDate.Valid {
 			book.ReleaseDate = &releaseDate.Time
@@ -1314,6 +1352,7 @@ func (r *SeriesRepo) ListByAuthorAndUser(ctx context.Context, authorID, userID i
 			BookID:           sbBookID.Int64,
 			PositionInSeries: position.String,
 			PrimarySeries:    primarySeries.Int64 == 1,
+			InLibrary:        inLibrary,
 			Book:             &book,
 		})
 	}

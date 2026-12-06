@@ -75,6 +75,27 @@ func TestFetch_HTTPErrorCarriesStatusAndBodySnippet(t *testing.T) {
 	}
 }
 
+// The Retry-After header rides in the error prefix, before the body snippet,
+// where the failure classifier reads it; the body cannot supply it.
+func TestFetch_HTTPErrorCarriesRetryAfterInThePrefix(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/with" {
+			w.Header().Set("Retry-After", "3600")
+		}
+		w.WriteHeader(http.StatusServiceUnavailable)
+		_, _ = w.Write([]byte("Retry-After: 99"))
+	}))
+	defer srv.Close()
+	_, err := torrentfetch.Fetch(context.Background(), srv.URL+"/with", torrentfetch.Options{Validate: allowAll})
+	if err == nil || !strings.Contains(err.Error(), "indexer returned HTTP 503 (Retry-After: 3600): Retry-After: 99") {
+		t.Fatalf("err = %v", err)
+	}
+	_, err = torrentfetch.Fetch(context.Background(), srv.URL+"/without", torrentfetch.Options{Validate: allowAll})
+	if err == nil || !strings.Contains(err.Error(), "indexer returned HTTP 503: Retry-After: 99") {
+		t.Fatalf("err = %v", err)
+	}
+}
+
 func TestFetch_RedirectHandling(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
