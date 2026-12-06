@@ -10,6 +10,8 @@ export interface SystemStatus {
   imageCacheBytes?: number
   enhancedHardcoverApi: boolean
   hardcoverTokenConfigured: boolean
+  googleBooksKeyConfigured?: boolean
+  calibrePluginKeyConfigured?: boolean
   hardcoverPausedUntil?: string
   /** True while Hardcover refused the saved token and requests are paused until it changes. */
   hardcoverTokenRejected?: boolean

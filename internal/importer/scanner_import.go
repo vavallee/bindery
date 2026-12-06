@@ -89,6 +89,17 @@ func (s *Scanner) tryImportInternal(ctx context.Context, dl *models.Download, do
 	// before.
 	configuredMode := effectiveConfiguredMode(s.downloadImportMode(ctx, downloadPath, formatHint, explicitFiles), cleanupClientType)
 
+	// A part of an audiobook must not be placed, handed off or marked imported
+	// (#4361). Retryable: the pollers wait for the rest (retryWorthwhile). A
+	// manual import is a person choosing these files.
+	if !isManualImport(ctx) {
+		if reason := s.incompleteDownloadReason(ctx, dl, downloadPath, configuredMode, explicitFiles); reason != "" {
+			slog.Warn("import: download is incomplete", "title", dl.Title, "reason", reason)
+			s.failImport(ctx, dl, models.StateImportFailed, reason)
+			return
+		}
+	}
+
 	// External mode: skip all file operations and leave the book Wanted so the
 	// library scan can reconcile it after the user's external tool (Calibre,
 	// Grimmory, etc.) processes and places the file in the library directory.
@@ -121,6 +132,9 @@ func (s *Scanner) tryImportInternal(ctx context.Context, dl *models.Download, do
 		// The files, not downloadPath: a Transmission path is the shared
 		// category folder, and recording it would hide every book in it.
 		s.recordHandedOffSource(ctx, dl, discoverBookFiles(ctx, downloadPath, explicitFiles))
+		// The tool has had the files since the download completed, which can
+		// be well before this tick.
+		s.recordHandOffStart(ctx, dl, s.completedAt(ctx, dl))
 		s.updateDownloadStatus(ctx, dl.ID, models.StateImportExternal)
 		slog.Info("external import: download handed off in place, awaiting library scan; the language and content checks do not run without a drop folder", "title", dl.Title)
 		s.createHistoryEvent(ctx, models.HistoryEventDownloadFolderImport, dl.Title, dl.BookID, dl.OwnerUserID, map[string]string{"mode": "external", "status": string(models.StateImportExternal)})
@@ -142,6 +156,29 @@ func (s *Scanner) tryImportInternal(ctx context.Context, dl *models.Download, do
 	bookFiles, tooSmallFiles := discoverBookFilesSized(downloadPath, explicitFiles, !isManualImport(ctx))
 	for _, f := range tooSmallFiles {
 		slog.Info("skipping a file too small to be a book", "file", f, "minBytes", MinPlausibleEbookBytes)
+	}
+
+	// A usenet job that holds only a ZIP (#4131): SABnzbd and NZBGet leave a zip
+	// alone. Unpack it here, under the guards in zip_extract.go, and look again.
+	var zipNote string
+	var zipNoteIsRefusal bool
+	if len(bookFiles) == 0 {
+		extracted, note, refusal, zerr := s.unpackZipForImport(ctx, dl, downloadPath, cleanupClientType, explicitFiles)
+		if errors.Is(zerr, errZipNoBook) {
+			s.failImport(ctx, dl, models.StateImportFailed,
+				"this download holds only a ZIP. Bindery extracted it, found nothing in it that looks like a book, and removed what it had written. If the book is inside in some other way, extract it into the folder yourself, then use Retry import on the Queue page.")
+			return
+		}
+		if zerr != nil {
+			slog.Warn("could not extract the ZIP of a usenet download", "path", downloadPath, "error", zerr)
+			s.failImport(ctx, dl, models.StateImportFailed,
+				fmt.Sprintf("waiting for a ZIP to be extracted: this download holds only an archive, and Bindery could not extract it (%v). Nothing was written to the folder. Extract it yourself, then use Retry import on the Queue page.", zerr))
+			return
+		}
+		zipNote, zipNoteIsRefusal = note, refusal
+		if extracted {
+			bookFiles, tooSmallFiles = discoverBookFilesSized(downloadPath, explicitFiles, !isManualImport(ctx))
+		}
 	}
 
 	if len(bookFiles) == 0 && escapesDownloadRoot(downloadPath, explicitFiles) {
@@ -201,12 +238,16 @@ func (s *Scanner) tryImportInternal(ctx context.Context, dl *models.Download, do
 			return
 		}
 		if archive := archiveAwaitingExtraction(downloadPath); archive != "" {
-			// A RAR, 7z or ZIP packed release (#3203, #4131). The retries that follow wait for an
-			// unpacker without spending attempts (importSourcePresent), and the
-			// message says what the download is waiting for.
+			// A RAR, 7z or ZIP packed release (#3203, #4131). The retries that
+			// follow wait for an unpacker without spending attempts
+			// (importSourcePresent), and the message says what the download is
+			// waiting for.
 			slog.Info("download holds only an archive; waiting for it to be extracted",
 				"path", downloadPath, "archive", filepath.Base(archive))
-			s.failImport(ctx, dl, models.StateImportFailed, archiveWaitMessage(archive, downloadPath))
+			if zipNoteIsRefusal && archiveKind(archive) != "ZIP" {
+				zipNote = "" // a ZIP refusal says nothing about a RAR or 7z
+			}
+			s.failImport(ctx, dl, models.StateImportFailed, archiveWaitMessage(archive, downloadPath, zipNote))
 			return
 		}
 		slog.Warn("no book files found in download", "path", downloadPath)

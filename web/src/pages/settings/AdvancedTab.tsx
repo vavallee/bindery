@@ -28,7 +28,9 @@ import { useTranslation } from 'react-i18next'
 import { api, SettingDescriptor } from '../../api/client'
 import { useAuth } from '../../auth/AuthContext'
 import { inputCls } from './formStyles'
-import SaveButton from './SaveButton'
+import { CommitInput } from './CommitField'
+import { isIntInRange } from './fieldRules'
+import { useAutoSave } from './useAutoSave'
 import Toggle from './Toggle'
 import FieldValue from './FieldValue'
 import { fieldValueId } from './fieldValueId'
@@ -48,6 +50,11 @@ function controlId(key: string): string {
   return `setting-${key}`
 }
 
+// Empty reads as the default, so it is always allowed.
+function isAllowedInt(d: SettingDescriptor, value: string): boolean {
+  return value === '' || isIntInRange(value, d.min, d.max)
+}
+
 // Namespace is the key prefix before the first dot, used as a group heading so
 // the grouping needs no hand maintained table. "telemetry.install_id" groups
 // under "telemetry"; a key with no dot groups under itself.
@@ -59,6 +66,7 @@ function namespaceOf(key: string): string {
 export default function AdvancedTab() {
   const { t } = useTranslation()
   const { isAdmin } = useAuth()
+  const autoSave = useAutoSave()
 
   const [descriptors, setDescriptors] = useState<SettingDescriptor[]>([])
   const [stored, setStored] = useState<Record<string, string>>({})
@@ -69,7 +77,6 @@ export default function AdvancedTab() {
   // Per row transient state, keyed by setting key.
   const [edits, setEdits] = useState<Record<string, string>>({})
   const [saving, setSaving] = useState<string | null>(null)
-  const [results, setResults] = useState<Record<string, 'idle' | 'saved' | 'error'>>({})
   const [errors, setErrors] = useState<Record<string, string>>({})
 
   const load = useCallback(async () => {
@@ -109,6 +116,8 @@ export default function AdvancedTab() {
     [edits, storedValue],
   )
 
+  // Throws on failure, after putting the server's message under the row: the
+  // text controls (CommitInput) and the toast both need the rejection (#4074).
   const save = useCallback(async (key: string, value: string) => {
     setSaving(key)
     setErrors(e => ({ ...e, [key]: '' }))
@@ -120,21 +129,45 @@ export default function AdvancedTab() {
         delete next[key]
         return next
       })
-      setResults(r => ({ ...r, [key]: 'saved' }))
-      setTimeout(() => setResults(r => ({ ...r, [key]: 'idle' })), 2000)
     } catch (e) {
-      setResults(r => ({ ...r, [key]: 'error' }))
       setErrors(err => ({ ...err, [key]: e instanceof Error ? e.message : String(e) }))
+      throw e
     } finally {
       setSaving(null)
     }
   }, [])
 
-  const reset = useCallback(async (key: string) => {
+  const dropEdit = useCallback((key: string) => {
+    setEdits(e => {
+      const next = { ...e }
+      delete next[key]
+      return next
+    })
+  }, [])
+
+  // Escape in a text control: the edit goes, and so does its error.
+  const undoEdit = useCallback((key: string) => {
+    dropEdit(key)
+    setErrors(e => ({ ...e, [key]: '' }))
+  }, [dropEdit])
+
+  // Toggles and selects save the moment they change, with the toast and a
+  // revert when the request fails. The inline message comes from save().
+  const saveNow = useCallback(async (key: string, value: string, previous: string | undefined) => {
+    await autoSave(key, () => save(key, value), {
+      name: key,
+      previous,
+      next: value,
+      revert: () => dropEdit(key),
+    })
+  }, [autoSave, save, dropEdit])
+
+  // Reset to default and Remove row confirm like every other change.
+  const reset = useCallback(async (key: string, success: (name: string) => string) => {
     setSaving(key)
     setErrors(e => ({ ...e, [key]: '' }))
     try {
-      await api.deleteSetting(key)
+      await autoSave(key, () => api.deleteSetting(key), { name: key, rethrow: true, success })
       setStored(s => {
         const next = { ...s }
         delete next[key]
@@ -150,7 +183,9 @@ export default function AdvancedTab() {
     } finally {
       setSaving(null)
     }
-  }, [])
+  }, [autoSave])
+
+  const resetToDefault = (key: string) => reset(key, name => t('settings.toast.reset', '{{name}} reset to default', { name }))
 
   const needle = filter.trim().toLowerCase()
   const matches = useCallback(
@@ -239,15 +274,21 @@ export default function AdvancedTab() {
     if (d.secret) {
       // Write only: blank on every render, and a save replaces the stored value.
       return (
-        <input
+        <CommitInput
           id={id}
           type="password"
           autoComplete="new-password"
           className={inputCls}
+          wrapperClassName="w-full"
+          settingKey={d.key}
+          name={d.key}
           value={edits[d.key] ?? ''}
+          saved=""
+          validate={v => v !== ''}
+          save={v => save(d.key, v)}
+          onChange={v => setEdits(prev => ({ ...prev, [d.key]: v }))}
+          onRevert={() => undoEdit(d.key)}
           placeholder={t('settings.advanced.secretPlaceholder', 'Hidden. Type a new value to replace it')}
-          onChange={e => setEdits(prev => ({ ...prev, [d.key]: e.target.value }))}
-          disabled={busy}
         />
       )
     }
@@ -262,7 +303,11 @@ export default function AdvancedTab() {
             checked={checked}
             title={d.key}
             disabled={busy}
-            onChange={() => void save(d.key, checked ? 'false' : 'true')}
+            onChange={() => {
+              const next = checked ? 'false' : 'true'
+              setEdits(prev => ({ ...prev, [d.key]: next }))
+              void saveNow(d.key, next, stored[d.key])
+            }}
           />
         )
       }
@@ -273,7 +318,11 @@ export default function AdvancedTab() {
             aria-describedby={fieldValueId(id)}
             className={inputCls}
             value={value}
-            onChange={e => setEdits(prev => ({ ...prev, [d.key]: e.target.value }))}
+            onChange={e => {
+              const next = e.target.value
+              setEdits(prev => ({ ...prev, [d.key]: next }))
+              void saveNow(d.key, next, stored[d.key])
+            }}
             disabled={busy}
           >
             <option value="">
@@ -288,17 +337,30 @@ export default function AdvancedTab() {
         )
       case 'int':
         return (
-          <input
+          <CommitInput
+            validate={v => isAllowedInt(d, v)}
+            invalidMessage={
+              d.min && d.max
+                ? t('settings.commit.invalidRange', { min: d.min, max: d.max })
+                : d.min
+                  ? t('settings.commit.invalidMin', { min: d.min })
+                  : t('settings.commit.invalidInt')
+            }
             id={id}
             aria-describedby={fieldValueId(id)}
             type="number"
             className={inputCls}
+            wrapperClassName="w-full"
             min={d.min || undefined}
             max={d.max || undefined}
+            settingKey={d.key}
+            name={d.key}
             value={value}
+            saved={storedValue(d)}
+            save={v => save(d.key, v)}
+            onChange={v => setEdits(prev => ({ ...prev, [d.key]: v }))}
+            onRevert={() => undoEdit(d.key)}
             placeholder={d.default}
-            onChange={e => setEdits(prev => ({ ...prev, [d.key]: e.target.value }))}
-            disabled={busy}
           />
         )
       default:
@@ -307,15 +369,20 @@ export default function AdvancedTab() {
         // a sentinel outside the bounds (author.discovery_interval defaults to
         // "off" with a 24h minimum), so the range is stated, not enforced.
         return (
-          <input
+          <CommitInput
             id={id}
             aria-describedby={fieldValueId(id)}
             type="text"
             className={inputCls}
+            wrapperClassName="w-full"
+            settingKey={d.key}
+            name={d.key}
             value={value}
+            saved={storedValue(d)}
+            save={v => save(d.key, v)}
+            onChange={v => setEdits(prev => ({ ...prev, [d.key]: v }))}
+            onRevert={() => undoEdit(d.key)}
             placeholder={d.default}
-            onChange={e => setEdits(prev => ({ ...prev, [d.key]: e.target.value }))}
-            disabled={busy}
           />
         )
     }
@@ -325,7 +392,6 @@ export default function AdvancedTab() {
 
   function renderRow(d: SettingDescriptor) {
     const editable = isEditable(d)
-    const dirty = edits[d.key] !== undefined && edits[d.key] !== storedValue(d)
     // A secret cannot be deleted through the generic endpoint (403), and a key
     // with no stored row has nothing to reset.
     const resettable = !d.secret && stored[d.key] !== undefined
@@ -360,21 +426,14 @@ export default function AdvancedTab() {
         )}
 
         {editable ? (
-          <div className="flex flex-wrap items-center gap-2">
+          // Top aligned beside a text box, whose status line appearing must not
+          // move Reset out from under the pointer.
+          <div className={`flex flex-wrap gap-2 ${d.type === 'bool' ? 'items-center' : 'items-start'}`}>
             <div className={d.type === 'bool' ? '' : 'w-full sm:w-80'}>{renderControl(d)}</div>
-            {d.type !== 'bool' && (
-              <SaveButton
-                result={results[d.key] ?? 'idle'}
-                saving={saving === d.key}
-                disabled={!dirty}
-                onClick={() => void save(d.key, edits[d.key] ?? '')}
-                ariaLabel={t('settings.advanced.saveKey', 'Save {{key}}', { key: d.key })}
-              />
-            )}
             {resettable && (
               <button
                 type="button"
-                onClick={() => void reset(d.key)}
+                onClick={() => void resetToDefault(d.key)}
                 disabled={saving === d.key}
                 className="px-3 py-2 text-xs rounded font-medium border border-slate-300 dark:border-zinc-700 text-slate-700 dark:text-zinc-300 hover:bg-slate-100 dark:hover:bg-zinc-800 disabled:opacity-50"
               >
@@ -394,7 +453,7 @@ export default function AdvancedTab() {
             {resettable && (
               <button
                 type="button"
-                onClick={() => void reset(d.key)}
+                onClick={() => void resetToDefault(d.key)}
                 disabled={saving === d.key}
                 className="px-3 py-2 text-xs rounded font-medium border border-slate-300 dark:border-zinc-700 text-slate-700 dark:text-zinc-300 hover:bg-slate-100 dark:hover:bg-zinc-800 disabled:opacity-50"
               >
@@ -423,6 +482,12 @@ export default function AdvancedTab() {
                 {t('settings.advanced.max', 'Maximum')} <span className="font-mono">{d.max}</span>
               </span>
             )}
+          </p>
+        )}
+
+        {editable && !d.secret && d.type === 'int' && !isAllowedInt(d, storedValue(d)) && (
+          <p className="mt-1 text-xs text-warning">
+            {t('settings.advanced.storedNotAllowed', { value: storedValue(d) })}
           </p>
         )}
 
@@ -457,7 +522,7 @@ export default function AdvancedTab() {
         </pre>
         <button
           type="button"
-          onClick={() => void reset(r.key)}
+          onClick={() => void reset(r.key, name => t('settings.toast.removed', '{{name}} removed', { name }))}
           disabled={saving === r.key}
           className="mt-2 px-3 py-2 text-xs rounded font-medium border border-slate-300 dark:border-zinc-700 text-slate-700 dark:text-zinc-300 hover:bg-slate-100 dark:hover:bg-zinc-800 disabled:opacity-50"
         >

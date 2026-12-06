@@ -873,10 +873,12 @@ func (h *IndexerHandler) SearchBook(w http.ResponseWriter, r *http.Request) {
 		filterDesc = "filter=" + s.Value
 	}
 	langReason := "release name tagged with a language outside the profile (" + filterDesc + ")"
+	// The debug panel's count covers both causes; each filtered row that fell
+	// to the language attribute gets its own reason in collectFiltered.
 	if dbg != nil && beforeLang != len(results) {
 		dbg.Filters = append(dbg.Filters, indexer.FilterDebug{
 			Stage:  indexer.StageLanguage,
-			Reason: langReason,
+			Reason: "release name or indexer language attribute outside the profile (" + filterDesc + ")",
 			Title:  "(" + strconv.Itoa(beforeLang-len(results)) + " result(s) dropped)",
 		})
 	}
@@ -1049,7 +1051,11 @@ func collectFiltered(kept, langDropped []newznab.SearchResult, langReason string
 		all = append(all, d)
 	}
 	for _, r := range langDropped {
-		add(indexer.DroppedRelease{Result: r, Stage: indexer.StageLanguage, Reason: langReason})
+		reason := langReason
+		if attr := indexer.LanguageAttrDropReason(r); attr != "" {
+			reason = attr
+		}
+		add(indexer.DroppedRelease{Result: r, Stage: indexer.StageLanguage, Reason: reason})
 	}
 	for _, d := range relDropped {
 		add(d)

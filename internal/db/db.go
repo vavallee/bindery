@@ -906,7 +906,7 @@ func reconcileMigrationVersions(database *sql.DB, entries []os.DirEntry) error {
 		}
 	}
 	if allFilenameBased {
-		return nil
+		return recordPositionalTail(database, recorded)
 	}
 
 	// At least one row is not a valid filename version. Only treat it as a

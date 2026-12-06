@@ -185,6 +185,28 @@ func TestPacedTransportHoldsTheSlotUntilTheBodyCloses(t *testing.T) {
 	}
 }
 
+// TestPacerRefusesACanceledContextWithAFreeSlot: with the slot free and the
+// context already canceled, both cases of the select are ready and Go picks
+// one at random, so a single attempt can pass by luck (#4356).
+func TestPacerRefusesACanceledContextWithAFreeSlot(t *testing.T) {
+	p := &pacer{interval: time.Nanosecond, slot: make(chan struct{}, 1)}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	for i := range 200 {
+		release, err := p.acquire(ctx)
+		if err == nil {
+			release()
+			t.Fatalf("attempt %d: a canceled context got the slot", i)
+		}
+		if !errors.Is(err, context.Canceled) {
+			t.Fatalf("attempt %d: err = %v, want context.Canceled", i, err)
+		}
+	}
+	if len(p.slot) != 0 {
+		t.Fatal("a refused request kept the slot")
+	}
+}
+
 func TestSameHostRedirect(t *testing.T) {
 	first := httptest.NewRequest(http.MethodGet, "https://ranobedb.org/api/v0/books", nil)
 	same := httptest.NewRequest(http.MethodGet, "https://ranobedb.org/api/v0/books?x=1", nil)

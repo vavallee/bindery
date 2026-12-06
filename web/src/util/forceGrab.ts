@@ -59,13 +59,14 @@ export async function confirmPackGrab(
 /**
  * The sentence to show for a failed grab. Uses the server's own message when it
  * sent one. A proxy answer (an empty 503, an HTML error page) has no message,
- * and the status text of an HTTP/2 response is empty, so without this the error
- * state was set to "" and nothing rendered. A network failure surfaces from
+ * so it gets a translated sentence naming the status. A network failure surfaces from
  * fetch as a TypeError and gets its own plain sentence.
  */
 export function grabErrorText(err: unknown, t: TFunction): string {
   if (err instanceof ApiError) {
-    return err.message.trim() || t('search.grabFailedStatus', { status: err.status })
+    // "HTTP 503" is ApiError's own stand-in for a server that said nothing.
+    const said = err.message.trim()
+    return said && said !== `HTTP ${err.status}` ? said : t('search.grabFailedStatus', { status: err.status })
   }
   if (err instanceof TypeError) return t('search.grabFailedNetwork')
   if (err instanceof Error && err.message.trim()) return err.message

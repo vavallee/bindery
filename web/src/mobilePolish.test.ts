@@ -58,7 +58,19 @@ describe('settings rows with a text field and a button fit a 320px screen', () =
   it.each(['pages/settings/GeneralTab.tsx', 'pages/settings/ApiKeysTab.tsx', 'pages/settings/CalibreTab.tsx'])('%s', file => {
     const s = src(file)
     expect(s).not.toMatch(/<(input|select)\b[^>]*className="flex-1 (?![^"]*min-w-0)/)
-    expect(s).toContain('className="grow basis-48 min-w-0 ')
+    // Text fields are CommitInput or CommitTextarea (#4074): their wrapper
+    // owns the shrink behaviour. Either the default is used or the call site
+    // gives a wrapper that still has min-w-0.
+    for (const m of s.matchAll(/<Commit(?:Input|Textarea)\b[\s\S]*?\/>/g)) {
+      const wrapper = m[0].match(/wrapperClassName="([^"]*)"/)
+      if (wrapper) expect(wrapper[1]).toMatch(/(^|\s)(min-w-0|w-full)(\s|$)/)
+    }
+    expect(s).toMatch(/<Commit(Input|Textarea)\b|className="grow basis-48 min-w-0 /)
+  })
+
+  it('the Commit field wrapper still lets a field shrink and wrap under its status line', () => {
+    const c = src('pages/settings/CommitField.tsx')
+    expect(c.match(/wrapperClassName = 'grow basis-48 min-w-0'/g)).toHaveLength(2)
   })
 })
 

@@ -6,7 +6,7 @@ replicaCount: 1
 
 image:
   repository: ghcr.io/vavallee/bindery
-  tag: "1.53.3"
+  tag: "1.54.1"
   pullPolicy: IfNotPresent
 
 service:

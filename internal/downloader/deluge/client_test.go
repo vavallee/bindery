@@ -28,6 +28,8 @@ type delugeServer struct {
 	// core.get_torrent_status with keys=["files"]. Tests that don't care
 	// about Files() can leave this nil.
 	files map[string][]map[string]any
+	// filePriorities maps torrent hash to the file_priorities status key.
+	filePriorities map[string][]int
 
 	// optional overrides
 	loginErr     bool
@@ -322,7 +324,7 @@ func (s *delugeServer) handler() http.HandlerFunc {
 				writeErr("torrent not found")
 				return
 			}
-			write(map[string]any{"files": files})
+			write(map[string]any{"files": files, "file_priorities": s.filePriorities[hash]})
 
 		case "core.remove_torrent":
 			var hash string
@@ -689,6 +691,7 @@ func TestClient_Files_ReturnsRelativeNames(t *testing.T) {
 		{"index": 1, "offset": 1024, "path": "MyBook/disc02.m4b", "size": 2048},
 		{"index": 2, "offset": 3072, "path": "MyBook/cover.jpg", "size": 128},
 	}
+	ds.filePriorities = map[string][]int{hash: {4, 0}}
 
 	files, err := c.Files(context.Background(), hash)
 	if err != nil {
@@ -702,6 +705,9 @@ func TestClient_Files_ReturnsRelativeNames(t *testing.T) {
 	}
 	if files[2].Name != "MyBook/cover.jpg" {
 		t.Errorf("file 2 mismatch: %+v", files[2])
+	}
+	if files[0].Skipped || !files[1].Skipped || files[2].Skipped {
+		t.Errorf("skipped flags: %+v", files)
 	}
 }
 
