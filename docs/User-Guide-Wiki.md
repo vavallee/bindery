@@ -187,6 +187,11 @@ unless you ask it to. Both the author edit dialog and the Authors page bulk
 **Monitor** / **Unmonitor** offer an "apply to existing books" box, unticked by
 default; tick it to bring every book of those authors into line in one action.
 
+Admins can use **Upload EPUB** on a Wanted row to choose or drop a single EPUB
+(up to 32 MiB). Bindery imports it into the ebook library for that title,
+including when downloaded ebooks normally use External import mode. A book
+with an ebook already in the library keeps its existing file.
+
 Two related labels:
 
 - **In library** = Bindery can see at least one file for the book on disk. That is

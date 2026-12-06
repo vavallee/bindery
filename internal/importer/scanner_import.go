@@ -25,6 +25,20 @@ func (s *Scanner) ImportFromPath(ctx context.Context, dl *models.Download, path,
 	s.tryImportInternal(withManualImport(ctx), dl, path, "", "", formatHint, nil, nil)
 }
 
+type uploadedEPUBKey struct{}
+
+// ImportUploadedEPUB places a user's staged EPUB directly into the library.
+// It returns false when another import has already filled the ebook slot.
+func (s *Scanner) ImportUploadedEPUB(ctx context.Context, dl *models.Download, path string) bool {
+	defer s.lockManualBook(dl)()
+	if s.isBookAlreadyImported(ctx, dl, models.MediaTypeEbook) {
+		return false
+	}
+	ctx = context.WithValue(withManualImport(ctx), uploadedEPUBKey{}, true)
+	s.tryImportInternal(ctx, dl, path, "", "", models.MediaTypeEbook, nil, nil)
+	return true
+}
+
 // ImportFilesFromPath imports several files already on disk as ONE unit: the
 // manual import of an audiobook's loose tracks, picked as separate rows from
 // a folder scan (#2935). It runs the same explicit file list path a torrent
@@ -88,6 +102,11 @@ func (s *Scanner) tryImportInternal(ctx context.Context, dl *models.Download, do
 	// both formats share import.mode and this is the same single read as
 	// before.
 	configuredMode := effectiveConfiguredMode(s.downloadImportMode(ctx, downloadPath, formatHint, explicitFiles), cleanupClientType)
+	// Browser uploads are staged temporarily and explicitly target this book.
+	// Copy directly so external handoff and cross-device hardlink modes do not apply.
+	if ctx.Value(uploadedEPUBKey{}) != nil {
+		configuredMode = "copy"
+	}
 
 	// A part of an audiobook must not be placed, handed off or marked imported
 	// (#4361). Retryable: the pollers wait for the rest (retryWorthwhile). A
@@ -1386,6 +1405,9 @@ func (s *Scanner) tryImportInternal(ctx context.Context, dl *models.Download, do
 		// lands here, so the download still ends up with exactly one
 		// bookImported row naming every format.
 		importData := importHistoryProvenance(dl, ebookImportHistoryData(importedDestPaths))
+		if ctx.Value(uploadedEPUBKey{}) != nil {
+			importData["importMethod"] = "browser-upload"
+		}
 		var replaced []string
 		if upgrade != nil {
 			replaced = s.removeReplaced(ctx, book, upgrade, importedDestPaths, upgradeVerifiedFormats)
