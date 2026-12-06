@@ -365,7 +365,7 @@ func (s *Scanner) checkTransmissionDownloads(ctx context.Context, client *models
 			// Bug #7: retry a previously failed import.
 			downloadPath := s.remapDownloadClientPath(client, torrent.DownloadDir)
 			bookFiles := s.transmissionFilesFor(ctx, trans, client, torrent)
-			if !importSourcePresent(downloadPath, bookFiles) {
+			if !s.retryWorthwhile(ctx, &dl, downloadPath, bookFiles) {
 				s.skipImportRetry(ctx, &dl, downloadPath)
 				continue
 			}
@@ -768,7 +768,7 @@ func (s *Scanner) checkQbittorrentDownloads(ctx context.Context, client *models.
 			}
 			downloadPath := s.remapDownloadClientPath(client, rawPath)
 			bookFiles := s.qbittorrentFilesFor(ctx, qb, client, torrent)
-			if !importSourcePresent(downloadPath, bookFiles) {
+			if !s.retryWorthwhile(ctx, &dl, downloadPath, bookFiles) {
 				s.skipImportRetry(ctx, &dl, downloadPath)
 				continue
 			}
@@ -854,7 +854,7 @@ func (s *Scanner) checkDelugeDownloads(ctx context.Context, client *models.Downl
 			s.tryImportDeluge(ctx, &dl, downloadPath, bookFiles)
 		case isComplete && dl.Status == models.StateImportFailed && dl.ImportRetryCount < importRetryLimit:
 			downloadPath, bookFiles := s.delugeImportSources(ctx, dlc, client, t)
-			if !importSourcePresent(downloadPath, bookFiles) {
+			if !s.retryWorthwhile(ctx, &dl, downloadPath, bookFiles) {
 				s.skipImportRetry(ctx, &dl, downloadPath)
 				continue
 			}
@@ -915,7 +915,7 @@ func (s *Scanner) delugeFilesFor(ctx context.Context, dlc *deluge.Client, client
 	}
 	conv := make([]torrentFile, 0, len(files))
 	for _, f := range files {
-		conv = append(conv, torrentFile{Name: f.Name, Size: f.Size})
+		conv = append(conv, torrentFile{Name: f.Name, Size: f.Size, Skipped: f.Skipped})
 	}
 	return s.resolveTorrentFiles(client, savePath, conv)
 }
@@ -993,7 +993,7 @@ func (s *Scanner) checkRtorrentDownloads(ctx context.Context, client *models.Dow
 			s.tryImportRtorrent(ctx, &dl, downloadPath, bookFiles)
 		case t.Complete && dl.Status == models.StateImportFailed && dl.ImportRetryCount < importRetryLimit:
 			downloadPath, bookFiles := s.rtorrentImportSources(ctx, rt, client, t)
-			if !importSourcePresent(downloadPath, bookFiles) {
+			if !s.retryWorthwhile(ctx, &dl, downloadPath, bookFiles) {
 				s.skipImportRetry(ctx, &dl, downloadPath)
 				continue
 			}
@@ -1060,7 +1060,7 @@ func (s *Scanner) rtorrentFilesFor(ctx context.Context, rt *rtorrent.Client, cli
 	}
 	conv := make([]torrentFile, 0, len(files))
 	for _, f := range files {
-		conv = append(conv, torrentFile{Name: f.Name, Size: f.Size})
+		conv = append(conv, torrentFile{Name: f.Name, Size: f.Size, Skipped: f.Skipped})
 	}
 	return s.resolveTorrentFiles(client, directory, conv)
 }
@@ -1342,40 +1342,6 @@ func (s *Scanner) qbittorrentRemoveOnImportCleanup(ctx context.Context, qb *qbit
 	}
 }
 
-// torrentFile is the minimal shape resolveTorrentFiles consumes; it matches
-// transmission.File / qbittorrent.File / deluge.File / rtorrent.File without taking a
-// dependency on any of them. Each downloader's File type is converted to
-// []torrentFile at the call site.
-type torrentFile struct {
-	Name string
-	Size int64
-}
-
-// resolveTorrentFiles maps a downloader's per-torrent file list onto absolute
-// Bindery-side book-file paths. For each file:
-//
-//  1. Join the client's save path with the file's relative name, producing
-//     the path the download client sees on its filesystem.
-//  2. Apply the download-client's PathRemap (and the global scanner remapper
-//     when no client-level rule matches) so Bindery sees the file at its
-//     local mount point. This is the same helper checkXxxDownloads already
-//     uses for the per-torrent downloadPath, so a single shared rule covers
-//     both the parent dir and the files inside it.
-//  3. Filter to book files via IsBookFile to match what the legacy
-//     filepath.Walk path produced.
-//
-// Files with empty or path-traversing names ("..", absolute paths) are
-// rejected and logged at WARN; they shouldn't reach here from a sane client
-// response and treating them as legitimate could resolve outside the
-// download root.
-//
-// The Bindery-side absolute path is returned with filepath.Clean applied so
-// downstream code (cleanupMovedSources, alreadyImportedPath) compares clean
-// forms consistently.
-func (s *Scanner) resolveTorrentFiles(client *models.DownloadClient, clientSavePath string, files []torrentFile) []string {
-	return s.resolveTorrentFilesWithContentFallback(client, clientSavePath, "", files)
-}
-
 // resolveTorrentFilesWithContentFallback is resolveTorrentFiles with a second
 // join base, for clients that speak the qBittorrent API but do not shape the
 // files list the way qBittorrent does (#2878).
@@ -1418,6 +1384,7 @@ func (s *Scanner) resolveTorrentFilesWithContentFallback(client *models.Download
 		return contentDir, contentRoot
 	}
 	out := make([]string, 0, len(files))
+	var skipped []string
 	for _, f := range files {
 		name := strings.TrimSpace(f.Name)
 		if name == "" {
@@ -1438,7 +1405,7 @@ func (s *Scanner) resolveTorrentFilesWithContentFallback(client *models.Download
 			continue
 		}
 		binderyPath := filepath.Clean(s.remapClientJoin(client, clientSavePath, name))
-		if !IsBookFile(binderyPath) {
+		if !IsBookFile(binderyPath) && !models.IsAudioPath(binderyPath) {
 			continue
 		}
 		if clientContentPath != "" && !pathOnHost(binderyPath) {
@@ -1451,9 +1418,17 @@ func (s *Scanner) resolveTorrentFilesWithContentFallback(client *models.Download
 				}
 			}
 		}
+		// .aac is audio but not a book file: listed only while missing, so
+		// incompleteDownloadReason sees it.
+		if !IsBookFile(binderyPath) && pathOnHost(binderyPath) {
+			continue
+		}
+		if f.Skipped {
+			skipped = append(skipped, binderyPath)
+		}
 		out = append(out, binderyPath)
 	}
-	return out
+	return dropDeselected(out, skipped, files)
 }
 
 // contentDirForFallback returns the client-side content directory (cleaned)
@@ -1802,7 +1777,7 @@ func (s *Scanner) transmissionFilesFor(ctx context.Context, trans *transmission.
 	}
 	conv := make([]torrentFile, 0, len(files))
 	for _, f := range files {
-		conv = append(conv, torrentFile{Name: f.Name, Size: f.Size})
+		conv = append(conv, torrentFile{Name: f.Name, Size: f.Size, Skipped: f.Skipped})
 	}
 	return s.resolveTorrentFiles(client, torrent.DownloadDir, conv)
 }
@@ -1836,7 +1811,7 @@ func (s *Scanner) qbittorrentFilesFor(ctx context.Context, qb *qbittorrent.Clien
 	}
 	conv := make([]torrentFile, 0, len(files))
 	for _, f := range files {
-		conv = append(conv, torrentFile{Name: f.Name, Size: f.Size})
+		conv = append(conv, torrentFile{Name: f.Name, Size: f.Size, Skipped: f.Skipped})
 	}
 	return s.resolveTorrentFilesWithContentFallback(client, torrent.SavePath, torrent.ContentPath, conv)
 }

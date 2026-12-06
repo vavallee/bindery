@@ -61,7 +61,7 @@ Per-file placement flattens: every file keeps its own name and lands directly in
 
 Bindery checks for that before it creates anything. When two files would collide, the import is blocked with a message naming both source paths and the destination they share, and nothing is written: no destination folder, no partially placed tracks. Both files stay in the download folder untouched.
 
-To import such a download, either rename one of the files at the source and retry, or use **Queue → Manual import** to place the files by hand.
+To import such a download, either rename one of the files at the source and retry, or use **Import → From a folder** to place the files by hand.
 
 ## Audiobook folders that contain other books
 
@@ -80,7 +80,7 @@ Folders are compared as written in the database, after cleaning `.` and `..` and
 
 | Variable | Purpose |
 |---|---|
-| `BINDERY_DOWNLOAD_DIR` | Where completed downloads land. Default `/downloads`. |
+| `BINDERY_DOWNLOAD_DIR` | Where completed downloads land. Default `/downloads` (none on Windows). |
 | `BINDERY_AUDIOBOOK_DOWNLOAD_DIR` | Optional separate folder for audiobook downloads. Falls back to `BINDERY_DOWNLOAD_DIR`. |
 | `BINDERY_DOWNLOAD_PATH_REMAP` | Comma separated `from:to` pairs mapping the paths your download client reports onto the paths Bindery sees. Needed when the two containers mount the same storage at different paths. |
 | `BINDERY_LIBRARY_DIR` | Ebook library destination. |

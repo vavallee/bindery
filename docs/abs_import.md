@@ -51,11 +51,13 @@ Persistence:
 
 - [../internal/db/abs_imports.go](../internal/db/abs_imports.go): run, provenance, run-entity, and review repositories
 - [../internal/db/abs_metadata_conflicts.go](../internal/db/abs_metadata_conflicts.go): conflict persistence
+- [../internal/db/abs_series_match.go](../internal/db/abs_series_match.go): recorded series match outcomes
 - [../internal/db/migrations/029_abs_imports.sql](../internal/db/migrations/029_abs_imports.sql)
 - [../internal/db/migrations/030_abs_metadata_conflicts.sql](../internal/db/migrations/030_abs_metadata_conflicts.sql)
 - [../internal/db/migrations/031_abs_import_run_tracking.sql](../internal/db/migrations/031_abs_import_run_tracking.sql)
 - [../internal/db/migrations/032_abs_review_queue.sql](../internal/db/migrations/032_abs_review_queue.sql)
 - [../internal/db/migrations/033_abs_review_resolution.sql](../internal/db/migrations/033_abs_review_resolution.sql)
+- [../internal/db/migrations/111_abs_series_match_state.sql](../internal/db/migrations/111_abs_series_match_state.sql)
 
 Frontend:
 
@@ -242,6 +244,7 @@ Run and provenance persistence adds these tables:
 - `abs_provenance`: ABS-to-Bindery entity linkage
 - `abs_review_queue`: deferred/manual review work
 - `abs_metadata_conflicts`: source-choice conflicts between ABS and upstream metadata
+- `abs_series_match_state`: the recorded Hardcover series match outcome per item
 
 This gives the importer idempotent reruns, traceability, and rollback planning without overloading the generic settings store with run state.
 
@@ -269,6 +272,7 @@ Review and conflict handling:
 - `POST /api/v1/abs/review/{id}/resolve-author`
 - `POST /api/v1/abs/review/{id}/resolve-book`
 - `POST /api/v1/abs/review/{id}/dismiss`
+- `POST /api/v1/abs/review/dismiss-run/{runID}`: dismiss every review item queued by one run
 - `GET /api/v1/abs/conflicts`
 - `POST /api/v1/abs/conflicts/{id}/resolve`
 

@@ -46,6 +46,11 @@ library scan reads the file's own language instead. A field with a pending
 Audiobookshelf conflict is skipped as well. See
 [Refresh metadata](User-Guide-Wiki.md).
 
+**Covers** are set separately. **Upload cover** (or **Change cover**) under the
+cover on the book page takes a JPEG, PNG, WebP or GIF of up to 10 MB, as does
+`POST /api/v1/book/{id}/cover` with the image as the body. A refresh only fills
+an empty cover, so yours stays.
+
 ## Unlocking
 
 **Unlock all fields** in the edit dialog hands every field back to the

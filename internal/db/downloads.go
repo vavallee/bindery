@@ -521,12 +521,16 @@ func (r *DownloadRepo) claimForRegrab(ctx context.Context, d *models.Download, q
 // the field on the way through UpdateStatus, and the external hand-off settles
 // in StateImportExternal instead, where the row lives in the queue permanently
 // and would display the stale error next to an import that demonstrably worked.
+//
+// An incomplete download keeps a short marker (#4361). Without it the scanner
+// cannot tell that an empty file list from the client must not be imported.
 func (r *DownloadRepo) ResetImportRetry(ctx context.Context, id int64) (accepted bool, found bool, err error) {
 	// dead_at is cleared with the rest: a re-armed row is no longer dead, and
 	// leaving the stamp would have it describe an attempt that is being
 	// retried (#2710).
 	result, err := r.db.ExecContext(ctx,
-		"UPDATE downloads SET import_retry_count=0, error_message='', dead_at=NULL, status=? WHERE id=? AND status IN (?, ?)",
+		"UPDATE downloads SET import_retry_count=0, error_message=CASE WHEN instr(error_message, ?)=1 THEN ? ELSE '' END, dead_at=NULL, status=? WHERE id=? AND status IN (?, ?)",
+		models.IncompleteDownloadPrefix, models.IncompleteDownloadPrefix+"checking again for the missing files",
 		models.StateImportFailed, id, models.StateImportFailed, models.StateImportBlocked)
 	if err != nil {
 		return false, false, fmt.Errorf("reset import retry: %w", err)

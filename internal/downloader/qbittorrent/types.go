@@ -77,14 +77,17 @@ func (c *Category) UnmarshalJSON(data []byte) error {
 type File struct {
 	Name string
 	Size int64
+	// Skipped is set when the client was told not to download this file.
+	Skipped bool
 }
 
 // rpcFile mirrors the qBittorrent v2 API shape for a torrent file entry.
-// Only name + size are needed by the importer; progress, priority, and the
-// rest are intentionally discarded.
+// The importer needs name, size and priority (0 means "do not download", and
+// a client that omits it is read as wanting the file).
 type rpcFile struct {
-	Name string `json:"name"`
-	Size int64  `json:"size"`
+	Name     string `json:"name"`
+	Size     int64  `json:"size"`
+	Priority *int   `json:"priority"`
 }
 
 func categoryPathString(raw json.RawMessage) string {

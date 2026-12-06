@@ -21,7 +21,7 @@ internal/webui/      go:embed wrapper for web/dist
 web/                 React 19 + TS + Tailwind, Vite, vitest
 charts/bindery/      Helm chart (image tag auto-bumped by CI)
 docs/                deployment, ABS import, hardcover, calibre, roadmap
-tests/{smoke,predeploy,abscontract}/
+tests/{smoke,predeploy,abscontract,upgrade}/
                      out-of-process suites, each run by its own make target
 tests/{integration,security}/
                      in-process suites, part of `make test`
@@ -84,7 +84,7 @@ Test patterns (`db.OpenMemory`, `httptest`, `vitest` + `@testing-library/react`)
 - **Helm `values.yaml`** image tag is set by CI at each `v*` release with `[skip ci]`. Don't hand-edit it.
 - **Secrets in source are blocked** by gitleaks + GitHub Push Protection. Use the SQLite-backed settings store (configured at runtime) for any credential — see `internal/auth` and `internal/config`.
 - **New dependencies need a licence check first.** Bindery is MIT and statically links everything, so a GPL/AGPL/SSPL/BUSL module makes the shipped binary undistributable under our own licence. Read the actual `LICENSE` in the module cache, not the ecosystem's reputation — both Go FuzzyWuzzy ports are GPL-3.0, and one shipped in MIT binaries for months (#1988). Don't copy dependency choices from the *arr projects; they are GPL-3.0 and the same choice is safe for them.
-- **The frontend talks to the backend over `/api/v1` only** (plus the `*arr-compatible `/api/queue` and `/opds/`). Auth rules per route live in `internal/api/auth.go`.
+- **The frontend talks to the backend over `/api/v1` only** (plus the `*arr-compatible `/api/queue` and `/opds/`). Auth rules live in `internal/auth/` (`middleware.go`, `requester.go`) and the route registrations in `cmd/bindery/`.
 
 ## Working on a feature — lifecycle
 

@@ -1,12 +1,12 @@
 # Reverse-Proxy SSO Authentication
 
-Bindery supports a `proxy` auth mode, added in v0.23.0, that delegates identity to an upstream reverse proxy — Authelia, Authentik, Keycloak, Google, GitHub, or any system that sets a trusted identity header.
+Bindery supports a `proxy` auth mode, added in v1.0.0, that delegates identity to an upstream reverse proxy — Authelia, Authentik, Keycloak, Google, GitHub, or any system that sets a trusted identity header.
 
 > **Security warning:** Proxy mode is only safe if your Bindery instance is not directly reachable from untrusted networks. Any client that can reach Bindery and forge `X-Forwarded-User` without going through your proxy can authenticate as any user. Use firewall rules or network policy to enforce this. The proxy itself must also remove or overwrite the identity header on every route to Bindery, or a visitor can forge it through the proxy; see [Your proxy must own the identity header](#your-proxy-must-own-the-identity-header).
 
 ## How it works
 
-When `mode=proxy`, Bindery reads an identity header (default `X-Forwarded-User`) on every request. If the request arrives from a trusted proxy IP and the header is present, Bindery resolves or auto-provisions a user by that username and issues a session.
+When `mode=proxy`, Bindery reads an identity header (default `X-Forwarded-User`) on every request. If the request arrives from a trusted proxy IP and the header is present, Bindery resolves or auto-provisions a user by that username and serves the request as that user. No session cookie is issued.
 
 "From a trusted proxy IP" means the address of the TCP connection itself, the proxy that connected to Bindery. It is never the visitor address in `X-Forwarded-For`. A proxy that appends `X-Forwarded-For` (Cloudflare Tunnel, Traefik, nginx, Caddy, almost all of them) is recognised by its own address, and `X-Forwarded-For` from a host that is not in `BINDERY_TRUSTED_PROXY` is stripped, so a host that is not your proxy cannot claim to be one by forging it. Bindery 1.40.2 and earlier checked the forwarded visitor address instead and rejected every proxied login ([#3096](https://github.com/vavallee/bindery/issues/3096)).
 
@@ -199,7 +199,7 @@ Remove or unset `BINDERY_TRUSTED_PROXY`. Restart Bindery. Users keep their accou
 | Bindery refuses to start: `proxy auth mode is active but BINDERY_TRUSTED_PROXY is empty` | `BINDERY_TRUSTED_PROXY` is empty | Set `BINDERY_TRUSTED_PROXY` to your proxy's IP or CIDR. Proxy mode will not start without it — this is intentional to prevent auth bypass. |
 | Every request returns `401 Unauthorized` | Source IP not in `BINDERY_TRUSTED_PROXY` | Check the startup log for `proxy auth mode: trusted proxies` and read its `cidrs` field. The request source IP must match. In Docker, use the bridge network CIDR, not the container IP. |
 | Log shows `proxy auth: identity header from untrusted source, rejecting` | The connecting address is not in `BINDERY_TRUSTED_PROXY` | The line carries `peer` (the address that connected to Bindery, the one the decision is made on) and `client` (the visitor resolved from `X-Forwarded-For`). Add `peer` to `BINDERY_TRUSTED_PROXY`, never `client`. With Cloudflare Tunnel that is the `cloudflared` container, for example the Docker bridge `172.17.0.0/16`. On 1.40.2 and earlier `peer` held the visitor address and every proxied request was rejected; upgrade rather than widening the CIDR (#3096). |
-| Every request returns `401 Unauthorized` | Header name mismatch | Authelia uses `Remote-User`; Authentik uses `X-Authentik-Username`. Set `BINDERY_PROXY_AUTH_HEADER` to match your proxy's output. Inspect request headers at the Bindery container with `BINDERY_LOG_LEVEL=debug`. |
+| Every request returns `401 Unauthorized` | Header name mismatch | Authelia uses `Remote-User`; Authentik uses `X-Authentik-Username`. Set `BINDERY_PROXY_AUTH_HEADER` to match your proxy's output. Bindery does not log request headers, so check what the proxy sends in its own configuration or logs. |
 | Login page still shows password form | Auth mode not set to `proxy` | `GET /api/v1/auth/status` — confirm `"mode": "proxy"`. If not, set it with `PUT /api/v1/auth/mode`; the Settings dropdown does not offer proxy mode. |
 | New user created on every IdP username change | Mutable identifier in header | Switch to a stable IdP identifier (see "Header choice" above). There is no merge: reassign the orphan's data to the new account when deleting it from the **Users** page. |
 | `X-Forwarded-User: admin` accepted from an untrusted LAN host | `BINDERY_TRUSTED_PROXY` too broad (e.g. `0.0.0.0/0`) | Tighten the CIDR to only your proxy's IP or pod subnet. Verify with `kubectl logs` or `docker logs` that the trusted CIDR list is correct. |

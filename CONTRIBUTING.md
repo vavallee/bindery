@@ -6,8 +6,8 @@ For quick questions about dev setup, build failures, or whether an idea fits sco
 
 ## Prerequisites
 
-- Go 1.25+
-- Node.js 22+
+- Go 1.26+
+- Node.js 22.22.2+ (CI uses 26)
 - Docker (for container build verification)
 
 ## Build
@@ -36,9 +36,9 @@ bindery/
 │   ├── auth/              # Argon2id passwords, HMAC sessions
 │   ├── db/                # SQLite repository layer + migrations
 │   ├── models/            # Domain types
-│   ├── metadata/          # OpenLibrary, Google Books, Hardcover, Audnex
+│   ├── metadata/          # Metadata providers and aggregator
 │   ├── indexer/           # Newznab/Torznab client + multi-indexer searcher
-│   ├── downloader/        # SABnzbd + qBittorrent clients
+│   ├── downloader/        # Usenet, torrent and slskd clients
 │   ├── importer/          # Filename parser, renamer, scanner
 │   ├── notifier/          # Webhook dispatcher
 │   ├── scheduler/         # Background job runner (cron)
@@ -46,13 +46,13 @@ bindery/
 │   └── config/            # Environment-based configuration
 ├── web/                   # React frontend (Vite)
 ├── charts/bindery/        # Helm chart
-├── docs/                  # Deployment, roadmap, ABS import guide
+├── docs/                  # User, deployment and API docs
 └── .github/workflows/     # CI/CD
 ```
 
 ## Quality & security checks
 
-Every push to `main` / `development` and every pull request runs through the full check matrix in [`.github/workflows/ci.yml`](.github/workflows/ci.yml). A release tag (`v*`) cannot be cut unless all of the below pass.
+Every push to `main` / `development` and every pull request runs through the full check matrix in [`.github/workflows/ci.yml`](.github/workflows/ci.yml). What a release tag (`v*`) waits for is narrower, see [Release gating](#release-gating).
 
 ### Backend (Go)
 
@@ -62,14 +62,14 @@ Every push to `main` / `development` and every pull request runs through the ful
 | Static analysis / lint | `golangci-lint v2.11.4` (`--timeout=5m`) | Full repo. Enabled linters (see `.golangci.yml`): `govet`, `staticcheck`, `errcheck`, `unused`, `ineffassign`, `revive`, `gosec`, `errorlint`, `noctx`, `misspell`, plus the resource-leak detectors `bodyclose`, `sqlclosecheck`, `rowserrcheck` |
 | Vet | `go vet` (via `golangci-lint`) | Full repo |
 | Vulnerability scan | `govulncheck ./...` | Resolves every imported symbol against the Go vulnerability database; fails on known CVEs in the transitive module graph |
-| Unit / integration tests | `go test ./cmd/... ./internal/...` | All packages; test DBs use in-memory SQLite (`db.OpenMemory`) so no disk state leaks between runs |
+| Unit / integration tests | `go test ./cmd/... ./internal/... ./tools/... ./tests/integration/... ./tests/security/...` | All packages; test DBs use in-memory SQLite (`db.OpenMemory`) so no disk state leaks between runs |
 
 ### Frontend (React + TypeScript)
 
 | Check | Tool | Scope |
 |-------|------|-------|
 | Type-check | `tsc --noEmit` (`npm run typecheck`) | Strict mode; full `web/src/**` |
-| Lint | ESLint 9 flat config (`npm run lint`) | `@eslint/js` + `typescript-eslint` + `eslint-plugin-react-hooks` + `eslint-plugin-react-refresh` |
+| Lint | ESLint 10 flat config (`npm run lint`) | `@eslint/js` + `typescript-eslint` + `eslint-plugin-react-hooks` + `eslint-plugin-react-refresh` |
 | Build | `tsc -b && vite build` (`npm run build`) | Emits the embedded SPA. Build failures (import errors, TS errors, missing assets) block the pipeline |
 | Unit tests | `vitest run --passWithNoTests` | Runs when tests exist (`@testing-library/react` + `jsdom` configured) |
 
@@ -79,7 +79,7 @@ Every push to `main` / `development` and every pull request runs through the ful
 |-------|------|-------|
 | Image build | `docker/build-push-action@v6` with `linux/amd64` + `linux/arm64` | Multi-stage build using distroless `nonroot` base — no shell, no package manager, no root user |
 | Base image pinning | Dockerfile pins distroless digest | Protects against upstream tag-mutation |
-| Provenance / attestations | GitHub Actions OIDC + `packages: write` + `security-events: write` permissions | Published container has attached SLSA provenance |
+| Provenance / attestations | GitHub Actions OIDC (`id-token: write`) + `attestations: write` permissions | Published container has attached SLSA provenance |
 | Helm chart | `charts/bindery/` linted (`helm lint --strict`) and image tag auto-bumped per release tag | On a `v*` tag, `deploy-prod` writes the release version (a tag such as `1.51.0`, not a digest) to `image.tag` in `values.yaml` and `appVersion` in `Chart.yaml` on `main` via a CI commit (`[skip ci]`). Merges to `main` do not change it |
 | Dependency pinning | `go.sum` (Go), `package-lock.json` (npm), `charts/bindery/Chart.yaml` (Helm) | All committed; `npm ci` refuses to install if the lockfile drifts |
 
@@ -103,7 +103,7 @@ Bindery is deliberately **credential-free in source**. The CI pipeline enforces 
 - **Secret scanning** — GitHub's native Push Protection + Secret Scanning is enabled on `vavallee/bindery`. Commits containing a detected token (AWS keys, Google API keys, GitHub PATs, etc.) are blocked at push time.
 - **No runtime secret required to ship** — the image runs without any env var. `BINDERY_API_KEY` is a one-time seed; the real key is generated on first boot and stored in SQLite. The session-signing HMAC secret is likewise generated at bootstrap and never travels via env.
 - **Passwords** — hashed with argon2id (OWASP 2024 parameters). Nothing reversible is stored.
-- **Session cookies** — `HttpOnly` + `SameSite=Lax`, signed HMAC-SHA256. Not JWT, not server-side sessions — self-contained and invalidated by rotating the signing secret.
+- **Session cookies** — `HttpOnly` + `SameSite=Lax`, signed HMAC-SHA256. Not JWT; the cookie is self-contained. Logout records a server side revocation, and rotating the signing secret invalidates every session.
 - **Per-IP login rate limit** — 5 failures / 15 minutes → `429`. Blocks credential-stuffing on publicly exposed deployments.
 - **Downstream integrations (SABnzbd, qBittorrent, indexer API keys, Google Books, Hardcover)** — stored only in the SQLite DB after you enter them in the UI, never committed, never logged in plain text. `GET /setting` filters `auth.*` keys so they cannot be exfiltrated via the generic settings API.
 
@@ -134,12 +134,14 @@ That is equivalent to the commands below; run them individually while iterating:
 ```bash
 # Go: format, vet, lint, vuln scan, test
 gofmt -l . | tee /dev/stderr | (! read)        # fails if any file is unformatted
+make filesize-check
 go vet ./...
 go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.11.4
 golangci-lint run --timeout=5m
 # Pinned to the same revision CI installs; @latest can disagree with CI.
 go run golang.org/x/vuln/cmd/govulncheck@d1f380186385b4f64e00313f31743df8e4b89a77 ./...
-go test ./cmd/... ./internal/...
+go test ./cmd/... ./internal/... ./tools/... ./tests/integration/... ./tests/security/...
+make test-race   # make check runs this too
 
 # Frontend: lockfile-strict install, lint, typecheck, build, tests
 cd web
@@ -163,8 +165,8 @@ Bindery runs a deliberately heavy security suite (CodeQL, Semgrep, gosec, Grype,
 Checkov, Hadolint, gitleaks, ZAP DAST, SBOM, Scorecard). **Most of those are
 advisory** — they surface findings in the Security tab but do not block merge,
 and some go red for reasons unrelated to your change (e.g. *Container Scan*
-flagging a CVE in the base image). Only **lint**, **validate (Go)**, and
-**Security Summary** are required to merge. If a non-required scan is red,
+flagging a CVE in the base image). Only **lint**, **validate (Go)**,
+**Security Summary** and **codecov/patch** are required to merge. If a non-required scan is red,
 mention it in the PR and a maintainer will tell you whether it's pre-existing.
 
 New/changed lines should be ≥70% covered (enforced on the patch via Codecov);
@@ -206,6 +208,7 @@ rather than declared up front. Implement only what your source supports:
 |-----------|-----------|
 | `metadata.SeriesCatalogProvider` | Series search and ordered series catalogues |
 | `metadata.CoverProvider` | Cover art lookup |
+| `metadata.EditionsBatchProvider` | Editions of many works in fewer requests |
 | `metadata.CacheScopedProvider` | Bind live credentials/options to a provider cache request |
 
 Register the provider in `cmd/bindery/main.go`, at the
@@ -244,10 +247,8 @@ because they do not:
 
 - `internal/downloader/pathcheck.go` carries path visibility. Only qBittorrent,
   NZBGet and rTorrent implement it; the rest fall through.
-- `internal/downloader/health.go` carries health probing. qBittorrent only, and
-  every other type stores a fabricated OK. That is
-  [#2029](https://github.com/vavallee/bindery/issues/2029), so check whether it
-  has been generalised before adding a case.
+- `internal/downloader/health.go` carries health probing. It runs for every
+  client, but a type with no path visibility check reports unknown, not OK.
 
 Grep for `qbittorrent` to see the fullest set of sites, since it is the one
 client wired into all of them.
@@ -262,8 +263,8 @@ Check whether your target speaks one of those first.
 
 Outbound HTTP must go through the SSRF guard. Use
 `httpsec.ValidateOutboundURL` with the policy that matches your source:
-`PolicyLANLoopback` for admin configured infrastructure, `PolicyStrict` for
-anything derived from data you did not type in yourself. See
+`PolicyService` for service URLs an admin types into settings, `PolicyStrict`
+for anything derived from data you did not type in yourself. See
 `internal/httpsec/ssrf.go` for what each policy allows and why.
 
 ## Changelog — add a fragment, don't edit CHANGELOG.md

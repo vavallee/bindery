@@ -25,17 +25,22 @@ type TorrentStatus struct {
 type File struct {
 	Name string
 	Size int64
+	// Skipped is set when the client was told not to download this file.
+	Skipped bool
 }
 
 // rpcFile mirrors the Deluge core.get_torrent_status "files" entry shape:
-// {index, offset, path, size}. Only path + size are kept.
+// {index, offset, path, size}.
 type rpcFile struct {
-	Path string `json:"path"`
-	Size int64  `json:"size"`
+	Index *int   `json:"index"`
+	Path  string `json:"path"`
+	Size  int64  `json:"size"`
 }
 
 // torrentFilesStatus holds the keys we request from core.get_torrent_status
 // when only the file list is needed.
 type torrentFilesStatus struct {
 	Files []rpcFile `json:"files"`
+	// FilePriorities is indexed by file index; 0 means "do not download".
+	FilePriorities []int `json:"file_priorities"`
 }

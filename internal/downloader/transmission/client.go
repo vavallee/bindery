@@ -421,7 +421,7 @@ func SelectCategories(torrents []Torrent, categories []string) []Torrent {
 func (c *Client) Files(ctx context.Context, torrentID int64) ([]File, error) {
 	args := map[string]interface{}{
 		"ids":    []int64{torrentID},
-		"fields": []string{"id", "files"},
+		"fields": []string{"id", "files", "fileStats"},
 	}
 
 	req, err := c.buildRequest(ctx, "torrent-get", args)
@@ -446,12 +446,14 @@ func (c *Client) Files(ctx context.Context, torrentID int64) ([]File, error) {
 		// matched torrent (metadata still resolving) is the nil/empty return.
 		return nil, fmt.Errorf("torrent %d not found", torrentID)
 	}
-	out := make([]File, 0, len(resp.Arguments.Torrents[0].Files))
-	for _, f := range resp.Arguments.Torrents[0].Files {
+	torrent := resp.Arguments.Torrents[0]
+	out := make([]File, 0, len(torrent.Files))
+	for i, f := range torrent.Files {
 		if f.Name == "" {
 			continue
 		}
-		out = append(out, File{Name: f.Name, Size: f.Length})
+		skipped := i < len(torrent.FileStats) && torrent.FileStats[i].Wanted != nil && !*torrent.FileStats[i].Wanted
+		out = append(out, File{Name: f.Name, Size: f.Length, Skipped: skipped})
 	}
 	return out, nil
 }

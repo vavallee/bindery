@@ -226,7 +226,7 @@ primary provider left empty. Three sources, three sets of terms:
 The API Usage Guidelines ask an operator to identify their client, to obey
 rate limiting replies, and not to send concurrent or bursty traffic. Bindery
 sends its own User-Agent (`bindery/<version>`, with the project URL as the
-contact; the guidelines' "operator" is whoever runs the install), honours
+contact unless `BINDERY_CONTACT` sets another; the guidelines' "operator" is whoever runs the install), honours
 `Retry-After` on a 429 or 503 and then holds back (15 minutes when no
 `Retry-After` is given), holds back for 5 minutes after three requests in a
 row fail outright, so an outage doesn't cost every author a request timeout, and asks one author at a time on the staggered
@@ -298,9 +298,9 @@ Source: the RanobeDB API documentation, <https://ranobedb.org/api/docs/v0>
 ## Audible
 
 `internal/metadata/audible` calls an unpublished Amazon endpoint, and Amazon's
-Conditions of Use prohibit unauthorised automated access. This is unresolved and
-tracked in [#2015](https://github.com/vavallee/bindery/issues/2015). An operator
-who would rather not touch it can turn it off: add `audible` to
+Conditions of Use prohibit unauthorised automated access. That question is
+unresolved; [#2015](https://github.com/vavallee/bindery/issues/2015) added the
+switch for an operator who would rather not touch it: add `audible` to
 `metadata.enrichers_disabled` (Settings, Metadata, Audiobook sources). While it
 is off Bindery sends api.audible.com no request, and an author's catalogue just
 carries no Audible only audiobooks. The same list can switch off `audnex`, the
