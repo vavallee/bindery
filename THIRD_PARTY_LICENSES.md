@@ -74,7 +74,7 @@ does ship is the failure that matters.
 | [modernc.org/libc](https://gitlab.com/cznic/libc/-/blob/v1.80.1/LICENSE) | v1.80.1 | BSD-3-Clause | — |
 | [modernc.org/mathutil](https://gitlab.com/cznic/mathutil/-/blob/v1.7.1/LICENSE) | v1.7.1 | BSD-3-Clause | — |
 | [modernc.org/memory](https://gitlab.com/cznic/memory/-/blob/v1.12.1/LICENSE) | v1.12.1 | BSD-3-Clause | — |
-| [modernc.org/sqlite](https://gitlab.com/cznic/sqlite/-/blob/v1.62.0/LICENSE) | v1.62.0 | BSD-3-Clause | — |
+| [modernc.org/sqlite](https://gitlab.com/cznic/sqlite/-/blob/v1.63.0/LICENSE) | v1.63.0 | BSD-3-Clause | — |
 
 ### Notes on specific modules
 
@@ -1278,7 +1278,7 @@ ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
-### 17. BSD-3-Clause — modernc.org/sqlite@v1.62.0 (LICENSE)
+### 17. BSD-3-Clause — modernc.org/sqlite@v1.63.0 (LICENSE)
 
 ```
 Copyright (c) 2017 The Sqlite Authors. All rights reserved.
@@ -1834,7 +1834,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### 37. SQLite public domain dedication — modernc.org/sqlite@v1.62.0 (LICENSE-SQLITE)
+### 37. SQLite public domain dedication — modernc.org/sqlite@v1.63.0 (LICENSE-SQLITE)
 
 ```
 SQLite Is Public Domain
