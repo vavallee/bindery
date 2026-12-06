@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { resolveBookQuery } from '../../api/booklookup'
+import { api } from '../../api/client'
 import type { Book } from '../../api/client'
 import { btn, btnSize } from '../buttons'
 import { errorText } from '../../util/errorText'
@@ -8,6 +9,8 @@ import { errorText } from '../../util/errorText'
 interface Props {
   // Prefilled from what the scan read out of the file.
   initialQuery: string
+  // The file's ASIN. When set it fills the box instead of initialQuery.
+  asin?: string
   // Adds the chosen result somehow (add then import, or adopt). A thrown
   // error is shown inline.
   onChoose: (b: Book) => Promise<void>
@@ -22,12 +25,17 @@ interface Props {
 // It searches provider metadata (the same ISBN / ASIN / free-text dispatch the
 // Add Book modal uses) and hands the chosen result to onChoose.
 //
+// With an asin (#4200) that exact value goes to the ASIN lookup, because a
+// numeric ASIN is shaped like an ISBN-10 and resolveBookQuery would send it to
+// the ISBN lookup. Title search is then one click away, never automatic: a
+// title guess must be the person's choice.
+//
 // It starts collapsed, and a provider is asked only when the person submits
 // the search. Opening it, typing and rendering never spend provider quota.
-export default function CatalogueAdder({ initialQuery, onChoose, hint, actionLabel, busyLabel }: Props) {
+export default function CatalogueAdder({ initialQuery, asin, onChoose, hint, actionLabel, busyLabel }: Props) {
   const { t } = useTranslation()
   const [open, setOpen] = useState(false)
-  const [term, setTerm] = useState(initialQuery)
+  const [term, setTerm] = useState(asin || initialQuery)
   const [results, setResults] = useState<Book[]>([])
   const [searching, setSearching] = useState(false)
   const [searched, setSearched] = useState(false)
@@ -47,13 +55,13 @@ export default function CatalogueAdder({ initialQuery, onChoose, hint, actionLab
     )
   }
 
-  const search = async () => {
-    const q = term.trim()
+  const search = async (query = term) => {
+    const q = query.trim()
     if (!q) return
     setSearching(true)
     setError('')
     try {
-      setResults(await resolveBookQuery(q))
+      setResults(asin && q.toUpperCase() === asin ? [await api.lookupASIN(asin)] : await resolveBookQuery(q))
       setSearched(true)
     } catch (e) {
       setResults([])
@@ -109,6 +117,15 @@ export default function CatalogueAdder({ initialQuery, onChoose, hint, actionLab
         {hint ?? t('manualImport.metadataHint', 'Adds the book to your library and links this file to it. No indexer search is started.')}
       </p>
       {error && <p role="alert" className="mt-1 text-xs text-danger">{error}</p>}
+      {asin && initialQuery && term.trim().toUpperCase() === asin && !searching && (searched || error) && (
+        <button
+          type="button"
+          onClick={() => { setTerm(initialQuery); void search(initialQuery) }}
+          className="mt-1 text-xs text-accent-text hover:underline"
+        >
+          {t('manualImport.metadataByTitle', 'Search by title and author instead')}
+        </button>
+      )}
       <div className="mt-2 max-h-48 overflow-y-auto divide-y divide-slate-100 dark:divide-zinc-800">
         {!searching && searched && results.length === 0 && !error && (
           <p className="py-2 text-xs text-fg-muted">

@@ -230,8 +230,11 @@ const (
 )
 
 // bookSearchSkip reports why a search of book would not run, or "" when it
-// will. It mirrors what scheduler.SearchAndGrabBook checks before asking an
-// indexer: a needed format (neededFormats) and the auto grab switch.
+// will. It mirrors the cheap checks scheduler.SearchAndGrabBook makes before
+// asking an indexer: a needed format (neededFormats) and the auto grab switch.
+// It does not look at downloads, so a book whose needed formats all have a
+// download in flight still reads as searchable here; SearchAndGrabBook then
+// skips it and records the outcome "download in flight" (#4257).
 // autoGrabOn is passed in because it is read once per request.
 func (h *BulkHandler) bookSearchSkip(book *models.Book, autoGrabOn bool) string {
 	switch {

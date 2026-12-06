@@ -65,7 +65,7 @@ Tokens are case sensitive. `{author}` is not `{Author}`.
 | `{ext}` | the file extension without the dot, `epub` | always empty in the audiobook folder template |
 | `{Part}` | the track's position in playback order, `1`, `2`, `3` | only exists in the per track audiobook template |
 
-There is no `{ISBN}` token. Anything Bindery does not recognise, like `{ISBN}` or a typo such as `{Titel}`, is written into the name literally, braces and all. The ebook and audiobook folder fields flag unknown tokens and will not save them. That check lives in the page only: the API accepts the template, and the per track field has no check at all.
+There is no `{ISBN}` token. Anything Bindery does not recognise, like `{ISBN}` or a typo such as `{Titel}`, is written into the name literally, braces and all. The ebook and audiobook folder fields flag unknown tokens and will not save them. That check lives in the page only: the API accepts the template. The per track field does not flag unknown tokens. It only requires a `{Part}`, which both the page and the API check.
 
 A book in several series uses the one marked primary for `{Series}` and `{SeriesNumber}`.
 
@@ -314,7 +314,7 @@ Audiobooks can have their own import mode, and with External they can use their 
 
 ## Preview and applying changes
 
-The ebook and audiobook folder fields have a **Preview** line that updates as you type. The per track field is a plain text box with no preview and no checks. The preview renders a fixed sample (Jane Doe, *Sample Book*, Demo Series #2, 2024), not one of your books, and the sample has every value filled in. So it shows your structure, but not what happens to a standalone or a book with no year. Use the examples on this page for that. It also does not apply the length cap or the Windows clean up. The sample's language is `en`, so a `{Lang}` level previews as `en` while your books render `eng`.
+The ebook and audiobook folder fields have a **Preview** line that updates as you type. The per track field shows the name of the first track once it is filled in, and is not saved without a `{Part}`. The folder preview renders a fixed sample (Jane Doe, *Sample Book*, Demo Series #2, 2024), not one of your books, and the sample has every value filled in. So it shows your structure, but not what happens to a standalone or a book with no year. Use the examples on this page for that. It also does not apply the length cap or the Windows clean up. The sample's language is `en`, so a `{Lang}` level previews as `en` while your books render `eng`.
 
 Changing a template only affects new imports. To move files you already have, use **Rename files** (the reorganize tool):
 

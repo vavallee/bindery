@@ -191,18 +191,30 @@ func (c *Client) volumeToBook(item volumeItem) models.Book {
 // it only spends more requests on an answer that will not change until
 // tomorrow, so it comes back at once, marked as a rate limit.
 //
+// A refused API key is marked as such (providererr.ErrKeyRejected), so a
+// search can say the key is the problem rather than that Google is.
+//
 // Redact is set because the API key rides in the query string: a transport
 // error wraps a *url.Error whose message embeds the full URL, so it is
 // flattened to its redacted text before anything can log it (#1144).
 func (c *Client) getJSON(ctx context.Context, rawURL string, target interface{}) error {
+	// Only a request that carried a key can have had its key refused.
+	keyed := strings.Contains(rawURL, "?key=") || strings.Contains(rawURL, "&key=")
+	keyRejected := false
 	resp, err := providerhttp.Do(ctx, c.http, c.gate, providerhttp.Request{
 		URL:    rawURL,
 		Redact: true,
-		Final:  isQuotaExhausted,
+		Final: func(code int, body []byte) bool {
+			keyRejected = keyed && isKeyRejected(code, body)
+			return keyRejected || isQuotaExhausted(code, body)
+		},
 	})
 	if err != nil {
 		var status *providerhttp.StatusError
 		if errors.As(err, &status) && status.Final {
+			if keyRejected {
+				return &keyRejectedError{err: status}
+			}
 			return &quotaExhaustedError{err: status}
 		}
 		return err
@@ -243,6 +255,30 @@ func (e *quotaExhaustedError) Error() string {
 }
 func (e *quotaExhaustedError) Unwrap() error        { return e.err }
 func (e *quotaExhaustedError) Is(target error) bool { return target == providererr.ErrRateLimited }
+
+// keyRejectedRe matches what Google's error envelope says when the API key
+// itself is the problem: invalid or expired (HTTP 400), or restricted to other
+// APIs, referrers, addresses or apps, or belonging to a project without the
+// Books API enabled (HTTP 403). A 400 for a bad query and a 403 for a
+// throttle carry none of these.
+var keyRejectedRe = regexp.MustCompile(`"reason"\s*:\s*"(API_KEY_INVALID|API_KEY_SERVICE_BLOCKED|API_KEY_HTTP_REFERRER_BLOCKED|API_KEY_IP_ADDRESS_BLOCKED|API_KEY_ANDROID_APP_BLOCKED|API_KEY_IOS_APP_BLOCKED|SERVICE_DISABLED|keyInvalid|keyExpired|accessNotConfigured|ipRefererBlocked)"|API key not valid|API key expired`)
+
+// isKeyRejected reports whether a 400 or 403 refuses the API key.
+func isKeyRejected(code int, body []byte) bool {
+	if code != http.StatusBadRequest && code != http.StatusForbidden {
+		return false
+	}
+	return keyRejectedRe.Match(body)
+}
+
+// keyRejectedError marks a refused API key.
+type keyRejectedError struct{ err error }
+
+func (e *keyRejectedError) Error() string {
+	return "google books rejected the API key: " + e.err.Error()
+}
+func (e *keyRejectedError) Unwrap() error        { return e.err }
+func (e *keyRejectedError) Is(target error) bool { return target == providererr.ErrKeyRejected }
 
 // sortName delegates to textutil.SortName, the same way the openlibrary and
 // hardcover clients do, so all three providers stamp the same sort form on an

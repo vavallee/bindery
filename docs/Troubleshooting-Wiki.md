@@ -71,6 +71,22 @@ Numbers that are not series numbers never drop a release: `01` (the first book),
 "of"), a four digit year, and a number equal to the book's own position (or
 inside a stored range such as `1-3`).
 
+Three narrower drops use two pieces of evidence, or an unambiguous opening:
+
+- A number followed by a year (`Hawk.2.2021`) is read as a series number only
+  when the release also names another of the author's library titles before
+  yours (`City.Of.The.Dead...Hawk.2.2021` for `Hawk`, book 1).
+- A library title that is yours with words in front of it (`More Tales of the
+  Black Widowers`) drops a release only when the release also numbers the
+  series with a different position (`[Black Widowers 02] - More Tales of the
+  Black Widowers` for book 1) and never carries your title on its own. A series
+  or franchise prefix with punctuation (`Star Wars: ...`) and an author's
+  possessive (`Tom Clancy's ...`) are not read this way.
+- A release name that opens with `Summary of`, `Summary and Analysis of`,
+  `Study Guide for` (or `to`, `of`) or `Workbook for` followed by your title is
+  dropped with `release is a summary or study guide of this book, not the book`.
+  The same words anywhere else (`Dune (with Study Guide)`) drop nothing.
+
 When the book has no stored position but its own title numbers it (`Corruption
 Wielder: Book 1`, `Stone vs. Viper, Book 2`), that number stands in for the
 position, so `Corruption Wielder 04` and `Stone vs. Viper 15` are dropped with
@@ -615,6 +631,22 @@ Bare-metal: `bindery db-check` / `bindery db-repair --yes` (add the database pat
 
 If your platform can't run a different command, set `BINDERY_DB_FK_CHECK=report` (or `=repair`), start the container once, read the log, and unset it.
 
+## A very old library with no user account upgrades with no owner
+
+If your database is from v0.5.2 or older, or you never created an account, your
+books and authors have no owner after the upgrade. Bindery treats them as shared:
+
+- Every account sees them, including accounts you add later.
+- With `BINDERY_ENFORCE_TENANCY` on, a `user` can see them but only an admin can
+  change them. With it off (the default) nothing changes.
+- First run setup creates your admin account as usual. It does not take ownership
+  of the existing books, which is different from an upgrade where an account
+  already existed.
+
+Releases v1.0.0 to v1.54.1 refuse to upgrade a library from before 1.0 that has
+no account, with `025_multiuser.sql pre-flight`. Upgrade to a later release. See
+[multi-user.md](multi-user.md) for what shared means.
+
 ## A grabbed book never imports
 
 The book shows **grabbed** in History and reaches 100% in your download client, but Bindery never imports it. Usually one of the causes below.
@@ -626,6 +658,22 @@ qBittorrent 5.x changed the reply it sends when a torrent is added: 4.x answered
 You may see `add torrent failed: {"added_torrent_ids":...}` or `failed to send to downloader`. Because Bindery believes the hand-off failed, it never records the download, so it is never imported and no `importFailed` event appears.
 
 **Fix:** upgrade to Bindery **1.12.1 or later** (the current release is recommended). Bindery 1.11.0 and earlier cannot complete torrent grabs against qBittorrent 5.x at all — it is a hard incompatibility. After upgrading, re-grab anything that was stuck.
+
+### rdt-client says finished but Bindery keeps downloading
+
+rdt-client (used as a qBittorrent client) can report a finished torrent as `pausedUP` at 100% while still saying bytes are left, reported with AllDebrid. Bindery 1.54.1 and earlier waited for the bytes left to reach zero, so the import never ran, and the Queue item failed once the torrent was removed from rdt-client. Upgrade: a `pausedUP` or `stoppedUP` torrent at 100% now imports. The debug log line `qbittorrent: torrent status` shows `qbit_state`, `progress` and `amount_left`.
+
+### "Incomplete download: audio files are not on this host"
+
+The torrent client calls the download complete, but some of the audio files it lists are not where Bindery looks, or are symlinks, which Bindery does not import. Nothing is imported, so you never get part of a book marked as imported. Bindery waits without spending import retries and imports once every file is there. After about 30 minutes with no change it blocks the download.
+
+- Finish the download in the client. With rdt-client, check the host download action: **Download none** marks a torrent complete without fetching anything.
+- Check PathRemap if only some folders are visible to Bindery.
+- Files you deselected in the client (priority "do not download") are not waited for. rdt-client with AllDebrid reports that priority for every file, so there all audio files are expected.
+- To take only what you have, or if you removed or renamed tracks on purpose, use manual import.
+- If an audiobook import in **move** mode stopped partway, the other tracks are already in the library folder. Move them together, or manual import the rest.
+
+Ebook files are not checked this way: several ebook files in one download are alternative formats.
 
 ### The file is in a language your profile does not allow
 
@@ -695,7 +743,8 @@ The extraction stops after 10 minutes in all, or when Bindery shuts down, remove
 
 What happens with awkward archives, all of it skipping and never overwriting:
 
-- **An entry named `.bindery-extracted-zip` (any case, any folder), or with a colon in its name:** skipped, and the Queue message says how many. The rest of the archive still extracts. On a Windows host, an entry that is a device name (`CON`, `nul.txt`) or ends in a dot or space is skipped the same way; on Linux and macOS those names are ordinary and extracted. Extraction on Windows is unverified.
+- **A colon in a name** (`Dune: Messiah.epub`, `book.epub:Zone.Identifier`) becomes an underscore, so no book is lost. A leading drive path (`C:/x`) still refuses the archive.
+- **An entry named `.bindery-extracted-zip` (any case, any folder)**, or on a Windows host a device name (`CON`, `nul.txt`) or a name ending in a dot or space, is skipped. The rest of the archive extracts, the Queue message names the first few skipped entries, the marker file lists them, and in move mode the job folder and the zip are kept so the skipped entry is not deleted. On Linux and macOS those Windows names are ordinary and extracted. Extraction on Windows is unverified.
 
 - **Two entries with the same name:** the first copy is kept, the second is skipped.
 - **A directory entry, then a file of the same name:** the file is skipped and the empty directory stays.
@@ -737,7 +786,14 @@ When the download client says the release itself is broken, Bindery does not wai
 | NZBGet | `FAILURE/PAR`, `FAILURE/UNPACK`, `FAILURE/HEALTH`, `FAILURE/SCAN`, and `FAILURE/BAD` (marked bad by you or by a script) |
 | SABnzbd | Missing articles (*Aborted, cannot be completed*, *Not on your server(s)*, *Download might fail*), a failed repair, an unpack that failed with a CRC error, a missing volume or a password, a corrupt or unusable RAR, failed verification, and a job aborted for encryption or an unwanted extension |
 
-Everything else keeps the six hour retry, because it says nothing about the release: SABnzbd running out of disk, a failed move (NZBGet's `FAILURE/MOVE`), a job you deleted by hand, NZBGet's duplicate handling, a script error, or a grab that never reached the client. SABnzbd's messages are matched in English; with SABnzbd set to another language its failures all keep the retry. Remove an entry under **Settings → Blocklist** to let that release be grabbed again.
+Nothing else is blocklisted on the first failure. SABnzbd's messages are matched in English; with SABnzbd set to another language none of them matches, and its failures are only retried. Remove an entry under **Settings → Blocklist** to let that release be grabbed again.
+
+Some releases fail every time with a message that does not name them. These, and only these, are counted per release: SABnzbd's *Post-processing was aborted*, *Unpacking failed, see logfile* and *Repairing failed, ...* (unless it mentions an errno, a disk, space or permissions), and NZBGet's `FAILURE/INTERNAL_ERROR`. The release is blocklisted after three such failures, at least an hour apart and spanning at least 24 hours, inside seven days, and only while the client is otherwise working:
+
+- no other release failed on that client in the last 24 hours (a broken release the rules above blocklist, a failed NZB fetch, a duplicate and a deleted job do not count here);
+- the client completed another job of the same media type (ebook or audiobook) since this release's last counted failure (for the first one, in the last 24 hours). **A client that completes nothing of that type for a while will not blocklist**, and the release is retried every six hours as before.
+
+At most one release is blocklisted this way per book and media type until that book imports that type through a download again. Removing the entry does not add it back, and a second bad release of the same book is not blocklisted automatically; use the Blocklist action on its History entry. A download that is not linked to a book is never blocklisted this way. The reason reads `downloadFailed: the download client could not process the release, failed 3 times in a row`. A client fault that only some jobs hit can still get one release blocklisted; remove the entry once the client is fixed. Two releases that keep failing side by side stop each other from counting.
 
 NZBGet does not keep its own problems apart from the release's. A missing or misconfigured unrar or 7z, a full disk while unpacking, a folder it cannot write, or a par2 memory error also end as `FAILURE/UNPACK`, `FAILURE/PAR` or `FAILURE/SCAN`, and then every job fails, not just one. `FAILURE/HEALTH` and `FAILURE/BAD` have no such cause, so they are always blocklisted. For the other three Bindery looks for evidence before it blocklists:
 
@@ -915,7 +971,7 @@ There is **no user-side workaround**:
 - Adding the indexer to Bindery directly doesn't help either: the whitelist covers the whole newznab API, so searches fail with the same error 203 even with a valid API key (#1404).
 - Bindery always identifies itself honestly as `bindery/<version>` and will not impersonate Prowlarr or an arr to get around a whitelist.
 
-**Fix:** the indexer has to add Bindery to its approved applications. For NZBFinder that request is underway (#1425 tracks it) — if you're a member there, asking them too genuinely helps. For other whitelisting indexers, point them at Bindery's stable User-Agent (`bindery/<version>`) and the request pattern (standard newznab caps/search/download on the user's own API key, same as Readarr).
+**Fix:** the indexer has to add Bindery to its approved applications. NZBFinder has been asked and has not approved Bindery (#1425, closed as not planned), so use another indexer for grabs. For other whitelisting indexers, point them at Bindery's stable User-Agent (`bindery/<version>`) and the request pattern (standard newznab caps/search/download on the user's own API key, same as Readarr).
 
 ## Grab fails with "SABnzbd rejected download" and the book goes back to Wanted
 
@@ -1017,7 +1073,7 @@ The catch is that **Hardcover's GraphQL API requires an API token for every quer
 
 If you want Hardcover to *define* author catalogues rather than only add to them, set it as the primary provider in `Settings → Metadata Profiles → Library Defaults`. The change applies to the next lookup, with no restart. The option stays disabled until a token is saved, and clearing the token is refused while Hardcover is primary, because a tokenless Hardcover primary would fail every lookup. If the token is removed out of band (direct DB edit, restored backup), Bindery logs a warning at startup and falls back to OpenLibrary rather than booting with dead metadata; saving a token again switches the primary back to Hardcover straight away.
 
-If results still don't appear with a token saved, look at the same line under a short result list. It names any provider that did not answer and why: it timed out, it is rate limited, it rejected the API token (admins again get the Settings, API Keys pointer), or it failed some other way. A timeout points at outbound HTTPS access to `api.hardcover.app`; a rejected token means the saved token is invalid or expired (Hardcover answers "Unable to verify token"), and Bindery pauses Hardcover requests until the token is changed.
+If results still don't appear with a token saved, look at the same line under a short result list. It names any provider that did not answer and why: it timed out, it is rate limited, it rejected the API token (admins again get the Settings, API Keys pointer), or it failed some other way. A timeout points at outbound HTTPS access to `api.hardcover.app`; a rejected token means the saved token is invalid or expired (Hardcover answers "Unable to verify token"), and Bindery pauses Hardcover requests until the token is changed. The same line is shown when Google Books refuses its API key: the key is invalid or expired, is restricted so this server may not use it, or its Google Cloud project does not have the Books API enabled. A provider you turned off, and Google Books with no key saved, is not listed at all, because it was never part of the search.
 
 ## Hardcover fails with HTTP 500, or the token test shows a Hardcover error page
 

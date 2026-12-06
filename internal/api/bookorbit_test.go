@@ -390,6 +390,29 @@ func TestBookOrbitImportIsADryRunUnlessToldOtherwise(t *testing.T) {
 	}
 }
 
+// A run leaves linked authors and books alone unless the caller sends full,
+// which is how the admin forces a refresh (#4264).
+func TestBookOrbitImportFullIsOptIn(t *testing.T) {
+	f := newBookOrbitFixture(t)
+	f.save(t)
+	for _, body := range []string{"", `{"dryRun":false}`, `{"dryRun":false,"full":false}`} {
+		if rec := startBookOrbitImport(f, body); rec.Code != http.StatusAccepted {
+			t.Fatalf("%q: %d %s", body, rec.Code, rec.Body)
+		}
+	}
+	for idx, cfg := range f.importer.started {
+		if cfg.Full {
+			t.Errorf("start %d was a full run without asking", idx)
+		}
+	}
+	if rec := startBookOrbitImport(f, `{"dryRun":false,"full":true}`); rec.Code != http.StatusAccepted {
+		t.Fatalf("full: %d %s", rec.Code, rec.Body)
+	}
+	if last := f.importer.started[len(f.importer.started)-1]; !last.Full {
+		t.Error("full true did not reach the run config")
+	}
+}
+
 // A run can be narrowed to some of the selected libraries, never widened to
 // one the admin did not select.
 func TestBookOrbitImportLibrarySubset(t *testing.T) {

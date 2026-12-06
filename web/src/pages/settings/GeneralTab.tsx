@@ -15,6 +15,8 @@ import { useAuth } from '../../auth/AuthContext'
 import { inputCls } from './formStyles'
 import RenameFilesModal from '../../components/RenameFilesModal'
 import NamingTemplateField from './NamingTemplateField'
+import { audiobookFileTemplateHasPart, renderAudiobookFileName } from './namingTemplate'
+import { areAbsolutePathLines, isAbsolutePathOrEmpty } from './fieldRules'
 import { CommitInput, CommitTextarea } from './CommitField'
 import FieldValue from './FieldValue'
 import { fieldValueId } from './fieldValueId'
@@ -98,6 +100,7 @@ export function GeneralSettings({ sections, onNavigate }: GeneralSettingsProps) 
   const [dropErr, setDropErr] = useState<string | null>(null)
   const [audiobookDropErr, setAudiobookDropErr] = useState<string | null>(null)
   const [sourcesErr, setSourcesErr] = useState<string | null>(null)
+  const [fileTemplateErr, setFileTemplateErr] = useState<string | null>(null)
   const [langErr, setLangErr] = useState<string | null>(null)
   const [rejectErr, setRejectErr] = useState<string | null>(null)
   const [scanningLibrary, setScanningLibrary] = useState(false)
@@ -499,8 +502,9 @@ export function GeneralSettings({ sections, onNavigate }: GeneralSettingsProps) 
                     name={t('settings.general.dropFolder', 'Drop folder')}
                     value={settings['import.drop_folder'] ?? ''}
                     onChange={v => { setSettings(s => ({ ...s, 'import.drop_folder': v })); setDropErr(null) }}
-                    onRevert={v => setSettings(s => ({ ...s, 'import.drop_folder': v }))}
                     save={v => saveText('import.drop_folder', v, setDropErr)}
+                    validate={isAbsolutePathOrEmpty}
+                    invalidMessage={t('settings.commit.invalidPath')}
                     placeholder="/cwa-book-ingest"
                     className={inputCls}
                     wrapperClassName="flex-1 min-w-0"
@@ -523,8 +527,9 @@ export function GeneralSettings({ sections, onNavigate }: GeneralSettingsProps) 
                     name={t('settings.general.audiobookDropFolder')}
                     value={settings['import.audiobook.drop_folder'] ?? ''}
                     onChange={v => { setSettings(s => ({ ...s, 'import.audiobook.drop_folder': v })); setAudiobookDropErr(null) }}
-                    onRevert={v => setSettings(s => ({ ...s, 'import.audiobook.drop_folder': v }))}
                     save={v => saveText('import.audiobook.drop_folder', v, setAudiobookDropErr)}
+                    validate={isAbsolutePathOrEmpty}
+                    invalidMessage={t('settings.commit.invalidPath')}
                     placeholder={importMode === 'external' ? (settings['import.drop_folder'] || '/audiobook-ingest') : '/audiobook-ingest'}
                     className={inputCls}
                     wrapperClassName="flex-1 min-w-0"
@@ -583,8 +588,9 @@ export function GeneralSettings({ sections, onNavigate }: GeneralSettingsProps) 
                 rows={3}
                 value={settings['import.source_folders'] ?? ''}
                 onChange={v => { setSettings(s => ({ ...s, 'import.source_folders': v })); setSourcesErr(null) }}
-                onRevert={v => setSettings(s => ({ ...s, 'import.source_folders': v }))}
                 save={v => saveText('import.source_folders', v, setSourcesErr)}
+                validate={areAbsolutePathLines}
+                invalidMessage={t('settings.commit.invalidPathLines')}
                 placeholder="/old-library"
                 className={inputCls + ' font-mono'}
                 wrapperClassName="flex-1 min-w-0"
@@ -670,12 +676,26 @@ export function GeneralSettings({ sections, onNavigate }: GeneralSettingsProps) 
                 settingKey="naming.audiobook_file_template"
                 name={t('settings.general.audiobookFileTemplate', 'Audiobook file naming (per track)')}
                 value={settings['naming.audiobook_file_template'] ?? ''}
-                onChange={v => setSettings(s => ({ ...s, 'naming.audiobook_file_template': v }))}
-                save={v => saveText('naming.audiobook_file_template', v)}
+                onChange={v => { setSettings(s => ({ ...s, 'naming.audiobook_file_template': v })); setFileTemplateErr(null) }}
+                save={v => saveText('naming.audiobook_file_template', v, setFileTemplateErr)}
+                validate={v => v === '' || audiobookFileTemplateHasPart(v)}
+                invalidMessage={t('settings.general.audiobookFileTemplateNeedsPart')}
                 placeholder="{Title} - Part {Part:3}.{ext}"
                 className="w-full bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded px-3 py-2 text-sm font-mono"
               />
             </div>
+            {fileTemplateErr && <p className="text-xs text-danger mt-1">{fileTemplateErr}</p>}
+            {(settings['naming.audiobook_file_template'] ?? '') !== '' && (
+              <p className="text-xs text-fg-muted mt-1.5">
+                {t('settings.general.naming.previewLabel')}{' '}
+                <code
+                  data-testid="naming-preview-audiobook-file"
+                  className="font-mono text-[11px] bg-slate-200 dark:bg-zinc-800 text-slate-800 dark:text-zinc-200 px-1.5 py-0.5 rounded break-all"
+                >
+                  {renderAudiobookFileName(settings['naming.audiobook_file_template'])}
+                </code>
+              </p>
+            )}
           </div>
         </div>
       </section>
@@ -920,7 +940,6 @@ export function GeneralSettings({ sections, onNavigate }: GeneralSettingsProps) 
                   rows={2}
                   value={settings['search.rejectWords'] ?? ''}
                   onChange={v => { setSettings(s => ({ ...s, 'search.rejectWords': v })); setRejectErr(null) }}
-                  onRevert={v => setSettings(s => ({ ...s, 'search.rejectWords': v }))}
                   save={v => saveText('search.rejectWords', v, setRejectErr)}
                   placeholder={t('settings.general.rejectWordsPlaceholder')}
                   className="w-full bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded px-3 py-2 text-sm"

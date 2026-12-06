@@ -89,6 +89,17 @@ func (s *Scanner) tryImportInternal(ctx context.Context, dl *models.Download, do
 	// before.
 	configuredMode := effectiveConfiguredMode(s.downloadImportMode(ctx, downloadPath, formatHint, explicitFiles), cleanupClientType)
 
+	// A part of an audiobook must not be placed, handed off or marked imported
+	// (#4361). Retryable: the pollers wait for the rest (retryWorthwhile). A
+	// manual import is a person choosing these files.
+	if !isManualImport(ctx) {
+		if reason := s.incompleteDownloadReason(ctx, dl, downloadPath, configuredMode, explicitFiles); reason != "" {
+			slog.Warn("import: download is incomplete", "title", dl.Title, "reason", reason)
+			s.failImport(ctx, dl, models.StateImportFailed, reason)
+			return
+		}
+	}
+
 	// External mode: skip all file operations and leave the book Wanted so the
 	// library scan can reconcile it after the user's external tool (Calibre,
 	// Grimmory, etc.) processes and places the file in the library directory.
@@ -121,6 +132,9 @@ func (s *Scanner) tryImportInternal(ctx context.Context, dl *models.Download, do
 		// The files, not downloadPath: a Transmission path is the shared
 		// category folder, and recording it would hide every book in it.
 		s.recordHandedOffSource(ctx, dl, discoverBookFiles(ctx, downloadPath, explicitFiles))
+		// The tool has had the files since the download completed, which can
+		// be well before this tick.
+		s.recordHandOffStart(ctx, dl, s.completedAt(ctx, dl))
 		s.updateDownloadStatus(ctx, dl.ID, models.StateImportExternal)
 		slog.Info("external import: download handed off in place, awaiting library scan; the language and content checks do not run without a drop folder", "title", dl.Title)
 		s.createHistoryEvent(ctx, models.HistoryEventDownloadFolderImport, dl.Title, dl.BookID, dl.OwnerUserID, map[string]string{"mode": "external", "status": string(models.StateImportExternal)})

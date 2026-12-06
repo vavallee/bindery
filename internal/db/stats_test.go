@@ -317,8 +317,8 @@ func TestCollectionStats_Series(t *testing.T) {
 	for _, s := range got.Series.NearlyComplete {
 		order = append(order, fmt.Sprintf("%s %d/%d -%d", s.Title, s.Owned, s.Total, s.Missing))
 	}
-	// The partly owned dual format book is a gap under the Series page rule.
-	want := []string{"One Missing Short 1/2 -1", "One Missing Long 2/4 -2", "Two Missing 1/3 -2"}
+	// The partly owned dual format book is owned (#4217).
+	want := []string{"One Missing Long 3/4 -1", "One Missing Short 1/2 -1", "Two Missing 1/3 -2"}
 	if fmt.Sprint(order) != fmt.Sprint(want) {
 		t.Fatalf("nearly complete = %v, want %v", order, want)
 	}
@@ -487,8 +487,9 @@ func TestCollectionStats_HardcoverEstimateCountsEveryRow(t *testing.T) {
 // TestCollectionStats_SeriesCompleteMatchesSeriesPage ports the Series page's
 // Complete filter (seriesMissingCounts, enhanced Hardcover off): a series is
 // complete when it lists a book and none is a gap, a gap being a book that is
-// not imported, not excluded and not a split edition part. A partly owned
-// dual format book is a gap there, so it must be one here too, until #4217.
+// not in the library, not excluded and not a split edition part. A partly
+// owned dual format book is in the library there (#4217), so it is no gap
+// here either.
 func TestCollectionStats_SeriesCompleteMatchesSeriesPage(t *testing.T) {
 	f := newStatsFixture(t)
 	a := f.author("A", true, 0)
@@ -508,16 +509,23 @@ func TestCollectionStats_SeriesCompleteMatchesSeriesPage(t *testing.T) {
 	f.link(withExcluded, owned(), "1")
 	f.link(withExcluded, f.book(a.ID, with(wanted, func(b *statsBook) { b.excluded = true })), "2")
 
+	short := f.newSeries("Wanted Without A File")
+	f.link(short, owned(), "1")
+	f.link(short, f.book(a.ID, wanted), "2")
+
 	// What /series?filter=complete lists for this fixture.
-	seriesPageComplete := []string{"All Imported", "Imported Plus Excluded"}
+	seriesPageComplete := []string{"All Imported", "Partly Owned Dual", "Imported Plus Excluded"}
 
 	got := f.collect(0, CollectionStatsOptions{})
 	if got.Series.Complete != len(seriesPageComplete) {
 		t.Fatalf("complete %d, the Series page lists %d (%v)", got.Series.Complete, len(seriesPageComplete), seriesPageComplete)
 	}
-	p := seriesByTitle(got.Series, "Partly Owned Dual")
+	if p := seriesByTitle(got.Series, "Partly Owned Dual"); p != nil {
+		t.Fatalf("partly owned series listed as nearly complete: %+v", p)
+	}
+	p := seriesByTitle(got.Series, "Wanted Without A File")
 	if p == nil || p.Owned != 1 || p.Missing != 1 || p.Total != 2 {
-		t.Fatalf("partly owned series %+v, want 1 of 2 with 1 missing", p)
+		t.Fatalf("series with a fileless wanted book %+v, want 1 of 2 with 1 missing", p)
 	}
 }
 

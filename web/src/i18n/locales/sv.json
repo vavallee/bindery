@@ -53,7 +53,9 @@
     "dismiss": "Stäng",
     "showDetails": "Visa detaljer",
     "hideDetails": "Dölj detaljer",
-    "apply": "Tillämpa"
+    "apply": "Tillämpa",
+    "qualityProfileNone": "Ingen (godtar alla format)",
+    "qualityProfileNoneHint": "Utan kvalitetsprofil släpps alla format igenom, både vid hämtning och vid import."
   },
   "monitorMode": {
     "all": "Alla böcker",
@@ -91,7 +93,9 @@
     "request": "Begär",
     "myRequests": "Mina förfrågningar",
     "requests": "Förfrågningar",
-    "requestsPending": "{{count}} väntande förfrågningar"
+    "requestsPending": "{{count}} väntande förfrågningar",
+    "queueFailed_one": "{{count}} misslyckad nedladdning",
+    "queueFailed_other": "{{count}} misslyckade nedladdningar"
   },
   "dashboard": {
     "title": "Översikt",
@@ -407,6 +411,10 @@
     "signInWith": "Logga in med {{name}}",
     "orLocal": "eller",
     "contactAdmin": "Kontakta din administratör för att få åtkomst",
+    "ssoUnavailable": "Inloggning med SSO är tillfälligt otillgänglig.",
+    "ssoStillUnavailable": "Det gick inte att nå SSO-leverantören. Vänta några sekunder och försök igen.",
+    "ssoTryAgain": "Försök igen med {{name}}",
+    "providersLoadFailed": "Det gick inte att läsa in inloggningsalternativen.",
     "hostNotAllowedTitle": "Inloggning krävs på den här adressen",
     "hostNotAllowed": "Bindery körs i läget {{mode}}, som bara hoppar över inloggning för lokala adresser. {{host}} är inte en lokal adress, så inloggning krävs som skydd mot DNS rebinding. Logga in nedan, eller be den som driftar Bindery att lägga till {{host}} i BINDERY_ALLOWED_HOSTS och starta om Bindery.",
     "hostNotAllowedDocs": "Så kontrolleras värdnamn"
@@ -863,6 +871,11 @@
     "colTitle": "Titel",
     "colReason": "Orsak",
     "colDate": "Datum",
+    "colScope": "Gäller",
+    "scopeBook": "Den här boken",
+    "scopeRelease": "Alla böcker",
+    "scopeBookHint": "Blockerar utgåvan för boken den svartlistades för. Andra böcker kan fortfarande hämta den.",
+    "scopeReleaseHint": "Blockerar utgåvan för alla böcker. En post gäller alla böcker när själva utgåvan är trasig eller har fastnat (rapporterad av nedladdningsklienten, eller svartlistad från en misslyckad eller fastnad händelse i historiken), när den kom från Readarr, eller när boken den skapades för inte längre finns.",
     "selectAll": "Markera alla",
     "deleteConfirm": "Radera {{count}} poster från blockeringslistan?"
   },
@@ -876,11 +889,38 @@
   },
   "settings": {
     "commit": {
+      "invalidRange": "Inte sparat. Ange ett heltal från {{min}} till {{max}}.",
+      "invalidMin": "Inte sparat. Ange ett heltal som är {{min}} eller högre.",
+      "invalidInt": "Inte sparat. Ange ett heltal.",
+      "invalidPath": "Inte sparat. Ange en absolut sökväg, till exempel /books. I Windows anger du en enhetsbeteckning eller UNC-sökväg, till exempel C:\\books eller \\\\server\\books.",
+      "invalidPathLines": "Inte sparat. Varje rad måste vara en absolut sökväg, till exempel /books. I Windows anger du en enhetsbeteckning eller UNC-sökväg, till exempel C:\\books eller \\\\server\\books.",
+      "storedOutOfRange": "Det sparade värdet {{value}} ligger utanför {{min}} till {{max}}. Ange ett nytt.",
       "notSaved": "Det gick inte att spara. Det tidigare värdet är tillbaka.",
       "notSavedKept": "Det gick inte att spara. Din text finns kvar, tryck Enter för att försöka igen.",
       "invalid": "Inte sparat. Värdet är inte giltigt.",
       "unsaved": "Ändringen är inte sparad än. Tryck Enter eller klicka utanför för att spara, Esc för att ångra.",
-      "unsavedMultiline": "Ändringen är inte sparad än. Klicka utanför eller tryck Ctrl+Enter för att spara, Esc för att ångra."
+      "unsavedMultiline": "Ändringen är inte sparad än. Klicka utanför eller tryck Ctrl+Enter för att spara, Esc för att ångra.",
+      "unsavedGroup": "Inte sparat. Tryck Enter i fältet, eller gå vidare förbi det och knapparna, för att spara. Esc ångrar.",
+      "unsavedHeld": "Inte sparat. Bara Enter i fältet sparar den här texten. Esc ångrar."
+    },
+    "toast": {
+      "saved": "{{name}} har sparats",
+      "set": "{{name}} är satt till {{value}}",
+      "failed": "Kunde inte spara {{name}}",
+      "genericName": "Inställningen",
+      "cleared": "{{name}} har rensats",
+      "reset": "{{name}} har återställts till standard",
+      "removed": "{{name}} har tagits bort"
+    },
+    "currentValue": {
+      "current": "Nuvarande: {{value}}",
+      "notSet": "Inte angivet",
+      "set": "Angivet",
+      "default": "Standard ({{value}})",
+      "enabled": "På",
+      "disabled": "Av",
+      "seriesSelected_one": "{{count}} serie vald",
+      "seriesSelected_other": "{{count}} serier valda"
     },
     "title": "Inställningar",
     "loadingTab": "Läser in…",
@@ -894,6 +934,9 @@
       "rootfolders": "Rotmappar",
       "logs": "Loggar",
       "general": "Allmänt",
+      "naming": "Filnamn",
+      "storage": "Lagring",
+      "schedules": "Scheman",
       "calibre": "Calibre",
       "abs": "Audiobookshelf",
       "grimmory": "Grimmory",
@@ -1006,6 +1049,23 @@
         "actionFailed": "Det fungerade inte: {{error}}",
         "lastCheckIn": "Calibre hörde senast av sig {{time}}",
         "neverCheckedIn": "Calibre har inte hört av sig sedan Bindery startade"
+      },
+      "test": {
+        "typedKeyPassed": "Nyckeln du skrev är inte sparad än. Tryck Spara för att behålla den.",
+        "typedKeyFailed": "Den sparade nyckeln är inte ändrad.",
+        "typedUrlPassed": "Adressen du skrev är inte sparad än. Tryck Spara för att behålla den.",
+        "typedUrlFailed": "Den sparade adressen är inte ändrad.",
+        "emptyUrl": "Fältet för plugin-adressen är tomt, så den sparade adressen testades.",
+        "savedKeyWithheld": "Den sparade API-nyckeln skickas bara till den sparade adressen, så ingen nyckel skickades. Skriv nyckeln i fältet för API-nyckel för att testa adressen med den.",
+        "unsavedRemap": "Sökvägsomskrivningen du skrev är inte sparad, så den sparade testades."
+      },
+      "form": {
+        "unsaved": "Du har osparade ändringar. Inget här sparas förrän du trycker Spara.",
+        "keyNeedsUrl": "Ange en plugin-adress, eller töm det här fältet. En nyckel sparas och testas bara tillsammans med adressen den hör till.",
+        "emptyUrlRemoves": "Sparar du med tom plugin-adress tas den sparade adressen och API-nyckeln bort.",
+        "enterKeyAgain": "Sparar du en ny plugin-adress tas den sparade API-nyckeln bort. Ange nyckeln igen innan du trycker Spara.",
+        "keyNotSent": "API-nyckeln skickades inte.",
+        "keyLost": "Den nya adressen sparades, vilket tog bort den gamla nyckeln. Tryck Spara för att prova den nya nyckeln igen."
       }
     },
     "indexers": {
@@ -1097,6 +1157,11 @@
       "empty": "Inga nedladdningsklienter har konfigurerats. Lägg till SABnzbd för att kunna ladda ner.",
       "audiobookCategoryLabel": "Kategori/etikett för ljudböcker",
       "audiobookCategoryHelp": "Valfritt. När den är angiven används den här kategorin för hämtningar av ljudböcker i stället för den ovan. Lämna tomt för att använda samma kategori som för e-böcker.",
+      "eligibilityLabel": "Vilka medietyper klienten får användas för",
+      "enabledForBooks": "Får användas för böcker",
+      "enabledForAudiobooks": "Får användas för ljudböcker",
+      "priorityLabel": "Prioritet",
+      "priorityHelp": "Lägre tal provas först när mer än en klient kan användas för en hämtning. Vid lika tal gäller ordningen klienterna lades till i.",
       "pathNotVisible": "Ansluten, men Bindery kan inte läsa klientens mapp för slutförda nedladdningar. Konfigurera en sökvägsmappning eller en delad montering så att båda pekar på samma lagring, annars importeras inte nedladdningarna.",
       "loopbackHint": "Värden är localhost. Om Bindery körs i Docker är localhost själva Bindery-containern och inte datorn. Använd värdens LAN-IP eller klientens container- eller tjänstnamn i stället.",
       "rtorrentCategoryHelp": "Sparas som ruTorrent-etiketten (d.custom1) och används för att filtrera vilka torrenter Bindery kontrollerar. Lämna tomt för att kontrollera alla torrenter i klienten.",
@@ -1108,6 +1173,11 @@
       "apiKeyEditLabel": "API-nyckel (lämna tomt för att behålla den nuvarande)",
       "credentialKeepHint": "Bindery skickar inte längre tillbaka ett sparat lösenord eller en sparad API-nyckel till webbläsaren. Lämna fältet tomt för att behålla det som redan är sparat.",
       "credentialUnsetHint": "Inga inloggningsuppgifter har sparats för den här klienten än.",
+      "proxyAuthSummary": "Inloggning mot proxy (valfritt)",
+      "proxyAuthHelp": "Behövs bara när en omvänd proxy framför qBittorrent, till exempel hos en seedbox, kräver användarnamn och lösenord (HTTP basic auth) innan den släpper igenom förfrågningar. Detta är skilt från qBittorrent-inloggningen ovan.",
+      "proxyUsername": "Användarnamn för proxy",
+      "proxyPassword": "Lösenord för proxy",
+      "proxyPasswordKeepHint": "Lämna fältet tomt för att behålla det sparade proxylösenordet. Töm användarnamnet för proxyn för att ta bort det.",
       "unknownError": "Okänt fel",
       "diagnose": {
         "button": "Diagnostisera",
@@ -1162,6 +1232,10 @@
           "hardlinks": "Hårda länkar",
           "indexer_reach": "Klientens åtkomst till indexerare"
         }
+      },
+      "slskdHint": "Kräver slskd 0.26.0 eller senare och en API-nyckel med rollen readwrite. Sökningar skickar dina eftersökta titlar till Soulseek-nätverket, och nedladdning visar din IP-adress för andra, så kör slskd bakom en VPN med vidarebefordrad port.",
+      "remapHelp": {
+        "slskd": "Mappa nedladdningsmappen i slskd till den sökväg Bindery kan läsa. Exempel: om slskd sparar i /app/downloads men Bindery ser den mappen som /media/soulseek, använd /app/downloads:/media/soulseek. Lämna fältet tomt när båda redan ser samma montering."
       }
     },
     "notifications": {
@@ -1203,11 +1277,29 @@
       "formPreference": "Format, bästa först",
       "formPreferenceHint": "Varje lista rangordnas uppifrån: när flera markerade format hittas vinner det översta. Markera ett format för att tillåta det, avmarkera det för att neka det. En tom lista betyder att alla format av den typen accepteras, rangordnade efter den inbyggda ordningen: azw3, epub, mobi och azw, pdf, rtf, txt för e-böcker; flac, m4b, m4a, mp3 för ljudböcker.",
       "formAddFormat": "Lägg till format:",
+      "editionPreference": "Ljudboksutgåva",
+      "editionPrefOff": "Ingen preferens",
+      "editionPrefPrefer": "Föredra oavkortad",
+      "editionPrefRequire": "Avvisa förkortad",
+      "editionPreferenceHint": "Gäller bara ljudbokssökningar. Föredra rangordnar utgåvor som är märkta oavkortade högre och sådana som är märkta förkortade lägre. Avvisa nekar en utgåva som är märkt förkortad. En utgåva som inte anger något avvisas aldrig.",
+      "preferredNarrators": "Föredragna uppläsare",
+      "preferredNarratorsPlaceholder": "Ett namn per rad, bäst först",
+      "preferredNarratorsHint": "Ljudboksutgåvor som nämner någon av dessa uppläsare rangordnas högre, mest för det första namnet. Bara en titel med texten read by eller narrated by räknas som träff, och hela namnet måste stämma.",
       "saveChanges": "Spara ändringar",
       "createProfile": "Skapa profil",
       "errorName": "Namn krävs",
       "errorNoFormats": "Minst ett format krävs",
       "errorNoAllowed": "Minst ett format måste vara tillåtet",
+      "errorCutoffRequired": "Välj en gräns: den måste vara ett markerat e-boksformat",
+      "formUpgradeAllowed": "Uppgradera e-böcker som rankas under gränsen",
+      "formUpgradeHint": "Av som standard. När den är på söks en importerad e-bok vars bästa fil rankas under gränsen på nytt vid varje genomgång. Ljudböcker uppgraderas aldrig.",
+      "formCutoff": "Gräns",
+      "formCutoffHint": "En bok som redan har en fil i det här formatet eller bättre lämnas i fred. En utgåva måste rankas på eller över gränsen, och över filen du har, för att hämtas.",
+      "formCutoffNoOptions": "Markera ett e-boksformat först",
+      "formRemoveReplaced": "Ta bort den gamla filen efter en verifierad uppgradering",
+      "formRemoveReplacedHint": "Av som standard, så att den gamla filen behålls bredvid den nya. När den är på tas den gamla filen bort först efter att titel och författare i den nya filen har lästs och stämmer med boken. En fil som inte klarar kontrollen importeras aldrig, och den gamla filen ligger kvar.",
+      "upgradesBadgeKeep": "Uppgraderar till {{cutoff}}, behåller den gamla filen",
+      "upgradesBadgeRemove": "Uppgraderar till {{cutoff}}, tar bort den gamla filen",
       "moveUp": "Flytta upp",
       "moveDown": "Flytta ner",
       "ebookList": "E-boksformat",
@@ -1219,12 +1311,29 @@
       "summaryNoOpinionEbook": "Inga e-boksformat angivna: alla e-boksformat accepteras, rangordnade efter den inbyggda ordningen.",
       "summaryNoOpinionAudiobook": "Inga ljudboksformat angivna: alla ljudboksformat accepteras, rangordnade efter den inbyggda ordningen.",
       "summaryNoneAllowedEbook": "Inget markerat: ingen e-bok kommer att hämtas för den här författaren.",
-      "summaryNoneAllowedAudiobook": "Inget markerat: ingen ljudbok kommer att hämtas för den här författaren."
+      "summaryNoneAllowedAudiobook": "Inget markerat: ingen ljudbok kommer att hämtas för den här författaren.",
+      "defaultProfileLabel": "Standardkvalitetsprofil för nya författare",
+      "defaultProfileHint": "Ges till alla författare som läggs till utan ett val: import, utfyllnad av serier, listsynkronisering och dialogerna för att lägga till eller begära en författare när väljaren inte rörs. Väljarna visar den här standarden och skickar bara en profil när du ändrar dem. Ingen betyder att nya författare godtar alla format vid hämtning och import. Om profilen har uppgradering påslagen kommer författare från en ABS- eller Calibre-import direkt med i uppgraderingsgenomgången.",
+      "defaultProfileSaveFail": "Kunde inte spara standardkvalitetsprofilen",
+      "unsetNotice_one": "{{count}} författare saknar kvalitetsprofil och godtar därför alla format",
+      "unsetNotice_other": "{{count}} författare saknar kvalitetsprofil och godtar därför alla format",
+      "unsetHint": "Välj en profil att ge till just dessa författare. Författare som redan har en profil behåller den. Detta gäller alla författare i biblioteket, oavsett vilket konto som lade till dem.",
+      "unsetProfileLabel": "Profil att använda",
+      "unsetApply": "Verkställ",
+      "unsetConfirm_one": "Vill du ge {{count}} författare kvalitetsprofilen \"{{name}}\"? Därefter hämtas och importeras bara de format som profilen tillåter.",
+      "unsetConfirm_other": "Vill du ge {{count}} författare kvalitetsprofilen \"{{name}}\"? Därefter hämtas och importeras bara de format som profilen tillåter.",
+      "unsetApplied_one": "Gav {{count}} författare profilen.",
+      "unsetApplied_other": "Gav {{count}} författare profilen.",
+      "unsetApplyFail": "Kunde inte verkställa profilen"
     },
     "metadata": {
       "heading": "Metadataprofiler",
       "newProfile": "+ Ny profil",
       "empty": "Inga metadataprofiler har konfigurerats.",
+      "defaultProfileLabel": "Standardmetadataprofil för nya författare",
+      "defaultProfileHint": "Ges till alla författare som läggs till utan ett val, och används för författare vars egen profil har tagits bort. Sökning, import och katalogsynkronisering använder den, så de är överens.",
+      "defaultProfileSaveFail": "Kunde inte spara standardmetadataprofilen",
+      "deleteFail": "Kunde inte ta bort metadataprofilen",
       "description": "Böcker på språk som inte finns i profilens lista över tillåtna språk filtreras bort när en författare läggs till eller uppdateras. Lämna listan tom för att acceptera alla språk. En metadataprofil avgör vilka böcker som kommer in i en författares katalog. Den filtrerar inte releaser: för att hindra att en sökning hämtar ett annat språk anger du Föredraget språk under Allmänt.",
       "minPages": "Min. sidor:",
       "minEditionCount": "Min. utgåvor:",
@@ -1252,6 +1361,7 @@
       "saveFail": "Kunde inte spara profilen"
     },
     "rootfolders": {
+      "notAbsolute": "Ange en absolut sökväg, till exempel /books. I Windows anger du en enhetsbeteckning eller UNC-sökväg, till exempel C:\\books eller \\\\server\\books.",
       "heading": "Rotmappar",
       "description": "Rotmappar är bibliotekets mappar på översta nivån dit Bindery flyttar färdiga nedladdningar. Varje författare kan tilldelas en egen rotmapp; författare utan en sådan använder standardsökvägen som angavs vid start.",
       "free": "{{size}} ledigt",
@@ -1287,6 +1397,13 @@
       "deleteBackupTitle": "Ta bort säkerhetskopia"
     },
     "general": {
+      "audiobookFileTemplateNeedsPart": "Inte sparat. Mallen måste innehålla {Part} så att varje spår får ett unikt namn.",
+      "desc": {
+        "general": "Tema, språk och vem som får logga in.",
+        "naming": "Hur importerade böcker namnges och arkiveras, och hur Bindery plockar upp färdiga nedladdningar.",
+        "storage": "Var Bindery lagrar nedladdningar och böcker, samt skanning av biblioteket och databaskontrollen.",
+        "schedules": "Filter för utgåvor och hur ofta Bindery söker, synkroniserar och letar efter nya böcker."
+      },
       "appearance": "Utseende",
       "theme": "Tema",
       "themeHint": "Ljust eller mörkt gränssnitt. Följer operativsystemets inställning vid första besöket.",
@@ -1326,6 +1443,8 @@
       "audiobookImportModeSame": "Samma som e-böcker",
       "audiobookDropFolder": "Leveransmapp för ljudböcker",
       "audiobookDropFolderHint": "Valfritt. Dit läget Extern lämnar över ljudböcker, till exempel en mapp som Audiobookshelf eller Storyteller bevakar. Lämna tomt för att använda leveransmappen för e-böcker, eller för att lämna över filerna där de ligger om även den är tom. Struktur och Placering nedan gäller för båda formaten.",
+      "importSources": "Källmappar för import",
+      "importSourcesHint": "Valfritt. En absolut mappsökväg per rad. Import, Från en mapp kan bläddra i och importera från dessa utöver dina rotmappar. De är inte rotmappar: ingen författare arkiveras där och Bindery skannar dem aldrig som bibliotek. Bindery skriver aldrig nya filer dit, men i flyttläge tar en import bort de importerade filerna därifrån. Montera en mapp skrivskyddad för att en flytt ska misslyckas i stället för att radera.",
       "dropLayout": "Struktur",
       "dropLayoutFlat": "Platt (filen i mappens rot)",
       "dropLayoutTemplated": "Enligt mall ({Author}/{Title}…)",
@@ -1334,6 +1453,8 @@
       "dropLinkHardlink": "Hårdlänk (samma filsystem)",
       "writeOPFSidecar": "Skriv en metadata.opf-fil bredvid boken",
       "writeOPFSidecarHint": "Skriver en metadata.opf-fil i Calibre-stil bredvid varje importerad bok, med Binderys egen titel, författare, serie, identifierare och övrig katalogmetadata, oavsett vad den nedladdade filens inbäddade taggar säger. Uppdateras också när du kör Omorganisera. Ändrar aldrig själva bokfilen, utan lägger bara till den här extra filen. Av som standard.",
+      "extractZip": "Packa upp ZIP-arkiv från usenet-nedladdningar",
+      "extractZipHint": "När ett jobb i SABnzbd eller NZBGet bara innehåller en .zip packas den upp på plats och boken inuti importeras. Bindery gör detta bara i sina egna nedladdningsmappar, aldrig för torrenter, och hoppar över lösenordsskyddade filer och allt som är ovanligt stort. RAR och 7z packas inte upp här: det får nedladdningsklienten eller ett uppackningsverktyg som unpackerr göra. Av som standard: slå på den för att låta Bindery packa upp zip-filer.",
       "bookTemplate": "Namnmall för böcker",
       "audiobookTemplate": "Mappmall för ljudböcker",
       "audiobookTemplateHint": "Ljudböcker importeras som hela mappar (m4b/mp3 i flera delar + omslag hålls ihop). Mallen anger målmappen och de ursprungliga filnamnen inuti behålls.",
@@ -1478,6 +1599,9 @@
       "hardcoverSync": "Synkning av Hardcover-listor",
       "hardcoverSyncIntervalLabel": "Synkintervall för Hardcover-listor",
       "hardcoverSyncIntervalHint": "Hur ofta Bindery synkar dina aktiverade importlistor från Hardcover på nytt. Sänk det om en Hardcover-lista är ditt huvudsakliga sätt att lägga till böcker. Använd Synka nu på fliken Import för att köra direkt.",
+      "libraryScan": "Skanning av biblioteket",
+      "libraryScanIntervalLabel": "Intervall för skanning av biblioteket",
+      "libraryScanIntervalHint": "Hur ofta Bindery skannar dina biblioteksmappar efter nya och ändrade filer. Sänk det om du lägger in filer för hand och vill att de plockas upp snabbare. Höj det om biblioteket är stort eller ligger på långsam lagring. Knappen Skanna biblioteket kör en skanning direkt.",
       "discovery": "Hitta nya böcker",
       "discoveryIntervalLabel": "Leta efter nya böcker från bevakade författare",
       "discoveryIntervalHint": "Schemalagd sökning efter nya böcker är av tills du väljer ett intervall. Väljer du ett kontrollerar Bindery katalogen för varje bevakad författare så ofta och lägger till böcker som saknas. Den följer författarens bevakningsinställningar och lämnar hämtningen till nästa sökning efter önskade. Författare som är inställda på att inte lägga till nya objekt kontrolleras aldrig.",
@@ -1485,12 +1609,17 @@
       "discoveryDaily": "Dagligen",
       "discoveryWeekly": "Varje vecka",
       "discoveryMonthly": "Varje månad",
+      "seriesCheck": "Kontroll av serier",
+      "seriesCheckIntervalLabel": "Leta efter nya böcker i bevakade serier",
+      "seriesCheckIntervalHint": "Av tills du väljer ett intervall. Serier som du satte till Bevakad innan detta fanns gjorde ingenting, så när du väljer ett intervall börjar var och en av dem lägga till böcker. Varje länkad serie kontrolleras så ofta mot Hardcover, och som standard läggs bara aviserade och nyligen utgivna böcker till. Vad en serie lägger till väljer du på sidan Serier. En aviserad bok visas som Kommande och söks inte förrän utgivningsdatumet.",
       "regenerateApiKeyConfirm": "Vill du generera om API-nyckeln? Befintliga integrationer som använder den gamla nyckeln slutar fungera.",
       "regenerateApiKeyTitle": "Generera om API-nyckel",
       "rotateSessionSecretConfirm": "Vill du rotera hemligheten för signering av sessioner? Befintliga inloggningar fortsätter att fungera under en övergångsperiod via den tidigare hemligheten. En andra rotation stänger den perioden.",
       "rotateSessionSecretTitle": "Rotera sessionshemlighet",
       "rotateSessionSecretAcknowledge": "Jag förstår att en andra rotation loggar ut alla.",
       "defaultMediaTypeHint": "Används för nya författare, och för böcker du lägger till var för sig, när inget uttryckligt val görs. Befintliga poster påverkas inte: ändra författare med massåtgärden på sidan Författare, och böcker från sidan Böcker med Ange e-bok, Ange ljudbok eller Ange båda, vilket också omfattar dina önskade böcker när Böcker är filtrerat på Önskade.",
+      "bookRanobeDBLabel": "Titlar på light novels från RanobeDB",
+      "bookRanobeDBHint": "Ger light novels den officiella engelska titeln från RanobeDB (ranobedb.org, data under ODbL). En titel skrivs bara när RanobeDB har en tydlig bästa träff med samma volymnummer och matchande författare, och aldrig över en titel du har låst. Det gäller böcker som läggs till efter att du slagit på det, och befintliga böcker behåller sina titlar. Uppslagen hålls inom RanobeDB:s 60 förfrågningar i minuten. När detta är av skickas ingen förfrågan till RanobeDB.",
       "enrichersHeading": "Berikare",
       "enrichersHint": "De här leverantörerna fyller i det primärleverantören lämnar tomt. Avmarkera en så slutar Bindery att använda den som berikare. Det ger färre förfrågningar men mindre ifyllnad: DNB levererar också omslag genom sin omslagstjänst, och Hardcover levererar också kurerade genrer, serier och språkuppgifter om utgåvor. Gäller från nästa uppslag, utan omstart.",
       "enricherPrimaryNote": "Det här är den primära leverantören, så den kan inte stängas av.",
@@ -1508,7 +1637,22 @@
       "audnexHint": "Uppläsare, speltid och omslag för ljudböcker. En gemenskapsproxy över samma Audible-data.",
       "audnexRegionLabel": "audnex-marknadsplats",
       "audnexRegionHint": "Den Audible-marknadsplats där audnex slår upp ett ASIN. Ett ASIN som bara säljs på en annan marknadsplats, till exempel en tysk ljudbok, hittas inte i den amerikanska, så välj den dina ljudböcker kommer från. Bara den här marknadsplatsen tillfrågas. Gäller från nästa uppslagning, utan omstart.",
-      "sourcesSaveFailed": "Det gick inte att spara ändringen, så den sattes tillbaka. Försök igen."
+      "sourcesSaveFailed": "Det gick inte att spara ändringen, så den sattes tillbaka. Försök igen.",
+      "defaultMonitorLatestCountInvalid": "Ange ett heltal som är 1 eller större.",
+      "defaultMonitorNewItemsLabel": "Standard för bevakning av nyupptäckta böcker",
+      "defaultMonitorNewItemsHint": "Används för författare som läggs till från och med nu. Välj om en uppdatering av metadata får lägga till böcker som den upptäcker senare. Befintliga författare behåller sin egen inställning.",
+      "interval": {
+        "minutes_one": "{{count}} minut",
+        "minutes_other": "{{count}} minuter"
+      },
+      "themeDark": "Mörkt",
+      "themeLight": "Ljust",
+      "googleBooksKeyPlaceholder": "Klistra in en API-nyckel för Google Books",
+      "googleBooksKeyConfigured": "Nyckel är konfigurerad",
+      "googleBooksKeyNotConfigured": "Ingen nyckel är konfigurerad",
+      "googleBooksClearKey": "Rensa API-nyckeln för Google Books",
+      "hardcoverTokenConfigured": "Token är konfigurerad",
+      "hardcoverTokenNotConfigured": "Ingen token är konfigurerad"
     },
     "import": {
       "csvHeading": "CSV med författarnamn",
@@ -1616,6 +1760,15 @@
       "addButton": "+ Lägg till leverantör",
       "addHeading": "Ny OIDC-leverantör",
       "addSave": "Lägg till leverantör",
+      "editHeading": "Redigera OIDC-leverantör",
+      "editSave": "Spara ändringar",
+      "clientSecretKeep": "Lämna tomt för att behålla den sparade hemligheten",
+      "clientSecretFromEnv": "Angiven med en miljövariabel",
+      "issuerFixedByEnv": "Utfärdaren är låst av {{name}}, så klienthemligheten från miljön kan bara användas med den. Ändra variabeln för att använda en annan utfärdare.",
+      "clientSecretFromEnvVar": "Klienthemligheten läses från {{name}}. Ändra den där. Den här skärmen sparar den aldrig.",
+      "clientSecretIssuerChanged": "Utfärdaren har ändrats, så ange klienthemligheten från den identitetsleverantören. Den sparade skickas aldrig till en ny utfärdare.",
+      "fieldAllowedGroups": "Tillåtna grupper",
+      "allowedGroupsHint": "En grupp eller roll per rad, skriven exakt som identitetsleverantören skickar den. Lämna tomt för att släppa in alla som loggar in med den här leverantören.",
       "removeConfirm": "Ta bort den här OIDC-leverantören?",
       "saveFail": "Kunde inte spara leverantörerna",
       "fieldId": "ID",
@@ -1640,6 +1793,7 @@
       "testDiscoveryUnknown": "okänt fel"
     },
     "advanced": {
+      "storedNotAllowed": "Det sparade värdet {{value}} är inte tillåtet. Ange ett nytt värde eller återställ till standard.",
       "title": "Avancerat",
       "intro": "Alla inställningar som Bindery sparar, direkt från dess nyckel/värde-lager. Inställningarna som de flesta behöver har egna flikar; den här sidan är för de ovanliga, och för att se vad en nyckel faktiskt innehåller. Beskrivningarna kommer från servern och är inte översatta.",
       "filterLabel": "Filtrera inställningar",
@@ -1665,6 +1819,79 @@
       "sectionInternal": "Binderys egen bokföring",
       "sectionInert": "Används inte längre",
       "sectionUnknown": "Okända nycklar"
+    },
+    "bookorbit": {
+      "intro": "Lär dig vad du redan äger från ett <site>BookOrbit</site>-bibliotek. Bindery läser böckerna, författarna, serierna och filsökvägarna som BookOrbit har och registrerar varje fil där den redan ligger. Den <b>skriver aldrig till BookOrbit</b> och flyttar, byter namn på eller raderar aldrig en fil.",
+      "fields": {
+        "serverUrl": "Serverns URL",
+        "apiKey": "API-nyckel",
+        "configured": "(konfigurerad, lämna tomt för att behålla)",
+        "apiKeyHint": "Skapa en nyckel i BookOrbit under Settings, You, API keys. Låt åtkomsten vara <b>Read only</b>, ge den inga behörigheter och begränsa den till biblioteken du importerar. Bindery sparar den och visar den aldrig igen.",
+        "pathRemap": "Sökvägsmappning för BookOrbit",
+        "pathRemapHelp": "BookOrbit anger sökvägar så som dess egen container ser dem. Skriv om dem till där Bindery ser samma filer, under någon av biblioteks- eller rotmapparna.",
+        "publicUrl": "Adressen till BookOrbit för din webbläsare",
+        "publicUrlHint": "Valfritt. Fyll i om din webbläsare använder en annan adress än serveradressen ovan. Lämna tomt för att använda serveradressen i länken Öppna i BookOrbit på boksidan."
+      },
+      "testConnection": "Testa anslutningen",
+      "testOk_one": "Ansluten som {{username}}. Nyckeln ser {{count}} bibliotek.",
+      "testOk_other": "Ansluten som {{username}}. Nyckeln ser {{count}} bibliotek.",
+      "saveUrlFirst": "Spara serveradressen innan du testar: testet använder alltid den sparade adressen.",
+      "errors": {
+        "save": "Kunde inte spara",
+        "test": "Testet misslyckades",
+        "libraries": "Kunde inte lista biblioteken",
+        "start": "Importen kunde inte starta"
+      },
+      "libraries": {
+        "heading": "Bibliotek att importera",
+        "hint": "Bara markerade bibliotek läses. Hämta listan från BookOrbit, markera dem som Bindery ska lära sig av och spara.",
+        "load": "Hämta bibliotek",
+        "none": "Inget bibliotek är valt ännu. Hämta listan från BookOrbit för att välja.",
+        "unnamed": "Bibliotek {{id}}"
+      },
+      "import": {
+        "heading": "Import",
+        "hint": "Förhandsgranska först. En förhandsgranskning läser BookOrbit och rapporterar vad en import skulle göra utan att ändra något. En import matchar eller skapar varje författare och bok, länkar serier och registrerar varje fil som Bindery kan se på den mappade sökvägen. Filer den inte kan se räknas och lämnas i fred. Det är säkert att köra den igen.",
+        "preview": "Förhandsgranska ändringar",
+        "run": "Importera biblioteken",
+        "running": "Kör…",
+        "working": "Arbetar…",
+        "processed_one": "{{count}} bok bearbetad",
+        "processed_other": "{{count}} böcker bearbetade",
+        "saveFirst": "Spara ändringarna innan du startar, så att körningen använder de sparade inställningarna.",
+        "configureFirst": "Spara först en serveradress, en API-nyckel och minst ett bibliotek.",
+        "dryRunFailed": "Förhandsgranskningen misslyckades: {{error}}",
+        "failed": "Importen misslyckades: {{error}}",
+        "dryRunComplete": "Förhandsgranskningen är klar. Inget ändrades.",
+        "complete": "Importen är klar.",
+        "sample_one": "Senaste boken",
+        "sample_other": "Senaste {{count}} böckerna"
+      },
+      "stats": {
+        "itemsSeen": "Böcker listade av BookOrbit",
+        "booksCreated": "Böcker skapade",
+        "booksLinked": "Böcker matchade",
+        "booksUpdated": "Böcker som redan var importerade",
+        "authorsCreated": "Författare skapade",
+        "seriesCreated": "Serier skapade",
+        "ownedMarked": "Filer registrerade",
+        "ownedMarkedDryRun": "Filer som kommer att registreras",
+        "pendingManual": "Filer som inte hittades",
+        "failed": "Böcker som misslyckades"
+      },
+      "runs": {
+        "heading": "Körningshistorik",
+        "empty": "Ingen BookOrbit-import har körts ännu.",
+        "dryRun": "Förhandsgranskning",
+        "import": "Import",
+        "newer": "Nyare",
+        "older": "Äldre"
+      }
+    },
+    "apiKeys": {
+      "clearFailed": "Det sparade värdet rensades inte.",
+      "candidatePassed": "Token du skrev fungerar men är inte sparad än. Tryck Enter i fältet för att spara den.",
+      "candidateFailed": "Den sparade token är inte ändrad."
     }
   },
   "addToLibrary": {
@@ -1679,8 +1906,8 @@
     "providerSkipped": "Söktes inte eftersom de inte är konfigurerade: {{providers}}.",
     "providerFailedTimeout": "{{provider}} svarade inte i tid.",
     "providerFailedRateLimited": "{{provider}} begränsar förfrågningar just nu.",
-    "providerFailedTokenRejected": "{{provider}} avvisade API-token.",
-    "providerFailedTokenRejectedAdmin": "{{provider}} avvisade API-token (Inställningar, API-nycklar).",
+    "providerFailedTokenRejected": "{{provider}} avvisade API-nyckeln eller token.",
+    "providerFailedTokenRejectedAdmin": "{{provider}} avvisade API-nyckeln eller token (Inställningar, API-nycklar).",
     "providerFailed": "{{provider}} kunde inte sökas den här gången.",
     "selectAuthor": "Välj {{name}}",
     "searching": "Söker…",
@@ -2017,6 +2244,8 @@
     "excludeFailed": "Det gick inte att ändra exkludering",
     "publishedDate": "Utgiven {{date}}",
     "narratedBy": "Uppläst av {{narrator}}",
+    "openInBookOrbit": "Öppna i BookOrbit",
+    "openInBookOrbitLabel": "Öppna den här boken i BookOrbit (öppnas i en ny flik)",
     "excludedBadge": "Exkluderad",
     "excludedFromSearches": "Exkluderad från sökningar",
     "languageUnknown": "Okänt språk",

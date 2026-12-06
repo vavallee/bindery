@@ -36,8 +36,8 @@ vi.mock('react-i18next', () => ({
         'addToLibrary.providerSkipped': 'Not searched: {{providers}}.',
         'addToLibrary.providerFailedTimeout': '{{provider}} did not answer in time.',
         'addToLibrary.providerFailedRateLimited': '{{provider}} is rate limited right now.',
-        'addToLibrary.providerFailedTokenRejected': '{{provider}} rejected the API token.',
-        'addToLibrary.providerFailedTokenRejectedAdmin': '{{provider}} rejected the API token (Settings, API Keys).',
+        'addToLibrary.providerFailedTokenRejected': '{{provider}} rejected the API key or token.',
+        'addToLibrary.providerFailedTokenRejectedAdmin': '{{provider}} rejected the API key or token (Settings, API Keys).',
         'addToLibrary.providerFailed': '{{provider}} could not be searched this time.',
         'addToLibrary.partialError': 'Some results could not be loaded: {{error}}',
         'addToLibrary.showHiddenResults': 'Show {{count}} hidden results',
@@ -1060,7 +1060,7 @@ describe('AddToLibraryModal - providers not used by the search (#4212)', () => {
     const note = await screen.findByTestId('provider-note')
     expect(within(note).getByText('Hardcover did not answer in time.')).toBeInTheDocument()
     expect(within(note).getByText('DNB is rate limited right now.')).toBeInTheDocument()
-    expect(within(note).getByText('Google Books rejected the API token (Settings, API Keys).')).toBeInTheDocument()
+    expect(within(note).getByText('Google Books rejected the API key or token (Settings, API Keys).')).toBeInTheDocument()
     expect(within(note).getByText('BnF could not be searched this time.')).toBeInTheDocument()
   })
 
@@ -1068,7 +1068,7 @@ describe('AddToLibraryModal - providers not used by the search (#4212)', () => {
     authState.admin = false
     await run(outcome({ failed: ['hardcover'], failedReasons: { hardcover: 'token_rejected' } }))
     const note = await screen.findByTestId('provider-note')
-    expect(note).toHaveTextContent('Hardcover rejected the API token.')
+    expect(note).toHaveTextContent('Hardcover rejected the API key or token.')
     expect(note).not.toHaveTextContent('Settings')
   })
 

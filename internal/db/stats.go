@@ -305,8 +305,8 @@ type seriesAgg struct {
 	// rows is every visible membership, excluded books and split edition
 	// parts included, as the Series page's series.books holds them.
 	rows int
-	// owned is an imported book; gaps is a book that is not imported, not
-	// excluded and not a split edition part.
+	// owned is a book in the library (InLibraryPredicate); gaps is a book that
+	// is not, is not excluded and is not a split edition part.
 	owned     int
 	gaps      int
 	coverPos  float64
@@ -318,16 +318,16 @@ type seriesAgg struct {
 // Go, so the split edition rule can drop rows the SQL cannot recognise.
 //
 // The series figures follow the Series page rule (seriesMissingCounts in
-// web/src/pages/SeriesPage.tsx), not InLibraryPredicate, so the Series
-// complete tile equals what /series?filter=complete lists. Until #4217
-// unifies the two, a gap is a book that is not imported, not excluded and
-// not a split edition part of a whole the library has (#3048), so a dual
-// format book with one format on disk is a gap here while it counts as in
-// the library everywhere else on the dashboard. With Hardcover totals on,
-// the Hardcover estimate is the linked book count less every listed row
-// (excluded and split rows included), and missing is the larger of that and
-// the local gaps. total is owned plus missing. A series is complete when it
-// lists a book and misses none, as the page's Complete filter decides.
+// web/src/pages/SeriesPage.tsx), so the Series complete tile equals what
+// /series?filter=complete lists. Owned is InLibraryPredicate (#4217), the
+// same rule as the rest of the dashboard: a dual format book with one format
+// on disk is owned. A gap is a book that is not in the library, not excluded
+// and not a split edition part of a whole the library has (#3048). With
+// Hardcover totals on, the Hardcover estimate is the linked book count less
+// every listed row (excluded and split rows included), and missing is the
+// larger of that and the local gaps. total is owned plus missing. A series is
+// complete when it lists a book and misses none, as the page's Complete
+// filter decides.
 func (r *StatsRepo) series(ctx context.Context, userID int64, opts CollectionStatsOptions) (CollectionSeries, int, error) {
 	res := CollectionSeries{NearlyComplete: []SeriesProgress{}}
 
@@ -413,8 +413,8 @@ func (r *StatsRepo) seriesMembership(ctx context.Context, userID int64, split ma
 	for rows.Next() {
 		var sid, bid int64
 		var title, pos, img string
-		var imported, excluded int
-		if err := rows.Scan(&sid, &title, &bid, &pos, &img, &imported, &excluded); err != nil {
+		var inLibrary, excluded int
+		if err := rows.Scan(&sid, &title, &bid, &pos, &img, &inLibrary, &excluded); err != nil {
 			return nil, fmt.Errorf("scan collection series: %w", err)
 		}
 		a := aggs[sid]
@@ -430,7 +430,7 @@ func (r *StatsRepo) seriesMembership(ctx context.Context, userID int64, split ma
 		if excluded == 1 {
 			continue
 		}
-		if imported == 0 {
+		if inLibrary == 0 {
 			a.gaps++
 			continue
 		}
@@ -473,7 +473,7 @@ func statsSeriesQuery(userID int64) (string, []any) {
 	scope, args := statsScope("b", userID)
 	//nolint:gosec // built from static fragments; the only value is bound
 	return `SELECT sb.series_id, s.title, sb.book_id, sb.position_in_series, b.image_url,
-			CASE WHEN b.status = 'imported' THEN 1 ELSE 0 END, b.excluded
+			CASE WHEN ` + InLibraryPredicate("b", "") + ` THEN 1 ELSE 0 END, b.excluded
 		FROM series_books sb
 		JOIN books b ON b.id = sb.book_id
 		JOIN series s ON s.id = sb.series_id

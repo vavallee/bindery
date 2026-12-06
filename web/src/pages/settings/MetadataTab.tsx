@@ -74,6 +74,16 @@ const AUDNEX_REGIONS = [
   { code: 'in', name: 'India' },
   { code: 'es', name: 'Spain' },
 ]
+// regionName is the marketplace's country in the interface language, with the
+// English name above as the fallback. Amazon's "uk" is ISO 3166 "GB".
+function regionName(code: string, fallback: string, language: string | undefined): string {
+  try {
+    const names = new Intl.DisplayNames([language || 'en'], { type: 'region' })
+    return names.of(code === 'uk' ? 'GB' : code.toUpperCase()) ?? fallback
+  } catch {
+    return fallback
+  }
+}
 const ALL_TOGGLEABLE = [...ENRICHER_ROWS, ...AUDIOBOOK_SOURCE_ROWS].map(r => r.name)
 
 function parseDisabledSources(value: string): string[] {
@@ -329,7 +339,7 @@ export default function MetadataTab() {
             <label htmlFor={`${fid}-audnex-region`} className="block text-sm font-medium text-slate-800 dark:text-zinc-200 mb-1">
               {t('settings.general.audnexRegionLabel', 'audnex marketplace')}
             </label>
-            <FieldValue for={`${fid}-audnex-region`} value={(() => { const r = AUDNEX_REGIONS.find(x => x.code === (AUDNEX_REGIONS.some(y => y.code === settings['metadata.audnex_region']) ? settings['metadata.audnex_region'] : 'us')); return r ? `${r.name} (${r.code})` : '' })()} />
+            <FieldValue for={`${fid}-audnex-region`} value={(() => { const r = AUDNEX_REGIONS.find(x => x.code === (AUDNEX_REGIONS.some(y => y.code === settings['metadata.audnex_region']) ? settings['metadata.audnex_region'] : 'us')); return r ? `${regionName(r.code, r.name, i18n?.language)} (${r.code})` : '' })()} />
             <p className="text-xs text-fg-muted mb-2">
               {t('settings.general.audnexRegionHint', 'The Audible marketplace audnex looks an ASIN up in. An ASIN sold only on another marketplace, such as a German audiobook, is not found in the US one, so pick the one your audiobooks come from. Only this one marketplace is asked. Takes effect from the next lookup, with no restart.')}
             </p>
@@ -343,7 +353,7 @@ export default function MetadataTab() {
               className="bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded-md px-3 py-2 text-sm"
             >
               {AUDNEX_REGIONS.map(r => (
-                <option key={r.code} value={r.code}>{r.name} ({r.code})</option>
+                <option key={r.code} value={r.code}>{regionName(r.code, r.name, i18n?.language)} ({r.code})</option>
               ))}
             </select>
           </div>

@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, waitFor, fireEvent, within } from '@testing-library/react'
 import AdvancedTab from './AdvancedTab'
+import { SettingsToastHost } from './autoSave'
 import { api, SettingDescriptor } from '../../api/client'
 
 // #2311. The Advanced tab renders from GET /api/v1/settings/descriptors alone.
@@ -251,5 +252,17 @@ describe('AdvancedTab filtering', () => {
     fireEvent.change(filter, { target: { value: 'sweep runs' } })
     await waitFor(() => expect(screen.queryByTestId('setting-row-log.retention_days')).toBeNull())
     expect(screen.getByTestId('setting-row-search.interval')).toBeInTheDocument()
+  })
+})
+
+describe('AdvancedTab reset confirmation', () => {
+  it('toasts once when a key is reset to its default', async () => {
+    seed([descriptor({ key: 'search.interval', default: '12h' })], { 'search.interval': '6h' })
+    render(<><SettingsToastHost /><AdvancedTab /></>)
+    fireEvent.click(within(await row('search.interval')).getByRole('button', { name: 'Reset to default' }))
+    await waitFor(() => expect(api.deleteSetting).toHaveBeenCalledWith('search.interval'))
+    const toasts = await screen.findAllByTestId('settings-toast')
+    expect(toasts).toHaveLength(1)
+    expect(toasts[0]).toHaveTextContent('reset to default')
   })
 })

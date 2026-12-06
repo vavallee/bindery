@@ -21,6 +21,8 @@ import { useServerPagination } from '../components/usePagination'
 import { oneOf, useListParams, useUrlSearchInput } from '../components/useListParams'
 import ViewToggle from '../components/ViewToggle'
 import BulkNotice from '../components/BulkNotice'
+import BulkRelinkPanel from '../components/BulkRelinkPanel'
+import { providerDisplayName } from '../util/metadataSource'
 import { isAutoGrabRefusal } from '../util/autoGrabRefusal'
 import { useView } from '../components/useView'
 import SetupChecklist from '../components/SetupChecklist'
@@ -128,6 +130,9 @@ export default function AuthorsPage() {
   // polling and disables the button.
   const [refreshStatus, setRefreshStatus] = useState<AuthorRefreshStatus | null>(null)
   const [refreshing, setRefreshing] = useState(false)
+  // Bumped when a bulk provider change starts, so its panel reads it (#4231).
+  const [relinkRun, setRelinkRun] = useState(0)
+  const [relinkProviders, setRelinkProviders] = useState<string[]>([])
 
   const monitoredParam = monitoredFilter === 'monitored' ? true : monitoredFilter === 'unmonitored' ? false : undefined
   // The query a total belongs to, minus the page; see BooksPage. The snap
@@ -308,6 +313,26 @@ export default function AuthorsPage() {
     }
   }
 
+  const runBulkRelink = async (provider: string) => {
+    if (selectedIds.size === 0) return
+    if (!await confirm({
+      title: t('common.confirmTitle'),
+      body: t('bulkRelink.confirm', { count: selectedIds.size, provider: providerDisplayName(provider) }),
+      confirmLabel: t('bulkRelink.action'),
+    })) return
+    setBulkBusy(true)
+    try {
+      await api.startBulkRelink([...selectedIds], provider)
+      clearSelection()
+    } catch (err) {
+      alert(errorText(err, t('common.bulkActionFailed', 'Bulk action failed')))
+    } finally {
+      // After a refusal too: an admin then sees the run that is in the way.
+      setRelinkRun(n => n + 1)
+      setBulkBusy(false)
+    }
+  }
+
   const runBulkSetMediaType = async (mediaType: MediaType) => {
     if (selectedIds.size === 0) return
     const confirmMsg = t('authors.bulkSetMediaTypeConfirm', {
@@ -471,6 +496,7 @@ export default function AuthorsPage() {
     <div className={selectedIds.size > 0 ? 'pb-16' : ''}>
       {confirmDialog}
       <BulkNotice message={bulkNotice} onDismiss={() => setBulkNotice(null)} />
+      <BulkRelinkPanel runKey={relinkRun} onChanged={load} onProviders={setRelinkProviders} />
       {/* Page header: one primary action, everything else behind "More".
           The toolbar used to be five equal buttons (Refresh all metadata,
           Merge, Add Book, Add Series, Add Author), so the daily action sat in
@@ -705,6 +731,10 @@ export default function AuthorsPage() {
           },
           { label: t('authors.bulkSetMonitorMode', 'Set monitor mode'), onClick: openBulkMonitorMode },
           { label: t('authors.bulkRefreshMetadata', 'Refresh metadata'), onClick: () => runBulk('refresh') },
+          ...(relinkProviders.length > 0 ? [{
+            label: t('bulkRelink.action'),
+            choices: relinkProviders.map(p => ({ label: providerDisplayName(p), onClick: () => runBulkRelink(p) })),
+          }] : []),
           { label: t('common.delete'), onClick: () => runBulk('delete'), variant: 'danger' },
         ]}
       />

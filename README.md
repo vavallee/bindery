@@ -34,7 +34,7 @@ What it does well:
 
 - **Ebooks and audiobooks on the same book.** One title holds an ebook and an audiobook in separate slots, each with its own search, quality profile, download folder and library root. Send ebooks to Calibre or Calibre-Web Automated and audiobooks to Audiobookshelf from one instance, instead of running two.
 - **Follows authors and keeps trying.** Monitored authors are checked for new books on a schedule you choose, wanted books are searched automatically, failed downloads are retried, and a release the filters set aside can still be grabbed by hand with the reason shown.
-- **Checks what it imports.** Before a file joins your library, Bindery reads it: an EPUB, Kindle file or audiobook whose embedded title, author or language says it is the wrong book is refused, its release is blocklisted, and the search runs again.
+- **Checks what it imports.** Before a file joins your library, Bindery reads the embedded title, author and language of EPUB, Kindle and audio files. A file in a language your profile does not allow is refused, its release is blocklisted and the search runs again. A title or author mismatch is flagged by default, and refused the same way if you set the content check to block.
 - **Built to share.** Give family and friends a requester account that can browse and ask for books but cannot download or change anything. Approve requests from a queue, auto approve trusted accounts, cap pending requests, and sign people in with OIDC or your reverse proxy.
 - **Unpacks zipped usenet releases, if you ask it to.** Scene ebook releases often arrive as a `.zip` that SABnzbd and NZBGet leave alone. Switch on Settings, File Naming, Extract ZIP archives of usenet downloads and Bindery unpacks it under strict size, path and free space limits, with no extra tool. Off by default.
 - **Brings your library with you.** Import a Readarr database, a Goodreads CSV, a Calibre library or an Audiobookshelf server, then adopt files already on disk in place, with suggested matches and Undo.
@@ -132,8 +132,7 @@ If you want to keep running Readarr itself, Readarr Redux and Bookshelf are the 
 
 Being upfront saves everyone time. These are tracked, and the [roadmap](docs/ROADMAP.md) says what is next:
 
-- **Upgrading a book you already own** to a better format when one appears ([#2420](https://github.com/vavallee/bindery/issues/2420)). Today an imported book is not searched again.
-- **A monitored series finding its own new books** ([#2523](https://github.com/vavallee/bindery/issues/2523)). Monitored authors find new books; Fill gaps on a series is a manual action.
+- **Upgrading an audiobook you already own.** Ebooks can be upgraded to a better format; audiobooks are not searched again once imported.
 - **Grouping editions and translations** of one work under a single book ([#1358](https://github.com/vavallee/bindery/issues/1358)).
 - **Audio conversion, M4B merging and chapter editing.** Audiobookshelf's M4B encoder covers this well.
 - **A built in reader or player, or reading progress sync.** Audiobookshelf, Calibre-Web Automated, Kavita and Komga do this, and Bindery feeds them.
@@ -147,6 +146,7 @@ Being upfront saves everyone time. These are tracked, and the [roadmap](docs/ROA
 - Author monitoring with per install and per author modes (all, future, latest, none, or only the series you pick), per book monitor toggles, and a wanted to imported workflow with live download progress.
 - Unattended release discovery: monitored authors are checked for new books daily, weekly or monthly. It ships off; turn it on in **Settings, Schedules, New release discovery**.
 - Series pages with positions, gap detection against Hardcover, Fill gaps, and adding a whole Hardcover series in one step.
+- Monitored series can find and add their own new books. It ships off; turn on Series checking in **Settings, Schedules**.
 - Hardcover list sync on an interval, Goodreads CSV import, and a Discover page with recommendations from your library: next in series, new from monitored authors, genre similarity and your Hardcover wishlist.
 - A release calendar of upcoming books.
 - A collection dashboard: what you hold, what is wanted, formats on disk, books added per month, the series closest to complete and your top authors, each figure linked to its list.
@@ -161,6 +161,7 @@ Being upfront saves everyone time. These are tracked, and the [roadmap](docs/ROA
 - **Diagnose** on each download client checks the connection, the category, where grabs land, the path remap, read access, and whether imports can hardlink, then names the first thing to fix. No shell needed, which matters in a distroless image.
 - Automatic search on an interval and on add, interactive search per book, and a global pause. Quality profiles per media type, language filter, delay profiles, freeleech only indexers, a blocklist, and a per indexer daily query limit with polite back off when an indexer refuses.
 - Failed downloads can be retried one at a time or all at once. Releases the filters set aside stay visible in interactive search with the reason, and you can still grab them.
+- Ebook format upgrades: a quality profile can search again for books that only have a format below its cutoff. Off by default; audiobooks are not upgraded.
 - Multi book packs are recognised and not auto grabbed; manual import splits one across several books.
 
 </details>
@@ -169,7 +170,7 @@ Being upfront saves everyone time. These are tracked, and the [roadmap](docs/ROA
 <summary><strong>Importing and organising</strong></summary>
 
 - Completed downloads are placed in your library with your naming template. Import modes: Auto (hardlink when it can so torrents keep seeding, otherwise copy; Usenet is moved), Move, Copy, Hardlink, or External to hand off to another tool. Moves across filesystems are copied, verified and then removed. A second book that renders to a taken file name lands beside it as `Name (2).epub` instead of overwriting anything.
-- Content checks before import: the embedded title, author and language of EPUB, Kindle and audio files are compared with the book, and a wrong book is refused, blocklisted and searched again.
+- Content checks before import: the embedded title, author and language of EPUB, Kindle and audio files are compared with the book. A disallowed language is refused, blocklisted and searched again; a title or author mismatch warns by default or does the same when set to block.
 - Naming tokens including `{Author}`, `{SortAuthor}`, `{Title}`, `{Year}`, `{Series}`, `{SeriesNumber}`, `{Genre}`, `{Lang}`, `{Narrator}` and `{ASIN}`, with conditional literals and zero padding. Reorganize renames an existing library to a new template.
 - Several ebook formats of one book are kept side by side, and EPUB is served first in downloads and OPDS.
 - Library adoption: a scan matches files already on disk, and whatever it cannot match waits on the Import page with suggested matches, an Add author choice and Undo. Files are registered where they are and never moved. When a folder path names a series and position, such as `Discworld/08 - Guards! Guards!`, you can put the book in that series as you adopt it.
@@ -182,8 +183,8 @@ Being upfront saves everyone time. These are tracked, and the [roadmap](docs/ROA
 <details>
 <summary><strong>Sharing and running it</strong></summary>
 
-- Local accounts (argon2id), per account API keys, OIDC with any provider (setup guides for Google, GitHub through Dex, Authelia, Authentik and Keycloak), and forward auth from Authelia, Authentik or oauth2-proxy.
-- Multi user: admins manage indexers, clients and users; each user gets their own monitored authors and downloads. Per user library isolation is turned on with `BINDERY_ENFORCE_TENANCY`; see [docs/multi-user.md](docs/multi-user.md).
+- Local accounts (argon2id), one instance API key that acts as the administrator, OIDC with any provider (setup guides for Google, GitHub through Dex, Authelia, Authentik and Keycloak), and forward auth from Authelia, Authentik or oauth2-proxy.
+- Multi user: admins manage indexers, clients and users. Accounts share one library by default; `BINDERY_ENFORCE_TENANCY` gives each user their own authors, books and downloads. See [docs/multi-user.md](docs/multi-user.md) for what stays shared.
 - Requests: a requester account browses read only and asks for books or authors. Admins approve from a queue and the added books belong to the person who asked. Accounts can auto approve with a daily quota, pending requests are capped (25 by default), and request front ends can file on a user's behalf.
 - Webhook notifications for grabs, imports, failures, new books found, new requests and health changes, ready for Apprise, ntfy, Home Assistant, Discord or Slack.
 - Backups on demand, restore from the UI, a database integrity check, and `bindery db-check` and `bindery db-repair` for an instance that will not start.
@@ -198,7 +199,7 @@ Being upfront saves everyone time. These are tracked, and the [roadmap](docs/ROA
 - React 19 and TypeScript, light and dark themes with a choice of accent colour, a mobile friendly layout, and installable as an app on phones and desktops.
 - Library search in the header with an Add to library dialog that takes a title, author, ISBN or ASIN.
 - Sorting, filtering and pagination on every list, with preferences remembered.
-- Translations: English and Norwegian (Bokmål) complete, Swedish mostly, and Korean, French, German, Dutch, Spanish, Indonesian and Filipino in progress. [Translators welcome](CONTRIBUTING.md).
+- Translations: English complete, Norwegian (Bokmål) nearly complete, Swedish about two thirds, and Korean, French, German, Dutch, Spanish, Indonesian and Filipino in progress. [Translators welcome](CONTRIBUTING.md).
 - An OPDS 1.2 catalogue with search at `/opds/` for KOReader, Moon+ Reader and other reading apps, signed in with your Bindery account or API key.
 
 </details>
@@ -356,7 +357,7 @@ Please keep security reports out of Discord and public issues; [SECURITY.md](SEC
   <a href="https://github.com/vavallee/bindery/security/code-scanning"><img src="https://img.shields.io/github/actions/workflow/status/vavallee/bindery/security.yml?branch=main&label=security%20scans&logo=github" alt="Security scans" /></a>
 </p>
 
-Bindery holds API keys, reaches services on your network and writes to your disks, so it is built and checked with that in mind. Every push and a weekly run go through govulncheck, CodeQL, Semgrep, gitleaks, Hadolint, Checkov, Grype, Syft, a ZAP baseline and OpenSSF Scorecard, with gosec enforced in the blocking lint gate. Release binaries and the container image carry SLSA build provenance, which you can check with `gh attestation verify` ([how](docs/DEPLOYMENT.md)), and binaries ship with SBOMs. In the app: guards against server side request forgery on outbound URLs, strict response headers, and a distroless non root image with digest pinned bases. The Helm chart adds a read only root filesystem with every capability dropped.
+Bindery holds API keys, reaches services on your network and writes to your disks, so it is built and checked with that in mind. CodeQL, Semgrep, gitleaks, Hadolint, Checkov, Grype, Syft, a ZAP baseline and OpenSSF Scorecard run in CI and on a weekly schedule, govulncheck runs on pushes and pull requests, and gosec is enforced in the blocking lint gate. Release binaries and the container image carry SLSA build provenance, which you can check with `gh attestation verify` ([how](docs/DEPLOYMENT.md)), and binaries ship with SBOMs. In the app: guards against server side request forgery on outbound URLs, strict response headers, and a distroless non root image with digest pinned bases. The Helm chart adds a read only root filesystem with every capability dropped.
 
 To report a vulnerability, follow **[SECURITY.md](SECURITY.md)**. Published advisories are on the [Security tab](https://github.com/vavallee/bindery/security/advisories).
 

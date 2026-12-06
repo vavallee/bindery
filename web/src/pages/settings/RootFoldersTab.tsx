@@ -5,6 +5,7 @@ import FieldValue from './FieldValue'
 import { fieldValueId } from './fieldValueId'
 import { api, RootFolder } from '../../api/client'
 import { inputCls } from './formStyles'
+import { isAbsolutePathOrEmpty } from './fieldRules'
 import { formatBytesZero } from '../../util/format'
 import { primaryFill } from '../../components/buttons'
 import { errorText } from '../../util/errorText'
@@ -165,6 +166,10 @@ export default function RootFoldersTab() {
         onSubmit={async e => {
           e.preventDefault()
           setFolderError('')
+          if (!isAbsolutePathOrEmpty(newFolderPath.trim())) {
+            setFolderError(t('settings.rootfolders.notAbsolute'))
+            return
+          }
           try {
             const created = await api.addRootFolder(newFolderPath.trim())
             setRootFolders([...rootFolders, created])

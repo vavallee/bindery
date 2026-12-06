@@ -228,6 +228,7 @@
     "metadataPlaceholder": "Title, author, ISBN, or ASIN",
     "metadataSearch": "Search",
     "metadataSearching": "Searching…",
+    "metadataByTitle": "Search by title and author instead",
     "metadataHint": "Adds the book to your library and links this file to it. No indexer search is started.",
     "metadataNoResults": "No metadata results for that search.",
     "metadataAuthorMissing": "Author name missing on this result",
@@ -504,6 +505,10 @@
     "signInWith": "Sign in with {{name}}",
     "orLocal": "or",
     "contactAdmin": "Contact your administrator for access",
+    "ssoUnavailable": "Single sign on is temporarily unavailable.",
+    "ssoStillUnavailable": "The sign in provider could not be reached. Wait a few seconds, then try again.",
+    "ssoTryAgain": "Try again with {{name}}",
+    "providersLoadFailed": "Could not load the sign in options.",
     "hostNotAllowedTitle": "Sign in is required at this address",
     "hostNotAllowed": "Bindery is in {{mode}} mode, which skips sign in only for local addresses. {{host}} is not one of them, as a guard against DNS rebinding. Sign in below, or ask the operator to add {{host}} to BINDERY_ALLOWED_HOSTS and restart Bindery.",
     "hostNotAllowedDocs": "How host names are checked"
@@ -1774,12 +1779,27 @@
         "save": "Save failed",
         "importStart": "Import failed to start"
       },
+      "form": {
+        "unsaved": "Unsaved changes. Nothing here is saved until you press Save.",
+        "keyNeedsUrl": "Enter a Plugin URL, or empty this box. A key is only saved or tested with the URL it belongs to.",
+        "emptyUrlRemoves": "Saving with an empty Plugin URL removes the saved URL and its API key.",
+        "enterKeyAgain": "Saving a new Plugin URL removes the saved API key. Enter the key again before you press Save.",
+        "keyNotSent": "The API key was not sent.",
+        "keyLost": "The new URL was saved, which removed the old key. Press Save to try the new key again."
+      },
       "test": {
         "pluginReachable": "✓ Plugin reachable",
         "calibredbReachable": "✓ calibredb reachable",
         "failed": "Test failed",
         "pluginUnreachable": "✗ Could not reach plugin",
         "calibredbUnreachable": "✗ calibredb unreachable",
+        "typedKeyPassed": "The typed key is not saved yet. Press Save to keep it.",
+        "unsavedRemap": "The typed push path remap is not saved, so the saved one was tested.",
+        "typedKeyFailed": "The saved key was not changed.",
+        "typedUrlPassed": "The typed URL is not saved yet. Press Save to keep it.",
+        "typedUrlFailed": "The saved URL was not changed.",
+        "emptyUrl": "The Plugin URL box is empty, so the saved URL was tested.",
+        "savedKeyWithheld": "The saved API key is only sent to the saved URL, so no key was sent. Type the key in the API key box to test this URL with it.",
         "button": "Test connection"
       },
       "intro": "Calibre only knows about books recorded in its <code>metadata.db</code>; a file placed in its library folder is invisible to Calibre and to CWA. There are three ways to hand a book over: register it with Calibre after import (Write integration below), copy it into a CWA ingest folder (the CWA section below), or let CWA or Calibre own the library and feed it from a drop folder (Import Mode External, on the File Naming tab). Neither the write integration nor the CWA mirror runs in External import mode. The <guide>Calibre integration guide</guide> compares them.",
@@ -2082,6 +2102,36 @@
         "bookAnnounced": "a refresh or the scheduled check found new books for an author you already follow",
         "requestCreated": "one of your users asked for a book or an author to be added"
       },
+      "log": {
+        "heading": "Delivery log",
+        "help": "What was sent in the last 30 days. A failed send is retried for about seven hours. Anything unsent after 24 hours is given up, and each notification keeps at most 500 waiting.",
+        "problemsOnly": "Problems only",
+        "refresh": "Refresh",
+        "empty": "Nothing has been sent yet.",
+        "noProblems": "No problems.",
+        "loadFailed": "Couldn't load the delivery log: {{error}}",
+        "attempts_one": "{{count}} attempt",
+        "attempts_other": "{{count}} attempts",
+        "nextAttempt": "next try {{time}}",
+        "status": {
+          "delivered": "Delivered",
+          "failed": "Failed",
+          "retrying": "Retrying",
+          "queued": "Queued"
+        },
+        "reason": {
+          "http_status": "The target answered HTTP {{status}}",
+          "timeout": "The target took too long to answer",
+          "connection": "Could not connect to the target",
+          "url_not_allowed": "The URL is not allowed",
+          "request": "The request could not be made",
+          "disabled": "The notification was turned off before this was sent",
+          "dns": "The target's host name could not be looked up",
+          "redirect": "The target redirected somewhere that is not allowed",
+          "expired": "Still unsent after 24 hours",
+          "overflow": "Too many were waiting for this notification"
+        }
+      },
       "testSent": "Test notification sent!",
       "saveFailed": "Couldn't save notification: {{error}}",
       "trigger": {
@@ -2200,6 +2250,7 @@
       "libraryDefaults": "Library Defaults"
     },
     "rootfolders": {
+      "notAbsolute": "Enter an absolute path, such as /books. On Windows use a drive letter or UNC path, such as C:\\books or \\\\server\\books.",
       "heading": "Root Folders",
       "description": "Root folders are the top-level library directories where Bindery moves finished downloads. Each author can be assigned to a specific root folder; authors without one use the default path configured at startup.",
       "free": "{{size}} free",
@@ -2251,6 +2302,7 @@
       "runtimeLevelHint": "Controls which log levels are written to the database"
     },
     "general": {
+      "audiobookFileTemplateNeedsPart": "Not saved. The template must include a {Part} token so each track gets a unique name.",
       "desc": {
         "general": "Theme, language and who can sign in.",
         "naming": "How imported books are named and filed, and how Bindery picks up finished downloads.",
@@ -2344,6 +2396,10 @@
       "apiKeys": "External API Keys",
       "googleBooksKey": "Google Books API Key",
       "googleBooksKeyHiddenPlaceholder": "Saved key is hidden. Enter a new key to replace it.",
+      "googleBooksKeyPlaceholder": "Paste a Google Books API key",
+      "googleBooksKeyConfigured": "Key configured",
+      "googleBooksKeyNotConfigured": "No key configured",
+      "googleBooksClearKey": "Clear Google Books API key",
       "storage": "Storage",
       "storageHint": "Paths Bindery reads from and writes to. The download directories are where your download client leaves finished files: the client decides that, and Bindery only reads there. The library directories are where Bindery moves or copies each import: only Bindery writes there. Set them with the BINDERY_* environment variables shown below, then restart Bindery: it reads them once, at startup.",
       "downloadDir": "Download directory",
@@ -2753,6 +2809,7 @@
       "testDiscoveryUnknown": "unknown error"
     },
     "advanced": {
+      "storedNotAllowed": "The stored value {{value}} is not allowed. Enter a new value or reset to default.",
       "title": "Advanced",
       "intro": "Every setting Bindery stores, straight from its key/value store. The settings most people need have their own tab; this screen is for the rare ones, and for seeing what a key actually holds. Descriptions come from the server and are not translated.",
       "filterLabel": "Filter settings",
@@ -2886,12 +2943,23 @@
       "addFailed": "Failed to add folder"
     },
     "apiKeys": {
-      "hardcoverTestFailed": "Hardcover API test failed"
+      "hardcoverTestFailed": "Hardcover API test failed",
+      "clearFailed": "The saved value was not cleared.",
+      "candidatePassed": "The typed token works but is not saved yet. Press Enter in the box to save it.",
+      "candidateFailed": "The saved token was not changed."
     },
     "pathRemap": {
       "syntaxHint": "Use comma-separated <code>from:to</code> prefix rewrites."
     },
     "commit": {
+      "unsavedGroup": "Unsaved. Press Enter in the box, or move on past it and its buttons, to save. Esc undoes.",
+      "unsavedHeld": "Unsaved. Only Enter in the box saves this text. Esc undoes.",
+      "invalidRange": "Not saved. Enter a whole number from {{min}} to {{max}}.",
+      "invalidMin": "Not saved. Enter a whole number of {{min}} or more.",
+      "invalidInt": "Not saved. Enter a whole number.",
+      "invalidPath": "Not saved. Enter an absolute path, such as /books. On Windows use a drive letter or UNC path, such as C:\\books or \\\\server\\books.",
+      "invalidPathLines": "Not saved. Each line must be an absolute path, such as /books. On Windows use a drive letter or UNC path, such as C:\\books or \\\\server\\books.",
+      "storedOutOfRange": "The stored value {{value}} is outside {{min}} to {{max}}. Enter a new one.",
       "notSaved": "Not saved. The previous value is back.",
       "notSavedKept": "Not saved. Your text is still here, press Enter to try again.",
       "invalid": "Not saved. This value is not valid.",
@@ -2902,7 +2970,10 @@
       "saved": "{{name}} saved",
       "set": "{{name}} set to {{value}}",
       "failed": "Couldn't save {{name}}",
-      "genericName": "Setting"
+      "genericName": "Setting",
+      "cleared": "{{name}} cleared",
+      "reset": "{{name}} reset to default",
+      "removed": "{{name}} removed"
     },
     "currentValue": {
       "current": "Current: {{value}}",
@@ -2940,8 +3011,8 @@
     "providerSkipped": "Not searched because they are not set up: {{providers}}.",
     "providerFailedTimeout": "{{provider}} did not answer in time.",
     "providerFailedRateLimited": "{{provider}} is rate limited right now.",
-    "providerFailedTokenRejected": "{{provider}} rejected the API token.",
-    "providerFailedTokenRejectedAdmin": "{{provider}} rejected the API token (Settings, API Keys).",
+    "providerFailedTokenRejected": "{{provider}} rejected the API key or token.",
+    "providerFailedTokenRejectedAdmin": "{{provider}} rejected the API key or token (Settings, API Keys).",
     "providerFailed": "{{provider}} could not be searched this time.",
     "selectAuthor": "Select {{name}}",
     "searching": "Searching…",
@@ -3038,6 +3109,39 @@
       "positionLabel": "Position",
       "alreadyInLibrary": "This author already has a book with this title in your library."
     }
+  },
+  "bulkRelink": {
+    "action": "Change metadata provider",
+    "confirm_one": "Look up {{count}} author on {{provider}}? An author with no provider link yet is linked straight away only on OpenLibrary or Hardcover, with exactly one match by name. Hand typed authors, authors already linked to a provider and everything uncertain are listed for you to check, and are not changed until you pick a record. A later catalogue refresh reads the new provider and can add differently titled duplicates, which automatic grabbing could then download.",
+    "confirm_other": "Look up {{count}} authors on {{provider}}? An author with no provider link yet is linked straight away only on OpenLibrary or Hardcover, with exactly one match by name. Hand typed authors, authors already linked to a provider and everything uncertain are listed for you to check, and are not changed until you pick a record. A later catalogue refresh reads the new provider and can add differently titled duplicates, which automatic grabbing could then download.",
+    "title": "Metadata provider change: {{provider}}",
+    "status": {
+      "running": "Checked {{done}} of {{total}}.",
+      "completed": "Finished: checked {{done}} of {{total}}.",
+      "cancelled": "Cancelled after {{done}} of {{total}}.",
+      "failed": "Stopped after {{done}} of {{total}}."
+    },
+    "counts": "Linked automatically: {{linked}}. To review: {{review}}. Already there: {{skipped}}. Unavailable: {{failed}}.",
+    "stop": {
+      "rate_limited": "The provider is rate limiting requests. Try again later.",
+      "token_rejected": "The provider rejected the API token.",
+      "not_configured": "This provider is not set up.",
+      "timeout": "The provider did not answer in time.",
+      "error": "The run failed. See the server log."
+    },
+    "linkedTitle": "Linked automatically: {{count}}",
+    "reason": {
+      "confirm": "Check this is the same author before linking.",
+      "ambiguous": "Several records share this name.",
+      "no_exact_match": "No record has exactly this name.",
+      "no_match": "No record found. Open the author to search by another name.",
+      "conflict": "Another author in your library already uses this record or name.",
+      "error": "Could not be checked. Run it again for this author."
+    },
+    "linkLabel": "Link {{name}} to {{id}}",
+    "moreCandidates": "More records exist than are listed. Open the author to search them all.",
+    "otherRunning": "Another user's metadata provider change is running.",
+    "cancelOther": "Cancel their run"
   },
   "authorMetadataLink": {
     "actionLink": "Link metadata",
@@ -3351,6 +3455,7 @@
     "autoSearchHint": "Runs the same search the scheduled sweep runs: Bindery picks the best matching release itself and sends it to your download client, without showing you the list. Use Search indexers instead if you want to choose the release.",
     "autoSearchNoIndexers": "No search ran because no indexer is configured. Add one in Settings, Indexers.",
     "autoSearchAllIndexersDisabled": "No search ran because every indexer is disabled. Enable one in Settings, Indexers.",
+    "autoSearchInFlight": "No search ran because every format this book needs already has a download in flight. To get another copy, use Search indexers on this page and grab a release yourself, or remove the download from the Queue and run Automatic search again.",
     "autoSearchStarted": "Automatic search started. Bindery is picking the best release it can find and grabbing it; the result shows up in the Queue and in History.",
     "autoSearchFailed": "Automatic search failed",
     "noIndexers": "No indexers configured — add one in",

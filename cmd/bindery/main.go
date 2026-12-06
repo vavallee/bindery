@@ -351,7 +351,9 @@ func main() {
 	// events. Before issue #849 was fixed, this was constructed only after
 	// scheduler.Start() and only injected into QueueHandler, which is why
 	// auto-grab / import / download-failure events never reached webhooks.
-	notif := notifier.New(notificationRepo)
+	// Events go through the outbox (#4059), so no caller waits on a webhook.
+	notificationDeliveryRepo := db.NewNotificationDeliveryRepo(database)
+	notif := notifier.New(notificationRepo).WithOutbox(notificationDeliveryRepo, bgJobs)
 
 	// Download-client health store. Constructed here rather than next to the
 	// handlers because the scheduler registers its periodic re-probe during
@@ -589,6 +591,7 @@ func main() {
 	sched.WithStoragePaths(cfg.DownloadDir, cfg.AudiobookDownloadDir)
 	sched.WithDownloadClientHealth(downloadHealth, cfg.DownloadPathRemap)
 	sched.WithNotifier(notif)
+	sched.WithNotificationDeliverer(notif)
 	// One log behind GET /search/last-debug, written by both the interactive
 	// search handler and the scheduler's automatic searches (#2154).
 	searchDebugLog := indexer.NewDebugLog()
@@ -664,6 +667,10 @@ func main() {
 			}
 		}
 	}
+
+	// Retry providers whose discovery failed (an IdP unreachable while we were
+	// starting, say) so they recover without a restart.
+	oidcMgr.Start(appCtx)
 
 	// API handlers
 	authHandler := api.NewAuthHandler(userRepo, settingsRepo, loginLimiter).
@@ -813,7 +820,7 @@ func main() {
 		WithRootFolders(rootFolderRepo)
 	historyHandler := api.NewHistoryHandler(historyRepo, blocklistRepo, bookRepo).WithLibraryRoots(libraryRoots)
 	blocklistHandler := api.NewBlocklistHandler(blocklistRepo)
-	notificationHandler := api.NewNotificationHandler(notificationRepo, notif)
+	notificationHandler := api.NewNotificationHandler(notificationRepo, notif).WithDeliveries(notificationDeliveryRepo)
 	qualityProfileHandler := api.NewQualityProfileHandler(qualityProfileRepo)
 	settingsHandler := api.NewSettingsHandler(settingsRepo).WithDailyQuota(dailyQuota).
 		WithProtectedDirs(cfg.DataDir, filepath.Dir(cfg.DBPath)).
@@ -985,6 +992,8 @@ func main() {
 				HardcoverTokenConfigured        bool   `json:"hardcoverTokenConfigured"`
 				HardcoverPausedUntil            string `json:"hardcoverPausedUntil,omitempty"`
 				HardcoverTokenRejected          bool   `json:"hardcoverTokenRejected,omitempty"`
+				GoogleBooksKeyConfigured        bool   `json:"googleBooksKeyConfigured"`
+				CalibrePluginKeyConfigured      bool   `json:"calibrePluginKeyConfigured"`
 				EnhancedHardcoverDisabledReason string `json:"enhancedHardcoverDisabledReason,omitempty"`
 				// Features is optional API behaviour integrations detect
 				// before relying on it (requestsForUser: #3337).
@@ -1000,6 +1009,8 @@ func main() {
 				HardcoverTokenConfigured:        hardcoverState.HardcoverTokenConfigured,
 				HardcoverPausedUntil:            pausedUntil,
 				HardcoverTokenRejected:          tokenRejected,
+				GoogleBooksKeyConfigured:        googleBooksKeyConfigured(r.Context(), settingsRepo),
+				CalibrePluginKeyConfigured:      calibrePluginKeyConfigured(r.Context(), settingsRepo),
 				EnhancedHardcoverDisabledReason: hardcoverState.EnhancedHardcoverDisabledReason,
 				Features:                        api.CurrentSystemFeatures(),
 			})
@@ -1052,6 +1063,9 @@ func main() {
 		// A book no metadata provider knows, typed in by hand (#3840).
 		r.Post("/author/book/manual", authorHandler.AddManualBook)
 		r.Post("/author/bulk", bulkHandler.AuthorsBulk)
+		r.Post("/author/bulk-relink", authorHandler.StartBulkRelink)
+		r.Get("/author/bulk-relink", authorHandler.BulkRelinkStatus)
+		r.Delete("/author/bulk-relink", authorHandler.CancelBulkRelink)
 		r.Get("/author/{id}", authorHandler.Get)
 		r.Put("/author/{id}", authorHandler.Update)
 		r.Put("/author/{id}/genres", authorHandler.ApplyGenres)
@@ -1162,19 +1176,9 @@ func main() {
 		// Blocklist, admin only (see registerBlocklistRoutes).
 		registerBlocklistRoutes(r, blocklistHandler)
 
-		// Notifications — Notification.Headers carries arbitrary HTTP
-		// headers (often auth tokens for ntfy / Gotify / webhook routing).
-		// Admin-only across the whole surface so non-admin users can't read
-		// those credentials via List / Get.
-		r.Group(func(r chi.Router) {
-			r.Use(auth.RequireAdmin)
-			r.Get("/notification", notificationHandler.List)
-			r.Post("/notification", notificationHandler.Create)
-			r.Get("/notification/{id}", notificationHandler.Get)
-			r.Put("/notification/{id}", notificationHandler.Update)
-			r.Delete("/notification/{id}", notificationHandler.Delete)
-			r.Post("/notification/{id}/test", notificationHandler.Test)
-		})
+		// Notifications and their delivery log, admin only (see
+		// registerNotificationRoutes).
+		registerNotificationRoutes(r, notificationHandler)
 
 		// Quality profiles: reads open, writes admin only (see
 		// registerQualityProfileRoutes).
@@ -1502,6 +1506,22 @@ func main() {
 func injectBaseHTML(raw, urlBase string) string {
 	injection := fmt.Sprintf(`<base href="%s/"><script src="%s/__bindery_base.js"></script>`, urlBase, urlBase)
 	return strings.Replace(raw, "<head>", "<head>"+injection, 1)
+}
+
+// googleBooksKeyConfigured is what /system/status says about the key, which is
+// never returned itself.
+func googleBooksKeyConfigured(ctx context.Context, settings *db.SettingsRepo) bool {
+	return googleBooksAPIKey(ctx, settings) != ""
+}
+
+// calibrePluginKeyConfigured says whether a Calibre Bridge key is saved, so the
+// settings form only warns about removing one that exists. Never the key.
+func calibrePluginKeyConfigured(ctx context.Context, settings *db.SettingsRepo) bool {
+	if settings == nil {
+		return false
+	}
+	s, _ := settings.Get(ctx, api.SettingCalibrePluginAPIKey)
+	return s != nil && strings.TrimSpace(s.Value) != ""
 }
 
 func googleBooksAPIKey(ctx context.Context, settings *db.SettingsRepo) string {

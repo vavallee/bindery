@@ -241,17 +241,17 @@ var settingDescriptors = []SettingDescriptor{
 		State:       SettingStateActive,
 	},
 	{
-		Key: "stall.timeout_minutes", Type: SettingTypeInt, Default: "120", Min: "1",
+		Key: "stall.timeout_minutes", Type: SettingTypeInt, Default: "120", Min: "1", Max: "43200",
 		Description: "How long a download may sit in downloading before it is failed, blocklisted and searched for again.",
 		State:       SettingStateActive,
 	},
 	{
-		Key: "log.retention_days", Type: SettingTypeInt, Default: "14", Min: "1",
+		Key: "log.retention_days", Type: SettingTypeInt, Default: "14", Min: "1", Max: "365",
 		Description: "How many days of log entries the daily trim job keeps.",
 		State:       SettingStateActive,
 	},
 	{
-		Key: SettingProwlarrSearchTimeoutSeconds, Type: SettingTypeInt, Default: "60", Min: "1",
+		Key: SettingProwlarrSearchTimeoutSeconds, Type: SettingTypeInt, Default: "60", Min: "1", Max: "3600",
 		Description: "HTTP timeout for Prowlarr searches and syncs.",
 		State:       SettingStateActive,
 	},
