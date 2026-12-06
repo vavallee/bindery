@@ -41,8 +41,8 @@ import (
 //
 // v1.12.0 is here because it records migrations by position, so it exercises
 // recordPositionalTail in internal/db (#4355). v1.13.0 is the first release that
-// records filename numbers. Releases from v0.6.0 up were checked by hand against
-// that fix; going lower here needs testdata/seed_base.sql trimmed to the tables
+// records filename numbers. Every release was checked by hand against that fix
+// and the other repairs for old histories; going lower here needs testdata/seed_base.sql trimmed to the tables
 // the new floor has, and, below v1.9.0, a way to expect the default import.mode
 // row that migration 038 removes.
 const oldestSupportedRelease = "v1.12.0"

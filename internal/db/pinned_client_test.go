@@ -95,11 +95,6 @@ func TestMigrate109_RealRunnerOnADatabaseAtVersion108(t *testing.T) {
 		if v >= 109 {
 			continue
 		}
-		if name == "025_multiuser.sql" {
-			if err := multiuserPreFlight(database); err != nil {
-				t.Fatal(err)
-			}
-		}
 		content, err := migrationsFS.ReadFile("migrations/" + name)
 		if err != nil {
 			t.Fatal(err)
