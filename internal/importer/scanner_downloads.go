@@ -206,7 +206,7 @@ func (s *Scanner) skipImportRetry(ctx context.Context, dl *models.Download, down
 	skips := s.recordImportSkip(dl)
 	if skips >= importSkipLimit {
 		s.clearImportSkips(dl.ID)
-		reason := importSourceGoneReason(downloadPath)
+		reason := skippedImportReason(dl, downloadPath)
 		slog.Warn("blocking import: the download's files never appeared",
 			"title", dl.Title, "download_id", dl.ID, "path", downloadPath,
 			"checks", skips, "reason", reason)
@@ -745,6 +745,10 @@ func (s *Scanner) blockStaleImportFailures(
 			reason = "download source no longer available in the client — re-download or import the files manually"
 		default:
 			continue
+		}
+		// What is missing is the useful part of the message; keep it.
+		if dl.ImportRetryCount >= importRetryLimit && strings.HasPrefix(dl.ErrorMessage, models.IncompleteDownloadPrefix) {
+			reason = stoppedWaitingReason(&dl, fmt.Sprintf("%d import attempts", importRetryLimit))
 		}
 		slog.Warn("blocking unrecoverable import failure", "title", dl.Title, "download_id", dl.ID, "reason", reason)
 		s.failImport(ctx, &dl, models.StateImportBlocked, reason)
