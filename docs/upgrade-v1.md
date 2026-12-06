@@ -2,7 +2,7 @@
 
 > **Migration 025 is a one-way door on SQLite.** There is no automated rollback. Take a verified backup before you start.
 
-v1.0 runs migration `025_multiuser.sql`, which adds `owner_user_id` to every user-owned table and backfills all existing rows to `user_id=1`. The migration runs inside a transaction — if it fails, the database is not left in a half-migrated state and Bindery exits cleanly with a repair hint.
+v1.0 runs migration `025_multiuser.sql`, which adds `owner_user_id` to every user-owned table and backfills all existing rows to `user_id=1` (rows on an install with no account stay unowned). The migration runs inside a transaction — if it fails, the database is not left in a half-migrated state and Bindery exits cleanly with the error.
 
 Single-user installs are unaffected in practice: all data remains owned by user 1 and behaviour is identical post-upgrade.
 
@@ -185,7 +185,7 @@ Data written to Bindery between the upgrade and the rollback will be lost — it
 
 | Symptom | Cause | Fix |
 |---------|-------|-----|
-| Startup fails: `025_multiuser.sql pre-flight: table "authors" has N row(s) but users table is empty` | The database holds library data but no user account, so there is no user 1 to backfill ownership to | Create an account first. Boot the previous version, complete first-run setup, then upgrade. |
+| Startup fails: `025_multiuser.sql pre-flight: table "authors" has N row(s) but users table is empty` | An older Bindery build refused to upgrade library data that no account owned | Upgrade to a current release, which no longer refuses. The existing rows stay unowned, so they are [shared](multi-user.md), and first-run setup creates the admin as usual. |
 | Migration exits mid-run, DB appears corrupted | Should not happen — migration runs in a transaction | Confirm by opening the DB with `sqlite3 /config/bindery.db ".schema authors"`. If `owner_user_id` column is absent, the migration rolled back cleanly. Restore from backup and investigate the error in logs before retrying. |
 | All data appears under the wrong user post-migration | Backfill wrote to a different DB file than expected | Confirm `BINDERY_DB_PATH` points to the correct file. Check `sqlite3 /config/bindery.db "SELECT count(*) FROM authors;"` against your pre-upgrade count. |
 | Admin account missing after migration | User table had the account but role column was not set | `sqlite3 /config/bindery.db "UPDATE users SET role='admin' WHERE id=1;"` — this is safe to run on a live instance. |
