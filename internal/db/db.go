@@ -398,7 +398,7 @@ func migrate(database *sql.DB) error {
 		}
 	}
 
-	if err := ensureDualFormatColumns(database); err != nil {
+	if err := takeOverHistory(database); err != nil {
 		return err
 	}
 

@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -168,5 +169,93 @@ func TestMigrateAfterOldPreFlightRefusal(t *testing.T) {
 	}
 	if got := queryString(t, database, `SELECT COUNT(*) FROM authors`); got != "1" {
 		t.Errorf("authors = %s", got)
+	}
+}
+
+// A booted install whose upgrade by the current runner stops at file n+1 is
+// left at 1..n with users and a session secret, like a positional history. The
+// retry must still run the file.
+func TestMigrateRetryRunsTheFileThatFailed(t *testing.T) {
+	for _, tc := range []struct {
+		file    string
+		origin  int // positional history the upgrade starts from
+		setup   []string
+		trigger string // makes the file fail
+		ran     string // returns 1 once the file has run
+	}{
+		{
+			file: "018", origin: 16,
+			setup:   []string{`DELETE FROM settings WHERE key LIKE 'calibre.%'`},
+			trigger: `BEFORE INSERT ON settings WHEN NEW.key = 'calibre.sync_on_startup'`,
+			ran:     `SELECT COUNT(*) FROM settings WHERE key = 'calibre.sync_on_startup'`,
+		},
+		{
+			file: "020", origin: 16,
+			setup:   []string{`INSERT INTO downloads (guid, title, nzb_url, status) VALUES ('g', 't', 'u', 'queued')`},
+			trigger: `BEFORE UPDATE ON downloads WHEN OLD.status = 'queued'`,
+			ran:     `SELECT COUNT(*) FROM downloads WHERE status = 'grabbed'`,
+		},
+		{
+			file: "038", origin: 34,
+			trigger: `BEFORE DELETE ON settings WHEN OLD.key = 'import.mode'`,
+			ran:     `SELECT NOT EXISTS (SELECT 1 FROM settings WHERE key = 'import.mode')`,
+		},
+		{
+			file: "039", origin: 34,
+			setup: []string{`PRAGMA foreign_keys = OFF`,
+				`INSERT INTO authors (foreign_id, name, sort_name, owner_user_id) VALUES ('OL1A', 'A', 'A', 999)`,
+				`PRAGMA foreign_keys = ON`,
+				// A later file clears the orphan too, so note who got there:
+				// 039 runs while 38 is the highest version recorded.
+				`CREATE TABLE seen (v INTEGER)`,
+				`CREATE TRIGGER watch AFTER UPDATE ON authors WHEN NEW.owner_user_id IS NULL
+					BEGIN INSERT INTO seen SELECT MAX(version) FROM schema_migrations; END`},
+			trigger: `BEFORE UPDATE ON authors WHEN NEW.owner_user_id IS NULL`,
+			ran:     `SELECT EXISTS (SELECT 1 FROM seen WHERE v = 38)`,
+		},
+	} {
+		t.Run(tc.file, func(t *testing.T) {
+			var skip []int
+			if tc.origin == 16 {
+				skip = []int{14}
+			}
+			database := memoryAt(t, tc.origin+1, skip...)
+			recordPositions(t, database, tc.origin)
+			execEach(t, database, sessionSecretRow,
+				`INSERT INTO users (username, password_hash) VALUES ('admin', 'x')`)
+			execEach(t, database, tc.setup...)
+			execEach(t, database, `CREATE TRIGGER fail_once `+tc.trigger+` BEGIN SELECT RAISE(ABORT, 'injected'); END`)
+			if err := migrate(database); err == nil || !strings.Contains(err.Error(), "injected") {
+				t.Fatalf("first migrate: %v, want the injected failure", err)
+			}
+			execEach(t, database, `DROP TRIGGER fail_once`)
+			if err := migrate(database); err != nil {
+				t.Fatalf("retry: %v", err)
+			}
+			if got := queryString(t, database, tc.ran); got != "1" {
+				t.Errorf("migration %s was recorded without running", tc.file)
+			}
+		})
+	}
+}
+
+// Recording n+1 and marking the history as taken over commit together. Apart,
+// a stop between them would leave a v1.9.0 database at 1..38 unmarked, and 039
+// would be recorded without running.
+func TestRecordPositionalTailMarksTheHistory(t *testing.T) {
+	database := memoryAt(t, 38)
+	execEach(t, database, sessionSecretRow)
+	recordPositions(t, database, 37)
+	for range 2 {
+		recorded, err := readRecordedVersions(database)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := recordPositionalTail(database, recorded); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := queryString(t, database, `SELECT MAX(version) FROM schema_migrations`); got != "38" {
+		t.Errorf("highest version = %s, want 38", got)
 	}
 }

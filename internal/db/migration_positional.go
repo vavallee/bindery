@@ -14,9 +14,17 @@ const (
 	objectExists = "SELECT COUNT(*) FROM sqlite_master WHERE name = ?"
 	// installUsed is for a file n+1 that leaves nothing to look for. A release
 	// that has booted wrote its session secret, and a first boot that stopped
-	// during migrations never got that far.
-	installUsed = "SELECT EXISTS (SELECT 1 FROM users) OR EXISTS (SELECT 1 FROM settings WHERE key = ?)"
-	sessionKey  = "auth.session_secret"
+	// during migrations never got that far. An upgrade by this runner that
+	// stopped at n on a booted install looks the same, so it only counts on a
+	// history this runner has not taken over (see markHistoryTakenOver).
+	installUsed = `SELECT NOT EXISTS (SELECT 1 FROM pragma_user_version WHERE user_version > 0)
+		AND (EXISTS (SELECT 1 FROM users) OR EXISTS (SELECT 1 FROM settings WHERE key = ?))`
+	sessionKey = "auth.session_secret"
+
+	// markHistoryTakenOver records, in the database header, that this runner has
+	// started applying files. From then on a history of 1..n means file n+1 has
+	// not run, whatever else the database holds.
+	markHistoryTakenOver = "PRAGMA user_version = 1"
 )
 
 // positionalTails maps the highest version a positional runner recorded to the
@@ -51,8 +59,8 @@ var positionalTails = map[int]struct{ query, object string }{
 // numbers, so reconcileMigrationVersions cannot tell them apart and the apply
 // loop would run file n+1 again.
 //
-// The check is what makes this safe: a current build interrupted during its
-// first boot also records 1..n, but file n+1 has not run there.
+// The check is what makes this safe: a current build interrupted during a first
+// boot or an upgrade also records 1..n, but file n+1 has not run there.
 // recorded must be ascending.
 func recordPositionalTail(database *sql.DB, recorded []int) error {
 	n := len(recorded)
@@ -70,10 +78,36 @@ func recordPositionalTail(database *sql.DB, recorded []int) error {
 	if found == 0 {
 		return nil
 	}
-	if _, err := database.ExecContext(ctx, "INSERT INTO schema_migrations (version) VALUES (?)", n+1); err != nil {
+	// One transaction with the mark: apart, a stop in between would leave
+	// 1..n+1 unmarked, and n+2 could be taken as run too.
+	tx, err := database.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("record positional migration %d: %w", n+1, err)
+	}
+	defer tx.Rollback() //nolint:errcheck // no-op after Commit
+	if _, err := tx.ExecContext(ctx, "INSERT INTO schema_migrations (version) VALUES (?)", n+1); err != nil {
+		return fmt.Errorf("record positional migration %d: %w", n+1, err)
+	}
+	if _, err := tx.ExecContext(ctx, markHistoryTakenOver); err != nil {
+		return fmt.Errorf("record positional migration %d: %w", n+1, err)
+	}
+	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("record positional migration %d: %w", n+1, err)
 	}
 	slog.Info("recorded a migration that an old release applied under another number", "version", n+1)
+	return nil
+}
+
+// takeOverHistory is the last step before the apply loop: it makes the repair
+// the loop depends on, then marks the history so a run that stops part way is
+// never read as a positional one.
+func takeOverHistory(database *sql.DB) error {
+	if err := ensureDualFormatColumns(database); err != nil {
+		return err
+	}
+	if _, err := database.ExecContext(context.Background(), markHistoryTakenOver); err != nil {
+		return fmt.Errorf("mark migration history: %w", err)
+	}
 	return nil
 }
 
