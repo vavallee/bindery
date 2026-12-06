@@ -19,7 +19,7 @@ func containsInOrder(haystack string, seq []string) bool {
 }
 
 // inOrderRegex returns the cached in-order-sequence regex for seq. Shared with
-// matchAnchored (searcher.go), which needs the leftmost match position to
+// matchAnchored (title_match.go), which needs the leftmost match position to
 // inspect what precedes the sequence.
 func inOrderRegex(seq []string) *regexp.Regexp {
 	parts := make([]string, len(seq))

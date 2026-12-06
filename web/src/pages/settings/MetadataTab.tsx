@@ -17,7 +17,7 @@ function isAuthorMonitorMode(value: string): value is AuthorMonitorMode {
 // KNOWN_LANGUAGES are the ISO 639-2/B codes exposed in the profile editor.
 // The list is not the full ISO catalogue: it is exactly the set of codes the
 // release-name language filter can produce (releaseLanguageTags in
-// internal/indexer/searcher.go). That equality matters in one direction in
+// internal/indexer/language_filter.go). That equality matters in one direction in
 // particular — a language the filter can DROP but the editor cannot OFFER is a
 // language no operator can allow, so their releases disappear with no setting
 // to bring them back. Nine codes were in that state until #2273, which is why

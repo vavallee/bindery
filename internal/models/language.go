@@ -137,7 +137,7 @@ var iso639NorwegianToB = map[string]string{"nob": "nor", "nno": "nor"}
 // recognises words that merely imply a language (the local word for
 // "audiobook", say), but those are evidence read off a release title rather
 // than a language a provider reported, so they stay in releaseLanguageTags in
-// internal/indexer/searcher.go.
+// internal/indexer/language_filter.go.
 var iso639NameToB = map[string]string{
 	"english": "eng",
 	"french":  "fre", "francais": "fre", "français": "fre",
