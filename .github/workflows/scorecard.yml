@@ -28,7 +28,7 @@ jobs:
       id-token: write         # Sigstore OIDC signing for publish_results
     steps:
       - name: Harden the runner (block non-allowlisted egress)
-        uses: step-security/harden-runner@46b06cea07f9e64621fdf066ba77ac6915163d43 # v2.22.3
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
         with:
           # block (#3852): hosts this job reached in audit mode. The OIDC token
           # for publish_results comes from a regional *.actions.githubusercontent.com
@@ -63,7 +63,7 @@ jobs:
           publish_results: true
 
       - name: Upload Scorecard SARIF
-        uses: github/codeql-action/upload-sarif@9b3254085494b55a0f7c4c2b3d2d52cc712ce370 # v4.39.1
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         if: always()
         with:
           sarif_file: scorecard.sarif
