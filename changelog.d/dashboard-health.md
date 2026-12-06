@@ -1,0 +1,2 @@
+### Added
+- **Health on the Dashboard.** Admins now get a short health list at the top of the Dashboard: failing indexers, download clients in error, failed downloads, root folders that are missing or low on space, and background jobs that stopped finishing. Each one says what to do and links to the right page, and when all is well it is one line saying every check passes. No Prometheus needed. It comes from a new admin only `GET /api/v1/system/health`, and `/metrics` is unchanged.
