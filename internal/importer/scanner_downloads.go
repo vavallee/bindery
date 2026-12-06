@@ -206,7 +206,7 @@ func (s *Scanner) skipImportRetry(ctx context.Context, dl *models.Download, down
 	skips := s.recordImportSkip(dl)
 	if skips >= importSkipLimit {
 		s.clearImportSkips(dl.ID)
-		reason := importSourceGoneReason(downloadPath)
+		reason := skippedImportReason(dl, downloadPath)
 		slog.Warn("blocking import: the download's files never appeared",
 			"title", dl.Title, "download_id", dl.ID, "path", downloadPath,
 			"checks", skips, "reason", reason)

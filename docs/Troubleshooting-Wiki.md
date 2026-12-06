@@ -647,6 +647,18 @@ You may see `add torrent failed: {"added_torrent_ids":...}` or `failed to send t
 
 rdt-client (used as a qBittorrent client) can report a finished torrent as `pausedUP` at 100% while still saying bytes are left, reported with AllDebrid. Bindery 1.54.1 and earlier waited for the bytes left to reach zero, so the import never ran, and the Queue item failed once the torrent was removed from rdt-client. Upgrade: a `pausedUP` or `stoppedUP` torrent at 100% now imports. The debug log line `qbittorrent: torrent status` shows `qbit_state`, `progress` and `amount_left`.
 
+### "Incomplete download: audio files are not on this host"
+
+The torrent client calls the download complete, but some of the audio files it lists are not where Bindery looks. Nothing is imported, so you never get part of a book marked as imported. Bindery waits without spending import retries and imports once every file is there. After about 30 minutes it blocks the download.
+
+- Finish the download in the client. With rdt-client, check the host download action: **Download none** marks a torrent complete without fetching anything.
+- Check PathRemap if only some folders are visible to Bindery.
+- Files you deselected in the client (priority "do not download") are not waited for. rdt-client with AllDebrid reports that priority for every file, so there all audio files are expected.
+- To take only what you have, or if you removed or renamed tracks on purpose, use manual import.
+- If an audiobook import in **move** mode stopped partway, the other tracks are already in the library folder. Move them together, or manual import the rest.
+
+Ebook files are not checked this way: several ebook files in one download are alternative formats.
+
 ### The file is in a language your profile does not allow
 
 The Queue row is **importBlocked** with a message like `file declares Swedish (swe), but the metadata profile "Standard" allows only English (eng)`. The release name did not say its language, so it passed the search filter, but the ebook inside (an EPUB, or a MOBI, AZW or AZW3 Kindle file) declares one the author's metadata profile does not allow. Bindery placed nothing, added the release to the Blocklist and left the book Wanted, so the next search picks a different release on its own. See [the file's language is checked at import](User-Guide-Wiki.md#from-wanted-to-your-library) for the full rule.
