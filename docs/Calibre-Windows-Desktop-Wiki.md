@@ -55,7 +55,7 @@ The plugin's settings are under **Preferences, Plugins, User plugins, Bindery Br
    |---|---|
    | **Write integration** (`calibre.mode`) | **Calibre Bridge plugin** |
    | **Transport** (`calibre.plugin_transport`) | **Pull: Calibre fetches books from Bindery** |
-   | **API key** (`calibre.plugin_api_key`) | The key you copied. Save it with the button next to the field |
+   | **API key** (`calibre.plugin_api_key`) | The key you copied. Press **Save** |
 
    **Plugin URL** and **Push path remap** disappear in pull; they are not used. The key must be at least 16 characters, and Bindery refuses every pull request while it is shorter or empty; a generated key is 64. The same key goes into the plugin, and it authenticates both directions.
 4. **Turn pull on in the plugin.** Back in the **Customize** dialog, under **Pull from Bindery**:
@@ -147,7 +147,7 @@ In Bindery open **Settings, Calibre tab**, set **Write integration** to **Calibr
 
 Type the backslashes once, exactly as you would in Explorer. The left side is the library path inside the Bindery container, not a path on the PC. If Bindery has more than one library root on the share, add a pair for each, separated by commas.
 
-Changes take effect on the next delivery run; Bindery does not need a restart.
+Press **Save**; nothing on these three fields is stored until you do. Changes take effect on the next delivery run; Bindery does not need a restart.
 
 ### 6. Run Test connection
 

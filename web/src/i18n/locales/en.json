@@ -174,6 +174,7 @@
     "metadataPlaceholder": "Title, author, ISBN, or ASIN",
     "metadataSearch": "Search",
     "metadataSearching": "Searching…",
+    "metadataByTitle": "Search by title and author instead",
     "metadataHint": "Adds the book to your library and links this file to it. No indexer search is started.",
     "metadataNoResults": "No metadata results for that search.",
     "metadataAuthorMissing": "Author name missing on this result",
@@ -450,6 +451,10 @@
     "signInWith": "Sign in with {{name}}",
     "orLocal": "or",
     "contactAdmin": "Contact your administrator for access",
+    "ssoUnavailable": "Single sign on is temporarily unavailable.",
+    "ssoStillUnavailable": "The sign in provider could not be reached. Wait a few seconds, then try again.",
+    "ssoTryAgain": "Try again with {{name}}",
+    "providersLoadFailed": "Could not load the sign in options.",
     "hostNotAllowedTitle": "Sign in is required at this address",
     "hostNotAllowed": "Bindery is in {{mode}} mode, which skips sign in only for local addresses. {{host}} is not one of them, as a guard against DNS rebinding. Sign in below, or ask the operator to add {{host}} to BINDERY_ALLOWED_HOSTS and restart Bindery.",
     "hostNotAllowedDocs": "How host names are checked"
@@ -2043,6 +2048,36 @@
         "bookAnnounced": "a refresh or the scheduled check found new books for an author you already follow",
         "requestCreated": "one of your users asked for a book or an author to be added"
       },
+      "log": {
+        "heading": "Delivery log",
+        "help": "What was sent in the last 30 days. A failed send is retried for about seven hours. Anything unsent after 24 hours is given up, and each notification keeps at most 500 waiting.",
+        "problemsOnly": "Problems only",
+        "refresh": "Refresh",
+        "empty": "Nothing has been sent yet.",
+        "noProblems": "No problems.",
+        "loadFailed": "Couldn't load the delivery log: {{error}}",
+        "attempts_one": "{{count}} attempt",
+        "attempts_other": "{{count}} attempts",
+        "nextAttempt": "next try {{time}}",
+        "status": {
+          "delivered": "Delivered",
+          "failed": "Failed",
+          "retrying": "Retrying",
+          "queued": "Queued"
+        },
+        "reason": {
+          "http_status": "The target answered HTTP {{status}}",
+          "timeout": "The target took too long to answer",
+          "connection": "Could not connect to the target",
+          "url_not_allowed": "The URL is not allowed",
+          "request": "The request could not be made",
+          "disabled": "The notification was turned off before this was sent",
+          "dns": "The target's host name could not be looked up",
+          "redirect": "The target redirected somewhere that is not allowed",
+          "expired": "Still unsent after 24 hours",
+          "overflow": "Too many were waiting for this notification"
+        }
+      },
       "testSent": "Test notification sent!",
       "saveFailed": "Couldn't save notification: {{error}}",
       "trigger": {
@@ -3012,6 +3047,39 @@
       "alreadyInLibrary": "This author already has a book with this title in your library."
     }
   },
+  "bulkRelink": {
+    "action": "Change metadata provider",
+    "confirm_one": "Look up {{count}} author on {{provider}}? An author with no provider link yet is linked straight away only on OpenLibrary or Hardcover, with exactly one match by name. Hand typed authors, authors already linked to a provider and everything uncertain are listed for you to check, and are not changed until you pick a record. A later catalogue refresh reads the new provider and can add differently titled duplicates, which automatic grabbing could then download.",
+    "confirm_other": "Look up {{count}} authors on {{provider}}? An author with no provider link yet is linked straight away only on OpenLibrary or Hardcover, with exactly one match by name. Hand typed authors, authors already linked to a provider and everything uncertain are listed for you to check, and are not changed until you pick a record. A later catalogue refresh reads the new provider and can add differently titled duplicates, which automatic grabbing could then download.",
+    "title": "Metadata provider change: {{provider}}",
+    "status": {
+      "running": "Checked {{done}} of {{total}}.",
+      "completed": "Finished: checked {{done}} of {{total}}.",
+      "cancelled": "Cancelled after {{done}} of {{total}}.",
+      "failed": "Stopped after {{done}} of {{total}}."
+    },
+    "counts": "Linked automatically: {{linked}}. To review: {{review}}. Already there: {{skipped}}. Unavailable: {{failed}}.",
+    "stop": {
+      "rate_limited": "The provider is rate limiting requests. Try again later.",
+      "token_rejected": "The provider rejected the API token.",
+      "not_configured": "This provider is not set up.",
+      "timeout": "The provider did not answer in time.",
+      "error": "The run failed. See the server log."
+    },
+    "linkedTitle": "Linked automatically: {{count}}",
+    "reason": {
+      "confirm": "Check this is the same author before linking.",
+      "ambiguous": "Several records share this name.",
+      "no_exact_match": "No record has exactly this name.",
+      "no_match": "No record found. Open the author to search by another name.",
+      "conflict": "Another author in your library already uses this record or name.",
+      "error": "Could not be checked. Run it again for this author."
+    },
+    "linkLabel": "Link {{name}} to {{id}}",
+    "moreCandidates": "More records exist than are listed. Open the author to search them all.",
+    "otherRunning": "Another user's metadata provider change is running.",
+    "cancelOther": "Cancel their run"
+  },
   "authorMetadataLink": {
     "actionLink": "Link metadata",
     "actionFindBetter": "Find better metadata",
@@ -3324,6 +3392,7 @@
     "autoSearchHint": "Runs the same search the scheduled sweep runs: Bindery picks the best matching release itself and sends it to your download client, without showing you the list. Use Search indexers instead if you want to choose the release.",
     "autoSearchNoIndexers": "No search ran because no indexer is configured. Add one in Settings, Indexers.",
     "autoSearchAllIndexersDisabled": "No search ran because every indexer is disabled. Enable one in Settings, Indexers.",
+    "autoSearchInFlight": "No search ran because every format this book needs already has a download in flight. To get another copy, use Search indexers on this page and grab a release yourself, or remove the download from the Queue and run Automatic search again.",
     "autoSearchStarted": "Automatic search started. Bindery is picking the best release it can find and grabbing it; the result shows up in the Queue and in History.",
     "autoSearchFailed": "Automatic search failed",
     "noIndexers": "No indexers configured — add one in",

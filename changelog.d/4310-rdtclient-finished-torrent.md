@@ -1,0 +1,2 @@
+### Fixed
+- **Finished rdt-client downloads are imported** (#4310). rdt-client can report a finished torrent as `pausedUP` at 100% while still saying bytes are left, reported with AllDebrid. Bindery kept waiting and never imported it. A `pausedUP` or `stoppedUP` torrent at 100% is now treated as complete, and the qBittorrent status debug log now shows `amount_left`. Thanks @Gamegenie13 for the report and logs.

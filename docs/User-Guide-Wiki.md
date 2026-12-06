@@ -68,6 +68,19 @@ an arbitrary release is unreliable. The escape hatches:
   creates the book (and its author, if new) and links the file to it, so an
   unmatched file is no longer a dead end.
 
+  In **From a folder**, an audiobook's ASIN is read from its audio tags and
+  from its file or folder name. A `B...` ASIN written in the name matches a
+  library book with that ASIN outright, as before. An ASIN from the tags alone
+  never ticks a row: a library book carrying it is offered as a candidate for
+  you to pick. The metadata search box starts with the ASIN, and **Search**
+  looks up that exact audiobook; **Search by title and author instead** is
+  there once it has answered. Nothing is looked up until you press one of the
+  two. Both ASIN forms are read: `B07X7KKYSC`, and the numeric kind
+  (`177424845X`), which must be a valid ISBN-10 and, in a name, must be in
+  square brackets. For a folder, up to five tracks spread across it are read and
+  all must carry the same ASIN tag. The lookup needs the audnex source turned on
+  in Settings, Metadata. The library scan is not affected.
+
 Both still end by attaching a file to a catalogue record.
 
 The **Search library** box in the header is the other kind of search: it looks
@@ -278,6 +291,7 @@ monitored.
 | **Add to library → Add by hand** | One book exactly as you type it, for a book no metadata source knows. See [Adding a book by hand](#adding-a-book-by-hand) |
 | **Discover → Add to Wanted** | One recommended book |
 | **Series → Fill gaps** | The missing books of a linked series, wanted + monitored |
+| **Series checking** (Settings → Schedules, off by default) | New books of a shortlisted series, wanted + monitored ([guide](Hardcover-Series-Wiki.md#monitoring-a-series)) |
 | **Import lists** (Settings → Import / Migrate, Hardcover reading lists) | Every list item, re-synced on the Hardcover list sync interval (Settings → Schedules, 24h by default). Whether the items are also marked wanted is the per-list **Download books from this list** checkbox: on (the default) creates them monitored and queues downloads; off catalogues them unmonitored, so you can browse a Want to Read shelf in Bindery and fetch books one at a time. Authors created by a list never pull their back-catalogue in — only the listed books are added. **Sync now** starts the sync in the background and the row reports its progress, so a large shelf isn't cut short by a request timeout |
 | **Library imports** (Calibre, Readarr, ABS, Goodreads CSV, author list) | Your existing catalogue — see the next section |
 
@@ -403,7 +417,7 @@ which setting to change, keeping your selection; so does a book's
 is how you search and grab by hand with grabbing off. Books are
 still created and still marked wanted, so the Wanted page is complete when
 you come back to it. Searches also fire when an author is added
-("Search for books on add") and when a book flips to wanted.
+("Auto-grab books on add") and when a book flips to wanted.
 
 **Two search buttons on a book page.** They do different things, and for a
 long time only the first one existed (#2668). **Search ebook indexers** (the
@@ -418,6 +432,13 @@ monitored for, because that is the point at which the automatic path has
 something to look for; once every monitored format is on disk it would do
 nothing, and the interactive button is the one that can still get you a
 different copy.
+
+Automatic search skips a format that already has a download in flight, the
+same way the sweep does (#4257). That includes a download handed to an
+external importer that no library scan has matched yet. The book page then
+says nothing was searched. To get another copy anyway, grab a release from
+**Search indexers**, or remove the download from the Queue and run
+**Automatic search** again.
 
 Each interactive result shows its indexer, size and grab count. Torrent
 results also show seeders and peers when the indexer reports them, as Prowlarr
@@ -695,6 +716,17 @@ joined name whose first or last part is a language word (for example
 `DutchOven` or `FrenchPress`) is treated like its spaced form, so an English
 only profile drops those as well.
 
+**The indexer's language attribute is read when the name says nothing.** Some
+indexers send a `language` attribute with each result. When the release name
+carries no language tag, no word or code for an allowed language (`[GER]`,
+`(EN)`), and the attribute names exactly one language outside the profile other
+than English, the release is dropped, and interactive search lists it under
+**Filtered** with the language the indexer reported. An empty, unknown or multi
+language value (`English, German`, `Multi`) never drops anything, nor does an
+attribute saying `English` (feeds stamp it by default) or an indexer that sends
+no attribute. The attribute only filters; it does
+not change ranking.
+
 **A profile that restricts languages also prefers them.** The filter above can
 only reject a release that is tagged with a language the profile does not
 allow; an untagged release always passes. So that the untagged English file
@@ -712,8 +744,8 @@ format word (`Title.DE.2020.ABook.MP3-GRP`), is not seen by the filter or by
 this preference.
 
 **The file's language is checked at import.** The language filter at grab
-time can only read the release name, so a release that does not say its
-language gets through it. When the download arrives, Bindery reads the
+time can only read the release name and the indexer's attribute, so a release
+that says its language in neither gets through it. When the download arrives, Bindery reads the
 language the ebook declares (an EPUB's `dc:language`, or the language a MOBI,
 AZW or AZW3 file records in its header) and compares it with the
 languages the book may be in: the allowed languages on the author's metadata
@@ -996,7 +1028,7 @@ and waits for Match to book or Retry import) and **Failed**. A state chip with
 nothing in it is hidden. Failed also holds the rows Needs attention shows, plus
 downloads that never produced a file. The chosen chip is kept in the address
 (`/queue?view=held`), and the older `?view=active` and `?view=failed` links work
-as before. A **Handed off** row has a **Scan library** button (admins only): it runs the same library scan as Settings, which picks up the file your External import tool placed in your library, and the book then shows as owned. The row stays under Handed off until you use **Remove** on it. The scan covers the whole library, since there is no narrower scan, and the page says so if a scan is already running. Held rows have nothing to act on until the paired format arrives, and Needs attention rows keep Match to book and Retry import. History records every grab/import/failure and can
+as before. A **Handed off** row has a **Scan library** button (admins only): it runs the same library scan as Settings, which picks up the file your External import tool placed in your library, and the book then shows as owned. When a scan matches a file that arrived after the hand off to the same book and format, the row moves to imported on its own and History records **Book imported**. A row stays under Handed off until you use **Remove** on it when the scan cannot be sure: the grab recorded no format (a manual import, or a grab that did not know it), the matched file was already there before the hand off, something other than a library scan attached the file, or the download was handed off before this behaviour was added. The scan covers the whole library, since there is no narrower scan, and the page says so if a scan is already running. Held rows have nothing to act on until the paired format arrives, and Needs attention rows keep Match to book and Retry import. History records every grab/import/failure and can
 blocklist a bad release in one click. A release NZBGet or SABnzbd fails as
 broken (missing articles, a failed repair or unpack, a corrupt archive) is
 blocklisted for you, with the client's verdict as the reason, so the next
@@ -1548,9 +1580,9 @@ the old book identity are skipped.
 
 Audnex enrichment follows the same rule. When an Audiobookshelf import or a
 Hardcover list sync enriches a book you edited while the Audnex lookup was in
-flight, your edit is kept and that enrichment is skipped. The **Enrich** button
-on the book page retries once on top of your edit; if the book keeps changing
-it asks you to try again. **Rebind** does the same when the book changes while
+flight, your edit is kept and that enrichment is skipped. The **Enrich from
+audnex** button on the book page retries once on top of your edit; if the book
+keeps changing it asks you to try again. **Rebind** does the same when the book changes while
 the new record is being fetched.
 
 The same goes for the other writes that follow a provider lookup. When an
@@ -1583,8 +1615,15 @@ When metadata is wrong, you have three levels of fix:
 
 1. **Edit metadata** on the book — edited fields are **locked** so refreshes
    never overwrite them ([guide](Metadata-Editing-Wiki.md)).
-2. **Re-bind** the book, or **relink** the author ("Find better match"), to a
-   different provider record when the match itself is wrong.
+2. **Re-bind** the book, or **relink** the author ("Find better metadata", or
+   "Link metadata" for an author with no provider link yet), to a different
+   provider record when the match itself is wrong. To move many authors to
+   another provider, select them on the Authors page and choose **Change
+   metadata provider**. Only authors with no provider link yet and exactly one
+   match by name are linked straight away, and only on OpenLibrary or
+   Hardcover; the rest are listed for you to check. A later refresh reads the
+   new provider, so a differently titled book can be added twice and, with
+   automatic grabbing on, downloaded again.
 3. A **metadata profile** (languages, minimum page count, minimum edition
    count, skip part books) filters what a catalogue sync lets in, and what
    **Fill gaps** or **add all** on a series creates
@@ -1713,11 +1752,11 @@ you. The profile filters, the small hourly batch and the `bookAnnounced`
 message are the mitigations, and *Don't add them* on an author, or leaving
 discovery Off, removes it entirely.
 
-Discovery follows authors only. Watching a **series** for its next entry is
-planned separately
-([#2523](https://github.com/vavallee/bindery/issues/2523)). The **Add to
-shortlist** toggle on a series marks it so you can find it again; it does not
-make Bindery check the series.
+Discovery follows authors only. A **series** has its own check: turn on **Add
+to shortlist** on the series and pick an interval under Settings → Schedules →
+**Series checking**. It ships off, and picking an interval makes every series
+already shortlisted start adding books. See
+[Monitoring a series](Hardcover-Series-Wiki.md#monitoring-a-series).
 
 Changing a provider or tightening a metadata profile does not silently delete
 old catalogue rows during refresh. To apply the new catalogue rules to an
@@ -1906,6 +1945,21 @@ commas or new lines: `Graphic Audio, Full Cast, abridged`. The key is
   and you can still grab it by hand. The same reason appears in the search debug
   view.
 
+## When a webhook fails
+
+Notifications are sent in the background, so a slow or unreachable target never
+delays an import. A failed send is retried after 1 minute, 5 minutes, 15
+minutes, 1 hour and 6 hours, then given up on. Anything still unsent after 24
+hours is given up on too, and a target keeps at most 500 waiting events, so a
+very large burst can drop the oldest ones even when the target works. Fixing
+the target's URL or headers also fixes what is still waiting; turning the
+target off drops it. The
+**Test** button sends at once and shows the result. Admins can read what was
+sent and what failed from `GET /api/v1/notification/deliveries` (see
+[API.md](API.md#delivery-and-retries)); rows are kept for 30 days.
+
+---
+
 ## Where settings live
 
 General used to be one long page. It is now four, each with a one line
@@ -2090,9 +2144,9 @@ setting that only appears while another option is on, such as the Calibre plugin
 URL, is found by search but the link has nothing to land on until that option is
 set.
 
-Not searchable yet: the fields of the Audiobookshelf, Grimmory, Quality,
-Import and Notifications tabs, which save through their own forms rather than as
-stored settings, and rows you created yourself (individual indexers, download
+Not searchable yet: the profile forms on the Quality tab and the fields of the
+Audiobookshelf, BookOrbit, Grimmory, Import and Notifications tabs, which save
+through their own forms rather than as stored settings, and rows you created yourself (individual indexers, download
 clients, notification targets). Those are found through their tab or section.
 Non admins are only offered the tabs, sections and settings they can see: the
 admin tabs that used to be sections of General (File Naming, Storage and Schedules) are left out for
@@ -2121,6 +2175,18 @@ purpose:
 
 Every entry carries its own description, in English, written where the setting is
 defined rather than translated per language.
+
+## Webhook delivery log
+
+Settings, Notifications lists what was sent in the last 30 days under
+**Delivery log**: the event, the target, whether it arrived, and for a failure
+why and when the next try is. Tick **Problems only** to see only what failed or
+has been waiting. A send that keeps failing is retried for about seven hours
+and then given up on. Anything still unsent after 24 hours is given up on too,
+each target keeps at most 500 waiting events, and turning a target off gives up
+what is waiting for it.
+
+---
 
 ## What Bindery deliberately does not do
 

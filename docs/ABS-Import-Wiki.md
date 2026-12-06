@@ -60,7 +60,7 @@ A good pre-import cleanup pass in ABS is worth it. If your library already has s
 
 ## Import Flow
 
-1. Open `Settings -> ABS`.
+1. Open `Settings -> Audiobookshelf` (admins only).
 2. Save the ABS base URL, API key, label, target book libraries, and any optional path remaps. Saving stores normalized settings without contacting ABS. If you change the base URL and do not enter a new API key, the saved key is cleared so it is never sent to the new address.
    - The base URL needs a scheme, and it may carry a port. On a single host running everything under Compose that is usually `http://audiobookshelf:13378`. Typing `audiobookshelf:13378` without the scheme is rejected, because Go reads the port as the scheme.
 3. Test the connection and list available book libraries.
@@ -106,10 +106,12 @@ So the first import is the expensive one. A large one can use up the Hardcover d
 
 There is no "changed since" cursor. Every run walks all the configured libraries, but once items are matched the walk is mostly reading ABS and skips their Hardcover series searches, so later runs make few Hardcover calls.
 
+A re-run also does not look up an author or book that is already linked to your primary metadata provider. For such a book the item only fills an empty description, release date or language (a conflict you settled for the ABS side still takes the ABS value), so the provider's values stay and no new conflicts are raised for it.
+
 Two options on `POST /api/v1/abs/import` help here. They are API only for now; the Settings button sends neither.
 
 - `"libraryIds": [..]` imports just those libraries. Each must be one you configured.
-- `"full": true` ignores what was recorded and re-checks every item. Skipped items also skip the upstream metadata re-merge and the linking of volumes Hardcover later adds to their series, and a dry run leaves out the Hardcover part for them, so use `full` when you want those refreshed.
+- `"full": true` ignores what was recorded and what is already linked, and re-checks every item. Skipped items also skip the upstream metadata re-merge and the linking of volumes Hardcover later adds to their series, and a dry run leaves out the Hardcover part for them, so use `full` when you want those refreshed.
 
 **Duplicate series.** If you imported both Calibre and Audiobookshelf, the same series can exist twice in your library. Bindery then cannot tell which one to link, records the item as ambiguous, and counts it as `seriesLinkFailed` in the run summary (`GET /api/v1/abs/import/runs`). Merge the duplicates on the Series page ([Finding Duplicate Series](./Hardcover-Series-Wiki.md#finding-duplicate-series)). Merging two series with the same title makes the ambiguous items due again, so the next normal import retries and links them; you don't need `"full": true` for that. Ambiguous items nobody merges wait for the same monthly retry as a miss. The Calibre import used to make those copies whenever it ran after this one; it now files its books into the series that is already there, so new ones stop appearing, but copies an earlier import made stay until you merge them.
 

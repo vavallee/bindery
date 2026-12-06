@@ -75,3 +75,18 @@ func (a *aggregatorCore) SearchAuthorCandidates(ctx context.Context, query strin
 	}
 	return nil, nil
 }
+
+// SearchAuthorCandidatesFromProvider searches one named provider for an author
+// and returns its records unmerged. A bulk move to that provider (#4231) asks
+// nobody else, so it spends no other provider's rate limit, and it sees every
+// same name record instead of a list already collapsed to one. Unlike
+// SearchAuthorCandidates the provider's error is returned, so the caller can
+// stop on a rate limit; ErrProviderNotConfigured means it is not set up.
+func (a *aggregatorCore) SearchAuthorCandidatesFromProvider(ctx context.Context, providerName, query string) ([]models.Author, error) {
+	for _, provider := range a.providers() {
+		if provider != nil && normalizedProviderName(provider.Name()) == normalizedProviderName(providerName) {
+			return a.searchProviderAuthors(ctx, provider, strings.TrimSpace(query))
+		}
+	}
+	return nil, ErrProviderNotConfigured
+}

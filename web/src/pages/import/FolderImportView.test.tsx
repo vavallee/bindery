@@ -41,6 +41,7 @@ const mockBatch = api.batchImport as ReturnType<typeof vi.fn>
 const mockListBooks = api.listBooks as ReturnType<typeof vi.fn>
 const mockSearchBooks = api.searchBooks as ReturnType<typeof vi.fn>
 const mockLookupISBN = api.lookupISBN as ReturnType<typeof vi.fn>
+const mockLookupASIN = api.lookupASIN as ReturnType<typeof vi.fn>
 const mockAddBook = api.addBook as ReturnType<typeof vi.fn>
 
 function scanResult(): FolderScanResponse {
@@ -289,6 +290,56 @@ describe('FolderImportView', () => {
     await screen.findByText('Dune')
     expect(mockLookupISBN).toHaveBeenCalledWith('9780441478125')
     expect(mockSearchBooks).not.toHaveBeenCalled()
+  })
+
+  // A numeric ASIN is shaped like an ISBN-10, so it must reach the ASIN lookup
+  // and not the ISBN one (#4200).
+  it('prefills the file\'s ASIN, looks it up as an ASIN and offers a title search', async () => {
+    const res = scanResult()
+    res.items[2].asin = '177424845X'
+    mockScan.mockResolvedValue(res)
+    render(<FolderImportView />)
+    fireEvent.change(screen.getByPlaceholderText('manualImport.pathPlaceholder'), { target: { value: '/dl' } })
+    fireEvent.click(screen.getByText('manualImport.scan'))
+    fireEvent.click(await screen.findByText('manualImport.metadataOpen'))
+
+    const term = screen.getByPlaceholderText('manualImport.metadataPlaceholder') as HTMLInputElement
+    expect(term.value).toBe('177424845X')
+    expect(mockLookupASIN).not.toHaveBeenCalled()
+
+    mockLookupASIN.mockRejectedValue(new Error('No book found for ASIN 177424845X.'))
+    fireEvent.click(screen.getByText('manualImport.metadataSearch'))
+    await screen.findByRole('alert')
+    expect(mockLookupASIN).toHaveBeenCalledWith('177424845X')
+    expect(mockLookupISBN).not.toHaveBeenCalled()
+    expect(mockSearchBooks).not.toHaveBeenCalled()
+
+    mockSearchBooks.mockResolvedValue([{ foreignBookId: 'OL4W', title: 'Orphan Found', author: { authorName: 'A. Writer' } }])
+    fireEvent.click(screen.getByText('manualImport.metadataByTitle'))
+    await screen.findByText('Orphan Found')
+    expect(mockSearchBooks).toHaveBeenCalledWith('Orphan')
+    expect(term.value).toBe('Orphan')
+    expect(screen.queryByText('manualImport.metadataByTitle')).not.toBeInTheDocument()
+  })
+
+  // The book offered for a file's ASIN is never ticked, and can be rejected
+  // without picking it first (#4200).
+  it('leaves an ASIN candidate unticked and keeps the searches beside it', async () => {
+    const res = scanResult()
+    res.items = [{
+      ...res.items[2], match: 'ambiguous', asin: 'B07X7KKYSC',
+      candidates: [{ id: 31, title: 'Tagged Book', author: { authorName: 'Z' } } as never],
+    }]
+    mockScan.mockResolvedValue(res)
+    render(<FolderImportView />)
+    fireEvent.change(screen.getByPlaceholderText('manualImport.pathPlaceholder'), { target: { value: '/dl' } })
+    fireEvent.click(screen.getByText('manualImport.scan'))
+
+    expect(await screen.findByRole('radio')).not.toBeChecked()
+    expect(screen.getByRole('checkbox', { name: /manualImport\.selectUnit/ })).not.toBeChecked()
+    expect(screen.getByPlaceholderText('manualImport.searchPlaceholder')).toBeInTheDocument()
+    fireEvent.click(screen.getByText('manualImport.metadataOpen'))
+    expect((screen.getByPlaceholderText('manualImport.metadataPlaceholder') as HTMLInputElement).value).toBe('B07X7KKYSC')
   })
 
   it('refuses to add a metadata result that carries no author name', async () => {

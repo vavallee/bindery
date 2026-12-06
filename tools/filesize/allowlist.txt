@@ -1,0 +1,30 @@
+# Source files that were already over the 1,500 line limit when the size check
+# arrived (tools/filesize, `make filesize-check`). Format: <ceiling> <path>.
+#
+# The ceiling is the line count the file had when it was listed. The file may
+# shrink but may not grow past it. This list only gets shorter:
+#
+#   - never add a file here; split it instead
+#   - never raise a ceiling
+#   - when a file drops to 1,500 lines or fewer, delete its line (the check
+#     fails until you do)
+#   - when a listed file is only renamed or moved, change the path on its line
+#     and keep the ceiling as it is (the check fails on the old path until you
+#     do); that is the one case where a path may change here
+#
+# `make filesize-update` lowers ceilings to the current counts and drops
+# entries that are no longer needed.
+2666 internal/scheduler/scheduler.go
+2163 internal/indexer/searcher.go
+2088 web/src/pages/BookDetailPage.tsx
+1949 internal/abs/import_upserts.go
+1927 internal/importer/scanner_poll.go
+1922 cmd/bindery/main.go
+1891 internal/api/books.go
+1747 internal/db/series.go
+1710 internal/db/db.go
+1659 internal/api/requests.go
+1645 internal/calibre/importer.go
+1631 web/src/pages/AuthorDetailPage.tsx
+1583 internal/api/settings_handler.go
+1538 internal/indexer/newznab/client.go

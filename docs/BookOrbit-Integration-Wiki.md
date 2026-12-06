@@ -175,7 +175,7 @@ A parked book is silent on the Bindery side: the book stays Wanted, the download
 
 ### Importing from a folder
 
-**Import, From a folder** works in this mode too: the file you pick is dropped into the dock like a finished download, and the original stays where it was. A rescan of that folder does not offer it again while its download is handed off, so one click cannot drop a second copy. Tick **Show already imported** to see it, labelled as already handed off to your import tool and left unticked. It is offered again once the hand off ends: the drop failed or was blocked, or you removed the row from the Queue. Once BookOrbit has filed the book and a library scan has found it, the source counts as already imported, as it does in Auto mode.
+**Import, From a folder** works in this mode too: the file you pick is dropped into the dock like a finished download, and the original stays where it was. A rescan of that folder does not offer it again while its download is handed off, so one click cannot drop a second copy. Tick **Show already imported** to see it, labelled as already handed off to your import tool and left unticked. It is offered again once the hand off fails: the drop failed or was blocked, or you removed the row from the Queue. Once BookOrbit has filed the book and a library scan has found it, the source counts as already imported, as it does in Auto mode.
 
 ### Checks before the drop
 
@@ -198,7 +198,7 @@ Since #3947, Reorganize shows a warning in External mode that names the affected
 - **The library scan needs the author as the top level folder.** It reads `Author/Title/...` and takes the author from the first folder, even when the file's own metadata names the author. BookOrbit's default naming fits. A pattern like `Genre/Author/Series/NN - Title` does not: every file under that shape came back unmatched, with the genre read as the author.
 - **No `.opf` reaches the dock.** `import.write_opf_sidecar` applies to books Bindery files itself, so it does nothing on this path, flat or templated. Reorganize leaves External mode formats out of its sidecar refresh too, except for a file you confirm and it moves.
 - **Empty folders stay behind in the dock** after an audiobook or a templated drop is filed. They are harmless. A later drop of the same audiobook goes to `Title - Author (2)`.
-- **The handed off download stays in Bindery's queue** after the book is imported, and no Book imported history event is written for a book the scan reconciles. That is how External mode works with every tool.
+- **The handed off download leaves Bindery's queue only through a library scan.** When the scan matches a newly arrived file to the same book and format, the download becomes imported and a Book imported history event is written. A download with no recorded format, or whose file was attached some other way, stays until you remove it. That is how External mode works with every tool.
 - **A new book can take up to one scan interval to leave Wanted.** Lower `library.scan_interval` or run a scan by hand.
 - **Pair gating** (`import.drop_pair_gating`) was not tried with BookOrbit.
 

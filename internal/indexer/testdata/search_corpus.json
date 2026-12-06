@@ -273,9 +273,7 @@
   "seriesPosition": "1",
   "authorTitles": [
    "City of the Dead"
-  ],
-  "knownGap": true,
-  "gapReason": "Junk that passes. Book 2 of the series, same author, with 'Hawk' only in the subtitle and the series number written 'Hawk.2'; the trailing number and other title rules do not stop it even with the library title and series position supplied."
+  ]
  },
  {
   "source": "3455/3461",
@@ -288,9 +286,7 @@
   "seriesPosition": "1",
   "authorTitles": [
    "City of the Dead"
-  ],
-  "knownGap": true,
-  "gapReason": "Junk that passes. Same as the previous Hawk case with a different separator, and with a re-upload suffix for the third."
+  ]
  },
  {
   "source": "3455/3461",
@@ -303,9 +299,7 @@
   "seriesPosition": "1",
   "authorTitles": [
    "City of the Dead"
-  ],
-  "knownGap": true,
-  "gapReason": "Junk that passes. Same as the previous Hawk case with a different separator, and with a re-upload suffix for the third."
+  ]
  },
  {
   "source": "3455",
@@ -318,9 +312,7 @@
   "seriesPosition": "1",
   "authorTitles": [
    "More Tales of the Black Widowers"
-  ],
-  "knownGap": true,
-  "gapReason": "Junk that passes. A sibling title that contains the wanted title; the library title and series position are supplied and it is still kept."
+  ]
  },
  {
   "source": "3455",
@@ -458,9 +450,7 @@
   "mediaType": "ebook",
   "release": "Summary of Dune by Frank Herbert - Study Guide (epub)",
   "expect": "drop",
-  "note": "study aid",
-  "knownGap": true,
-  "gapReason": "Junk that passes. A study aid about the wanted book; the wanted title and author are both named and nothing rejects the summary wording here."
+  "note": "study aid"
  },
  {
   "source": "clear",
@@ -658,5 +648,136 @@
   "release": "Antoine de Saint-Exupéry - Le Petit Prince (epub)",
   "expect": "keep",
   "note": "control for the unaccented spelling case above"
+ },
+ {
+  "source": "3455",
+  "wantedTitle": "Hawk",
+  "wantedAuthor": "James Patterson",
+  "mediaType": "ebook",
+  "release": "James.Patterson-Hawk.1.2020.Retail.EPUB.eBook-BitBook",
+  "expect": "keep",
+  "note": "wanted position before the year",
+  "seriesTitle": "Maximum Ride: Hawk",
+  "seriesPosition": "1",
+  "authorTitles": [
+   "City of the Dead"
+  ]
+ },
+ {
+  "source": "3455",
+  "wantedTitle": "Hawk",
+  "wantedAuthor": "James Patterson",
+  "mediaType": "ebook",
+  "release": "James.Patterson.-.Hawk.2.2021.EPUB",
+  "expect": "keep",
+  "note": "number and year with no other title named: left alone",
+  "seriesTitle": "Maximum Ride: Hawk",
+  "seriesPosition": "1",
+  "authorTitles": [
+   "City of the Dead"
+  ]
+ },
+ {
+  "source": "3455",
+  "wantedTitle": "Hawk",
+  "wantedAuthor": "James Patterson",
+  "mediaType": "ebook",
+  "release": "James Patterson - City of the Dead and Hawk (Maximum Ride) (epub)",
+  "expect": "keep",
+  "note": "no number after the title: the year rule says nothing",
+  "seriesTitle": "Maximum Ride: Hawk",
+  "seriesPosition": "1",
+  "authorTitles": [
+   "City of the Dead"
+  ]
+ },
+ {
+  "source": "3455",
+  "wantedTitle": "Tales of the Black Widowers",
+  "wantedAuthor": "Isaac Asimov",
+  "mediaType": "ebook",
+  "release": "Isaac Asimov - [Black Widowers 01] - Tales of the Black Widowers (epub)",
+  "expect": "keep",
+  "seriesTitle": "Black Widowers",
+  "seriesPosition": "1",
+  "authorTitles": [
+   "More Tales of the Black Widowers"
+  ]
+ },
+ {
+  "source": "3455",
+  "wantedTitle": "Tales of the Black Widowers",
+  "wantedAuthor": "Isaac Asimov",
+  "mediaType": "ebook",
+  "release": "Isaac Asimov - [Black Widowers 02] - Tales of the Black Widowers (epub)",
+  "expect": "keep",
+  "note": "another numbering of the wanted book",
+  "seriesTitle": "Black Widowers",
+  "seriesPosition": "1",
+  "authorTitles": [
+   "More Tales of the Black Widowers"
+  ]
+ },
+ {
+  "source": "3455",
+  "wantedTitle": "Tales of the Black Widowers",
+  "wantedAuthor": "Isaac Asimov",
+  "mediaType": "ebook",
+  "release": "Isaac Asimov - [Black Widowers 01] - More Tales of the Black Widowers (epub)",
+  "expect": "keep",
+  "note": "uploader's number agrees with the wanted position; kept on doubt",
+  "seriesTitle": "Black Widowers",
+  "seriesPosition": "1",
+  "authorTitles": [
+   "More Tales of the Black Widowers"
+  ]
+ },
+ {
+  "source": "3455",
+  "wantedTitle": "The Lion, the Witch and the Wardrobe",
+  "wantedAuthor": "C.S. Lewis",
+  "mediaType": "ebook",
+  "release": "C.S. Lewis - [Narnia 02] - Narnia The Lion, the Witch and the Wardrobe (epub)",
+  "expect": "keep",
+  "seriesTitle": "Narnia",
+  "seriesPosition": "1",
+  "authorTitles": [
+   "Narnia: The Lion, the Witch and the Wardrobe"
+  ],
+  "note": "same book listed again under its series, numbered in the other order"
+ },
+ {
+  "source": "3455",
+  "wantedTitle": "Dune",
+  "wantedAuthor": "Frank Herbert",
+  "mediaType": "ebook",
+  "release": "Summary and Analysis of Dune: Based on the Book by Frank Herbert (epub)",
+  "expect": "drop"
+ },
+ {
+  "source": "3455",
+  "wantedTitle": "Dune",
+  "wantedAuthor": "Frank Herbert",
+  "mediaType": "ebook",
+  "release": "Study Guide for Dune by Frank Herbert (epub)",
+  "expect": "drop"
+ },
+ {
+  "source": "3455",
+  "wantedTitle": "Dune",
+  "wantedAuthor": "Frank Herbert",
+  "mediaType": "ebook",
+  "release": "Frank Herbert - Dune (with Study Guide) (epub)",
+  "expect": "keep",
+  "note": "the book with an extra"
+ },
+ {
+  "source": "3455",
+  "wantedTitle": "Summary of the Law",
+  "wantedAuthor": "Kari Nordmann",
+  "mediaType": "ebook",
+  "release": "Summary of the Law - Kari Nordmann (epub)",
+  "expect": "keep",
+  "note": "synthetic: the wanted title is itself a summary"
  }
 ]

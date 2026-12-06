@@ -502,15 +502,19 @@ func (c *Client) GetTorrents(ctx context.Context) (map[string]TorrentStatus, err
 // error from core.get_torrent_status (KeyError on the hash).
 func (c *Client) Files(ctx context.Context, hash string) ([]File, error) {
 	var status torrentFilesStatus
-	if err := c.call(ctx, true, "core.get_torrent_status", []any{hash, []string{"files"}}, &status); err != nil {
+	if err := c.call(ctx, true, "core.get_torrent_status", []any{hash, []string{"files", "file_priorities"}}, &status); err != nil {
 		return nil, fmt.Errorf("get torrent files: %w", err)
 	}
 	out := make([]File, 0, len(status.Files))
-	for _, f := range status.Files {
+	for i, f := range status.Files {
 		if f.Path == "" {
 			continue
 		}
-		out = append(out, File{Name: f.Path, Size: f.Size})
+		if f.Index != nil {
+			i = *f.Index
+		}
+		skipped := i >= 0 && i < len(status.FilePriorities) && status.FilePriorities[i] == 0
+		out = append(out, File{Name: f.Path, Size: f.Size, Skipped: skipped})
 	}
 	return out, nil
 }

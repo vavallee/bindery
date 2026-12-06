@@ -11,6 +11,7 @@ CI runs every check below on every push and PR. Mirror it locally before pushing
 
 ```bash
 # Go
+make filesize-check                        # source file size limit: fail over 1,500 lines, warn over 1,200
 gofmt -l . | tee /dev/stderr | (! read)    # exits non-zero if any file is unformatted
 go vet ./...
 golangci-lint run --timeout=5m             # pinned to v2.11.4 — see below
@@ -26,12 +27,13 @@ Make wrappers for convenience:
 - `make test` — Go tests + coverage, no race, same as the CI gate
 - `make test-race` — the race detector in CI's six shards (#2293)
 - `make test-web` — `vitest` + coverage
+- `make filesize-check` — the source file size limit the `lint` job enforces (rules in `AGENTS.md` §Conventions, allowlist in `tools/filesize/allowlist.txt`)
 
 What CI enforces (`.github/workflows/ci.yml`):
 
 - Required to merge: `lint`, `validate (Go)`, `Security Summary`, `codecov/patch`. `validate (Go)` runs the `go test` line above, without `-race`.
 - `validate (Go race)` runs on every PR in six shards but is not a required check. A red race shard won't block the merge, but treat it as a real failure; `make test-race` reproduces it locally.
-- Named suites run as their own jobs, not as part of `go test ./...`: `tests/smoke` (`make smoke`) and `tests/abscontract` (`make abs-contract`) on every CI run, `tests/predeploy` (`make predeploy-smoke`) on `v*` tags against dev, and `tests/canary` nightly from `.github/workflows/canary.yml`.
+- Named suites run as their own jobs, not as part of `go test ./...`: `tests/smoke` (`make smoke`) and `tests/abscontract` (`make abs-contract`) on every CI run, `tests/predeploy` (`make predeploy-smoke`) on `v*` tags against dev, `tests/canary` nightly from `.github/workflows/canary.yml`, and `tests/upgrade` (`make upgrade-test`, upgrades databases made by older releases) from `.github/workflows/db-upgrade.yml` on pull requests and main. A migration that rewrites or drops stored data on purpose adds it to `expectedChanges` or `droppedColumns` there.
 
 For wiring-level changes (handlers, scheduler jobs, downloader integrations, import flows), unit tests aren't enough. Escalate to `make smoke` — see the `smoke-testing` skill for the decision tree.
 
@@ -49,7 +51,7 @@ CI uses `golangci-lint v2.11.4` exactly. `@latest` locally can disagree with CI 
 **Backend (Go)**
 
 - Tests go in the same package as the code they cover, usually starting from the sibling file (`internal/api/books.go` → `internal/api/books_test.go`). A source file may have several test files when the behaviours split cleanly; `internal/api` has far more test files than source files.
-- Name test files and test functions after the behaviour they pin (`add_book_dedup_existing_test.go`, `TestAudiobookImportMode_AutoOverridesExternal`), never after a metric. Don't add new `*_coverage_test.go` or `*.coverage.test.tsx` files; the existing ones predate this rule.
+- Name test files and test functions after the behaviour they pin (`add_book_dedup_existing_test.go`, `TestAudiobookImportMode_AutoOverridesExternal`), never after a metric. Don't add new `*_coverage_test.go` or `*.coverage.test.tsx` files.
 - DB-backed tests use `db.OpenMemory()` from `internal/db`. Never use temp files; never mock the DB. Mocked DB tests pass when migrations are broken.
 - HTTP handlers: `httptest.NewRecorder` + `httptest.NewRequest`, exercise routes through the same setup as production.
 - Assertions on wrapped errors: `errors.Is` / `errors.As` (errorlint rejects `==`).
@@ -97,3 +99,12 @@ A bug fix ships with a regression test that fails before the fix, and the PR bod
 - Don't add new custom build tags (`//go:build foo`). The only one is `canary` on `tests/canary/*.go`, which keeps live-provider tests out of `go test ./...`; they run with `go test -tags canary ./tests/canary/`. The other constraints in the tree are platform (`windows`, `unix`) and `race` / `!race` test helpers.
 - Don't add `//nolint` without a reason on the same line; readers and CI both expect a justification.
 - Don't commit `coverage.out` or `web/coverage/` — they're build artifacts.
+
+## Mutation testing
+
+`.github/workflows/mutation.yml` runs [gremlins](https://github.com/go-gremlins/gremlins) nightly on `internal/{scheduler,indexer,importer,db}` and lists the surviving mutants (code changes no test noticed) in the job summary and the `mutation-<package>` artifact. It never blocks anything. The killed count can be too high: gremlins counts a mutant that does not compile as killed. `importer` and `db` are done a slice per night. To look at one slice locally (slow, and gremlins v0.7.0 needs a newer Go to build, hence `GOTOOLCHAIN=go1.27.4`):
+
+```bash
+GOTOOLCHAIN=go1.27.4 go install github.com/go-gremlins/gremlins/cmd/gremlins@v0.7.0
+scripts/ci/mutation.sh importer 8 0 /tmp/mutation
+```
