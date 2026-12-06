@@ -351,7 +351,7 @@ export default function WantedPage() {
     <div className={selectedIds.size > 0 ? 'pb-16' : ''}>
       {confirmDialog}
       {toast && (
-        <div role={toast.success ? 'status' : 'alert'} className={`fixed bottom-safe-6 right-safe-6 z-50 px-4 py-2.5 text-on-fill rounded-lg shadow-lg text-sm font-medium animate-fade-in ${toast.success ? primaryFill : 'bg-danger-fill'}`}>
+        <div role={toast.success ? 'status' : 'alert'} className={`fixed bottom-safe-6 right-safe-6 z-50 px-4 py-2.5 rounded-lg shadow-lg text-sm font-medium animate-fade-in ${toast.success ? primaryFill : 'bg-danger-fill text-on-fill'}`}>
           {toast.message}
         </div>
       )}
