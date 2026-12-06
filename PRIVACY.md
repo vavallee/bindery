@@ -1,6 +1,6 @@
 # Privacy Policy
 
-Last updated: 2026-12-04.
+Last updated: 2026-12-05.
 
 This covers the **telemetry ping** Bindery sends to `api.getbindery.dev`. It is the only data Bindery sends anywhere that you did not configure yourself.
 
@@ -17,7 +17,7 @@ Once per day, and once more each time it starts, a release build sends:
 | Field | Content |
 |---|---|
 | `install_id` | A random UUID generated on first run. Not derived from anything about you, your machine, or your library. |
-| `version`, `os`, `arch`, `deploy` | Binary version, operating system, CPU architecture, and deploy method (kubernetes / docker / binary). |
+| `version`, `os`, `arch`, `deploy` | Binary version, operating system, CPU architecture, and deploy method (helm / kubernetes / docker / unraid / binary, or whatever you set in `BINDERY_DEPLOY_METHOD`; the server blanks values outside that list). |
 | `features` | Counts and booleans for which subsystems are configured — number of indexers, download clients, notifications, users; whether Calibre, Audiobookshelf, Grimmory, OIDC, multi-user, or a Hardcover token are in use. Never names, URLs, credentials, or values. |
 | `features` (setup timing) | Five whole-day counts: how many days after install the first indexer, first download client, first author, first grab and first import happened. Integers only, never timestamps, and a field is absent when the milestone has not happened. |
 | `errors` | The number of ERROR/WARN log entries in the last 24 hours, plus the five most frequent error messages. These are the fixed, developer-written message strings only, truncated to 120 characters. Log attributes — titles, paths, URLs, usernames — are stripped and never sent. |
@@ -46,7 +46,7 @@ If you would rather not participate, opting out is unconditional and takes one s
 
 | Data | Retention |
 |---|---|
-| Install rows (`install_id`, version, os, arch, deploy, last seen) | **60 days** after the last ping, then deleted |
+| Install rows (`install_id`, version, os, arch, deploy, `features`, first seen, last seen) | **60 days** after the last ping, then deleted |
 | Daily activity ledger | **400 days** |
 | Daily aggregates (totals per day, per version, per feature) | Kept indefinitely — these contain no per-install rows, only counts |
 | IP addresses | Not retained |

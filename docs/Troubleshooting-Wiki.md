@@ -955,7 +955,7 @@ There is **no user-side workaround**:
 - Adding the indexer to Bindery directly doesn't help either: the whitelist covers the whole newznab API, so searches fail with the same error 203 even with a valid API key (#1404).
 - Bindery always identifies itself honestly as `bindery/<version>` and will not impersonate Prowlarr or an arr to get around a whitelist.
 
-**Fix:** the indexer has to add Bindery to its approved applications. For NZBFinder that request is underway (#1425 tracks it) — if you're a member there, asking them too genuinely helps. For other whitelisting indexers, point them at Bindery's stable User-Agent (`bindery/<version>`) and the request pattern (standard newznab caps/search/download on the user's own API key, same as Readarr).
+**Fix:** the indexer has to add Bindery to its approved applications. NZBFinder has been asked and has not approved Bindery (#1425, closed as not planned), so use another indexer for grabs. For other whitelisting indexers, point them at Bindery's stable User-Agent (`bindery/<version>`) and the request pattern (standard newznab caps/search/download on the user's own API key, same as Readarr).
 
 ## Grab fails with "SABnzbd rejected download" and the book goes back to Wanted
 
