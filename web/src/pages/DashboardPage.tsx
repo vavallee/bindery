@@ -11,6 +11,8 @@ import ProgressBar from '../components/stats/ProgressBar'
 import BarChart from '../components/stats/BarChart'
 import YearRecap from '../components/dashboard/YearRecap'
 import { btn } from '../components/buttons'
+import HealthStrip from '../components/dashboard/HealthStrip'
+import { useIsAdmin } from '../auth/AuthContext'
 
 // The collection at a glance. Bindery has no reader, so this is
 // about completeness, not reading: what the library holds, what it is still
@@ -36,6 +38,8 @@ function monthLabel(month: string, locale: string, withYear: boolean): string {
 
 export default function DashboardPage() {
   const { t, i18n } = useTranslation()
+  // The health list is admin only server side; a non admin never asks.
+  const isAdmin = useIsAdmin()
   const [stats, setStats] = useState<CollectionStats | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [attempt, setAttempt] = useState(0)
@@ -54,10 +58,16 @@ export default function DashboardPage() {
     return () => { live = false }
   }, [attempt])
 
+  // The header carries the health list, so it sits above the stat tiles and
+  // stays on screen whatever state the collection figures are in: a broken
+  // indexer matters most on the empty install that cannot fill.
   const header = (
-    <div className="flex items-center justify-between gap-3 flex-wrap mb-6">
-      <h2 className="text-2xl font-bold">{t('dashboard.title')}</h2>
-    </div>
+    <>
+      <div className="flex items-center justify-between gap-3 flex-wrap mb-6">
+        <h2 className="text-2xl font-bold">{t('dashboard.title')}</h2>
+      </div>
+      {isAdmin && <HealthStrip />}
+    </>
   )
 
   if (error) {

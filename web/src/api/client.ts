@@ -34,6 +34,7 @@ import { recommendationsApi } from './recommendations'
 import { adoptionApi } from './adoption'
 import { requestsApi } from './requests'
 import { statsApi } from './stats'
+import { healthApi } from './health'
 
 // Shared core: public constant, error class, helpers, and CSRF init.
 export { ApiError, BINDERY_BASE, isNoDownloadClientError, isNoEligibleClientError, initCSRF } from './core'
@@ -67,6 +68,7 @@ export type * from './recommendations'
 export type * from './adoption'
 export type * from './requests'
 export type * from './stats'
+export type * from './health'
 
 // The single `api` object, composed from each domain's slice. Key order mirrors
 // the original file's section ordering; all method names are unique across
@@ -101,4 +103,6 @@ export const api = {
   ...requestsApi,
   // Collection dashboard figures.
   ...statsApi,
+  // Dashboard health list, admin only.
+  ...healthApi,
 }

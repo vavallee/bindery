@@ -25,7 +25,6 @@ import (
 	"github.com/vavallee/bindery/internal/indexer"
 	"github.com/vavallee/bindery/internal/indexer/newznab"
 	"github.com/vavallee/bindery/internal/metadata"
-	"github.com/vavallee/bindery/internal/metrics"
 	"github.com/vavallee/bindery/internal/models"
 	"github.com/vavallee/bindery/internal/searchruns"
 )
@@ -234,6 +233,10 @@ type Scheduler struct {
 	// all of them to finish after the cron scheduler drains, so they cannot
 	// run against resources that have already been torn down.
 	bgWg sync.WaitGroup
+
+	// jobs records each job's interval and last clean run for the dashboard
+	// health list (GET /system/health). The zero value is ready to use.
+	jobs jobTracker
 
 	cron     *cron.Cron
 	scanner  *importer.Scanner
@@ -639,27 +642,10 @@ func (s *Scheduler) ctx() context.Context {
 	return context.Background()
 }
 
-// runJob wraps a cron callback so each invocation is recorded via the
-// metrics package — duration, completion count, and panic count. Jobs that
-// panic are recovered here so a single buggy job doesn't tear down the
-// scheduler goroutine; the panic is logged and counted with result="panic".
-func runJob(name string, fn func()) func() {
-	return func() {
-		start := time.Now()
-		result := "ok"
-		defer func() {
-			if r := recover(); r != nil {
-				result = "panic"
-				slog.Error("scheduler job panicked", "job", name, "panic", r)
-			}
-			metrics.ObserveSchedulerRun(name, result, time.Since(start))
-		}()
-		fn()
-	}
-}
-
 // Start registers and runs all background jobs.
 func (s *Scheduler) Start() {
+	s.jobs.markStarted(time.Now())
+
 	// Check downloads every 15 seconds so completed imports land quickly
 	// after SABnzbd finishes post-processing (unrar/par-check). The actual
 	// lag between "100%" and "imported" = SAB post-processing time +
@@ -2654,13 +2640,4 @@ func describeIndexerFailures(payload map[string]any, failed []indexer.IndexerDeb
 	}
 	payload["indexersFailed"] = fmt.Sprintf("%d of %d", len(failed), attempted)
 	payload["indexerFailures"] = details
-}
-
-// addJob registers fn under name on spec, wrapped by runJob. A spec cron
-// cannot parse is logged with the job name and the job is skipped; it never
-// panics, so one bad interval cannot take the other jobs down with it.
-func (s *Scheduler) addJob(spec, name string, fn func()) {
-	if _, err := s.cron.AddFunc(spec, runJob(name, fn)); err != nil {
-		slog.Error("scheduler: could not register job", "job", name, "spec", spec, "error", err)
-	}
 }

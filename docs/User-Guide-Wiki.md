@@ -1966,6 +1966,14 @@ sent and what failed from `GET /api/v1/notification/deliveries` (see
 glance. It is about completeness, what you have and what is still missing,
 not reading (Bindery has no reader). From top to bottom:
 
+- **Health** (admins only): anything that needs your attention, worst first.
+  Each entry says Error or Warning, what is wrong, how to fix it, and has an
+  **Open** link to the right place: an indexer that keeps failing or refused
+  its API key, a download client in error, failed downloads in the queue, a
+  root folder that is missing or nearly full, or a background job that has
+  stopped finishing. When everything is fine it is a single line, "All N
+  checks passing". It is checked when the page opens; reload to check again.
+  Other users do not see it.
 - **Four figures**: books in the library, wanted books, complete series and
   authors. Each one is a link, and the list it opens shows the same number:
   In library opens the Books page filtered to In library, Wanted opens the
