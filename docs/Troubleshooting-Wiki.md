@@ -643,8 +643,8 @@ books and authors have no owner after the upgrade. Bindery treats them as shared
   of the existing books, which is different from an upgrade where an account
   already existed.
 
-Releases up to v1.54.1 refuse to start on such a database with
-`025_multiuser.sql pre-flight`. Upgrade to a later release. See
+Releases v1.0.0 to v1.54.1 refuse to upgrade a library from before 1.0 that has
+no account, with `025_multiuser.sql pre-flight`. Upgrade to a later release. See
 [multi-user.md](multi-user.md) for what shared means.
 
 ## A grabbed book never imports
