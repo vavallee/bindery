@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net/http"
 	"os"
@@ -25,13 +26,13 @@ import (
 //
 // Thresholds, all in one place so the docs and the PR table can point here.
 const (
-	// The request has two bounded phases with separate budgets, so one
-	// cannot starve the other. healthDBTimeout covers every DB read (one
-	// SQLite connection held by a writer can stall them all); a read that
-	// misses it reports its own source as unchecked. healthStatTimeout is
-	// each root folder's own deadline: the folders are statted concurrently,
-	// so a stale network mount costs only its own check. Worst case is
-	// about the sum of the two.
+	// Every source has its own budget, so one cannot starve another.
+	// healthDBTimeout is each source's DB read deadline (one SQLite
+	// connection held by a writer can stall them); a read that misses it
+	// reports only its own source as unchecked. healthStatTimeout is each
+	// root folder's own deadline: the folders are probed concurrently, so a
+	// stale network mount costs only its own check. Worst case is about four
+	// DB deadlines plus one probe deadline.
 	healthDBTimeout   = 2 * time.Second
 	healthStatTimeout = 2 * time.Second
 
@@ -42,8 +43,8 @@ const (
 	// because it never clears on its own.
 	healthIndexerFailureWindow = 24 * time.Hour
 
-	// Free space. A folder warns when free space is under BOTH 10 GB and 5%
-	// of the filesystem, and errors when under BOTH 2 GB and 1%. Requiring
+	// Free space. A folder warns when free space is under BOTH 10 GiB and 5%
+	// of the filesystem, and errors when under BOTH 2 GiB and 1%. Requiring
 	// both keeps a 16 TB array from warning at 800 GB free (5%) and a 32 GB
 	// SD card from warning at 10 GB free (31%).
 	healthDiskWarnBytes   = 10 << 30
@@ -182,8 +183,12 @@ type statCall struct {
 	err  error
 }
 
-// statRootFolder checks the path exists, is a directory, and measures its
-// filesystem. A missing or unreadable path is an error.
+// statRootFolder checks the path exists, is a directory that can be opened
+// and listed, and measures its filesystem. stat and statfs succeed on a
+// directory the process may not read (mode 000), where every import into it
+// fails, so it also opens the directory and reads one name. It runs inside
+// statWithin, so the probe shares that call's deadline and in flight entry:
+// a hung mount cannot pile up goroutines.
 func statRootFolder(path string) (diskUsage, error) {
 	fi, err := os.Stat(path)
 	if err != nil {
@@ -191,6 +196,15 @@ func statRootFolder(path string) (diskUsage, error) {
 	}
 	if !fi.IsDir() {
 		return diskUsage{}, errors.New("not a directory")
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return diskUsage{}, err
+	}
+	_, err = f.Readdirnames(1)
+	_ = f.Close()
+	if err != nil && !errors.Is(err, io.EOF) {
+		return diskUsage{}, err
 	}
 	free, total, supported, err := statDiskUsage(path)
 	if err != nil {
@@ -211,12 +225,17 @@ func (h *SystemHealthHandler) evaluate(ctx context.Context) systemHealthResponse
 		checks = append(checks, c...)
 		total += n
 	}
-	dbCtx, cancel := context.WithTimeout(ctx, h.dbTimeout)
-	defer cancel()
-	add(h.checkIndexers(dbCtx))
-	add(h.checkDownloadClients(dbCtx))
-	add(h.checkQueue(dbCtx))
-	add(h.checkRootFolders(dbCtx, ctx))
+	// A fresh deadline per source: a slow but successful read must not leave
+	// the next source with the dregs of a shared budget.
+	within := func(f func(context.Context) ([]HealthCheck, int)) ([]HealthCheck, int) {
+		c, cancel := context.WithTimeout(ctx, h.dbTimeout)
+		defer cancel()
+		return f(c)
+	}
+	add(within(h.checkIndexers))
+	add(within(h.checkDownloadClients))
+	add(within(h.checkQueue))
+	add(within(func(c context.Context) ([]HealthCheck, int) { return h.checkRootFolders(c, ctx) }))
 	add(h.checkScheduler())
 
 	// Errors before warnings, then by source, so the list reads worst first
@@ -264,10 +283,14 @@ func uncheckedPronoun(source string) string {
 const healthMessageMax = 200
 
 func clip(s string) string {
-	if len(s) <= healthMessageMax {
+	if len(s) <= healthMessageMax { // bytes >= runes, so this is a cheap exit
 		return s
 	}
-	return s[:healthMessageMax] + "..."
+	r := []rune(s)
+	if len(r) <= healthMessageMax {
+		return s
+	}
+	return string(r[:healthMessageMax]) + "..."
 }
 
 func (h *SystemHealthHandler) checkIndexers(ctx context.Context) ([]HealthCheck, int) {
@@ -346,11 +369,13 @@ func (h *SystemHealthHandler) checkDownloadClients(ctx context.Context) ([]Healt
 		return unchecked(HealthSourceDownloadClient, err)
 	}
 	var out []HealthCheck
+	if len(clients) > 0 && h.deps.ClientHealth == nil {
+		// Nothing to ask about their state: say so rather than count every
+		// client as passing.
+		return unchecked(HealthSourceDownloadClient, errors.New("no client health store"))
+	}
 	for i := range clients {
 		c := clients[i]
-		if h.deps.ClientHealth == nil {
-			continue
-		}
 		// Only an error is listed. "checking" is a probe in flight and
 		// "unknown" means the client type exposes nothing to probe; neither
 		// is something the admin can act on.
@@ -472,7 +497,7 @@ func diskCheck(path string, u diskUsage, link string, params map[string]string) 
 }
 
 func formatGiB(b int64) string {
-	return strconv.FormatFloat(float64(b)/float64(1<<30), 'f', 1, 64) + " GB"
+	return strconv.FormatFloat(float64(b)/float64(1<<30), 'f', 1, 64) + " GiB"
 }
 
 var errStatTimeout = errors.New("the folder did not answer in time; a network mount may be stale")

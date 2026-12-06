@@ -1424,10 +1424,11 @@ authentication. See [metrics.md](metrics.md).
 `GET /api/v1/system/health` backs the health list at the top of the Dashboard.
 Admin only (a non admin gets `403`): it names indexers and download clients,
 quotes their errors and shows root folder paths. It reads what Bindery already
-holds, and never calls an indexer or a client. The database reads share a 2
-second budget, and a read that misses it reports only its own source as
-unchecked. Root folders are statted concurrently, each with its own 2 second
-deadline, so a stale network mount reports only that folder; two requests that
+holds, and never calls an indexer or a client. Each source's database
+read has its own 2 second deadline, and a read that misses it reports only that
+source as unchecked. Root folders are checked concurrently (stat, then open and
+list one entry, so a folder Bindery's user cannot read is caught), each with its
+own 2 second deadline, so a stale network mount reports only that folder; two requests that
 arrive while a folder is still being statted share the one stat.
 
 ```json
@@ -1457,9 +1458,9 @@ fallback. `source` is one of `indexer`, `downloadClient`, `queue`,
 | Source | One check per | Code and severity |
 | --- | --- | --- |
 | indexer | enabled indexer | `indexer.refused` error: the last search failed with a Newznab 1xx (bad key, suspended account), whatever its age. `indexer.cooldown` warning: the searcher is holding off after a rate limit (`params.until`). `indexer.failing` error: the last search failed, no success since, and the failure is under 24 hours old |
-| downloadClient | enabled client | `downloadClient.unhealthy` error: the health probe or an advisory reports an error. `checking` and `unknown` pass |
+| downloadClient | enabled client | `downloadClient.unhealthy` error: the health probe or an advisory reports an error. `checking` and `unknown` pass. Clients with no health store to ask report `downloadClient.unchecked` |
 | queue | install (one check) | `queue.failed` warning: downloads in `failed`, `importFailed` or `importBlocked` (`params.count`), the nav badge's states |
-| rootFolder | root folder | `rootFolder.unavailable` error: missing, not a directory, unreadable, or no answer in time (a stale mount). `rootFolder.diskLow` warning: under 10 GB AND under 5% free. `rootFolder.diskCritical` error: under 2 GB AND under 1% free. Free space is not measured on Windows |
+| rootFolder | root folder | `rootFolder.unavailable` error: missing, not a directory, unreadable, or no answer in time (a stale mount). `rootFolder.diskLow` warning: under 10 GiB AND under 5% free. `rootFolder.diskCritical` error: under 2 GiB AND under 1% free. Free space is not measured on Windows |
 | scheduler | job with an interval | `scheduler.stale` warning: last clean run older than 3 intervals (at least 15 minutes). `scheduler.neverRan` warning: no clean run since start. Neither fires until the process has been up for that long, so a restart raises nothing |
 
 A source whose own state cannot be read (a database error) reports one

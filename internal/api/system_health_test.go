@@ -6,9 +6,14 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"runtime"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/vavallee/bindery/internal/auth"
 	"github.com/vavallee/bindery/internal/downloader"
@@ -488,5 +493,138 @@ func TestSystemHealth_DBTimeoutOnlyMarksDBChecks(tt *testing.T) {
 		if len(resp.Checks) != 1 || resp.Checks[0].Code != "indexer.unchecked" {
 			tt.Fatalf("checks = %+v, want only indexer.unchecked", resp.Checks)
 		}
+	}
+}
+
+// errHealthClients, errHealthDownloads and errHealthRootFolders fail their DB
+// read, to reach each source's .unchecked path.
+type errHealthClients struct{}
+
+func (errHealthClients) ListEnabled(context.Context) ([]models.DownloadClient, error) {
+	return nil, errors.New("db gone")
+}
+
+type errHealthDownloads struct{}
+
+func (errHealthDownloads) CountByStatuses(context.Context, int64, ...models.DownloadState) (int, error) {
+	return 0, errors.New("db gone")
+}
+
+type errHealthRootFolders struct{}
+
+func (errHealthRootFolders) List(context.Context) ([]models.RootFolder, error) {
+	return nil, errors.New("db gone")
+}
+
+// TestSystemHealth_UncheckedPerSource: a source whose own state cannot be read
+// reports one <source>.unchecked error and counts as one check, so a database
+// error never reads as "all passing".
+func TestSystemHealth_UncheckedPerSource(tt *testing.T) {
+	cases := []struct {
+		name string
+		deps SystemHealthDeps
+		code string
+	}{
+		{"indexer", SystemHealthDeps{Indexers: fakeHealthIndexers{err: errors.New("db gone")}}, "indexer.unchecked"},
+		{"downloadClient", SystemHealthDeps{Clients: errHealthClients{}}, "downloadClient.unchecked"},
+		{"queue", SystemHealthDeps{Downloads: errHealthDownloads{}}, "queue.unchecked"},
+		{"rootFolder", SystemHealthDeps{RootFolders: errHealthRootFolders{}}, "rootFolder.unchecked"},
+		// Clients listed but nothing to ask about their state: not "passing".
+		{"downloadClient without a health store", SystemHealthDeps{Clients: fakeHealthClients{{ID: 1, Name: "qb"}}}, "downloadClient.unchecked"},
+	}
+	for _, tc := range cases {
+		tt.Run(tc.name, func(t *testing.T) {
+			resp := getHealth(t, newTestHealth(tc.deps))
+			if len(resp.Checks) != 1 || resp.Checks[0].Code != tc.code || resp.Checks[0].Severity != HealthSeverityError || resp.Total != 1 {
+				t.Fatalf("resp = %+v, want one %s error", resp, tc.code)
+			}
+			if resp.Checks[0].Message == "" || resp.Checks[0].Link == "" {
+				t.Errorf("unchecked lacks message or link: %+v", resp.Checks[0])
+			}
+		})
+	}
+}
+
+// slowHealthIndexers and slowHealthClients answer after a delay, or give up
+// when their context ends, as a busy SQLite connection would.
+type slowHealthIndexers struct{ d time.Duration }
+
+func (s slowHealthIndexers) List(ctx context.Context) ([]models.Indexer, error) {
+	select {
+	case <-time.After(s.d):
+		return nil, nil
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+}
+
+type slowHealthClients struct{ d time.Duration }
+
+func (s slowHealthClients) ListEnabled(ctx context.Context) ([]models.DownloadClient, error) {
+	select {
+	case <-time.After(s.d):
+		return nil, nil
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+}
+
+// TestSystemHealth_SlowSourceDoesNotUncheckTheNext: each source has its own
+// deadline. The indexer read is slow but inside its budget; the client read
+// after it is quick and must still be answered, not marked unchecked because
+// the indexer used up a budget they shared.
+func TestSystemHealth_SlowSourceDoesNotUncheckTheNext(tt *testing.T) {
+	h := newTestHealth(SystemHealthDeps{
+		Indexers: slowHealthIndexers{d: 150 * time.Millisecond},
+		Clients:  slowHealthClients{d: 100 * time.Millisecond},
+	})
+	h.dbTimeout = 200 * time.Millisecond
+	resp := getHealth(tt, h)
+	if len(resp.Checks) != 0 {
+		tt.Fatalf("checks = %+v, want both sources answered", resp.Checks)
+	}
+}
+
+// TestSystemHealth_UnreadableRootFolder: a directory Bindery can stat but not
+// open (mode 000) passes os.Stat and statfs, yet an import into it fails, so
+// it must be listed as unavailable.
+func TestSystemHealth_UnreadableRootFolder(tt *testing.T) {
+	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
+		tt.Skip("permission bits do not stop this user from reading the folder")
+	}
+	dir := filepath.Join(tt.TempDir(), "locked")
+	if err := os.Mkdir(dir, 0o755); err != nil {
+		tt.Fatal(err)
+	}
+	if err := os.Chmod(dir, 0); err != nil {
+		tt.Fatal(err)
+	}
+	tt.Cleanup(func() { _ = os.Chmod(dir, 0o755) })
+	resp := getHealth(tt, newTestHealth(SystemHealthDeps{RootFolders: fakeHealthRootFolders{{Path: dir}}}))
+	if len(resp.Checks) != 1 || resp.Checks[0].Code != "rootFolder.unavailable" {
+		tt.Fatalf("checks = %+v, want the unreadable folder unavailable", resp.Checks)
+	}
+}
+
+// TestSystemHealth_ClipKeepsRunesWhole: truncation never splits a UTF-8 rune.
+func TestSystemHealth_ClipKeepsRunesWhole(tt *testing.T) {
+	// Three byte runes, so a cut at byte 200 lands inside one.
+	if got := clip(strings.Repeat("€", 100)); !utf8.ValidString(got) {
+		tt.Fatalf("clip produced invalid UTF-8: %q", got)
+	}
+	got := clip(strings.Repeat("é", 250))
+	if n := utf8.RuneCountInString(got); n != healthMessageMax+3 {
+		tt.Errorf("clip kept %d runes, want %d plus the ellipsis", n, healthMessageMax)
+	}
+	if short := "plain"; clip(short) != short {
+		tt.Errorf("clip changed a short string")
+	}
+}
+
+// TestSystemHealth_DiskUnitIsGiB: the thresholds are binary (1<<30), so the
+// message says GiB and a 10 GiB threshold is not shown as GB.
+func TestSystemHealth_DiskUnitIsGiB(tt *testing.T) {
+	if got := formatGiB(3 << 30); got != "3.0 GiB" {
+		tt.Errorf("formatGiB(3 GiB) = %q, want %q", got, "3.0 GiB")
 	}
 }

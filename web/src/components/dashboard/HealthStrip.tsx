@@ -116,7 +116,7 @@ export default function HealthStrip() {
               }
               actions={
                 c.link ? (
-                  <Link to={c.link} className="text-sm underline hover:no-underline">
+                  <Link to={c.link} aria-label={`${t('dashboard.health.open')}: ${text(c, 'message')}`} className="text-sm underline hover:no-underline">
                     {t('dashboard.health.open')}
                   </Link>
                 ) : undefined
