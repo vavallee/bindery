@@ -69,6 +69,8 @@ If both containers mount the storage at the same path, leave the remap empty.
 
 Running the import again is safe. Books it has already imported are recognised by their BookOrbit id and nothing is created twice. Run it again whenever BookOrbit has new books.
 
+A re-run does not look up an author or book that is already linked to your primary metadata provider. For such a book it only fills an empty description, release date or language. To look everything up again, start the run over the API with `"full": true` (`POST /api/v1/bookorbit/import`, admin only). The API treats a request as a preview unless it also sends `"dryRun": false`.
+
 An Audiobookshelf import and a BookOrbit import cannot run at the same time. The second one is refused until the first finishes.
 
 ### What the counts mean

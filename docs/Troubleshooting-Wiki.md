@@ -631,6 +631,22 @@ Bare-metal: `bindery db-check` / `bindery db-repair --yes` (add the database pat
 
 If your platform can't run a different command, set `BINDERY_DB_FK_CHECK=report` (or `=repair`), start the container once, read the log, and unset it.
 
+## A very old library with no user account upgrades with no owner
+
+If your database is from v0.5.2 or older, or you never created an account, your
+books and authors have no owner after the upgrade. Bindery treats them as shared:
+
+- Every account sees them, including accounts you add later.
+- With `BINDERY_ENFORCE_TENANCY` on, a `user` can see them but only an admin can
+  change them. With it off (the default) nothing changes.
+- First run setup creates your admin account as usual. It does not take ownership
+  of the existing books, which is different from an upgrade where an account
+  already existed.
+
+Releases v1.0.0 to v1.54.1 refuse to upgrade a library from before 1.0 that has
+no account, with `025_multiuser.sql pre-flight`. Upgrade to a later release. See
+[multi-user.md](multi-user.md) for what shared means.
+
 ## A grabbed book never imports
 
 The book shows **grabbed** in History and reaches 100% in your download client, but Bindery never imports it. Usually one of the causes below.
@@ -646,6 +662,18 @@ You may see `add torrent failed: {"added_torrent_ids":...}` or `failed to send t
 ### rdt-client says finished but Bindery keeps downloading
 
 rdt-client (used as a qBittorrent client) can report a finished torrent as `pausedUP` at 100% while still saying bytes are left, reported with AllDebrid. Bindery 1.54.1 and earlier waited for the bytes left to reach zero, so the import never ran, and the Queue item failed once the torrent was removed from rdt-client. Upgrade: a `pausedUP` or `stoppedUP` torrent at 100% now imports. The debug log line `qbittorrent: torrent status` shows `qbit_state`, `progress` and `amount_left`.
+
+### "Incomplete download: audio files are not on this host"
+
+The torrent client calls the download complete, but some of the audio files it lists are not where Bindery looks, or are symlinks, which Bindery does not import. Nothing is imported, so you never get part of a book marked as imported. Bindery waits without spending import retries and imports once every file is there. After about 30 minutes with no change it blocks the download.
+
+- Finish the download in the client. With rdt-client, check the host download action: **Download none** marks a torrent complete without fetching anything.
+- Check PathRemap if only some folders are visible to Bindery.
+- Files you deselected in the client (priority "do not download") are not waited for. rdt-client with AllDebrid reports that priority for every file, so there all audio files are expected.
+- To take only what you have, or if you removed or renamed tracks on purpose, use manual import.
+- If an audiobook import in **move** mode stopped partway, the other tracks are already in the library folder. Move them together, or manual import the rest.
+
+Ebook files are not checked this way: several ebook files in one download are alternative formats.
 
 ### The file is in a language your profile does not allow
 
@@ -943,7 +971,7 @@ There is **no user-side workaround**:
 - Adding the indexer to Bindery directly doesn't help either: the whitelist covers the whole newznab API, so searches fail with the same error 203 even with a valid API key (#1404).
 - Bindery always identifies itself honestly as `bindery/<version>` and will not impersonate Prowlarr or an arr to get around a whitelist.
 
-**Fix:** the indexer has to add Bindery to its approved applications. For NZBFinder that request is underway (#1425 tracks it) — if you're a member there, asking them too genuinely helps. For other whitelisting indexers, point them at Bindery's stable User-Agent (`bindery/<version>`) and the request pattern (standard newznab caps/search/download on the user's own API key, same as Readarr).
+**Fix:** the indexer has to add Bindery to its approved applications. NZBFinder has been asked and has not approved Bindery (#1425, closed as not planned), so use another indexer for grabs. For other whitelisting indexers, point them at Bindery's stable User-Agent (`bindery/<version>`) and the request pattern (standard newznab caps/search/download on the user's own API key, same as Readarr).
 
 ## Grab fails with "SABnzbd rejected download" and the book goes back to Wanted
 

@@ -46,6 +46,8 @@ With tenancy on, some 409 responses confirm that another account holds a work or
 
 > **The Calibre delivery queue is install wide.** There is one Calibre target per install, so the queue under `/api/v1/calibre/deliveries` is admin only and not scoped by owner: it holds every user's ebooks. The same goes for the Calibre bridge pull routes under `/bridge/v1`: whoever holds the Calibre plugin key can list and download every queued book, whichever account imported it. Treat that key like an admin credential. See [API.md](API.md#calibre-bridge-pull).
 
+A library upgraded from an install that never had a user account (including any database from v0.5.2 or older) has no owner, so it is shared: every account sees it, accounts added later too, and with tenancy on only an admin can change it. Creating the first admin does not take ownership of it.
+
 For upgrade instructions and migration steps, see [docs/upgrade-v1.md](upgrade-v1.md).
 
 ## What is shared and what is per account
@@ -299,7 +301,7 @@ An unknown `strategy` or a `reassignTo` that is not a number answers `400`. `rea
 
 ## Settings UI layout
 
-Everyone sees the **General** tab (appearance, and the Security section, which is where a user changes their own password) and **About**. The API key, the session secret rotation and backup render inside General for admins only. The remaining tabs are admin-only, in four groups:
+Everyone sees the **General** tab (appearance, and the Security section, which is where a user changes their own password) and **About**. The auth mode, the API key, the session secret rotation and the OIDC providers render inside that Security section for admins only. Backups are under Logs. The remaining tabs are admin-only, in four groups:
 
 - **Sources** — Indexers, Download Clients
 - **Library** — Quality Profiles, Metadata Profiles, File Naming, Root Folders, Storage
