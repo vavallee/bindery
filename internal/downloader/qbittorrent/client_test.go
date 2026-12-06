@@ -2082,8 +2082,8 @@ func TestClient_Files_ReturnsRelativeNames(t *testing.T) {
 			}
 			_, _ = w.Write([]byte(`[
 				{"name":"MyBook/disc01.m4b","size":1024,"progress":1,"priority":1},
-				{"name":"MyBook/disc02.m4b","size":2048,"progress":1,"priority":1},
-				{"name":"MyBook/cover.jpg","size":128,"progress":1,"priority":1}
+				{"name":"MyBook/disc02.m4b","size":2048,"progress":0,"priority":0},
+				{"name":"MyBook/cover.jpg","size":128}
 			]`))
 		default:
 			w.WriteHeader(http.StatusNotFound)
@@ -2103,6 +2103,10 @@ func TestClient_Files_ReturnsRelativeNames(t *testing.T) {
 	}
 	if files[2].Name != "MyBook/cover.jpg" {
 		t.Errorf("file 2 mismatch: %+v", files[2])
+	}
+	// A file the client reports no priority for reads as wanted.
+	if files[0].Skipped || !files[1].Skipped || files[2].Skipped {
+		t.Errorf("skipped flags: %+v", files)
 	}
 }
 

@@ -89,6 +89,17 @@ func (s *Scanner) tryImportInternal(ctx context.Context, dl *models.Download, do
 	// before.
 	configuredMode := effectiveConfiguredMode(s.downloadImportMode(ctx, downloadPath, formatHint, explicitFiles), cleanupClientType)
 
+	// A part of an audiobook must not be placed, handed off or marked imported
+	// (#4361). Retryable: the pollers wait for the rest (retryWorthwhile). A
+	// manual import is a person choosing these files.
+	if !isManualImport(ctx) {
+		if reason := s.incompleteDownloadReason(ctx, dl, downloadPath, configuredMode, explicitFiles); reason != "" {
+			slog.Warn("import: download is incomplete", "title", dl.Title, "reason", reason)
+			s.failImport(ctx, dl, models.StateImportFailed, reason)
+			return
+		}
+	}
+
 	// External mode: skip all file operations and leave the book Wanted so the
 	// library scan can reconcile it after the user's external tool (Calibre,
 	// Grimmory, etc.) processes and places the file in the library directory.

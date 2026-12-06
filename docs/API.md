@@ -22,7 +22,7 @@ A request is allowed if **any** of the following holds:
 2. Auth mode is **Local only** and the request originates from a private-range IP — `10/8`, `172.16/12`, `192.168/16`, `127/8`, IPv6 ULA, link-local, loopback.
 3. The request carries a valid `X-Api-Key` header matching the stored key. The `?apikey=` query parameter is accepted too, but only on `GET`, `HEAD` and `OPTIONS`: a key in a URL leaks into proxy logs, browser history and `Referer`, so it cannot authorise a mutation. Mutations must send the header.
 4. The request carries a valid `bindery_session` cookie.
-5. Auth mode is **Proxy** and a trusted upstream forwards `X-Forwarded-User` matching a Bindery account (see [auth-proxy.md](auth-proxy.md)).
+5. Auth mode is **Proxy** and a trusted upstream forwards a user name in `X-Forwarded-User` (or the header named by `BINDERY_PROXY_AUTH_HEADER`). A name with no Bindery account gets one, unless `BINDERY_PROXY_AUTO_PROVISION` is `false` (see [auth-proxy.md](auth-proxy.md)).
 
 Rules 1 and 2 also require the host name the request was sent to (the `Host` header, plus `X-Forwarded-Host` from a trusted proxy) to be one a site on the internet cannot have: an IP address, `localhost`, a single label name such as `bindery` or `nas`, a name under `.local`, `.lan`, `.home.arpa`, `.internal` or `.localdomain`, the host of `BINDERY_OIDC_REDIRECT_BASE_URL`, or a name listed in `BINDERY_ALLOWED_HOSTS`. Any other name gets `403` with an error naming that variable, and `GET /api/v1/auth/status` reports `authenticated: false` with `hostNotAllowed: true` and the name in `refusedHost`. The OPDS feed applies the same rule to its own mode grants and answers a refused name with its usual `401` Basic challenge. An API key or a session is accepted under any name. This stops a web page from reaching Bindery through the visitor's browser by pointing its own DNS name at Bindery's address (DNS rebinding). See [DEPLOYMENT.md](DEPLOYMENT.md#host-names-in-local-only-and-disabled-mode).
 
@@ -80,7 +80,7 @@ GET    /api/v1/author                             list authors (paginated, filte
 POST   /api/v1/author                             add an author (triggers async book fetch)
 POST   /api/v1/author/book                        add one book by foreign id (creates its author if needed); with `searchOnAdd` the book in the response carries `searchRunId` (see search runs)
 POST   /api/v1/author/book/manual                 add a book no metadata provider knows, exactly as typed (#3840); see below
-POST   /api/v1/author/bulk                        bulk add/update
+POST   /api/v1/author/bulk                        bulk action on authors {"ids":[..],"action":..}: monitor, unmonitor, delete, search, refresh, set_media_type, set_monitor_mode
 POST   /api/v1/author/bulk-relink                 change several authors' metadata provider in the background (see below)
 GET    /api/v1/author/bulk-relink                 progress and review list of that job
 DELETE /api/v1/author/bulk-relink                 cancel it, or dismiss a finished one
@@ -475,12 +475,12 @@ fingerprint and the next request rescans.
 GET    /api/v1/book?status=wanted                 filter by status (wanted, imported, skipped); `imported` is the In library view and also lists a `wanted` book that already has at least one tracked file (of that format when `mediaType` is set), so a partly owned dual format book appears under both
 GET    /api/v1/book?language=ita                  filter by language, any spelling (`it`, `it-IT`, `ita`); `language=unknown` lists books with no language, counting `und`, `mis` and `zxx` (codes that name no language) as none. Combines with `status`, `mediaType`, `monitored` and `search`. Ignored on the `authorId` and `includeExcluded` forms of the list, which page in memory
 GET    /api/v1/book/languages                     the languages of the books the caller can see, most common first: [{code, count}], with an empty `code` for books with no language (including `und`, `mis` and `zxx`; `mul` is listed as itself). Excluded books are not counted; under tenancy a non-admin counts their own and unowned books, like the list
-POST   /api/v1/book/bulk                          bulk monitor / status flip / exclude / unexclude (`"expectNoFiles": true` skips books that have files on `exclude`)
+POST   /api/v1/book/bulk                          bulk monitor / unmonitor / delete / search / set_media_type / exclude / unexclude (`"expectNoFiles": true` skips books that have files on `exclude`)
 GET    /api/v1/library/export?limit=&cursor=      paged read only export for companion tools: books with files, editions and series memberships (see Library export)
 GET    /api/v1/book/{id}                          book detail (with editions, history, formats; `importInFlight: true` while a download for it is still on its way into the library; `bookOrbitUrl`, a link to the book in BookOrbit, only for an admin and only for a book a BookOrbit import matched or created, see BookOrbit below)
 PUT    /api/v1/book/{id}                          update monitor / status / metadata (edited fields lock, incl. narrator, durationSeconds, asin); when the write starts a search, the book in the response carries `searchRunId` (see search runs)
-DELETE /api/v1/book/{id}                          remove from library
-DELETE /api/v1/book/{id}/file                     delete imported file(s) on disk (`?format=ebook|audiobook` scopes to one format; `?path=…` deregisters one tracked path WITHOUT deleting anything on disk)
+DELETE /api/v1/book/{id}                          remove from library (`?deleteFiles=true` also deletes its files)
+DELETE /api/v1/book/{id}/file                     delete imported file(s) on disk (`?format=ebook|audiobook` scopes to one format; `?path=…` deregisters one tracked path WITHOUT deleting anything on disk; `?path=…&delete=true` deletes that one file from disk too, 409 when it is outside the library folders or another book owns it)
 PUT    /api/v1/book/{id}/exclude                  exclude from future searches
 GET    /api/v1/book/{id}/series-exclusions        the series the book was taken out of: [{seriesForeignId, seriesId, seriesTitle, position}]; seriesId is 0 when nothing resolves the id any more
 PUT    /api/v1/book/{id}/edition/{editionId}      set an edition's publisher / publishDate / isbn13 / isbn10 / asin, locking each one that changes (`publishDate` takes `YYYY-MM-DD` or RFC 3339, `publisher` at most 500 bytes); answers the edition, 404 if not this book's, 409 `reason: changed` if it changed while the request was being handled
@@ -548,6 +548,7 @@ same two fields.
 ```
 GET    /api/v1/series                             list series with their linked books. With `BINDERY_ENFORCE_TENANCY` on, a `user` gets only series that link a book they can see (their own or an unowned one), and the total counts only those (#4025)
 GET    /api/v1/series/{id}                        one series; 404 for a series a `user` cannot see, the same as a missing id. The `hardcover-link` and `hardcover-diff` routes below answer the same way
+GET    /api/v1/series/hardcover/search?term=…     search Hardcover for series (`limit` default 10, max 50); 404 when enhanced Hardcover is off
 POST   /api/v1/series                             create a series (admin): {"title":"Saga"} makes a plain one; add a "hardcover" object (the fields of a `GET /series/hardcover/search` result: foreignId, providerId, slug, title, authorName, bookCount) to create it already linked, with title then optional (it defaults to the Hardcover title). Answers 201 with the series and its hardcoverLink; 409 {error, seriesId} when that Hardcover series is already in the library (nothing is created, and no Hardcover call is made); 400 for a foreignId that is not `hc-series:<digits>` or for oversized fields; 404 when enhanced Hardcover is off or Hardcover has no such series; 502 when Hardcover cannot be reached (nothing is created). No books are added
 POST   /api/v1/series/{id}/fill                   add the series' missing books as wanted (admin); answers {queued, skippedByProfile, skippedSplitParts}
 POST   /api/v1/series/{id}/split-parts/unmonitor  unmonitor the split edition parts of books already in the series, listed as splitEditionPartBookIds on the series (admin); answers {unmonitored}
@@ -560,6 +561,7 @@ POST   /api/v1/series/duplicates/merge            merge duplicate groups: {"grou
 POST   /api/v1/series/{id}/books                  add a book or update its position: {"bookId":1,"positionInSeries":"2","primarySeries":true}; positionInSeries is optional (admin)
 DELETE /api/v1/series/{id}/books/{bookId}         take a book out of the series, and keep it out on refresh (admin)
 POST   /api/v1/abs/import                         start an Audiobookshelf import (admin): {"dryRun":true,"libraryIds":[..],"full":true}, all optional. libraryIds must be a subset of the configured libraries (400 on an unknown id), full re-runs the Hardcover series match for every item and looks up authors and books already linked to the primary provider again
+GET    /api/v1/abs/import/status                  progress of the current or last Audiobookshelf import (admin)
 GET    /api/v1/abs/import/runs                    recorded import runs, newest first (admin): ?limit (default 10, max 200) and ?offset. One row per library, so an import over many libraries spans several rows
 ```
 
@@ -638,7 +640,7 @@ GET    /api/v1/wanted/missing                     list wanted-but-missing books.
                                                   whatever the page. `limit` is capped at 500; `search` and `offset` apply only with `limit`
                                                   `upcoming=only` lists only Upcoming books (held out of the scheduled search until a future
                                                   release date, #2523), `upcoming=hide` lists the rest; each book carries `searchHeldUntil` while held
-POST   /api/v1/wanted/bulk                        bulk operations on wanted
+POST   /api/v1/wanted/bulk                        bulk action on wanted books: search, unmonitor, blocklist
 ```
 
 Some bulk actions start an automatic search (search and grab) for the books
@@ -1052,6 +1054,7 @@ DELETE /api/v1/queue/{id}                         remove (also from the download
 POST   /api/v1/queue/bulk-delete                  remove many; {"ids":[..],"deleteFiles":false,"unmonitorBooks":false,"removeFromClient":true}
 
 GET    /api/v1/pending                            grabs awaiting delay-profile clearance
+DELETE /api/v1/pending/{id}                       dismiss a pending release
 POST   /api/v1/pending/{id}/grab                  promote pending to queue immediately; answers like
                                                   /queue/grab (400 "no_download_client", 502 send failure)
 
@@ -1080,7 +1083,8 @@ POST   /api/v1/reorganize/apply                   move the selected files {fileI
                                                     format in External import mode, unless the body has "confirmExternalMode": true;
                                                     nothing moves on a 409 (#3946)
 
-GET    /api/v1/history                            grab / import / failure timeline
+GET    /api/v1/history                            grab / import / failure timeline (`bookId`, `eventType`, `limit`, `offset`)
+DELETE /api/v1/history/{id}                       delete one event; 404 for an event the caller may not act on
 POST   /api/v1/history/{id}/blocklist             add the release to the blocklist for the event's book; 422 when the event has no release GUID
 POST   /api/v1/history/{id}/reject-import         reject a bookImported event (#3250), see below
 
@@ -1356,6 +1360,7 @@ POST   /api/v1/library/unmatched/{id}/undo        reverse an adoption exactly (a
 POST   /api/v1/library/unmatched/{id}/ignore      set a pending row aside (admin)
 POST   /api/v1/library/unmatched/{id}/unignore    return an ignored row to pending (admin)
 POST   /api/v1/library/unmatched/ignore           ignore pending rows by {"ids":[..]} or {"authorFolder":"..."} (admin)
+GET    /api/v1/system/storage                     configured download and library folders, whether each exists and is writable, and whether hardlinks work (admin)
 GET    /api/v1/system/logs                        app log lines (admin); URLs and values in them are redacted of credentials (apikey, token, userinfo), both when a line is stored and when it is listed
 GET    /api/v1/system/logs/export                 the same rows as a downloadable file (admin)
 GET    /api/v1/system/loglevel                    current log level (admin)
@@ -1365,6 +1370,9 @@ POST   /api/v1/system/db-integrity/cleanup/preview  what a cleanup would do, per
 POST   /api/v1/system/db-integrity/cleanup        back up, then clean up the previewed rows (admin)
 GET    /api/v1/images?url=<encoded>               proxied + cached cover image (30-day TTL)
 ```
+
+Prometheus metrics are at `GET /metrics`, outside `/api/v1` and with no
+authentication. See [metrics.md](metrics.md).
 
 `POST /api/v1/system/db-integrity` runs `PRAGMA foreign_key_check` over the
 whole database and groups what it finds by relationship (#3356). It is a full
@@ -1925,12 +1933,14 @@ and gives up after 8 attempts.
 The delivery queue is not per user: it is the install's one Calibre target,
 and every route here is as privileged as an admin reading the queue.
 
-### Readarr and CSV import (admin)
+### Readarr, CSV and Goodreads import (admin)
 
 ```
 POST   /api/v1/migrate/readarr                    upload readarr.db (multipart "file"); 202 with the status below, 409 if one is running
 GET    /api/v1/migrate/readarr/status             poll the import and its catalogue backfill
 POST   /api/v1/migrate/csv                        upload a CSV of author names; answers when the names are added
+POST   /api/v1/migrate/goodreads/preview          upload a Goodreads library CSV (multipart "file", optional "shelves"); answers counts, rows and a `token`; 409 if one is running
+POST   /api/v1/migrate/goodreads/commit           add the previewed books, body {"token": "..."}; 404 for an unknown preview
 ```
 
 The Readarr import runs in the background, in two phases. First the database
@@ -2083,6 +2093,12 @@ before it answers, so the next lookup already uses the new set, with no restart
 rebuilt; the previous providers stay in use and the new value applies at the
 next restart. Every other key answers without the field.
 
+A `PUT` that moves `abs.base_url`, `bookorbit.base_url`, `grimmory.base_url` or
+`calibre.plugin_url` to a different server clears the saved credential for the
+old one and names the cleared keys in `credentialsCleared`. A `PUT` of
+`calibre.mode` or `calibre.binary_path` can save and still carry `warning` (and
+`warningCode: "calibredb_missing"`) when calibredb cannot be run.
+
 A secret cannot be removed with `DELETE` (it answers `403`). To remove a
 writable one, `PUT` an empty value. A `hardcover.api_token` that is not blank
 but holds no token (`Bearer` on its own, a pair of quotes) is refused with
@@ -2171,6 +2187,7 @@ POST   /api/v1/auth/setup                         first-run admin creation (one-
 PUT    /api/v1/auth/mode                          switch enabled/local-only/disabled/proxy (admin)
 POST   /api/v1/auth/password                      change own password
 POST   /api/v1/auth/apikey/regenerate             rotate the instance API key (admin)
+POST   /api/v1/auth/oidc/test-discovery           check an issuer before saving it (admin), body {"issuer": "..."}
 
 GET    /api/v1/auth/oidc/providers                list configured providers
 PUT    /api/v1/auth/oidc/providers                update providers (admin)
@@ -2386,7 +2403,7 @@ GET    /api/v1/importlist/hardcover/lists         the Hardcover lists the saved 
 GET    /api/v1/importlistexclusion                list exclusions (admin); POST adds one, DELETE /importlistexclusion/{id} removes it
 GET    /api/v1/recommendations                    Discover rows
 POST   /api/v1/recommendations/refresh            rebuild them
-POST   /api/v1/recommendations/{id}/add           add the author and book, mark it wanted and search
+POST   /api/v1/recommendations/{id}/add           add the book under an author already in the library, mark it wanted and search; 400 when no such author, 409 when the book exists
 POST   /api/v1/recommendations/{id}/dismiss       dismiss one; DELETE /recommendations/dismissals clears them all
 GET    /api/v1/recommendations/exclude-author     excluded authors; POST adds one, DELETE /recommendations/exclude-author/{name} removes it
 POST   /api/v1/hardcover/test                     probe the saved Hardcover token, or the one in an optional {"token": "..."} body without storing it (admin)
@@ -2395,11 +2412,11 @@ POST   /api/v1/abs/test                           probe the connection (admin)
 POST   /api/v1/abs/libraries                      list its libraries (admin)
 POST   /api/v1/abs/import/runs/{runID}/rollback   roll an import run back (admin); POST .../rollback/preview shows what would change first
 GET    /api/v1/abs/review                         items waiting for review (admin); see abs_import.md for the approve, dismiss and resolve routes
+POST   /api/v1/abs/review/dismiss-run/{runID}     dismiss the review items of one import run (admin)
 GET    /api/v1/abs/conflicts                      import conflicts (admin); POST /abs/conflicts/{id}/resolve settles one
 GET    /api/v1/grimmory/config                    Grimmory connection (admin); PUT saves it (changing the base URL without a new API key or password clears the saved ones, so they are never sent to the new address), POST /grimmory/test probes it
 POST   /api/v1/grimmory/sync                      push imported books to Grimmory (admin); GET /grimmory/sync/status shows progress
 GET    /api/v1/calibre/runs                       recorded Calibre import runs (admin); POST /calibre/runs/{runID}/rollback undoes one, GET .../rollback/preview shows it first
-POST   /api/v1/migrate/goodreads/commit           commit a Goodreads import using the token from /migrate/goodreads/preview (admin)
 ```
 
 The ABS review and conflict routes are described in [abs_import.md](abs_import.md). Everything above sits behind the same auth as the rest of `/api/v1`, and the Calibre bridge routes (`/bridge/v1/...`) and the `/api/v1/health` and `/api/v1/health/ready` probes are covered in their own sections.
@@ -2410,7 +2427,7 @@ The ABS review and conflict routes are described in [abs_import.md](abs_import.m
 GET    /api/queue                                 Sonarr/Radarr-style queue payload
 ```
 
-This endpoint sits **outside** `/api/v1/` and matches the queue contract used by Harpoon and similar *arr-aware tools. It returns `totalRecords`, supports pagination and sort, and surfaces per-record `size`, `sizeleft`, `status`, `client`, `remote ID`, and `protocol`. It sits behind the same authentication as `/api/v1`, so an API key, a session cookie or an auth mode that admits the caller all work. It is a `GET`, so no CSRF token is needed.
+This endpoint sits **outside** `/api/v1/` and matches the queue contract used by Harpoon and similar *arr-aware tools. It returns `totalRecords` and `records`, supports `page`, `pageSize`, `sortKey` and `sortDirection`, and each record carries `id`, `bookId`, `title`, `status`, `trackedDownloadStatus`, `size`, `sizeleft`, `downloadClient`, `downloadId` and `protocol`. Imported downloads are left out. It sits behind the same authentication as `/api/v1`, so an API key, a session cookie or an auth mode that admits the caller all work. It is a `GET`, so no CSRF token is needed.
 
 ## OPDS
 
@@ -2445,7 +2462,7 @@ OPDS authenticates via HTTP Basic with a Bindery username and that account's pas
 ```bash
 curl -X POST -H "X-Api-Key: $KEY" \
   -H "Content-Type: application/json" \
-  -d '{"foreignAuthorId":"OL23919A","monitored":true,"searchOnAdd":true}' \
+  -d '{"foreignAuthorId":"OL23919A","authorName":"J. K. Rowling","monitored":true,"searchOnAdd":true}' \
   http://bindery:8787/api/v1/author
 ```
 

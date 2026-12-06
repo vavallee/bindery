@@ -291,6 +291,7 @@ monitored.
 | **Add to library → Add by hand** | One book exactly as you type it, for a book no metadata source knows. See [Adding a book by hand](#adding-a-book-by-hand) |
 | **Discover → Add to Wanted** | One recommended book |
 | **Series → Fill gaps** | The missing books of a linked series, wanted + monitored |
+| **Series checking** (Settings → Schedules, off by default) | New books of a shortlisted series, wanted + monitored ([guide](Hardcover-Series-Wiki.md#monitoring-a-series)) |
 | **Import lists** (Settings → Import / Migrate, Hardcover reading lists) | Every list item, re-synced on the Hardcover list sync interval (Settings → Schedules, 24h by default). Whether the items are also marked wanted is the per-list **Download books from this list** checkbox: on (the default) creates them monitored and queues downloads; off catalogues them unmonitored, so you can browse a Want to Read shelf in Bindery and fetch books one at a time. Authors created by a list never pull their back-catalogue in — only the listed books are added. **Sync now** starts the sync in the background and the row reports its progress, so a large shelf isn't cut short by a request timeout |
 | **Library imports** (Calibre, Readarr, ABS, Goodreads CSV, author list) | Your existing catalogue — see the next section |
 
@@ -416,7 +417,7 @@ which setting to change, keeping your selection; so does a book's
 is how you search and grab by hand with grabbing off. Books are
 still created and still marked wanted, so the Wanted page is complete when
 you come back to it. Searches also fire when an author is added
-("Search for books on add") and when a book flips to wanted.
+("Auto-grab books on add") and when a book flips to wanted.
 
 **Two search buttons on a book page.** They do different things, and for a
 long time only the first one existed (#2668). **Search ebook indexers** (the
@@ -1579,9 +1580,9 @@ the old book identity are skipped.
 
 Audnex enrichment follows the same rule. When an Audiobookshelf import or a
 Hardcover list sync enriches a book you edited while the Audnex lookup was in
-flight, your edit is kept and that enrichment is skipped. The **Enrich** button
-on the book page retries once on top of your edit; if the book keeps changing
-it asks you to try again. **Rebind** does the same when the book changes while
+flight, your edit is kept and that enrichment is skipped. The **Enrich from
+audnex** button on the book page retries once on top of your edit; if the book
+keeps changing it asks you to try again. **Rebind** does the same when the book changes while
 the new record is being fetched.
 
 The same goes for the other writes that follow a provider lookup. When an
@@ -1614,8 +1615,15 @@ When metadata is wrong, you have three levels of fix:
 
 1. **Edit metadata** on the book — edited fields are **locked** so refreshes
    never overwrite them ([guide](Metadata-Editing-Wiki.md)).
-2. **Re-bind** the book, or **relink** the author ("Find better match"), to a
-   different provider record when the match itself is wrong.
+2. **Re-bind** the book, or **relink** the author ("Find better metadata", or
+   "Link metadata" for an author with no provider link yet), to a different
+   provider record when the match itself is wrong. To move many authors to
+   another provider, select them on the Authors page and choose **Change
+   metadata provider**. Only authors with no provider link yet and exactly one
+   match by name are linked straight away, and only on OpenLibrary or
+   Hardcover; the rest are listed for you to check. A later refresh reads the
+   new provider, so a differently titled book can be added twice and, with
+   automatic grabbing on, downloaded again.
 3. A **metadata profile** (languages, minimum page count, minimum edition
    count, skip part books) filters what a catalogue sync lets in, and what
    **Fill gaps** or **add all** on a series creates
@@ -1744,11 +1752,11 @@ you. The profile filters, the small hourly batch and the `bookAnnounced`
 message are the mitigations, and *Don't add them* on an author, or leaving
 discovery Off, removes it entirely.
 
-Discovery follows authors only. Watching a **series** for its next entry is
-planned separately
-([#2523](https://github.com/vavallee/bindery/issues/2523)). The **Add to
-shortlist** toggle on a series marks it so you can find it again; it does not
-make Bindery check the series.
+Discovery follows authors only. A **series** has its own check: turn on **Add
+to shortlist** on the series and pick an interval under Settings → Schedules →
+**Series checking**. It ships off, and picking an interval makes every series
+already shortlisted start adding books. See
+[Monitoring a series](Hardcover-Series-Wiki.md#monitoring-a-series).
 
 Changing a provider or tightening a metadata profile does not silently delete
 old catalogue rows during refresh. To apply the new catalogue rules to an
@@ -2136,9 +2144,9 @@ setting that only appears while another option is on, such as the Calibre plugin
 URL, is found by search but the link has nothing to land on until that option is
 set.
 
-Not searchable yet: the fields of the Audiobookshelf, Grimmory, Quality,
-Import and Notifications tabs, which save through their own forms rather than as
-stored settings, and rows you created yourself (individual indexers, download
+Not searchable yet: the profile forms on the Quality tab and the fields of the
+Audiobookshelf, BookOrbit, Grimmory, Import and Notifications tabs, which save
+through their own forms rather than as stored settings, and rows you created yourself (individual indexers, download
 clients, notification targets). Those are found through their tab or section.
 Non admins are only offered the tabs, sections and settings they can see: the
 admin tabs that used to be sections of General (File Naming, Storage and Schedules) are left out for

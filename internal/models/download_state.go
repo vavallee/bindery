@@ -5,6 +5,10 @@ import (
 	"slices"
 )
 
+// IncompleteDownloadPrefix starts the error message of a download held back
+// because part of it is missing (#4361). Retry import keeps the marker.
+const IncompleteDownloadPrefix = "incomplete download: "
+
 // DownloadState is the typed state of a download record.
 type DownloadState string
 

@@ -1,0 +1,105 @@
+package db
+
+import (
+	"context"
+	"database/sql"
+	"fmt"
+	"log/slog"
+)
+
+// objectExists counts what file n+1 leaves in the schema under a name.
+const objectExists = "SELECT COUNT(*) FROM sqlite_master WHERE name = ?"
+
+// positionalTails maps the highest version a positional runner recorded to the
+// check that file n+1 ran. Those releases numbered migrations by position over
+// a set with one number missing, so position n was file n+1: v0.14.0 had a file
+// 10 (010_calibre_sync) but no 14, and the releases from v0.16.0 on had no file
+// 10. The n here are the releases' last positions where file n+1 leaves
+// something in the schema, and 23, where the old pre-flight before 025 stopped
+// a library with no users. Some of these files cannot run twice (#4355).
+//
+// Where file n+1 only changes data (018, 020, 038 and 039) there is no entry
+// and it runs again: nothing in the database says reliably that it already
+// ran, and a repeat is safer than skipping a file that never did. The one thing
+// lost is an import.mode of "move" chosen again on v1.9.0, which 038 deletes.
+var positionalTails = map[int]struct{ query, object string }{
+	16: {objectExists, "idx_downloads_torrent_id"},                                                                  // v0.14.0
+	20: {objectExists, "pending_releases"},                                                                          // v0.18.2, v0.18.3
+	21: {"SELECT COUNT(*) FROM pragma_table_info('series') WHERE name = ?", "monitored"},                            // v0.19.0, v0.19.1
+	22: {"SELECT COUNT(*) FROM pragma_table_info('metadata_profiles') WHERE name = ?", "unknown_language_behavior"}, // v0.19.2 to v0.22.0
+	23: {objectExists, "idx_users_oidc"},                                                                            // stopped there by an old 025 pre-flight
+	24: {objectExists, "idx_root_folders_owner"},                                                                    // v1.0.0 to v1.1.7
+	27: {objectExists, "idx_book_files_book_id"},                                                                    // v1.2.0, v1.2.2 to v1.2.7
+	// 034 only widens a CHECK constraint.
+	33: {"SELECT COUNT(*) FROM sqlite_master WHERE name = ? AND sql LIKE '%''resolving''%'", "abs_metadata_conflicts"}, // v1.3.x
+	34: {objectExists, "idx_series_hardcover_links_hardcover_series_id"},                                               // v1.4.0 to v1.8.1
+	39: {"SELECT COUNT(*) FROM pragma_table_info('download_clients') WHERE name = ?", "path_remap"},                    // v1.12.x
+}
+
+// recordPositionalTail records file n+1 as applied on a database whose history
+// a positional runner wrote as 1..n. Those numbers all look like filename
+// numbers, so reconcileMigrationVersions cannot tell them apart and the apply
+// loop would run file n+1 again.
+//
+// The check is what makes this safe: a current build interrupted during a first
+// boot or an upgrade also records 1..n, but does not yet have what file n+1
+// creates. recorded must be ascending.
+func recordPositionalTail(database *sql.DB, recorded []int) error {
+	n := len(recorded)
+	tail, ok := positionalTails[n]
+	// Versions are unique and positive, so n of them ending at n are 1..n.
+	if !ok || recorded[0] != 1 || recorded[n-1] != n {
+		return nil
+	}
+	// Boot has no request to inherit a context from.
+	ctx := context.Background()
+	var found int
+	if err := database.QueryRowContext(ctx, tail.query, tail.object).Scan(&found); err != nil {
+		return fmt.Errorf("check whether migration %d ran: %w", n+1, err)
+	}
+	if found == 0 {
+		return nil
+	}
+	if _, err := database.ExecContext(ctx, "INSERT INTO schema_migrations (version) VALUES (?)", n+1); err != nil {
+		return fmt.Errorf("record positional migration %d: %w", n+1, err)
+	}
+	slog.Info("recorded a migration that an old release applied under another number", "version", n+1)
+	return nil
+}
+
+// ensureDualFormatColumns runs migration 012 on a database that recorded it but
+// never had it: a v0.9.x database upgraded straight to v0.16.0 or later counted
+// it among the eleven positions already applied, and migration 026 then fails
+// for want of the columns.
+func ensureDualFormatColumns(database *sql.DB) error {
+	// Boot has no request to inherit a context from.
+	ctx := context.Background()
+	var skipped bool
+	if err := database.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM schema_migrations WHERE version = 12)
+		AND NOT EXISTS (SELECT 1 FROM pragma_table_info('books') WHERE name = 'ebook_file_path')`).Scan(&skipped); err != nil {
+		return fmt.Errorf("look for books.ebook_file_path: %w", err)
+	}
+	if !skipped {
+		return nil
+	}
+	content, err := migrationsFS.ReadFile("migrations/012_dual_format.sql")
+	if err != nil {
+		return fmt.Errorf("read migration 012: %w", err)
+	}
+	statements, _ := parseMigration(string(content))
+	tx, err := database.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("repair migration 012: %w", err)
+	}
+	defer tx.Rollback() //nolint:errcheck // no-op after Commit
+	for _, stmt := range statements {
+		if _, err := tx.ExecContext(ctx, stmt); err != nil {
+			return fmt.Errorf("repair migration 012: %w", err)
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("repair migration 012: %w", err)
+	}
+	slog.Warn("added the per format file path columns an old upgrade skipped")
+	return nil
+}

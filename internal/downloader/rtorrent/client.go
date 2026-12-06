@@ -558,7 +558,7 @@ func (c *Client) BasePath(ctx context.Context, hash string) (string, error) {
 // the importer (#903) so a single-file torrent at a shared download root does
 // not drag in every unrelated sibling.
 func (c *Client) Files(ctx context.Context, hash string) ([]File, error) {
-	v, err := c.call(ctx, "f.multicall", wireHash(hash), "", "f.path=", "f.size_bytes=")
+	v, err := c.call(ctx, "f.multicall", wireHash(hash), "", "f.path=", "f.size_bytes=", "f.priority=")
 	if err != nil {
 		return nil, fmt.Errorf("f.multicall: %w", err)
 	}
@@ -576,7 +576,13 @@ func (c *Client) Files(ctx context.Context, hash string) ([]File, error) {
 			continue
 		}
 		size, _ := rows[i][1].int64Value()
-		out = append(out, File{Name: name, Size: size})
+		// f.priority 0 is "off". A reply without it reads as wanted.
+		skipped := false
+		if len(rows[i]) > 2 {
+			priority, perr := rows[i][2].int64Value()
+			skipped = perr == nil && priority == 0
+		}
+		out = append(out, File{Name: name, Size: size, Skipped: skipped})
 	}
 	if droppedShape > 0 || droppedRows > 0 {
 		// An incomplete file list makes the importer fall back to a directory
