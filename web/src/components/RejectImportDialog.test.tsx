@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import type { TFunction } from 'i18next'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import RejectImportDialog from './RejectImportDialog'
 import { rejectSummary } from '../util/rejectSummary'
@@ -80,7 +81,7 @@ describe('RejectImportDialog', () => {
 })
 
 describe('rejectSummary', () => {
-  const t = (k: string, o?: Record<string, unknown>) => `${k}${o?.count !== undefined ? `:${o.count}` : ''}`
+  const t = ((k: string, o?: Record<string, unknown>) => `${k}${o?.count !== undefined ? `:${o.count}` : ''}`) as unknown as TFunction
   it('reports a file left on disk and a missing release as their own outcomes', () => {
     const s = rejectSummary({ ...result, deleted: [], keptOnDisk: ['/x'], releaseKnown: false, blocklisted: false }, t)
     expect(s).toContain('doneKept:1')
