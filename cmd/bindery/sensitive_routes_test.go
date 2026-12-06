@@ -586,3 +586,29 @@ func TestLibraryScanStatusRouteAllowsAdmin(t *testing.T) {
 		}
 	}
 }
+
+// TestSystemHealthRouteRequiresAdmin: the dashboard health list names
+// indexers and clients, quotes their errors and shows server paths, so the
+// route main.go registers must refuse every role but admin before the
+// handler runs.
+func TestSystemHealthRouteRequiresAdmin(t *testing.T) {
+	for role, want := range map[string]int{"user": http.StatusForbidden, "": http.StatusForbidden, "admin": http.StatusNoContent} {
+		t.Run("role="+role, func(t *testing.T) {
+			h := &stubSensitiveHandler{}
+			r := chi.NewRouter()
+			registerSystemHealthRoute(r, h)
+			req := httptest.NewRequest(http.MethodGet, "/system/health", nil)
+			if role != "" {
+				req = req.WithContext(auth.WithUserRole(req.Context(), role))
+			}
+			rec := httptest.NewRecorder()
+			r.ServeHTTP(rec, req)
+			if rec.Code != want {
+				t.Fatalf("status = %d; want %d", rec.Code, want)
+			}
+			if want == http.StatusForbidden && len(h.called) != 0 {
+				t.Fatalf("handler ran for role %q: %v", role, h.called)
+			}
+		})
+	}
+}

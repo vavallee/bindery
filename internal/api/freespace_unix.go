@@ -23,3 +23,24 @@ func statFreeSpace(path string) (int64, error) {
 	}
 	return int64(free), nil
 }
+
+// statDiskUsage is statFreeSpace plus the filesystem's total size, for the
+// dashboard health list's percentage thresholds. supported is true here; the
+// Windows sibling reports false so a caller never mistakes "cannot measure"
+// for "full".
+func statDiskUsage(path string) (free, total int64, supported bool, err error) {
+	var stat syscall.Statfs_t
+	if err := syscall.Statfs(path, &stat); err != nil {
+		return 0, 0, true, err
+	}
+	if stat.Bsize <= 0 {
+		return 0, 0, false, nil
+	}
+	clamp := func(v float64) int64 {
+		if v > math.MaxInt64 {
+			return math.MaxInt64
+		}
+		return int64(v)
+	}
+	return clamp(float64(stat.Bavail) * float64(stat.Bsize)), clamp(float64(stat.Blocks) * float64(stat.Bsize)), true, nil
+}

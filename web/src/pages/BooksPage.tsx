@@ -328,7 +328,7 @@ export default function BooksPage() {
       cell: book => book.author ? (
         <Link
           to={`/author/${book.authorId}`}
-          className="text-fg-muted hover:text-success"
+          className="text-fg-muted hover:text-accent-text"
           onClick={e => e.stopPropagation()}
         >
           {book.author.authorName}

@@ -3,7 +3,7 @@ import { describe, it, expect, vi, afterEach } from 'vitest'
 // src/i18n/inlineDefaults.test.ts reads sources the same way.
 import html from '../index.html?raw'
 import bootstrap from '../public/theme-bootstrap.js?raw'
-import { THEME_COLORS } from './theme'
+import { THEME_COLORS, ACCENTS, ACCENT_STORAGE_KEY, readInitialAccent } from './theme'
 
 // index.html loads public/theme-bootstrap.js, a script that sets the `dark`
 // class before the first paint. It exists because useTheme applies the class from an effect,
@@ -32,14 +32,17 @@ function runBootstrap(opts: { saved: string | null; prefersDark: boolean; storag
 }
 
 /** As runBootstrap, also returning the content the bootstrap gave each theme-color meta. */
-function runBootstrapWithMetas(opts: { saved: string | null; prefersDark: boolean; storageThrows?: boolean }) {
+function runBootstrapWithMetas(opts: { saved: string | null; prefersDark: boolean; storageThrows?: boolean; accent?: string | null }) {
   let isDark = false
+  let accentAttr: string | null = null
   const metas = [{ content: 'light-default' }, { content: 'dark-default' }]
   const documentStub = {
     documentElement: {
       classList: {
         toggle: (_cls: string, on: boolean) => { isDark = on },
       },
+      setAttribute: (name: string, value: string) => { if (name === 'data-accent') accentAttr = value },
+      removeAttribute: (name: string) => { if (name === 'data-accent') accentAttr = null },
     },
     querySelectorAll: (selector: string) =>
       selector === 'meta[name="theme-color"]'
@@ -52,11 +55,13 @@ function runBootstrapWithMetas(opts: { saved: string | null; prefersDark: boolea
   const localStorageStub = {
     getItem: (k: string) => {
       if (opts.storageThrows) throw new DOMException('blocked', 'SecurityError')
-      return k === 'bindery.theme' ? opts.saved : null
+      if (k === 'bindery.theme') return opts.saved
+      if (k === 'bindery.accent') return opts.accent ?? null
+      return null
     },
   }
   new Function('document', 'window', 'localStorage', bootstrapSource())(documentStub, windowStub, localStorageStub)
-  return { isDark, metaContents: metas.map(meta => meta.content) }
+  return { isDark, accentAttr, metaContents: metas.map(meta => meta.content) }
 }
 
 /** readInitial()'s rule, restated. Kept separate so a change to one side fails loudly. */
@@ -120,5 +125,37 @@ describe('index.html theme bootstrap', () => {
   it('falls back to the OS preference when storage is blocked, instead of throwing', () => {
     expect(runBootstrap({ saved: null, prefersDark: true, storageThrows: true })).toBe(true)
     expect(runBootstrap({ saved: null, prefersDark: false, storageThrows: true })).toBe(false)
+  })
+})
+
+// The accent preset is applied by the same script, before the first paint,
+// and has to agree with readInitialAccent(): the attribute names the preset,
+// and emerald (the default) means no attribute at all.
+describe('theme bootstrap accent preset', () => {
+  /** readInitialAccent() with localStorage stubbed the same way as the bootstrap's. */
+  function initialAccent(stored: string | null, storageThrows = false): string {
+    // The setup file installs its own localStorage object, so spy on that one.
+    vi.spyOn(localStorage, 'getItem').mockImplementation((k: string) => {
+      if (storageThrows) throw new DOMException('blocked', 'SecurityError')
+      return k === ACCENT_STORAGE_KEY ? stored : null
+    })
+    return readInitialAccent()
+  }
+  const attrFor = (accent: string) => (accent === 'emerald' ? null : accent)
+
+  it.each([...ACCENTS, null, 'garbage', 'Blue', 'emerald '])('agrees with readInitialAccent for stored=%s', stored => {
+    const { accentAttr } = runBootstrapWithMetas({ saved: null, prefersDark: false, accent: stored })
+    expect(accentAttr).toBe(attrFor(initialAccent(stored)))
+  })
+
+  it('sets the attribute for every non default preset', () => {
+    for (const accent of ACCENTS.filter(a => a !== 'emerald')) {
+      expect(runBootstrapWithMetas({ saved: 'dark', prefersDark: false, accent }).accentAttr).toBe(accent)
+    }
+  })
+
+  it('leaves the default accent when storage is blocked, instead of throwing', () => {
+    expect(runBootstrapWithMetas({ saved: null, prefersDark: true, storageThrows: true, accent: 'fuchsia' }).accentAttr).toBeNull()
+    expect(initialAccent('fuchsia', true)).toBe('emerald')
   })
 })

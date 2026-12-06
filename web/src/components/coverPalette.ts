@@ -81,7 +81,10 @@ export function titleInitials(title: string): string {
 
 const UNSPACED_SCRIPT = /^[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u
 
-function graphemes(s: string): string[] {
+// graphemes splits text into what a reader sees as single characters (an
+// emoji with modifiers, a letter with combining marks), by code point where
+// the browser has no Intl.Segmenter.
+export function graphemes(s: string): string[] {
   if (typeof Intl !== 'undefined' && 'Segmenter' in Intl) {
     return Array.from(new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(s), x => x.segment)
   }
