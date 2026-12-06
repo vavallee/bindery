@@ -649,7 +649,7 @@ rdt-client (used as a qBittorrent client) can report a finished torrent as `paus
 
 ### "Incomplete download: audio files are not on this host"
 
-The torrent client calls the download complete, but some of the audio files it lists are not where Bindery looks. Nothing is imported, so you never get part of a book marked as imported. Bindery waits without spending import retries and imports once every file is there. After about 30 minutes it blocks the download.
+The torrent client calls the download complete, but some of the audio files it lists are not where Bindery looks, or are symlinks, which Bindery does not import. Nothing is imported, so you never get part of a book marked as imported. Bindery waits without spending import retries and imports once every file is there. After about 30 minutes with no change it blocks the download.
 
 - Finish the download in the client. With rdt-client, check the host download action: **Download none** marks a torrent complete without fetching anything.
 - Check PathRemap if only some folders are visible to Bindery.

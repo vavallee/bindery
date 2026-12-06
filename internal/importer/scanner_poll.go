@@ -1405,7 +1405,7 @@ func (s *Scanner) resolveTorrentFilesWithContentFallback(client *models.Download
 			continue
 		}
 		binderyPath := filepath.Clean(s.remapClientJoin(client, clientSavePath, name))
-		if !IsBookFile(binderyPath) {
+		if !IsBookFile(binderyPath) && !models.IsAudioPath(binderyPath) {
 			continue
 		}
 		if clientContentPath != "" && !pathOnHost(binderyPath) {
@@ -1417,6 +1417,11 @@ func (s *Scanner) resolveTorrentFilesWithContentFallback(client *models.Download
 					binderyPath = alt
 				}
 			}
+		}
+		// .aac is audio but not a book file: listed only while missing, so
+		// incompleteDownloadReason sees it.
+		if !IsBookFile(binderyPath) && pathOnHost(binderyPath) {
+			continue
 		}
 		if f.Skipped {
 			skipped = append(skipped, binderyPath)

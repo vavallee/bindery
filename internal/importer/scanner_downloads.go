@@ -746,6 +746,10 @@ func (s *Scanner) blockStaleImportFailures(
 		default:
 			continue
 		}
+		// What is missing is the useful part of the message; keep it.
+		if dl.ImportRetryCount >= importRetryLimit && strings.HasPrefix(dl.ErrorMessage, models.IncompleteDownloadPrefix) {
+			reason = stoppedWaitingReason(&dl, fmt.Sprintf("%d import attempts", importRetryLimit))
+		}
 		slog.Warn("blocking unrecoverable import failure", "title", dl.Title, "download_id", dl.ID, "reason", reason)
 		s.failImport(ctx, &dl, models.StateImportBlocked, reason)
 	}

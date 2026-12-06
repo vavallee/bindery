@@ -3,6 +3,7 @@ package importer
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"slices"
 	"strings"
 
@@ -76,28 +77,27 @@ func dropDeselected(paths, skipped []string, files []torrentFile) []string {
 	return kept
 }
 
-// incompleteDownloadPrefix starts the message of a download held back because
-// part of it is missing. It is how a later retry recognises its own message.
-const incompleteDownloadPrefix = "incomplete download: "
-
 // incompleteDownloadReason says why the download client's file list must not be
 // imported yet, or "" when it may be. It holds the import only when some listed
-// files are on this host and some audio files are not: with nothing on disk the
+// files can be imported and some audio files cannot: with nothing there the
 // ordinary missing path handling applies, including the already in library
-// check (#769). A book that already has an audiobook is left to the importer's
-// idempotency guard, which places nothing: that is how a move interrupted after
-// placing the book gets closed out.
-func (s *Scanner) incompleteDownloadReason(ctx context.Context, dl *models.Download, files []string) string {
+// check (#769). "Can be imported" is the importer's own test, so a symlink it
+// would drop is not counted as present.
+//
+// A book that already has an audiobook is left to the importer's idempotency
+// guard, which places nothing: that is how a move interrupted after placing the
+// book gets closed out. An external hand off never reaches that guard.
+func (s *Scanner) incompleteDownloadReason(ctx context.Context, dl *models.Download, downloadPath, mode string, files []string) string {
 	var audio, present int
 	var missing []string
 	for _, f := range files {
-		onHost := pathOnHost(f)
-		if onHost {
+		ok := importableSourceFileIn(downloadPath, f)
+		if ok {
 			present++
 		}
 		if models.IsAudioPath(f) {
 			audio++
-			if !onHost {
+			if !ok {
 				missing = append(missing, f)
 			}
 		}
@@ -105,36 +105,60 @@ func (s *Scanner) incompleteDownloadReason(ctx context.Context, dl *models.Downl
 	if len(missing) == 0 || present == 0 {
 		return ""
 	}
-	if dl.BookID != nil {
+	if mode != "external" && dl.BookID != nil {
 		book, err := s.books.GetByID(ctx, *dl.BookID)
 		if err == nil && book != nil && s.importedFormatPath(ctx, book, models.MediaTypeAudiobook) != "" {
 			return ""
 		}
 	}
-	return fmt.Sprintf("%s%d of %d audio files the download client lists are not on this host (first: %s). Nothing was imported. Bindery imports the book once they are all there: finish the download in the client, or set PathRemap on the download client if the paths differ. To import only the files you have, use manual import.",
-		incompleteDownloadPrefix, len(missing), audio, missing[0])
+	advice := "Finish the download in the client, or set PathRemap on the download client if the paths differ."
+	if mode == "move" {
+		advice = "Import mode is move, and an earlier import that stopped partway leaves these files in the library: check History and the library folder before downloading again."
+	}
+	return fmt.Sprintf("%s%d of %d audio files the download client lists are not on this host or are symlinks (first: %s). Nothing was imported. Bindery imports the book once they are all there. %s To import only the files you have, use manual import.",
+		models.IncompleteDownloadPrefix, len(missing), audio, missing[0], advice)
 }
 
 // retryWorthwhile reports whether a failed import should be attempted again
 // now. An incomplete download waits on the skip streak without spending retry
 // attempts, except for one attempt that records why when the row does not say
-// so yet (an earlier failure for another reason, or Retry import on the Queue
-// page clearing the message).
+// so yet (an earlier failure for another reason).
+//
+// While the row is waiting, an empty file list (the client errored or answered
+// with nothing) is not a reason to try: the importer would walk the folder and
+// take the part that is there. A change in what is missing rewrites the
+// message, which also restarts the skip streak.
 func (s *Scanner) retryWorthwhile(ctx context.Context, dl *models.Download, downloadPath string, files []string) bool {
-	if !importSourcePresent(downloadPath, files) {
+	waiting := strings.HasPrefix(dl.ErrorMessage, models.IncompleteDownloadPrefix)
+	if (waiting && len(files) == 0) || !importSourcePresent(downloadPath, files) {
 		return false
 	}
-	return s.incompleteDownloadReason(ctx, dl, files) == "" || !strings.HasPrefix(dl.ErrorMessage, incompleteDownloadPrefix)
+	reason := s.incompleteDownloadReason(ctx, dl, downloadPath, s.downloadImportMode(ctx, downloadPath, "", files), files)
+	if reason == "" || !waiting {
+		return true
+	}
+	if reason != dl.ErrorMessage {
+		if err := s.downloads.SetErrorWithStatus(ctx, dl.ID, models.StateImportFailed, reason); err != nil {
+			slog.Warn("failed to update the incomplete download message", "download_id", dl.ID, "error", err)
+		} else {
+			dl.ErrorMessage = reason
+		}
+	}
+	return false
+}
+
+// stoppedWaitingReason is the message an incomplete download is blocked with.
+// after says what ran out.
+func stoppedWaitingReason(dl *models.Download, after string) string {
+	return fmt.Sprintf("%s Bindery stopped waiting after %s. Use Retry import on the Queue page once the files are there, or grab another release from search.",
+		dl.ErrorMessage, after)
 }
 
 // skippedImportReason is the message a download is blocked with once its skip
 // streak runs out.
 func skippedImportReason(dl *models.Download, downloadPath string) string {
-	if !strings.HasPrefix(dl.ErrorMessage, incompleteDownloadPrefix) {
+	if !strings.HasPrefix(dl.ErrorMessage, models.IncompleteDownloadPrefix) {
 		return importSourceGoneReason(downloadPath)
 	}
-	const waited = " Bindery stopped waiting after"
-	reason, _, _ := strings.Cut(dl.ErrorMessage, waited)
-	return fmt.Sprintf("%s%s %d checks. Use Retry import on the Queue page once the files are there, or grab another release from search.",
-		reason, waited, importSkipLimit)
+	return stoppedWaitingReason(dl, fmt.Sprintf("%d checks", importSkipLimit))
 }

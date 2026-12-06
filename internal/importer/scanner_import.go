@@ -93,7 +93,7 @@ func (s *Scanner) tryImportInternal(ctx context.Context, dl *models.Download, do
 	// (#4361). Retryable: the pollers wait for the rest (retryWorthwhile). A
 	// manual import is a person choosing these files.
 	if !isManualImport(ctx) {
-		if reason := s.incompleteDownloadReason(ctx, dl, explicitFiles); reason != "" {
+		if reason := s.incompleteDownloadReason(ctx, dl, downloadPath, configuredMode, explicitFiles); reason != "" {
 			slog.Warn("import: download is incomplete", "title", dl.Title, "reason", reason)
 			s.failImport(ctx, dl, models.StateImportFailed, reason)
 			return

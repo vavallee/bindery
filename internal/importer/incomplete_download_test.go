@@ -146,7 +146,7 @@ func TestCheckQbittorrentDownloads_PartAudiobookIsEventuallyBlocked(t *testing.T
 		t.Fatalf("reset: accepted %v, err %v", accepted, err)
 	}
 	got = f.poll(t, 3)
-	if got.Status != models.StateImportFailed || !strings.HasPrefix(got.ErrorMessage, incompleteDownloadPrefix) {
+	if got.Status != models.StateImportFailed || !strings.HasPrefix(got.ErrorMessage, models.IncompleteDownloadPrefix) {
 		t.Fatalf("after Retry import: status %q, error %q", got.Status, got.ErrorMessage)
 	}
 	got = f.poll(t, importSkipLimit+1)
@@ -167,16 +167,16 @@ func TestIncompleteDownloadReason_NothingOnDiskAndExistingAudiobook(t *testing.T
 	files := []string{have, filepath.Join(root, "02.mp3")}
 	f := newReadinessFixture(t, t.TempDir(), t.TempDir(), models.MediaTypeAudiobook, incompleteHash)
 
-	if f.scanner.incompleteDownloadReason(f.ctx, f.dl, files) == "" {
+	if f.scanner.incompleteDownloadReason(f.ctx, f.dl, root, "", files) == "" {
 		t.Fatal("expected the part download to be held")
 	}
-	if got := f.scanner.incompleteDownloadReason(f.ctx, f.dl, files[1:]); got != "" {
+	if got := f.scanner.incompleteDownloadReason(f.ctx, f.dl, root, "", files[1:]); got != "" {
 		t.Errorf("nothing on disk is the missing path case, got %q", got)
 	}
 	if err := f.scanner.books.AddBookFile(f.ctx, *f.dl.BookID, models.MediaTypeAudiobook, root); err != nil {
 		t.Fatal(err)
 	}
-	if got := f.scanner.incompleteDownloadReason(f.ctx, f.dl, files); got != "" {
+	if got := f.scanner.incompleteDownloadReason(f.ctx, f.dl, root, "", files); got != "" {
 		t.Errorf("book already has an audiobook, got %q", got)
 	}
 }
