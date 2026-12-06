@@ -1,0 +1,52 @@
+[
+  {
+    "books": [
+      {
+        "book": {
+          "anyEditionOk": false,
+          "asin": "",
+          "audiobookFilePath": "",
+          "authorId": 1,
+          "averageRating": 0,
+          "createdAt": "2026-01-01T00:00:00Z",
+          "description": "",
+          "durationSeconds": 0,
+          "ebookFilePath": "",
+          "excluded": false,
+          "filePath": "",
+          "foreignBookId": "OL-PO-B",
+          "genres": null,
+          "id": 1,
+          "imageUrl": "",
+          "language": "",
+          "lastMetadataRefreshAt": null,
+          "lockedFields": null,
+          "mediaType": "both",
+          "metadataProvider": "",
+          "monitored": false,
+          "narrator": "",
+          "originalTitle": "",
+          "ratingsCount": 0,
+          "releaseDate": null,
+          "selectedEditionId": null,
+          "sortTitle": "Die Verwandlung",
+          "status": "wanted",
+          "title": "Die Verwandlung",
+          "updatedAt": "2026-01-01T00:00:00Z"
+        },
+        "bookId": 1,
+        "inLibrary": true,
+        "positionInSeries": "1",
+        "primarySeries": true,
+        "seriesId": 1
+      }
+    ],
+    "createdAt": "2026-01-01T00:00:00Z",
+    "description": "",
+    "foreignSeriesId": "manual:series:fixture",
+    "genreOverrideSet": false,
+    "id": 1,
+    "monitored": false,
+    "title": "Fixture Partly Owned"
+  }
+]

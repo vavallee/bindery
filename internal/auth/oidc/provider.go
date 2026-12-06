@@ -22,11 +22,23 @@ import (
 	"golang.org/x/oauth2"
 )
 
-// retryMinInterval is the minimum gap between on-demand re-discovery attempts
-// for a single provider. Shorter gives faster recovery; longer protects the
-// IdP from a hammered login button. Exposed as a package var so tests can
-// override it without sleeping.
-var retryMinInterval = 30 * time.Second
+// Discovery retry timings. They are package vars, copied onto each Manager by
+// NewManager, so tests can override them without sleeping.
+var (
+	// retryMinInterval is the minimum gap between request triggered
+	// re-discovery attempts (a login click, a provider list read) for a single
+	// provider. Both routes are unauthenticated, so this, together with single
+	// flight, is what stops a caller making Bindery hammer the IdP.
+	retryMinInterval = 10 * time.Second
+	// retryInitialDelay and retryMaxDelay bound the background retry: the delay
+	// starts at the first and doubles after every failure up to the second.
+	retryInitialDelay = 5 * time.Second
+	retryMaxDelay     = 2 * time.Minute
+	// discoveryTimeout bounds one discovery roundtrip. go-oidc uses the default
+	// HTTP client, which has no timeout of its own, and a hung attempt would
+	// otherwise hold the single flight slot (and startup) forever.
+	discoveryTimeout = 15 * time.Second
+)
 
 // ProviderConfig is the internal representation persisted to the settings
 // table. It includes the client secret and must never be marshalled directly
@@ -98,6 +110,12 @@ type Claims struct {
 	Raw map[string]any
 }
 
+// Values of Status.State.
+const (
+	StateOK     = "ok"
+	StateFailed = "failed"
+)
+
 // Status is the runtime state of a configured provider as far as the manager
 // knows. "ok" means the provider's verifier and oauth2 config are loaded and
 // ready; "failed" means OIDC discovery did not succeed and the provider is
@@ -110,8 +128,9 @@ type Status struct {
 
 // Manager holds per-provider OIDC verifiers and oauth2 endpoint metadata,
 // keyed by provider ID. It is rebuilt when the settings change. Providers
-// whose initial discovery fails are kept in `failed` so admins can see them
-// and so login attempts can trigger an on-demand retry.
+// whose initial discovery fails are kept in `failed` so admins can see them.
+// They are retried in the background with a bounded backoff (see Start), and a
+// login click or a provider list read can bring the next attempt forward.
 //
 // The OAuth2 redirect URL is resolved per-request rather than stored on the
 // entry so that Bindery behind a reverse proxy doesn't strictly require
@@ -121,6 +140,22 @@ type Manager struct {
 	mu        sync.RWMutex
 	providers map[string]*entry
 	failed    map[string]*failedEntry
+
+	// baseCtx bounds every retry attempt. It is the process lifetime context
+	// once Start has run. Guarded by mu, as is stopped.
+	baseCtx context.Context
+	stopped bool
+	// attempts counts retry goroutines so Start's done channel only closes
+	// once they have all returned.
+	attempts sync.WaitGroup
+	// wake tells the retry loop that the failed set changed.
+	wake chan struct{}
+
+	// Timings, fixed after construction (see SetRetryTimings).
+	minInterval  time.Duration
+	initialDelay time.Duration
+	maxDelay     time.Duration
+	timeout      time.Duration
 }
 
 type entry struct {
@@ -139,13 +174,30 @@ type failedEntry struct {
 	cfg         ProviderConfig
 	lastErr     error
 	lastAttempt time.Time
+	// failures and nextAttempt drive the background backoff.
+	failures    int
+	nextAttempt time.Time
+	// inflight is non nil while a retry is running and is closed when it ends.
+	inflight chan struct{}
 }
 
 func NewManager() *Manager {
 	return &Manager{
-		providers: make(map[string]*entry),
-		failed:    make(map[string]*failedEntry),
+		providers:    make(map[string]*entry),
+		failed:       make(map[string]*failedEntry),
+		baseCtx:      context.Background(),
+		wake:         make(chan struct{}, 1),
+		minInterval:  retryMinInterval,
+		initialDelay: retryInitialDelay,
+		maxDelay:     retryMaxDelay,
+		timeout:      discoveryTimeout,
 	}
+}
+
+// SetRetryTimings overrides the retry timings. It exists for tests in other
+// packages and must be called before the manager is used.
+func (m *Manager) SetRetryTimings(minInterval, initialDelay, maxDelay time.Duration) {
+	m.minInterval, m.initialDelay, m.maxDelay = minInterval, initialDelay, maxDelay
 }
 
 // CallbackPath returns the URL path appended to the redirect base URL for a
@@ -172,7 +224,7 @@ func (e *entry) oauth2Config(redirectBase string) oauth2.Config {
 // Reload replaces the provider set from a fresh config slice. Providers that
 // haven't changed keep their verifier (and therefore JWKS cache). Providers
 // whose discovery fails are recorded in the failed map (instead of silently
-// dropped) so the admin UI can surface them and EnsureLoaded can retry.
+// dropped) so the admin UI can surface them and they can be retried.
 //
 // The discovery roundtrip for each new/changed provider is a network call to
 // the IdP and can take hundreds of milliseconds (more over WAN). To avoid
@@ -204,7 +256,11 @@ func (m *Manager) Reload(ctx context.Context, cfgs []ProviderConfig) {
 		e, err := m.buildEntry(ctx, cfg)
 		if err != nil {
 			slog.Error("oidc: failed to initialise provider", "id", cfg.ID, "error", err)
-			nextFailed[cfg.ID] = &failedEntry{cfg: cfg, lastErr: err, lastAttempt: time.Now()}
+			now := time.Now()
+			nextFailed[cfg.ID] = &failedEntry{
+				cfg: cfg, lastErr: err, lastAttempt: now,
+				failures: 1, nextAttempt: now.Add(m.backoff(1)),
+			}
 			continue
 		}
 		next[cfg.ID] = e
@@ -216,9 +272,14 @@ func (m *Manager) Reload(ctx context.Context, cfgs []ProviderConfig) {
 	m.providers = next
 	m.failed = nextFailed
 	m.mu.Unlock()
+	m.wakeRetryLoop()
 }
 
 func (m *Manager) buildEntry(ctx context.Context, cfg ProviderConfig) (*entry, error) {
+	// go-oidc does not keep this context (the key set is built on a background
+	// one), so cancelling it after discovery is safe.
+	ctx, cancel := context.WithTimeout(ctx, m.timeout)
+	defer cancel()
 	p, err := gooidc.NewProvider(ctx, cfg.Issuer)
 	if err != nil {
 		return nil, fmt.Errorf("oidc discovery for %q: %w", cfg.Issuer, err)
@@ -227,75 +288,170 @@ func (m *Manager) buildEntry(ctx context.Context, cfg ProviderConfig) (*entry, e
 	return &entry{cfg: cfg, verifier: verifier, endpoint: p.Endpoint(), provider: p}, nil
 }
 
-// EnsureLoaded attempts on-demand re-discovery for a provider that is in the
-// failed map, rate-limited by retryMinInterval to protect the IdP from a
-// hammered login button. No-op if the provider is already loaded or unknown.
-// Errors are recorded on the failed entry; this function never returns one.
-//
-// The pre-check that gates whether we bother taking the write lock reads
-// failedEntry.lastAttempt; that field is mutated under the write lock when an
-// attempt completes, so we snapshot it under the RLock rather than reading it
-// after releasing the lock (which would be a data race the -race detector
-// would flag, and could produce a torn read of time.Time on 32-bit systems).
-func (m *Manager) EnsureLoaded(ctx context.Context, id string) {
-	m.mu.RLock()
-	if _, ok := m.providers[id]; ok {
-		m.mu.RUnlock()
-		return
-	}
-	f, isFailed := m.failed[id]
-	var lastAttempt time.Time
-	if isFailed {
-		lastAttempt = f.lastAttempt
-	}
-	m.mu.RUnlock()
-	if !isFailed {
-		return
-	}
-	if time.Since(lastAttempt) < retryMinInterval {
-		return
-	}
-
-	// Claim the retry slot: stamp lastAttempt under the write lock and capture
-	// the cfg to discover. This serialises concurrent retries (only one
-	// goroutine actually fires the network call per interval) without holding
-	// the manager lock across the discovery roundtrip.
+// Start runs the background retry of failed providers until ctx is cancelled.
+// Call it once, with the process lifetime context. The returned channel closes
+// when the loop and every retry it or a request started have returned.
+func (m *Manager) Start(ctx context.Context) <-chan struct{} {
 	m.mu.Lock()
-	if _, ok := m.providers[id]; ok {
-		m.mu.Unlock()
-		return
-	}
-	f, isFailed = m.failed[id]
-	if !isFailed || time.Since(f.lastAttempt) < retryMinInterval {
-		m.mu.Unlock()
-		return
-	}
-	f.lastAttempt = time.Now()
-	cfg := f.cfg
+	m.baseCtx = ctx
 	m.mu.Unlock()
+	done := make(chan struct{})
+	go m.retryLoop(ctx, done)
+	return done
+}
 
-	// Discovery without the lock. Other OIDC operations (login on a healthy
-	// provider, callback, providers-list) are not blocked while we wait on
-	// the IdP roundtrip.
+func (m *Manager) retryLoop(ctx context.Context, done chan<- struct{}) {
+	defer close(done)
+	for ctx.Err() == nil {
+		var due <-chan time.Time
+		var timer *time.Timer
+		if next := m.startDueRetries(); !next.IsZero() {
+			timer = time.NewTimer(time.Until(next))
+			due = timer.C
+		}
+		select {
+		case <-ctx.Done():
+		case <-m.wake:
+		case <-due:
+		}
+		if timer != nil {
+			timer.Stop()
+		}
+	}
+	// No attempt can be added once stopped is set, so Wait is safe.
+	m.mu.Lock()
+	m.stopped = true
+	m.mu.Unlock()
+	m.attempts.Wait()
+}
+
+// startDueRetries starts a retry for every failed provider whose backoff has
+// elapsed and returns when the earliest of the others falls due (zero when
+// there is nothing to wait for; a finishing attempt wakes the loop itself).
+func (m *Manager) startDueRetries() time.Time {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	now := time.Now()
+	var next time.Time
+	for id, f := range m.failed {
+		switch {
+		case f.inflight != nil:
+		case !f.nextAttempt.After(now):
+			m.startAttemptLocked(id, f)
+		case next.IsZero() || f.nextAttempt.Before(next):
+			next = f.nextAttempt
+		}
+	}
+	return next
+}
+
+func (m *Manager) wakeRetryLoop() {
+	select {
+	case m.wake <- struct{}{}:
+	default:
+	}
+}
+
+// backoff is the delay before the next background retry after the given number
+// of consecutive failures.
+func (m *Manager) backoff(failures int) time.Duration {
+	d := m.initialDelay
+	for i := 1; i < failures && d < m.maxDelay; i++ {
+		d *= 2
+	}
+	return min(d, m.maxDelay)
+}
+
+// startAttemptLocked starts one re-discovery of a failed provider, or joins the
+// one already running, and returns the channel closed when it ends. It returns
+// nil once the manager is shutting down. m.mu must be held for writing.
+func (m *Manager) startAttemptLocked(id string, f *failedEntry) <-chan struct{} {
+	if f.inflight != nil {
+		return f.inflight
+	}
+	if m.stopped || m.baseCtx.Err() != nil {
+		return nil
+	}
+	done := make(chan struct{})
+	f.inflight = done
+	f.lastAttempt = time.Now()
+	m.attempts.Add(1)
+	go m.attempt(m.baseCtx, id, f, f.cfg, done)
+	return done
+}
+
+// attempt runs discovery without the manager lock, so other OIDC operations
+// (login on a healthy provider, callback, providers list) are not blocked while
+// we wait on the IdP. It deliberately does not use a request context: a caller
+// who gives up must not abort the attempt everyone else is waiting on.
+func (m *Manager) attempt(ctx context.Context, id string, f *failedEntry, cfg ProviderConfig, done chan struct{}) {
+	defer m.attempts.Done()
 	e, err := m.buildEntry(ctx, cfg)
 
 	m.mu.Lock()
-	defer m.mu.Unlock()
-	// The failed entry may have been displaced by a concurrent Reload while
-	// the lock was released. If it's gone, the new state is authoritative
-	// and we drop our result on the floor.
-	f, stillFailed := m.failed[id]
-	if !stillFailed {
+	defer func() {
+		m.mu.Unlock()
+		close(done)
+		m.wakeRetryLoop()
+	}()
+	f.inflight = nil
+	// A concurrent Reload may have removed or reconfigured the provider while
+	// the lock was released. Its state is authoritative, so a result for the
+	// old entry is dropped.
+	if m.failed[id] != f {
 		return
 	}
 	if err != nil {
 		f.lastErr = err
-		slog.Warn("oidc: on-demand re-discovery failed", "id", id, "error", err)
+		f.failures++
+		f.nextAttempt = time.Now().Add(m.backoff(f.failures))
+		slog.Warn("oidc: re-discovery failed", "id", id, "error", err)
 		return
 	}
 	m.providers[id] = e
 	delete(m.failed, id)
-	slog.Info("oidc: provider recovered via on-demand re-discovery", "id", id)
+	slog.Info("oidc: provider recovered via re-discovery", "id", id)
+}
+
+// retryAllowedLocked returns the channel to wait on for a request triggered
+// retry of f: the running attempt, or a new one when the rate limit allows.
+// m.mu must be held for writing.
+func (m *Manager) retryAllowedLocked(id string, f *failedEntry) <-chan struct{} {
+	if f.inflight == nil && time.Since(f.lastAttempt) < m.minInterval {
+		return nil
+	}
+	return m.startAttemptLocked(id, f)
+}
+
+// EnsureLoaded brings a failed provider's next re-discovery forward and waits
+// for it, or for ctx. Attempts are single flight and rate limited per provider
+// to protect the IdP from a hammered login button. No-op if the provider is
+// already loaded or unknown. Errors are recorded on the failed entry; this
+// function never returns one.
+func (m *Manager) EnsureLoaded(ctx context.Context, id string) {
+	var wait <-chan struct{}
+	m.mu.Lock()
+	if f, ok := m.failed[id]; ok {
+		wait = m.retryAllowedLocked(id, f)
+	}
+	m.mu.Unlock()
+	if wait == nil {
+		return
+	}
+	select {
+	case <-wait:
+	case <-ctx.Done():
+	}
+}
+
+// RetryFailed starts a re-discovery of every failed provider, under the same
+// single flight and rate limit as EnsureLoaded, and returns without waiting.
+func (m *Manager) RetryFailed() {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for id, f := range m.failed {
+		m.retryAllowedLocked(id, f)
+	}
 }
 
 // Status returns the runtime status of a configured provider. For providers
@@ -304,10 +460,10 @@ func (m *Manager) Status(id string) *Status {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 	if _, ok := m.providers[id]; ok {
-		return &Status{State: "ok"}
+		return &Status{State: StateOK}
 	}
 	if f, ok := m.failed[id]; ok {
-		s := &Status{State: "failed", LastAttempt: f.lastAttempt}
+		s := &Status{State: StateFailed, LastAttempt: f.lastAttempt}
 		if f.lastErr != nil {
 			s.LastError = f.lastErr.Error()
 		}
@@ -337,8 +493,7 @@ func (m *Manager) ProviderConfig(id string) (ProviderConfig, bool) {
 }
 
 // List returns all configured provider configs (for the login page). Includes
-// only providers that successfully loaded — failed providers are intentionally
-// hidden from the login page since clicking their button would error out.
+// only providers that successfully loaded.
 func (m *Manager) List() []ProviderConfig {
 	m.mu.RLock()
 	defer m.mu.RUnlock()

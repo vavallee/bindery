@@ -271,13 +271,14 @@ type Scheduler struct {
 	// operatorUserID resolves the user the recommendation job writes under.
 	// Optional; nil falls back to the historical hardcoded admin id (#1725).
 	operatorUserID       func(context.Context) int64
-	users                UserLister      // optional; the nightly recommendation job refreshes each account
-	hcSyncer             HCListSyncer    // optional; syncs Hardcover import lists
-	telemetry            TelemetryPinger // optional; sends daily anonymous install ping
-	logs                 *db.LogRepo     // optional; enables periodic log retention trim
-	notif                eventNotifier   // optional; fires EventGrabbed on auto-grab success (#849)
-	logRetainDays        int             // 0 = use default (14)
-	downloadRetainDays   int             // 0 = never trim finished download rows
+	users                UserLister       // optional; the nightly recommendation job refreshes each account
+	hcSyncer             HCListSyncer     // optional; syncs Hardcover import lists
+	telemetry            TelemetryPinger  // optional; sends daily anonymous install ping
+	logs                 *db.LogRepo      // optional; enables periodic log retention trim
+	fileSizes            *db.BookFileRepo // optional; enables the book_files size backfill (#4216)
+	notif                eventNotifier    // optional; fires EventGrabbed on auto-grab success (#849)
+	logRetainDays        int              // 0 = use default (14)
+	downloadRetainDays   int              // 0 = never trim finished download rows
 	downloadDir          string
 	audiobookDownloadDir string
 	// downloadHealth and downloadPathRemap back the periodic client-health
@@ -592,6 +593,30 @@ func (s *Scheduler) trimFinishedDownloads(ctx context.Context) {
 	}
 }
 
+// WithBookFileSizes enables the size backfill: a pass at startup and then
+// daily that stats book_files rows whose size is still unknown (#4216).
+func (s *Scheduler) WithBookFileSizes(r *db.BookFileRepo) {
+	s.fileSizes = r
+}
+
+// backfillFileSizes runs one BackfillSizes pass and logs the outcome. It is
+// bounded and cancellable (see BookFileRepo.BackfillSizes); a missing file is
+// skipped, not an error.
+func (s *Scheduler) backfillFileSizes(ctx context.Context) {
+	if s.fileSizes == nil {
+		return
+	}
+	res, err := s.fileSizes.BackfillSizes(ctx)
+	if err != nil {
+		slog.Warn("book file size backfill stopped", "error", err,
+			"examined", res.Examined, "updated", res.Updated)
+		return
+	}
+	if res.Examined > 0 {
+		slog.Info("book file size backfill", "examined", res.Examined, "updated", res.Updated, "skipped", res.Skipped)
+	}
+}
+
 // WithNotifier attaches a webhook event notifier so auto-grab successes
 // publish EventGrabbed (issue #849). Manual grabs from the queue page already
 // fire via QueueHandler; without this wiring the auto-grab path (wanted-scan,
@@ -763,6 +788,20 @@ func (s *Scheduler) Start() {
 		}()
 	}
 
+	// Fill in book_files sizes (#4216): once at startup, then daily so a file
+	// that was missing or on an unmounted share gets measured when it returns.
+	// A pass with nothing unknown is one indexed query.
+	if s.fileSizes != nil {
+		s.addJob("@every 24h", "book-file-sizes", func() {
+			s.backfillFileSizes(s.ctx())
+		})
+		s.bgWg.Add(1)
+		go func() {
+			defer s.bgWg.Done()
+			s.backfillFileSizes(s.ctx())
+		}()
+	}
+
 	// Trim old log entries once per day.
 	if s.logs != nil {
 		defaultRetainDays := s.logRetainDays
@@ -835,7 +874,19 @@ func (s *Scheduler) SearchAndGrabBook(ctx context.Context, book models.Book) {
 		s.searchRuns.Running(runID)
 		defer s.searchRuns.Finish(runID)
 	}
-	if s.searchAndGrabFormats(ctx, book, neededFormats(&book), nil) {
+	// A format that already has a download in flight (including one handed to
+	// an external importer that no scan has reconciled yet) is not searched
+	// again, the same filter the wanted sweep applies. Without it a second
+	// click on Search or Monitor grabbed a different release for the format
+	// (#4257). An explicit grab from the release list does not come through
+	// here and still overrides.
+	formats, skip := formatsNotInFlight(&book, s.inFlightFormatsByBook(ctx)[book.ID])
+	if len(formats) == 0 && len(neededFormats(&book)) > 0 {
+		slog.Info("search skipped: "+skip, "book_id", book.ID, "title", book.Title)
+		s.searchRuns.Record(searchruns.RunIDFrom(ctx), searchruns.Result{Outcome: OutcomeInFlight})
+		return
+	}
+	if s.searchAndGrabFormats(ctx, book, formats, nil) {
 		s.noteAutoSearched(ctx, book)
 	}
 }
@@ -865,6 +916,11 @@ func (s *Scheduler) noteAutoSearched(ctx context.Context, book models.Book) {
 			"book_id", book.ID, "error", err)
 	}
 }
+
+// OutcomeInFlight is the search run outcome for a book skipped because every
+// format it needs already has a download in flight, such as a hand-off to an
+// external importer that no library scan has reconciled yet.
+const OutcomeInFlight = "download in flight"
 
 // neededFormats returns the media types a book still wants and does not have
 // on disk, ebook first. It is the whole-book answer; the wanted sweep narrows
@@ -1486,7 +1542,7 @@ func (s *Scheduler) searchAndGrabFormat(ctx context.Context, book models.Book, m
 	if dbg != nil && len(results) < rawResults {
 		dbg.Filters = append(dbg.Filters, indexer.FilterDebug{
 			Stage:  "language",
-			Reason: "release name tagged with a language outside the profile",
+			Reason: "release name or indexer language attribute outside the profile",
 			Title:  "(" + strconv.Itoa(rawResults-len(results)) + " result(s) dropped)",
 		})
 	}
@@ -2172,43 +2228,53 @@ func (s *Scheduler) wantedSearchQueue(ctx context.Context) []wantedSearch {
 				"book", book.Title, "bookID", book.ID, "wholeBookID", whole)
 			continue
 		}
-		held := inFlight[book.ID]
-		// A book monitored for a SINGLE format has only one slot a download can
-		// be filling, whatever container tokens the release title happens to
-		// carry, so the book's own media type settles it and inference is not
-		// consulted at all. This is the precedence importer.downloadFormat
-		// already applies to the same question (#1885). Without it an audiobook
-		// release that names a PDF booklet but no audio container ("(Unabridged)
-		// [64kbps] [PDF]") resolves to "ebook", the audiobook slot reads as
-		// free, and the sweep grabs a second copy of the release that is
-		// already downloading.
-		if book.MediaType == models.MediaTypeEbook || book.MediaType == models.MediaTypeAudiobook {
-			if len(held) > 0 {
-				slog.Debug("skipping wanted search: a grab is already in flight for this single-format book", "book", book.Title)
-				continue
-			}
-		}
-		// An unresolvable format blocks the whole book: guessing wrong here
-		// means grabbing a second release for a format that is already on its
-		// way, which is the bug the in-flight filter exists to prevent.
-		if held[""] {
-			slog.Debug("skipping wanted search — a grab of an undetermined format is already in flight for this book", "book", book.Title)
-			continue
-		}
-		formats := make([]string, 0, 2)
-		for _, mediaType := range neededFormats(&book) {
-			if held[mediaType] {
-				continue
-			}
-			formats = append(formats, mediaType)
-		}
+		formats, skip := formatsNotInFlight(&book, inFlight[book.ID])
 		if len(formats) == 0 {
-			slog.Debug("skipping wanted search — every format this book needs already has a grab in flight", "book", book.Title)
+			slog.Debug("skipping wanted search: "+skip, "book", book.Title)
 			continue
 		}
 		searchQueue = append(searchQueue, wantedSearch{book: book, formats: formats})
 	}
 	return searchQueue
+}
+
+// formatsNotInFlight returns the formats of book that still need a search once
+// the ones that already have a download in flight are taken out. held is the
+// book's entry in inFlightFormatsByBook. When nothing is left it also returns
+// the reason, for the log. The wanted sweep and SearchAndGrabBook both use it,
+// so the Search and Monitor buttons follow the same rule as the sweep (#4257).
+func formatsNotInFlight(book *models.Book, held map[string]bool) (formats []string, skip string) {
+	// A book monitored for a SINGLE format has only one slot a download can
+	// be filling, whatever container tokens the release title happens to
+	// carry, so the book's own media type settles it and inference is not
+	// consulted at all. This is the precedence importer.downloadFormat
+	// already applies to the same question (#1885). Without it an audiobook
+	// release that names a PDF booklet but no audio container ("(Unabridged)
+	// [64kbps] [PDF]") resolves to "ebook", the audiobook slot reads as
+	// free, and the sweep grabs a second copy of the release that is
+	// already downloading.
+	if book.MediaType == models.MediaTypeEbook || book.MediaType == models.MediaTypeAudiobook {
+		if len(held) > 0 {
+			return nil, "a grab is already in flight for this single-format book"
+		}
+	}
+	// An unresolvable format blocks the whole book: guessing wrong here
+	// means grabbing a second release for a format that is already on its
+	// way, which is the bug the in-flight filter exists to prevent.
+	if held[""] {
+		return nil, "a grab of an undetermined format is already in flight for this book"
+	}
+	formats = make([]string, 0, 2)
+	for _, mediaType := range neededFormats(book) {
+		if held[mediaType] {
+			continue
+		}
+		formats = append(formats, mediaType)
+	}
+	if len(formats) == 0 {
+		return nil, "every format this book needs already has a grab in flight"
+	}
+	return formats, ""
 }
 
 // upcomingHolds maps the id of every book held out of the search until a future
@@ -2286,6 +2352,12 @@ func (s *Scheduler) inFlightFormatsByBook(ctx context.Context) map[int64]map[str
 func downloadMediaType(dl *models.Download) string {
 	if dl == nil {
 		return ""
+	}
+	// The grab's own stamp (#1964) outranks anything read from the title. A
+	// title with no format token would otherwise block both formats of a dual
+	// format book.
+	if dl.MediaType == models.MediaTypeEbook || dl.MediaType == models.MediaTypeAudiobook {
+		return dl.MediaType
 	}
 	var audiobook, ebook bool
 	mark := func(mediaType string) {

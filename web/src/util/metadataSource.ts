@@ -24,12 +24,14 @@ export function metadataSourceLink(
     return { url: `https://books.google.com/books?id=${encodeURIComponent(vol)}`, label: 'Google Books' }
   }
 
-  if (kind === 'book' && lowerID.startsWith('hc:')) {
+  // Books and authors both route on the slug: hardcover.app/books/<slug> and
+  // hardcover.app/authors/<slug>.
+  if (lowerID.startsWith('hc:')) {
     const value = id.slice(3).trim()
     // Numeric values are ambiguous: Hardcover permits numeric slugs and also
     // uses numeric database ids as a fallback when a book has no slug.
     if (!/^[a-z0-9][a-z0-9-]*$/i.test(value) || /^\d+$/.test(value)) return null
-    return { url: `https://hardcover.app/books/${encodeURIComponent(value)}`, label: 'Hardcover' }
+    return { url: `https://hardcover.app/${kind}s/${encodeURIComponent(value)}`, label: 'Hardcover' }
   }
 
   if (kind === 'book' && lowerID.startsWith('dnb:')) {
@@ -56,7 +58,7 @@ export function metadataSourceLink(
   }
 
   // No reliable public URL for these providers.
-  if (lowerID.startsWith('hc:') || lowerID.startsWith('dnb:') || lowerID.startsWith('nb:') || lowerID.startsWith('bnf:') || lowerID.startsWith('abs:') || lowerID.startsWith('calibre:')) {
+  if (lowerID.startsWith('dnb:') || lowerID.startsWith('nb:') || lowerID.startsWith('bnf:') || lowerID.startsWith('abs:') || lowerID.startsWith('calibre:')) {
     return null
   }
 

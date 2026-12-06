@@ -65,6 +65,8 @@ type SimpleResponse struct {
 type File struct {
 	Name string
 	Size int64
+	// Skipped is set when the client was told not to download this file.
+	Skipped bool
 }
 
 // rpcFile mirrors the Transmission RPC shape: each entry under arguments
@@ -85,6 +87,10 @@ type torrentFilesResponse struct {
 		Torrents []struct {
 			ID    int64     `json:"id"`
 			Files []rpcFile `json:"files"`
+			// FileStats is aligned with Files by index.
+			FileStats []struct {
+				Wanted *bool `json:"wanted"`
+			} `json:"fileStats"`
 		} `json:"torrents"`
 	} `json:"arguments"`
 	Result string `json:"result"`

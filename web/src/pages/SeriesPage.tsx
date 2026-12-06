@@ -94,8 +94,16 @@ function seriesMissingCounts(series: Series, enhancedHardcoverApi: boolean, diff
   // that Fill could not act on (#2324). Nor is a split edition part of a book
   // already in the series, which Fill skips (#3048).
   const splitParts = new Set(series.splitEditionPartBookIds ?? [])
-  const gaps = books.filter(b => b.book && b.book.status !== 'imported' && !b.book.excluded && !splitParts.has(b.bookId))
+  const gaps = books.filter(b => b.book && !(b.inLibrary ?? (b.book.status === 'imported')) && !b.book.excluded && !splitParts.has(b.bookId))
   const gapCount = gaps.length
+  // A dual format book (mediaType both) with a file in the library whose status
+  // is not imported yet: one format on disk. It is owned, so it is not a gap, and
+  // the series still counts as complete (one definition of owned, #4217), but
+  // Fill still treats it as a target (the server tests status, not files) and
+  // would queue the missing format, so the card keeps Fill and says so while
+  // one of these remains. A single format book that is wanted again with a file
+  // is not labelled: it has no second format to fetch.
+  const partialCount = books.filter(b => b.book && b.inLibrary === true && b.book.mediaType === 'both' && b.book.status !== 'imported' && !b.book.excluded && !splitParts.has(b.bookId)).length
   const hardcoverMissingEstimate = enhancedHardcoverApi ? Math.max(0, (series.hardcoverLink?.hardcoverBookCount ?? 0) - books.length) : 0
   const hardcoverMissingCount = enhancedHardcoverApi ? (diff?.missingCount ?? hardcoverMissingEstimate) : 0
   const displayMissingCount = Math.max(gapCount, hardcoverMissingCount)
@@ -107,7 +115,7 @@ function seriesMissingCounts(series: Series, enhancedHardcoverApi: boolean, diff
       : 0
     scopedMissingCount = Math.max(scopedGaps, scopedHardcover)
   }
-  return { gapCount, hardcoverMissingCount, displayMissingCount, scopedMissingCount }
+  return { gapCount, partialCount, hardcoverMissingCount, displayMissingCount, scopedMissingCount }
 }
 
 function todayUTC(): string {
@@ -648,8 +656,8 @@ export default function SeriesPage() {
             // so a card listed under "Released" says how many released books
             // it lacks, not a total that includes the ones it was listed for
             // leaving out.
-            const { gapCount, hardcoverMissingCount, scopedMissingCount: displayMissingCount } = seriesMissingCounts(series, enhancedHardcoverApi, diff, missingScope, today)
-            const fillNeeded = gapCount > 0 || hardcoverMissingCount > 0
+            const { gapCount, partialCount, hardcoverMissingCount, scopedMissingCount: displayMissingCount } = seriesMissingCounts(series, enhancedHardcoverApi, diff, missingScope, today)
+            const fillNeeded = gapCount > 0 || partialCount > 0 || hardcoverMissingCount > 0
             const splitPartIds = new Set(series.splitEditionPartBookIds ?? [])
             const splitPartsToUnmonitor = monitoredSplitParts(series)
             const isOpen = expanded === series.id
@@ -681,6 +689,14 @@ export default function SeriesPage() {
                           {missingScope === 'all'
                             ? t('series.missingBadge', { count: displayMissingCount })
                             : t(`series.missingBadgeScope.${missingScope}`, { count: displayMissingCount })}
+                        </span>
+                      )}
+                      {partialCount > 0 && (
+                        <span
+                          className="text-xs text-warning-strong bg-warning-marker/10 px-2 py-0.5 rounded-full"
+                          title={t('series.partialHint')}
+                        >
+                          {t('series.partialBadge', { count: partialCount })}
                         </span>
                       )}
                       <span className="text-xs text-fg-muted bg-slate-200 dark:bg-zinc-800 px-2 py-0.5 rounded-full">
@@ -842,7 +858,9 @@ export default function SeriesPage() {
                         </div>
                         <span className="ml-auto flex items-center gap-1 flex-shrink-0">
                           {entry.book?.status && (
-                            <span className={`text-xs px-2 py-0.5 rounded ${
+                            <span
+                              title={entry.inLibrary && entry.book.mediaType === 'both' && entry.book.status !== 'imported' ? t('series.partialHint') : undefined}
+                              className={`text-xs px-2 py-0.5 rounded ${
                               entry.book.status === 'imported'
                                 ? 'bg-success-marker/20 text-success-strong'
                                 : entry.book.status === 'wanted'

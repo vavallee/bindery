@@ -3,10 +3,11 @@ import { render, screen, waitFor, fireEvent } from '@testing-library/react'
 import MetadataTab from './MetadataTab'
 import { api } from '../../api/client'
 
+const ui = vi.hoisted(() => ({ language: 'en' }))
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
     t: (key: string, fallback?: unknown) => (typeof fallback === 'string' ? fallback : key),
-    i18n: { changeLanguage: vi.fn() },
+    i18n: { changeLanguage: vi.fn(), get language() { return ui.language } },
   }),
 }))
 vi.mock('../../api/client', async importOriginal => {
@@ -163,6 +164,19 @@ describe('audnex marketplace', () => {
     seedSettings({ [REGION_KEY]: 'atlantis' })
     render(<MetadataTab />)
     expect(((await screen.findByLabelText('audnex marketplace')) as HTMLSelectElement).value).toBe('us')
+  })
+
+  it('names the countries in the interface language', async () => {
+    ui.language = 'nb'
+    try {
+      render(<MetadataTab />)
+      const select = (await screen.findByLabelText('audnex marketplace')) as HTMLSelectElement
+      const names = Array.from(select.options).map(o => o.textContent)
+      expect(names).toContain('Tyskland (de)')
+      expect(names).toContain('Storbritannia (uk)')
+    } finally {
+      ui.language = 'en'
+    }
   })
 
   it('saves the chosen marketplace', async () => {

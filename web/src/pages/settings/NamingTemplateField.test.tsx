@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, fireEvent } from '@testing-library/react'
+import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { useState } from 'react'
 
 // i18n: echo the key (plus interpolated options) so assertions are stable.
@@ -21,6 +21,8 @@ import { renderTemplate, validateTemplate, SAMPLE_BOOK } from './namingTemplate'
 
 // Controlled wrapper so onChange actually updates the rendered value, the way
 // GeneralTab wires it.
+const save = vi.fn().mockResolvedValue(undefined)
+
 function Harness({ kind = 'book' as const, initial = '' }: { kind?: 'book' | 'audiobook'; initial?: string }) {
   const [value, setValue] = useState(initial)
   return (
@@ -30,8 +32,8 @@ function Harness({ kind = 'book' as const, initial = '' }: { kind?: 'book' | 'au
       placeholder="placeholder"
       value={value}
       onChange={setValue}
-      onSave={() => {}}
-      saving={false}
+      settingKey="naming.bookTemplate"
+      save={save}
     />
   )
 }
@@ -205,18 +207,22 @@ describe('validateTemplate {ext} checks (#3217)', () => {
 })
 
 describe('NamingTemplateField component', () => {
-  beforeEach(() => vi.clearAllMocks())
+  beforeEach(() => { vi.clearAllMocks(); save.mockResolvedValue(undefined) })
 
-  it('blocks saving an audiobook template with {ext} and explains why', () => {
-    render(<Harness kind="audiobook" initial="{Author} - {Title}.{ext}" />)
+  it('does not save an audiobook template with {ext} and explains why', () => {
+    render(<Harness kind="audiobook" initial="{Author} - {Title}" />)
+    fireEvent.change(screen.getByPlaceholderText('placeholder'), { target: { value: '{Author} - {Title}.{ext}' } })
+    fireEvent.blur(screen.getByPlaceholderText('placeholder'))
     expect(screen.getByRole('alert').textContent).toContain('errorExtInAudiobook')
-    expect((screen.getByTestId('naming-save-audiobook') as HTMLButtonElement).disabled).toBe(true)
+    expect(save).not.toHaveBeenCalled()
   })
 
-  it('warns about a missing dot before {ext} without blocking save', () => {
-    render(<Harness initial="{Author}/{Title}{ext}" />)
+  it('warns about a missing dot before {ext} without blocking the save', async () => {
+    render(<Harness initial="{Author}/{Title}.{ext}" />)
+    fireEvent.change(screen.getByPlaceholderText('placeholder'), { target: { value: '{Author}/{Title}{ext}' } })
     expect(screen.getByRole('alert').textContent).toContain('warnExtNeedsDot')
-    expect((screen.getByTestId('naming-save-book') as HTMLButtonElement).disabled).toBe(false)
+    fireEvent.blur(screen.getByPlaceholderText('placeholder'))
+    await waitFor(() => expect(save).toHaveBeenCalledWith('{Author}/{Title}{ext}'))
   })
 
   it('shows a live preview that updates as you type', () => {
@@ -238,21 +244,29 @@ describe('NamingTemplateField component', () => {
     expect(input.value).toBe('A{Title}.{ext}')
   })
 
-  it('warns on an unknown token and disables save', () => {
-    render(<Harness initial="{Bogus}/{Title}" />)
+  it('warns on an unknown token and does not save it', () => {
+    render(<Harness initial="{Title}" />)
+    fireEvent.change(screen.getByPlaceholderText('placeholder'), { target: { value: '{Bogus}/{Title}' } })
     expect(screen.getByText(/errorUnknownTokens.*\{Bogus\}/)).toBeTruthy()
-    const save = screen.getByRole('button', { name: 'common.save' }) as HTMLButtonElement
-    expect(save.disabled).toBe(true)
+    fireEvent.blur(screen.getByPlaceholderText('placeholder'))
+    expect(save).not.toHaveBeenCalled()
   })
 
-  it('blocks save on an empty template and announces the blocking hint', () => {
-    render(<Harness initial="" />)
-    // The empty-template message is announced (role="alert") while Save stays
-    // blocked, so screen-reader users hear why the button is disabled.
+  it('does not save an empty template and announces the blocking hint', () => {
+    render(<Harness initial="{Title}" />)
+    fireEvent.change(screen.getByPlaceholderText('placeholder'), { target: { value: '' } })
+    // The empty-template message is announced (role="alert") while nothing is
+    // saved, so screen-reader users hear why.
     const alert = screen.getByRole('alert')
     expect(alert).toHaveTextContent('settings.general.naming.hintEmpty')
-    const save = screen.getByRole('button', { name: 'common.save' }) as HTMLButtonElement
-    expect(save.disabled).toBe(true)
+    fireEvent.blur(screen.getByPlaceholderText('placeholder'))
+    expect(save).not.toHaveBeenCalled()
+  })
+
+  it('keeps focus in the template when a token chip is pressed, so picking one is not a commit', () => {
+    render(<Harness initial="{Title}" />)
+    const chip = screen.getByRole('button', { name: '{Author}' })
+    expect(fireEvent.mouseDown(chip)).toBe(false) // default prevented
   })
 
   it('greys out {ext} for the audiobook template and ignores clicks on it', () => {
@@ -281,7 +295,7 @@ describe('NamingTemplateField component', () => {
     expect(screen.getByTestId('naming-token-meaning-audiobook')).toHaveTextContent('settings.general.naming.tokenIgnoredAudiobook')
   })
 
-  it('lets the template input shrink and the Save button wrap under it on a narrow screen', () => {
+  it('lets the template input shrink on a narrow screen', () => {
     render(<Harness kind="book" initial="{Title}" />)
     const input = screen.getByPlaceholderText('placeholder')
     expect(input).toHaveClass('min-w-0', 'basis-48', 'grow')

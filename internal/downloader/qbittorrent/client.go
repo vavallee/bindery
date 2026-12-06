@@ -957,7 +957,7 @@ func (c *Client) Files(ctx context.Context, hash string) ([]File, error) {
 		if name == "" {
 			continue
 		}
-		out = append(out, File{Name: name, Size: f.Size})
+		out = append(out, File{Name: name, Size: f.Size, Skipped: f.Priority != nil && *f.Priority == 0})
 	}
 	return out, nil
 }
