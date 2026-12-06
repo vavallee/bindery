@@ -77,10 +77,11 @@ about 5 KB with a package file that carries the title and author, and each
 Two things are assumptions rather than facts about anyone's library, and both
 move the numbers:
 
-- **Finished downloads kept.** `/api/v1/queue` returns every row of the
-  `downloads` table, finished ones included. The seed keeps one finished
-  download for a quarter of the books on disk. An install that never prunes has
-  more and a slower queue poll.
+- **Downloads in the table.** The seed keeps one finished download for a
+  quarter of the books on disk, spread over 80 days, inside the default 90 day
+  retention. `/api/v1/queue` lists every row that is not imported, however old,
+  and imports from the last 7 days only, so the queue poll follows the failed,
+  active and recently imported rows rather than the size of the table.
 - **Everything belongs to one user.** The harness authenticates with the API
   key, which is an admin, and seeds no second user.
 
