@@ -90,17 +90,17 @@ does ship is the failure that matters.
 | @babel/runtime | 7.29.7 | MIT |
 | @remix-run/route-pattern | 0.22.1 | MIT |
 | @tailwindcss/forms | 0.5.11 | MIT |
-| @types/react | 19.3.0 | MIT |
+| @types/react | 19.3.3 | MIT |
 | @types/react-dom | 19.3.0 | MIT |
 | cookie-es | 3.1.1 | MIT |
 | csstype | 3.2.3 | MIT |
 | html-parse-stringify | 4.0.1 | MIT |
 | i18next | 26.7.2 | MIT |
-| i18next-browser-languagedetector | 8.3.0 | MIT |
+| i18next-browser-languagedetector | 8.3.1 | MIT |
 | react | 19.3.1 | MIT |
 | react-dom | 19.3.1 | MIT |
 | react-i18next | 17.1.13 | MIT |
-| react-router | 8.5.1 | MIT |
+| react-router | 8.5.3 | MIT |
 | scheduler | 0.28.0 | MIT |
 | tailwindcss | 4.3.5 | MIT |
 | typescript | 6.0.3 | Apache-2.0 |
@@ -1572,7 +1572,7 @@ SOFTWARE.
 <summary>Applies to 2 dependencies</summary>
 
 - npm:@types/react-dom@19.3.0 (LICENSE)
-- npm:@types/react@19.3.0 (LICENSE)
+- npm:@types/react@19.3.3 (LICENSE)
 
 </details>
 
@@ -1684,12 +1684,12 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### 32. MIT — npm:i18next-browser-languagedetector@8.3.0 (LICENSE)
+### 32. MIT — npm:i18next-browser-languagedetector@8.3.1 (LICENSE)
 
 <details>
 <summary>Applies to 2 dependencies</summary>
 
-- npm:i18next-browser-languagedetector@8.3.0 (LICENSE)
+- npm:i18next-browser-languagedetector@8.3.1 (LICENSE)
 - npm:react-i18next@17.1.13 (LICENSE)
 
 </details>
@@ -1744,7 +1744,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### 34. MIT — npm:react-router@8.5.1 (LICENSE.md)
+### 34. MIT — npm:react-router@8.5.3 (LICENSE.md)
 
 ```
 MIT License
