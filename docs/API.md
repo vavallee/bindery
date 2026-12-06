@@ -543,6 +543,80 @@ and `ratingsCount` (#3124). `GET /book?sort=` also accepts `rating-desc` and
 ties by `ratingsCount`. OpenLibrary results of `GET /search/book` carry the
 same two fields.
 
+#### Collection stats
+
+```
+GET    /api/v1/stats/collection                   the figures behind the Dashboard page (not available to requesters, 403)
+GET    /api/v1/stats/collection?year=2026         the same, plus the `year` recap block for that UTC calendar year; 400 for a year that is not a number or is outside 1970 to next year
+```
+
+Answers one object:
+
+* `totals`: `authors`, `monitoredAuthors`, `booksInLibrary`, `wanted`,
+  `seriesTracked`. `booksInLibrary` is the same count as
+  `GET /book?status=imported`, `wanted` the same as the Wanted page
+  (`GET /wanted/missing`), `authors` the same as the Authors list total.
+  `seriesTracked` counts every series the Series page lists for the caller (a
+  series with at least one book they can see, excluded or not), so
+  `series.complete` is never larger than it.
+* `formats`: `ebook`, `audiobook`, `both`, the books in the library by the
+  files they have on disk. The three do not overlap: `ebook` is ebook only,
+  `both` has a file of each.
+* `growth`: the last 24 calendar months (UTC), oldest first, every month
+  present: `[{month: "2026-11", count}]`. A book counts in the month its first
+  file arrived, not when its catalogue row was created.
+* `series`: `complete` and `nearlyComplete`, up to 10
+  `{id, title, owned, total, missing, coverUrl}`, fewest missing first, then
+  the longer series. The series figures follow the Series page rule, so
+  `complete` equals what `/series?filter=complete` lists: a gap is a book that
+  is not in the library, not excluded and not a split edition part of a book
+  the library already has (a dual format book with one format on disk is in
+  the library, so it is not a gap), and a series is complete when it lists a
+  book and has no gap. With enhanced Hardcover on,
+  `missing` is the larger of the gaps and the linked Hardcover book count less
+  every book the series lists. `owned` counts the books the series lists that are in the library and
+  `total` is `owned + missing`.
+* `authors`: up to 10 `{id, name, owned, total, imageUrl}`, most owned first.
+* `recent`: up to 12 `{id, title, authorId, authorName, imageUrl, mediaType}`,
+  the books in the library ordered by their newest file, so a metadata refresh
+  does not move an old book to the front.
+
+"In the library" follows the Books page: an imported book, or a wanted book
+with at least one file on disk, so a dual format book with one format counts
+(and is still wanted). Excluded books count nowhere. Under tenancy a non-admin
+sees figures for their own and unowned rows only. Answers are cached per scope
+for up to 2 minutes and rebuilt sooner when a book, author, file, series link
+or Hardcover count changes. Covers and author images are proxy URLs.
+
+With `?year=YYYY` the answer also carries `year`, what the library acquired
+in that calendar year (UTC). A book is acquired when its first file arrived,
+the rule `growth` uses, so a book first acquired in an earlier year that gains
+a file this year is not counted. The same scoping and exclusions apply, and
+each year is cached on its own. Two consequences of dating by file, which the
+`growth` chart shares: an install that predates migration 028 shows its
+library from before that migration as acquired in the year it ran, because
+the migration filled `book_files.created_at` with the time it ran; and deleting
+a book's files and importing them again moves the book to the year of the new
+import. A year before `firstYear` answers an empty block without scanning.
+
+* `year`, and `firstYear`: the year of the earliest acquisition in scope (0
+  when there is none), the lower bound for a year picker.
+* `acquired`: books whose first file arrived in the year.
+* `byFormat`: `{ebook, audiobook}`, the acquired books by the formats whose
+  first file arrived in the year. A book that gained both formats in the year
+  counts under each, so `ebook + audiobook` can exceed `acquired`; the excess
+  is the books that got both. A format the book already had before the year,
+  or first got after it, does not count.
+* `byMonth`: 12 `{month: "2026-01", count}` entries, every month present.
+* `topAuthors`: up to 5 `{id, name, count}`, most acquisitions first.
+* `seriesCompleted`: `{count, series}`, where `series` is up to 10
+  `{id, title}` in completion order. A series counts when it is complete now
+  (the `series.complete` rule above) and the last of its owned books was first
+  acquired in the year.
+* `covers`: up to 24 `{id, title, imageUrl}` of the year's acquisitions,
+  oldest first, books without a cover skipped. `imageUrl` is a same origin
+  proxy URL, so a page can draw it on a canvas without tainting it.
+
 ### Series
 
 ```
@@ -1349,6 +1423,7 @@ GET    /api/v1/backup                             list stored backups (admin)
 DELETE /api/v1/backup/{filename}                  delete one backup (admin)
 POST   /api/v1/backup/{filename}/restore          stage a backup for the next restart (admin, X-Confirm-Restore: true)
 GET    /api/v1/system/status                      version, commit, build date, newest published release, image cache size (`imageCacheBytes`) and its ceiling (`imageCacheMaxBytes`, both in bytes as counted on disk; the cache is full when they are close), Hardcover feature state; `googleBooksKeyConfigured` and `calibrePluginKeyConfigured` (never the keys); `hardcoverPausedUntil` while the daily quota holds, `hardcoverTokenRejected` while Hardcover has refused the saved token; `features` lists optional API behaviour an integration can detect (`requestsForUser`)
+GET    /api/v1/system/health                      the Dashboard's health list: only the failing checks, with fix text and a link, plus passing and total counts (admin, see below)
 GET    /api/v1/system/setup-state                 first run checklist state (indexer, client, author, grab, import, complete); admins also get `blocked`, `blockedArea`, `blockedReason` and `hasLibraryFolder` (a root folder exists, or BINDERY_LIBRARY_DIR is writable; left out while the storage probe has no answer)
 POST   /api/v1/library/scan                       start a library scan in the background (admin; 202; {"queued": true} when one is already running)
 GET    /api/v1/library/duplicate-candidates      read-only duplicate title groups across every author, paginated (#2999)
@@ -1373,6 +1448,54 @@ GET    /api/v1/images?url=<encoded>               proxied + cached cover image (
 
 Prometheus metrics are at `GET /metrics`, outside `/api/v1` and with no
 authentication. See [metrics.md](metrics.md).
+
+#### System health
+
+`GET /api/v1/system/health` backs the health list at the top of the Dashboard.
+Admin only (a non admin gets `403`): it names indexers and download clients,
+quotes their errors and shows root folder paths. It reads what Bindery already
+holds, and never calls an indexer or a client. Each source's database
+read has its own 2 second deadline, and a read that misses it reports only that
+source as unchecked. Root folders are checked concurrently (stat, then open and
+list one entry, so a folder Bindery's user cannot read is caught), each with its
+own 2 second deadline, so a stale network mount reports only that folder; two requests that
+arrive while a folder is still being statted share the one stat.
+
+```json
+{
+  "checks": [
+    {
+      "source": "indexer",
+      "code": "indexer.failing",
+      "severity": "error",
+      "message": "Indexer NZBgeek failed its last search: connection refused",
+      "fix": "Test the indexer in Settings; check its URL and that it is reachable from Bindery.",
+      "link": "/settings?tab=indexers",
+      "params": {"name": "NZBgeek", "error": "connection refused"}
+    }
+  ],
+  "passing": 11,
+  "total": 12
+}
+```
+
+Only failing checks are listed, errors first; `total` counts every check that
+ran and `passing` is `total` minus the failures. `code` is stable and is what
+the UI translates (with `params`); `message` and `fix` are the English
+fallback. `source` is one of `indexer`, `downloadClient`, `queue`,
+`rootFolder`, `scheduler`, and `severity` is `warning` or `error`.
+
+| Source | One check per | Code and severity |
+| --- | --- | --- |
+| indexer | enabled indexer | `indexer.refused` error: the last search failed with a Newznab 1xx (bad key, suspended account), whatever its age. `indexer.cooldown` warning: the searcher is holding off after a rate limit (`params.until`). `indexer.failing` error: the last search failed, no success since, and the failure is under 24 hours old |
+| downloadClient | enabled client | `downloadClient.unhealthy` error: the health probe or an advisory reports an error. `checking` and `unknown` pass. Clients with no health store to ask report `downloadClient.unchecked` |
+| queue | install (one check) | `queue.failed` warning: downloads in `failed`, `importFailed` or `importBlocked` (`params.count`), the nav badge's states |
+| rootFolder | root folder | `rootFolder.unavailable` error: missing, not a directory, unreadable, or no answer in time (a stale mount). `rootFolder.diskLow` warning: under 10 GiB AND under 5% free. `rootFolder.diskCritical` error: under 2 GiB AND under 1% free. Free space is not measured on Windows |
+| scheduler | job with an interval | `scheduler.stale` warning: last clean run older than 3 intervals (at least 15 minutes). `scheduler.neverRan` warning: no clean run since start. Neither fires until the process has been up for that long, so a restart raises nothing |
+
+A source whose own state cannot be read (a database error) reports one
+`<source>.unchecked` error rather than going quiet. `/metrics` is unchanged;
+see [monitoring.md](monitoring.md).
 
 `POST /api/v1/system/db-integrity` runs `PRAGMA foreign_key_check` over the
 whole database and groups what it finds by relationship (#3356). It is a full

@@ -78,6 +78,7 @@
   "nav": {
     "account": "Account",
     "library": "Library",
+    "dashboard": "Dashboard",
     "activity": "Activity",
     "authors": "Authors",
     "books": "Books",
@@ -105,6 +106,178 @@
     "themeDark": "Switch to dark mode",
     "queueFailed_one": "{{count}} failed download",
     "queueFailed_other": "{{count}} failed downloads"
+  },
+  "dashboard": {
+    "title": "Dashboard",
+    "loading": "Loading the dashboard",
+    "loadFailed": "Could not load the dashboard",
+    "emptyTitle": "Your library is empty",
+    "emptyHint": "Add an author and Bindery fetches their books, then tracks what you have and what is still missing.",
+    "addAuthor": "Add an author",
+    "viewAll": "View all",
+    "health": {
+      "title": "Health",
+      "allPassing_one": "{{count}} check passing",
+      "allPassing_other": "All {{count}} checks passing",
+      "noChecks": "Nothing to check yet",
+      "summary_one": "{{count}} issue needs attention",
+      "summary_other": "{{count}} issues need attention",
+      "passingOf": "{{passing}} of {{total}} checks passing",
+      "loadFailed": "Could not load the health checks.",
+      "severity": {
+        "warning": "Warning",
+        "error": "Error"
+      },
+      "fix": "Fix:",
+      "open": "Open",
+      "checks": {
+        "indexer": {
+          "refused": {
+            "message": "Indexer {{name}} refused Bindery: {{error}}",
+            "fix": "Check the API key and that the account is active, then test the indexer."
+          },
+          "cooldown": {
+            "message": "Indexer {{name}} is rate limiting Bindery; searches skip it until {{until}}.",
+            "fix": "This clears on its own. If it keeps happening, lower the daily query limit or the search frequency."
+          },
+          "failing": {
+            "message": "Indexer {{name}} failed its last search: {{error}}",
+            "fix": "Test the indexer in Settings; check its URL and that it is reachable from Bindery."
+          },
+          "unchecked": {
+            "message": "Bindery could not read the indexers to check them.",
+            "fix": "Check the logs for a database error."
+          }
+        },
+        "downloadClient": {
+          "unhealthy": {
+            "message": "Download client {{name}} has a problem: {{error}}",
+            "fix": "Open the client in Settings and run Test; check its address, credentials and path mapping."
+          },
+          "unchecked": {
+            "message": "Bindery could not read the download clients to check them.",
+            "fix": "Check the logs for a database error."
+          }
+        },
+        "queue": {
+          "failed": {
+            "message_one": "{{count}} failed download is waiting in the queue.",
+            "message_other": "{{count}} failed downloads are waiting in the queue.",
+            "fix": "Retry or remove them from the queue's failed view."
+          },
+          "unchecked": {
+            "message": "Bindery could not read the queue to check it.",
+            "fix": "Check the logs for a database error."
+          }
+        },
+        "rootFolder": {
+          "unavailable": {
+            "message": "Root folder {{path}} cannot be read: {{error}}",
+            "fix": "Check the folder exists and is mounted, and that Bindery's user can read it."
+          },
+          "diskLow": {
+            "message": "Root folder {{path}} has {{free}} free ({{percent}}%).",
+            "fix": "Free up space on that disk or add a root folder on another one."
+          },
+          "diskCritical": {
+            "message": "Root folder {{path}} has {{free}} free ({{percent}}%).",
+            "fix": "Free up space on that disk or add a root folder on another one."
+          },
+          "unchecked": {
+            "message": "Bindery could not read the root folders to check them.",
+            "fix": "Check the logs for a database error."
+          }
+        },
+        "scheduler": {
+          "stale": {
+            "message": "Background job {{job}} last completed at {{lastSuccess}}; it should run every {{interval}}.",
+            "fix": "Check the logs for errors or a panic from this job; a restart clears a stuck run."
+          },
+          "neverRan": {
+            "message": "Background job {{job}} has not completed since Bindery started.",
+            "fix": "Check the logs for errors or a panic from this job; a restart clears a stuck run."
+          }
+        }
+      }
+    },
+    "tiles": {
+      "inLibrary": "In library",
+      "wanted": "Wanted",
+      "seriesComplete": "Series complete",
+      "seriesTracked_one": "of {{count}} series",
+      "seriesTracked_other": "of {{count}} series",
+      "authors": "Authors",
+      "monitoredAuthors_one": "{{count}} monitored",
+      "monitoredAuthors_other": "{{count}} monitored"
+    },
+    "formats": {
+      "title": "Formats on disk",
+      "ebook": "Ebook only",
+      "audiobook": "Audiobook only",
+      "both": "Ebook and audiobook",
+      "none": "No files on disk yet."
+    },
+    "growth": {
+      "title": "Added per month",
+      "hint": "Books by the month their first file arrived, over the last 24 months.",
+      "total_one": "{{count}} book in 24 months",
+      "total_other": "{{count}} books in 24 months",
+      "barTitle_one": "{{month}}: {{count}} book",
+      "barTitle_other": "{{month}}: {{count}} books",
+      "tableMonth": "Month",
+      "tableCount": "Books added"
+    },
+    "series": {
+      "title": "Nearly complete series",
+      "none": "No series with books in your library is missing anything.",
+      "progress": "{{owned}} of {{total}}",
+      "missing_one": "{{count}} missing",
+      "missing_other": "{{count}} missing",
+      "progressLabel": "{{title}}: {{owned}} of {{total}} books"
+    },
+    "authors": {
+      "title": "Top authors",
+      "none": "No author has a book in your library yet.",
+      "owned": "{{owned}} of {{total}}"
+    },
+    "recent": {
+      "title": "Recently added",
+      "none": "Nothing imported yet."
+    },
+    "year": {
+      "title": "Your year in collecting",
+      "yearLabel": "Year",
+      "loading": "Loading the year",
+      "loadFailed": "Could not load this year.",
+      "empty": "Nothing was added to the library in {{year}}.",
+      "headline": "My {{year}} in books",
+      "acquired_one": "book added",
+      "acquired_other": "books added",
+      "ebooks_one": "ebook",
+      "ebooks_other": "ebooks",
+      "audiobooks_one": "audiobook",
+      "audiobooks_other": "audiobooks",
+      "seriesCompleted_one": "series completed",
+      "seriesCompleted_other": "series completed",
+      "formatsHint": "Books are dated by their first file. A book that got both formats this year counts under each.",
+      "topAuthors": "Most collected authors",
+      "authorCount_one": "{{count}} book",
+      "authorCount_other": "{{count}} books",
+      "completedTitle": "Series completed",
+      "completedNone": "No series was completed this year.",
+      "completedMore_one": "and {{count}} more",
+      "completedMore_other": "and {{count}} more",
+      "coversLabel": "Books added in {{year}}",
+      "create": "Create image",
+      "creating": "Creating image…",
+      "regenerate": "Regenerate",
+      "created": "Image created. It is shown below, ready to download.",
+      "download": "Download image",
+      "privacy": "Made on this device. Nothing is uploaded.",
+      "imageFailed": "Could not create the image in this browser.",
+      "previewAlt_one": "Share image for {{year}}: {{acquired}} book added",
+      "previewAlt_other": "Share image for {{year}}: {{acquired}} books added"
+    }
   },
   "librarySearch": {
     "label": "Search library",
@@ -2260,9 +2433,18 @@
       "appearance": "Appearance",
       "theme": "Theme",
       "themeHint": "Light or dark interface. Defaults to your OS preference on first visit.",
+      "accent": "Accent colour",
+      "accentHint": "Colour of primary buttons, links, selected items and focus rings. Status colours such as success and error stay the same.",
+      "accentEmerald": "Emerald",
+      "accentBlue": "Blue",
+      "accentViolet": "Violet",
+      "accentFuchsia": "Fuchsia",
       "language": "Language",
       "languageHint": "Select the display language for the interface.",
       "languageSystem": "System (auto)",
+      "navTitle": "Navigation",
+      "navHint": "Choose which optional pages have a link in the navigation. A hidden page still opens from its address. Saved in this browser only.",
+      "navShow": "Show in navigation",
       "downloads": "Downloads",
       "preferredLanguage": "Preferred Language",
       "preferredLanguageHint": "Filter search results to the selected language. Releases with detected foreign-language tags in the title will be excluded.",

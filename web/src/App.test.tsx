@@ -20,6 +20,7 @@ const { authState, logoutMock } = vi.hoisted(() => ({
 }))
 
 // Mock all heavy page components so we only exercise Shell layout.
+vi.mock('./pages/DashboardPage', () => ({ default: () => <div data-testid="page-dashboard" /> }))
 vi.mock('./pages/AuthorsPage', () => ({ default: () => <div data-testid="page-authors" /> }))
 vi.mock('./pages/BooksPage', () => ({ default: () => <div data-testid="page-books" /> }))
 vi.mock('./pages/WantedPage', () => ({ default: () => <div data-testid="page-wanted" /> }))
@@ -71,7 +72,7 @@ vi.mock('./api/client', () => ({
   },
 }))
 
-vi.mock('./theme', () => ({ useTheme: () => {} }))
+vi.mock('./theme', () => ({ useTheme: () => {}, useAccent: () => {} }))
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
@@ -81,7 +82,7 @@ vi.mock('react-i18next', () => ({
     // otherwise render their key here and read as missing.
     t: (key: string, fallback?: unknown, vars?: Record<string, unknown>) => {
       const m: Record<string, string> = {
-        'nav.authors': 'Authors', 'nav.books': 'Books', 'nav.wanted': 'Wanted',
+        'nav.dashboard': 'Dashboard', 'nav.authors': 'Authors', 'nav.books': 'Books', 'nav.wanted': 'Wanted',
         'nav.import': 'Import',
         'nav.queue': 'Queue', 'nav.history': 'History', 'nav.series': 'Series',
         'nav.calendar': 'Calendar', 'nav.discover': 'Discover', 'nav.settings': 'Settings',
@@ -225,13 +226,33 @@ describe('Shell — desktop navigation', () => {
   // The bar used to list every page, ten links with two count badges beside a
   // search box and four icons. Authors, Books and Series are now Library and
   // Wanted, Queue and History are Activity, each with a tab strip on its pages.
-  it('renders the five grouped nav links in the desktop nav bar', () => {
+  it('renders the dashboard and the five grouped nav links in the desktop nav bar', () => {
     renderShell()
     const desktopNav = document.querySelector('nav.hidden.xl\\:flex')
     expect(desktopNav).not.toBeNull()
     const links = Array.from(desktopNav!.querySelectorAll('a'))
-    expect(links.map(l => l.textContent)).toEqual(['Library', 'Activity', 'Import', 'Calendar', 'Discover'])
-    expect(links.map(l => l.getAttribute('href'))).toEqual(['/', '/wanted', '/import', '/calendar', '/discover'])
+    expect(links.map(l => l.textContent)).toEqual(['Dashboard', 'Library', 'Activity', 'Import', 'Calendar', 'Discover'])
+    expect(links.map(l => l.getAttribute('href'))).toEqual(['/dashboard', '/', '/wanted', '/import', '/calendar', '/discover'])
+  })
+
+  // Settings > General > Navigation hides optional entries in this browser.
+  // The link goes from both navs; the page still opens by URL.
+  it('leaves out the entries this browser hides, in both navs, and the page still opens', async () => {
+    localStorage.setItem('bindery.nav.hidden', JSON.stringify(['calendar', 'dashboard']))
+    try {
+      window.history.pushState(null, '', '/dashboard')
+      renderShell()
+      const desktop = Array.from(document.querySelector('nav.hidden.xl\\:flex')!.querySelectorAll('a')).map(l => l.textContent)
+      expect(desktop).toEqual(['Library', 'Activity', 'Import', 'Discover'])
+      fireEvent.click(screen.getByRole('button', { name: /toggle menu/i }))
+      const mobile = Array.from(document.querySelector('div.xl\\:hidden > nav')!.querySelectorAll('a')).map(l => l.textContent)
+      expect(mobile).not.toContain('Calendar')
+      expect(mobile).not.toContain('Dashboard')
+      expect(mobile).toContain('Discover')
+      expect(await screen.findByTestId('page-dashboard')).toBeInTheDocument()
+    } finally {
+      localStorage.removeItem('bindery.nav.hidden')
+    }
   })
 
   it('marks Library active on the pages it groups, not only on its own href', () => {
@@ -305,6 +326,7 @@ describe('Shell — mobile navigation', () => {
     const mobileNav = document.querySelector('div.xl\\:hidden > nav')!
     const links = Array.from(mobileNav.querySelectorAll('a')).map(l => l.textContent)
     expect(links).toEqual([
+      'Dashboard',
       'Library', 'Authors', 'Books', 'Series',
       'Activity', 'Wanted', 'Queue', 'History',
       'Import', 'Calendar', 'Discover',

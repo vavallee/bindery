@@ -1960,6 +1960,71 @@ sent and what failed from `GET /api/v1/notification/deliveries` (see
 
 ---
 
+## The Dashboard
+
+**Dashboard**, the first entry in the navigation, shows the collection at a
+glance. It is about completeness, what you have and what is still missing,
+not reading (Bindery has no reader). From top to bottom:
+
+- **Health** (admins only): anything that needs your attention, worst first.
+  Each entry says Error or Warning, what is wrong, how to fix it, and has an
+  **Open** link to the right place: an indexer that keeps failing or refused
+  its API key, a download client in error, failed downloads in the queue, a
+  root folder that is missing or nearly full, or a background job that has
+  stopped finishing. When everything is fine it is a single line, "All N
+  checks passing". It is checked when the page opens; reload to check again.
+  Other users do not see it.
+- **Four figures**: books in the library, wanted books, complete series and
+  authors. Each one is a link, and the list it opens shows the same number:
+  In library opens the Books page filtered to In library, Wanted opens the
+  Wanted page, Authors opens the Authors list.
+- **Formats on disk**: how many books you hold as ebook only, audiobook only,
+  or both.
+- **Added per month**: the last 24 months, by the month a book's first file
+  arrived. Adding an author does not count here; only a file does.
+- **Nearly complete series**: the series you are closest to finishing, with
+  how many books each one is missing. When enhanced Hardcover is on, a linked
+  series counts the books Hardcover knows about, as the Series page does.
+  A dual format book with only one format on disk counts as owned, as on the
+  Series page, so the Series complete figure matches that page's Complete
+  filter.
+- **Top authors** and **Recently added** covers. Recently added is ordered by
+  when a book's newest file arrived, so refreshing an old book's metadata
+  does not bring it back to the front.
+- **Your year in collecting**: a recap of one calendar year (UTC), picked
+  from a year menu that starts at your first acquisition. It defaults to this
+  year, or to last year during January. It shows how many books you added,
+  how many ebooks and audiobooks, the series you completed, the authors you
+  collected most and a few covers. A book belongs to the year its first file
+  arrived, so a new format for a book you already had does not count again;
+  a book that got both formats in the same year counts under each format. A
+  series counts as completed in the year its last missing book arrived.
+  Dating by file has two quirks, shared with Added per month: if your
+  install is older than the change that started tracking files one by one
+  (migration 028), everything you had before it shows as added in the year
+  you upgraded; and deleting a book's files and importing them again moves
+  the book to the year of the new import.
+  **Create image** draws a 1080 by 1350 picture of the recap in your browser,
+  in your theme and accent colours, and **Download image** saves it as
+  `bindery-<year>.png`. The image is made on your device and nothing is
+  uploaded or published; sharing it is up to you.
+
+"In the library" means what it means on the Books page: an imported book, or a
+dual format book with one of its formats on disk (which also stays on the
+Wanted list until the other format arrives). Excluded books count nowhere.
+With multi user tenancy on, each user sees figures for their own books and
+unowned ones. The figures can lag a change by up to two minutes.
+
+### Hiding pages from the navigation
+
+**Settings, General, Appearance, Navigation** has a **Show in navigation**
+checkbox for Dashboard, Import, Calendar and Discover. Untick one and its link
+leaves the top bar and the mobile menu straight away. The page still opens
+from its address. The choice is saved in this browser only, so a phone and a
+desktop can differ. Library, Activity and Settings cannot be hidden.
+
+---
+
 ## Where settings live
 
 General used to be one long page. It is now four, each with a one line
@@ -1967,7 +2032,7 @@ description under it:
 
 | Tab | What is on it | Who sees it |
 |---|---|---|
-| **General** | Appearance (theme and language) and Security (sign in mode, API key, password, OIDC) | Everyone |
+| **General** | Appearance (theme, accent colour, language and which pages show in the navigation) and Security (sign in mode, API key, password, OIDC) | Everyone |
 | **File Naming** | Import mode, content checks, drop folders, import source folders, the metadata.opf sidecar and the naming templates | Admins |
 | **Storage** | The download and library folders and their health, the database check, Scan Library, Reorganize Library and the pointer to Root Folders | Admins |
 | **Schedules** | Reject releases by title words, preferred language, the search, Hardcover sync, library scan, release discovery and series check intervals | Admins |
@@ -1976,6 +2041,20 @@ File Naming and Storage sit under Library in the sidebar, Schedules under
 System. An old link such as `/settings?tab=general#import.mode` still works:
 the setting key in the link decides the tab, so it opens File Naming and lands
 on that field.
+
+### Appearance
+
+Appearance has three choices, all kept in your browser rather than on the
+server, so each person and each device can pick their own:
+
+- **Theme**: light or dark. The first visit follows your OS preference.
+- **Accent colour**: emerald (the default), blue, violet or fuchsia. It
+  recolours primary buttons, accent links, selected items, selected table rows
+  and focus rings. Status colours do not follow it: success stays green,
+  warnings amber and errors red, so a colour still means the same thing
+  whatever you pick. That is also why there is no amber, orange or red
+  preset. Every preset is checked for WCAG AA contrast in both themes.
+- **Language**: the interface language, or System to follow the browser.
 
 ## How Settings save
 

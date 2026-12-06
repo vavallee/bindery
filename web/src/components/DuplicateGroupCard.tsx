@@ -193,7 +193,7 @@ export default function DuplicateGroupCard({ group, busyBooks, onToggle, onExclu
                   {renderRules(book.rules)}
                 </span>
                 <span className="mt-1 block text-[11px] text-fg-muted" data-testid={`duplicate-evidence-${book.id}`}>
-                  <span className={book.hasFiles ? 'font-medium text-accent-text' : ''}>{fileText(book)}</span>
+                  <span className={book.hasFiles ? 'font-medium text-success' : ''}>{fileText(book)}</span>
                   {evidenceItems(book).map((item, i) => (
                     <span key={i}>
                       <span className="mx-1 text-fg-muted">·</span>
