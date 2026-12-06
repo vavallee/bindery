@@ -631,6 +631,22 @@ Bare-metal: `bindery db-check` / `bindery db-repair --yes` (add the database pat
 
 If your platform can't run a different command, set `BINDERY_DB_FK_CHECK=report` (or `=repair`), start the container once, read the log, and unset it.
 
+## A very old library with no user account upgrades with no owner
+
+If your database is from v0.5.2 or older, or you never created an account, your
+books and authors have no owner after the upgrade. Bindery treats them as shared:
+
+- Every account sees them, including accounts you add later.
+- With `BINDERY_ENFORCE_TENANCY` on, a `user` can see them but only an admin can
+  change them. With it off (the default) nothing changes.
+- First run setup creates your admin account as usual. It does not take ownership
+  of the existing books, which is different from an upgrade where an account
+  already existed.
+
+Releases up to v1.54.1 refuse to start on such a database with
+`025_multiuser.sql pre-flight`. Upgrade to a later release. See
+[multi-user.md](multi-user.md) for what shared means.
+
 ## A grabbed book never imports
 
 The book shows **grabbed** in History and reaches 100% in your download client, but Bindery never imports it. Usually one of the causes below.
