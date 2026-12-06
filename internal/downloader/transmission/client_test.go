@@ -381,7 +381,8 @@ func TestClient_Files_ReturnsRelativeNames(t *testing.T) {
 						{"name":"MyBook/disc01.m4b","length":1024,"bytesCompleted":1024},
 						{"name":"MyBook/disc02.m4b","length":2048,"bytesCompleted":2048},
 						{"name":"MyBook/cover.jpg","length":128,"bytesCompleted":128}
-					]
+					],
+					"fileStats":[{"wanted":true},{"wanted":false}]
 				}]
 			}
 		}`))
@@ -401,6 +402,10 @@ func TestClient_Files_ReturnsRelativeNames(t *testing.T) {
 	}
 	if files[2].Name != "MyBook/cover.jpg" || files[2].Size != 128 {
 		t.Errorf("file 2 mismatch: %+v", files[2])
+	}
+	// A file without a stats entry reads as wanted.
+	if files[0].Skipped || !files[1].Skipped || files[2].Skipped {
+		t.Errorf("skipped flags: %+v", files)
 	}
 }
 
