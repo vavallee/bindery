@@ -574,8 +574,8 @@ Answers one object:
   the library, so it is not a gap), and a series is complete when it lists a
   book and has no gap. With enhanced Hardcover on,
   `missing` is the larger of the gaps and the linked Hardcover book count less
-  every book the series lists. `owned` counts imported books and `total` is
-  `owned + missing`.
+  every book the series lists. `owned` counts the books the series lists that are in the library and
+  `total` is `owned + missing`.
 * `authors`: up to 10 `{id, name, owned, total, imageUrl}`, most owned first.
 * `recent`: up to 12 `{id, title, authorId, authorName, imageUrl, mediaType}`,
   the books in the library ordered by their newest file, so a metadata refresh
