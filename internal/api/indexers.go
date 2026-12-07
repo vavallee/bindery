@@ -701,7 +701,7 @@ func (h *IndexerHandler) SearchBook(w http.ResponseWriter, r *http.Request) {
 	var qualityProfile *models.QualityProfile
 	if author, err := h.authors.GetByID(r.Context(), book.AuthorID); err == nil && author != nil {
 		authorName = author.Name
-		allowedLangs = h.resolveAllowedLanguages(r.Context(), author)
+		allowedLangs = book.WithLockedLanguage(h.resolveAllowedLanguages(r.Context(), author))
 		qualityProfile = db.ResolveAuthorQualityProfile(r.Context(), h.qualityProfiles, author)
 		if h.aliases != nil {
 			if aliases, err := h.aliases.ListByAuthor(r.Context(), author.ID); err == nil {
@@ -861,15 +861,16 @@ func (h *IndexerHandler) SearchBook(w http.ResponseWriter, r *http.Request) {
 	// Build decision specs.
 	var specs []decision.Specification
 
-	// Language filter: author profile takes precedence, fall back to global setting.
+	// Language filter: author profile takes precedence, fall back to global
+	// setting. A locked book language is allowed on top of either (#4383).
 	beforeLang := len(results)
 	filterDesc := ""
 	var langDropped []newznab.SearchResult
 	if len(allowedLangs) > 0 {
 		results, langDropped = indexer.SplitByAllowedLanguages(results, allowedLangs)
 		filterDesc = "allowed=" + strings.Join(allowedLangs, ",")
-	} else if s, _ := h.settings.Get(r.Context(), "search.preferredLanguage"); s != nil {
-		results, langDropped = indexer.SplitByLanguage(results, s.Value)
+	} else if s, _ := h.settings.Get(r.Context(), "search.preferredLanguage"); s != nil && s.Value == "en" {
+		results, langDropped = indexer.SplitByAllowedLanguages(results, book.WithLockedLanguage([]string{"eng"}))
 		filterDesc = "filter=" + s.Value
 	}
 	langReason := "release name tagged with a language outside the profile (" + filterDesc + ")"
