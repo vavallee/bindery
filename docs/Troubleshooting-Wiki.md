@@ -28,7 +28,7 @@ the word that matched. Clear the setting to stop rejecting anything.
 Matching also reads what comes AFTER your title. A release that has the whole
 title and then goes on to name another book is dropped, with a reason in the
 search debug view (`GET /search/last-debug`, and the interactive search panel).
-Two things drop it:
+Three things drop it:
 
 - **A later series number, when the book has a stored series position.**
   `King of Scars 02 - Rule of Wolves` is not `King of Scars` (position 1). A
@@ -65,6 +65,17 @@ Two things drop it:
   series word (`The Dark Tower Series`, Trilogy, Saga, Cycle, Chronicles), and
   one followed by a capital roman numeral (`The Dark Tower III`). A number of
   four digits is a year, not a label.
+- **A longer title.** A release whose title carries on past yours with a
+  connecting word (of, and, or, in, on, at, to, for, from) and then a title
+  word is a different book: `Pride and Prejudice and Zombies` for `Pride and
+  Prejudice`, with the reason `release title runs on past this title into a
+  longer one`. It drops only when every place the release has your title runs
+  on. A language, a format or the author's name after the connecting word is
+  fine, and so are a colon, dash or bracket before it (`Learning and Memory:
+  From Brain to Behavior`), your title's own last words or subtitle (`Worth
+  Dying For`) and an alternate `or` title (`Twelfth Night, or What You Will`).
+  One-word titles get the same check in the title match itself, with the
+  general reason.
 
 Numbers that are not series numbers never drop a release: `01` (the first book),
 `Part 1 of 2` and `Book 2 of the Stormlight Archive` (a number followed by
@@ -124,8 +135,11 @@ Lord of the Rings - The Fellowship of the Ring`), a number joined to the title
 without a separator the filter can read (`Title2`) or written as a word (`Title
 Two`), and a release that extends the wanted title into another book's title
 (`Frank Herbert - Dune Messiah` is still approved for `Dune`; the title checks
-above only stop it when the title is one significant word followed by a
-connective and more words).
+above only stop it when the title is followed by a connective and more words).
+A release that names your book and then another one after a connecting word
+(`Pride and Prejudice and Persuasion`) is dropped too, unless the other book is
+in your library (whole, or after its series name) and the library title rule
+above does not drop it.
 
 ### A release has the main title but not the subtitle
 

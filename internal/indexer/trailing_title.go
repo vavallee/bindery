@@ -275,6 +275,8 @@ type trailingRules struct {
 	// own, the wanted book cannot say which numbers are later volumes, but
 	// these are known to be other books.
 	siblingNums map[int]bool
+	// runOn is the multi-word run-on rule (#4401); see runOnRule.
+	runOn runOnRule
 }
 
 // longerSibling returns the identity words of a library title that is the
@@ -511,7 +513,7 @@ func prefixedSuffix(cleaned string, wanted []string) (tail string, ok bool) {
 // identity word lists of every reading of the wanted title, used to keep a
 // library title that contains the wanted one out of signal B.
 func newTrailingRules(title string, bc bookContext, wanted ...[]string) *trailingRules {
-	tr := &trailingRules{otherFull: map[string]bool{}, siblingNums: map[int]bool{}}
+	tr := &trailingRules{otherFull: map[string]bool{}, siblingNums: map[int]bool{}, runOn: newRunOnRule(title, bc)}
 	tr.posLo, tr.posHi, tr.posKnown = parsePosition(bc.seriesPosition)
 	if _, n, ok := trailingVolume(title); ok && !tr.posKnown && strings.TrimSpace(bc.seriesPosition) == "" {
 		// The title numbers the book itself ("Corruption Wielder: Book 1"),
@@ -711,22 +713,26 @@ func parsePosition(s string) (lo, hi int, ok bool) {
 	return 0, 0, false
 }
 
-// check applies both signals to one release for one reading of the wanted
-// title. n is NormalizeRelease(raw); idents are the identity word lists of the
+// check applies both signals, then the run-on rule (#4401), to one release
+// for one reading of the wanted title. n is NormalizeRelease(raw); idents are the identity word lists of the
 // reading (strict, then the apostrophe elided one). It returns the drop reason,
 // or "" when the release is not read as another book.
 func (tr *trailingRules) check(raw, n string, idents ...[]string) string {
 	if tr.longerSiblingNumbered(raw, idents...) {
 		return reasonAnotherTitle
 	}
-	toks, k, ok := locateTitleEnd(raw, n, idents...)
-	if !ok {
-		return ""
+	if toks, k, ok := locateTitleEnd(raw, n, idents...); ok {
+		if reason := tr.seriesNumberAfter(toks, k); reason != "" {
+			return reason
+		}
+		if reason := tr.otherTitleInLead(toks[k:], numberBeforeTitle(toks, n, idents...)); reason != "" {
+			return reason
+		}
 	}
-	if reason := tr.seriesNumberAfter(toks, k); reason != "" {
-		return reason
+	if tr.runOn.runsOn(raw, n, idents...) {
+		return reasonRunsOn
 	}
-	return tr.otherTitleInLead(toks[k:], numberBeforeTitle(toks, n, idents...))
+	return ""
 }
 
 // locateTitle finds where the wanted title ends in the release: the tokens of
