@@ -38,7 +38,8 @@ import (
 //     the wanted number right after the main title ("Legion 2"). A stored
 //     series position of 2 or more is NOT evidence on its own: the plain
 //     "Author - Main (epub)" release is the commonest form of a subtitled book
-//     after the first.
+//     after the first. The exception is a main title that is the series
+//     name, see seriesNameOnly (#4273).
 //
 // A lone main title release with no position, no library title to compare it
 // with, and no full title in the batch stays approved. With a known position, a
@@ -916,6 +917,9 @@ func (si subtitleInfo) mainTitleOnly(tr *trailingRules, raw, n, identity string,
 			(volume < tr.posLo || volume > tr.posHi) {
 			return reasonLaterNumber
 		}
+	}
+	if len(primary) > 0 && si.seriesNameOnly(tr, raw, n, identity, primary[0]) {
+		return reasonSeriesNameOnly
 	}
 	if mt := releaseMediaType(raw); mt != "" && anyFull(mt) {
 		return reasonMainTitleOnlyFullFound
