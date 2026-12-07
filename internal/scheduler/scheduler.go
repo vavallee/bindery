@@ -1413,7 +1413,7 @@ func (s *Scheduler) searchAndGrabFormat(ctx context.Context, book models.Book, m
 			slog.Warn("failed to load author for search", "author_id", book.AuthorID, "error", err)
 		} else if a != nil {
 			authorName = a.Name
-			allowedLangs = s.resolveAllowedLanguages(ctx, a)
+			allowedLangs = book.WithLockedLanguage(s.resolveAllowedLanguages(ctx, a))
 			qualityProfile = db.ResolveAuthorQualityProfile(ctx, s.qualityProfiles, a)
 			if s.aliases != nil {
 				if aliases, err := s.aliases.ListByAuthor(ctx, a.ID); err == nil {
@@ -1504,11 +1504,12 @@ func (s *Scheduler) searchAndGrabFormat(ctx context.Context, book models.Book, m
 	// Author profile takes precedence over the global preferred-language
 	// setting, mirroring the interactive SearchBook endpoint (Discussion
 	// #1572: auto-grab previously ignored the profile entirely).
-	if len(allowedLangs) > 0 {
-		results = indexer.FilterByAllowedLanguages(results, allowedLangs)
-	} else {
-		results = indexer.FilterByLanguage(results, lang)
+	// A locked book language is allowed on top of either (#4383).
+	filterLangs := allowedLangs
+	if len(filterLangs) == 0 && lang == "en" {
+		filterLangs = book.WithLockedLanguage([]string{"eng"})
 	}
+	results = indexer.FilterByAllowedLanguages(results, filterLangs)
 	if dbg != nil && len(results) < rawResults {
 		dbg.Filters = append(dbg.Filters, indexer.FilterDebug{
 			Stage:  "language",
