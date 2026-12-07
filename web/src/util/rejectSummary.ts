@@ -1,11 +1,10 @@
+import type { TFunction } from 'i18next'
 import type { RejectImportResult } from '../api/client'
-
-type Translate = (key: string, opts?: Record<string, unknown>) => string
 
 // What a finished reject did, said as outcomes: a file left on disk, an import
 // with no release to blocklist, and a file that was already gone each get their
 // own sentence rather than a generic success.
-export function rejectSummary(r: RejectImportResult, t: Translate): string {
+export function rejectSummary(r: RejectImportResult, t: TFunction): string {
   if (r.noOp) {
     const why = r.supersededPaths.length > 0 ? t('rejectImport.doneSuperseded', { count: r.supersededPaths.length }) : t('rejectImport.doneNothingTracked')
     return `${t('rejectImport.doneNoOp')} ${why}`

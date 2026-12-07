@@ -33,7 +33,7 @@ export default function FolderImportRow({ item, row, result, importing, onPick, 
   const accepted = result?.accepted
 
   const badgeCls: Record<ScanItem['match'], string> = {
-    confident: 'bg-success-chip text-accent-text',
+    confident: 'bg-success-chip text-success',
     ambiguous: 'bg-warning-chip text-warning-strong',
     none: 'bg-slate-200 dark:bg-zinc-800 text-fg-muted',
   }
@@ -173,7 +173,7 @@ export default function FolderImportRow({ item, row, result, importing, onPick, 
       </div>
 
       {result && (
-        <p className={`mt-2 text-xs ${accepted ? 'text-accent-text' : 'text-danger'}`}>
+        <p className={`mt-2 text-xs ${accepted ? 'text-success' : 'text-danger'}`}>
           {accepted
             ? t('manualImport.queued', 'Queued — importing in the background; watch the Queue for progress.')
             : t('manualImport.failed', { error: result.error || 'failed', defaultValue: `Failed: ${result.error || 'failed'}` })}

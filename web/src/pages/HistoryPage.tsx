@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import type { TFunction } from 'i18next'
 import { useTranslation } from 'react-i18next'
 import { api, HistoryEvent } from '../api/client'
 import BookAuthorLink from '../components/BookAuthorLink'
@@ -38,9 +39,7 @@ function formatDate(s: string) {
 // Detail line shown under the source title. Most events carry a `message` or a
 // `path`; a language correction carries `from`/`to` ISO codes, which only mean
 // anything shown together.
-type Translate = (key: string, opts?: Record<string, unknown>) => string
-
-function eventDetail(type: string, parsed: ReturnType<typeof parseEventData>, t: Translate): string {
+function eventDetail(type: string, parsed: ReturnType<typeof parseEventData>, t: TFunction): string {
   if (isHeldEvent(type, parsed)) return t('history.heldDetail')
   const usual = baseEventDetail(type, parsed)
   const check = type === 'bookImported' ? contentCheckDetail(parsed.contentCheck, t) : ''
@@ -58,7 +57,7 @@ function nonEmptyString(v: unknown): string {
 // lists the other works its tracks named, with how many tracks each. The data
 // comes from files, so every entry is checked before it is read, and the words
 // around the values come from the translation.
-function contentCheckDetail(raw: unknown, t: Translate): string {
+function contentCheckDetail(raw: unknown, t: TFunction): string {
   if (!raw || typeof raw !== 'object') return ''
   const cc = raw as { kind?: unknown; uncertain?: unknown; mismatches?: unknown; retitled?: unknown; truncated?: unknown }
   if (!Array.isArray(cc.mismatches) || cc.mismatches.length === 0) return quietContentCheckNote(cc, t)
@@ -89,7 +88,7 @@ function contentCheckDetail(raw: unknown, t: Translate): string {
 // The notes a content check leaves when it found nothing wrong: every file named
 // the same other title (a retitled or translated edition passes), or the check
 // ran out of time and was skipped. One quiet line, no headline.
-function quietContentCheckNote(cc: { retitled?: unknown; truncated?: unknown }, t: Translate): string {
+function quietContentCheckNote(cc: { retitled?: unknown; truncated?: unknown }, t: TFunction): string {
   if (cc.retitled && typeof cc.retitled === 'object' && !Array.isArray(cc.retitled)) {
     const rt = cc.retitled as { title?: unknown; files?: unknown }
     const title = nonEmptyString(rt.title)

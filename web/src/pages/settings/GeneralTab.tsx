@@ -6,7 +6,9 @@ import { useConfirmDialog } from '../../components/useConfirmDialog'
 import { api, AuthConfig, AuthStatus, BINDERY_BASE, StorageDirStatus, StorageHealth } from '../../api/client'
 import AuthSettings from '../../settings/AuthSettings'
 import ThemeToggle from '../../components/ThemeToggle'
+import AccentPicker from '../../components/AccentPicker'
 import LanguageSwitcher from '../../components/LanguageSwitcher'
+import NavVisibilitySettings from './NavVisibilitySettings'
 import ClipboardManualFallback from '../../components/ClipboardManualFallback'
 import { useClipboardCopy } from '../../components/useClipboardCopy'
 import { useAuth } from '../../auth/AuthContext'
@@ -313,6 +315,13 @@ export function GeneralSettings({ sections, onNavigate }: GeneralSettingsProps) 
             </div>
             <ThemeToggle />
           </div>
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 dark:border-zinc-800 pt-3 mt-3">
+            <div className="min-w-0">
+              <span id={`${fid}-accent`} className="block text-sm font-medium text-slate-800 dark:text-zinc-200">{t('settings.general.accent')}</span>
+              <p className="text-xs text-fg-muted mt-1">{t('settings.general.accentHint')}</p>
+            </div>
+            <AccentPicker labelledBy={`${fid}-accent`} />
+          </div>
           <div className="flex items-center justify-between gap-3 border-t border-slate-200 dark:border-zinc-800 pt-3 mt-3">
             <div className="min-w-0">
               <label htmlFor={`${fid}-lang`} className="block text-sm font-medium text-slate-800 dark:text-zinc-200">{t('settings.general.language')}</label>
@@ -320,6 +329,7 @@ export function GeneralSettings({ sections, onNavigate }: GeneralSettingsProps) 
             </div>
             <LanguageSwitcher id={`${fid}-lang`} />
           </div>
+          <NavVisibilitySettings />
         </div>
       </section>
 
@@ -751,7 +761,7 @@ export function GeneralSettings({ sections, onNavigate }: GeneralSettingsProps) 
           </div>
           {storage && (
             storage.hardlinkable ? (
-              <p className="text-xs text-accent-text border-t border-slate-200 dark:border-zinc-800 pt-3">
+              <p className="text-xs text-success border-t border-slate-200 dark:border-zinc-800 pt-3">
                 {t('settings.general.storageHardlinkOk')}
               </p>
             ) : (
@@ -794,7 +804,7 @@ export function GeneralSettings({ sections, onNavigate }: GeneralSettingsProps) 
               <p className="font-medium text-slate-700 dark:text-zinc-300 mb-1">{t('settings.general.lastScan')}</p>
               <div className="flex gap-4">
                 <span>{t('settings.general.filesFound')} <span className="font-mono text-slate-800 dark:text-zinc-200">{lastScan.files_found}</span></span>
-                <span>{t('settings.general.reconciled')} <span className="font-mono text-accent-text">{lastScan.reconciled}</span></span>
+                <span>{t('settings.general.reconciled')} <span className="font-mono text-success">{lastScan.reconciled}</span></span>
                 <span>{t('settings.general.unmatched')} <span className="font-mono text-slate-800 dark:text-zinc-200">{lastScan.unmatched}</span></span>
                 {(lastScan.already_tracked ?? 0) > 0 && (
                   <span>{t('settings.general.alreadyTracked')} <span className="font-mono text-slate-800 dark:text-zinc-200">{lastScan.already_tracked}</span></span>
@@ -1393,7 +1403,7 @@ function ChangePasswordForm({ username }: { username: string }) {
       <input type="password" autoComplete="new-password" placeholder={t('settings.general.password.new', 'New password')} value={next} onChange={e => setNext(e.target.value)} className={inputCls} />
       <input type="password" autoComplete="new-password" placeholder={t('settings.general.password.confirm', 'Confirm new password')} value={confirmPw} onChange={e => setConfirmPw(e.target.value)} className={inputCls} />
       {error && <div className="text-xs text-danger">{error}</div>}
-      {success && <div className="text-xs text-accent-text">{t('settings.general.password.updated', 'Password updated')}</div>}
+      {success && <div className="text-xs text-success">{t('settings.general.password.updated', 'Password updated')}</div>}
       <button type="submit" disabled={submitting || !current || !next} className={`px-3 py-2 ${primaryFill} rounded text-xs font-medium disabled:opacity-50`}>
         {submitting ? t('settings.general.password.updating', 'Updating…') : t('settings.general.password.change', 'Change password')}
       </button>

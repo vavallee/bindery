@@ -43,7 +43,7 @@ const SHARED_WORDS = new Set(
 )
 const SHARED_BY_LOCALE: Record<string, Set<string>> = {
   nb: new Set('import status format filter serie serier logo type test proxy port host admin server system'.split(' ')),
-  sv: new Set('import status format filter serie serier logo version proxy port host admin server'.split(' ')),
+  sv: new Set('import status format filter serie serier logo version proxy port host admin server fuchsia'.split(' ')),
 }
 
 function onlySharedWords(locale: string, text: string): boolean {

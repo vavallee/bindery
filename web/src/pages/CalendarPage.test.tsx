@@ -95,4 +95,21 @@ describe('CalendarPage day cells on a phone', () => {
     await screen.findByRole('button', { name: 'Mar 5: 1 release' })
     expect(screen.queryByRole('button', { name: /^Mar 6/ })).not.toBeInTheDocument()
   })
+
+  // Today and the tapped day are a marker and a selection, not a status, so
+  // they follow the accent preset (Settings, Appearance). They used to be the
+  // success green whatever the accent.
+  it('marks today and the tapped day in the accent colour, not the success green', async () => {
+    render(<CalendarPage />)
+    const day = await screen.findByRole('button', { name: 'Mar 5: 1 release' })
+    const todays = screen.getAllByText('15').filter(el => el.className.includes('rounded-full'))
+    expect(todays.length).toBeGreaterThan(0)
+    for (const el of todays) {
+      expect(el.className).toContain('bg-accent-fill')
+      expect(el.className).not.toContain('success')
+    }
+    fireEvent.click(day)
+    expect(day.className).toContain('bg-row-selected')
+    expect(day.className).not.toContain('success')
+  })
 })

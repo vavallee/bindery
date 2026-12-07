@@ -149,6 +149,7 @@ Being upfront saves everyone time. These are tracked, and the [roadmap](docs/ROA
 - Monitored series can find and add their own new books. It ships off; turn on Series checking in **Settings, Schedules**.
 - Hardcover list sync on an interval, Goodreads CSV import, and a Discover page with recommendations from your library: next in series, new from monitored authors, genre similarity and your Hardcover wishlist.
 - A release calendar of upcoming books.
+- A collection dashboard: what you hold, what is wanted, formats on disk, books added per month, the series closest to complete and your top authors, each figure linked to its list.
 
 </details>
 
@@ -195,7 +196,7 @@ Being upfront saves everyone time. These are tracked, and the [roadmap](docs/ROA
 <details>
 <summary><strong>Interface</strong></summary>
 
-- React 19 and TypeScript, light and dark themes, a mobile friendly layout, and installable as an app on phones and desktops.
+- React 19 and TypeScript, light and dark themes with a choice of accent colour, a mobile friendly layout, and installable as an app on phones and desktops.
 - Library search in the header with an Add to library dialog that takes a title, author, ISBN or ASIN.
 - Sorting, filtering and pagination on every list, with preferences remembered.
 - Translations: English complete, Norwegian (Bokmål) nearly complete, Swedish about two thirds, and Korean, French, German, Dutch, Spanish, Indonesian and Filipino in progress. [Translators welcome](CONTRIBUTING.md).
