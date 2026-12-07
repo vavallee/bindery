@@ -2216,7 +2216,7 @@
         "grab": "a release was sent to your download client",
         "import": "a finished download was added to your library",
         "failure": "a grab or a download failed, so nothing was added",
-        "upgrade": "reserved for a better file replacing one you already have. Nothing sends it yet.",
+        "upgrade": "a better ebook format was imported for a book you already had, with upgrades on in its quality profile. Sent instead of the import event.",
         "health": "an indexer or a download client started failing its checks",
         "bookAnnounced": "a refresh or the scheduled check found new books for an author you already follow",
         "requestCreated": "one of your users asked for a book or an author to be added"
