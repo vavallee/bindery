@@ -41,14 +41,15 @@ func (si subtitleInfo) seriesNameOnly(tr *trailingRules, raw, n, identity string
 	if len(primary) == 0 || !slices.Equal(bareSeriesName(primary), bareSeriesName(si.seriesIdent)) {
 		return false
 	}
-	words := strings.Fields(identity)
+	// Subtitle words keep their umlauts and the release words are folded, so
+	// they are compared as phrases and not for equality.
 	for _, w := range si.ident {
-		if slices.Contains(words, w) {
+		if ContainsPhrase(identity, []string{w}) {
 			return false
 		}
 	}
 	for _, w := range strings.Fields(n) {
-		if namesNumber(w, tr.posLo) {
+		if namesNumber(w, tr.posLo) || slices.Contains(si.joined, w) {
 			return false
 		}
 	}
@@ -78,6 +79,21 @@ func joinedNumbers(raw string) bool {
 		}
 	}
 	return false
+}
+
+// runTogether is the subtitle written as one word ("HeroOfAges"), with and
+// without a leading article, in the release alphabet.
+func runTogether(subtitle string) []string {
+	words := strings.Fields(NormalizeRelease(subtitle))
+	if len(words) < 2 {
+		return nil
+	}
+	out := []string{strings.Join(words, "")}
+	switch words[0] {
+	case "the", "a", "an", "der", "die", "das":
+		out = append(out, strings.Join(words[1:], ""))
+	}
+	return out
 }
 
 // bareSeriesName drops the words a series title adds to the name itself.

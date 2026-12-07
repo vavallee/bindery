@@ -39,6 +39,14 @@ func TestFilterRelevant_SeriesNameOnlyForLaterBook(t *testing.T) {
 		{"size", title, "Mistborn", "3", "Mistborn 1.5 GB (mp3)", true},
 		{"complete series", title, "Mistborn", "3", "Mistborn Complete Series (epub)", true},
 
+		// The subtitle written another way.
+		{"umlaut word", "Starfall: Die Rückkehr der Königin", "Starfall", "2", "Starfall - Königin (epub)", true},
+		{"other umlaut word", "Starfall: Die Rückkehr der Königin", "Starfall", "2", "Starfall - Rückkehr (epub)", true},
+		{"transliterated umlaut", "Starfall: Die Rückkehr der Königin", "Starfall", "2", "Starfall - Koenigin (epub)", true},
+		{"umlaut book, bare series", "Starfall: Die Rückkehr der Königin", "Starfall", "2", "Starfall (epub)", false},
+		{"run together without article", title, "Mistborn", "3", "Mistborn.HeroOfAges.EPUB", true},
+		{"run together with article", "Mistborn: The Well of Ascension", "Mistborn", "2", "Mistborn - TheWellofAscension", true},
+
 		// Not enough evidence, left as before.
 		{"first book", "Mistborn: The Final Empire", "Mistborn", "1", "Mistborn (2006) (epub)", true},
 		{"no position", "Mistborn: Collected Tales", "Mistborn", "", "Mistborn (2012) MP3", true},

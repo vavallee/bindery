@@ -72,6 +72,8 @@ type subtitleInfo struct {
 	authorSets [][]string
 	// seriesIdent are the identity words of the book's primary series title.
 	seriesIdent []string
+	// joined is the subtitle run together as one word (see runTogether).
+	joined []string
 	// mainTail are the words that end the main title but are too short to be
 	// identity words ("li" in "A Thousand Li"). The phrase match ends before
 	// them, so the number readers skip them (see locateMain).
@@ -117,6 +119,7 @@ func newSubtitleInfo(title string) subtitleInfo {
 	si := subtitleInfo{has: true, ident: titleIdentityKeywords(sub), known: map[string]bool{},
 		wantsSet: isSetTitle(oneBookNumberRe.ReplaceAllStringFunc(title, dropOneBookNumber)), pack: PackContext{Title: title}}
 	si.addKnown(sub)
+	si.joined = runTogether(sub)
 	mainToks := strings.Fields(NormalizeRelease(title[:i]))
 	j := len(mainToks)
 	for j > 0 && !isAllDigits(mainToks[j-1]) && len(newznab.SigWords(mainToks[j-1])) == 0 {
