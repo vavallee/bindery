@@ -194,6 +194,18 @@ and three more:
   `Discworld 1-24 MP3`); it counts only beside another library book, as
   above. Part, disc and episode ranges (`Part 1-2`) and dates are not read as
   ranges.
+- When the main title is the book's series name (`Mistborn: The Hero of Ages`
+  in `Mistborn`; a leading `The` and a closing `Series` or `Saga` are ignored)
+  and the stored position is a single number of 2 or more, a release has to
+  carry that number or a word of the subtitle. Otherwise it is dropped with
+  `release carries only the series name, and neither this book's number nor its
+  subtitle`, so `Mistborn (2012)` and `(Mistborn 1)` no longer pass for book 3.
+  The number may sit anywhere and be written any common way (`Teil 3`, `Saga
+  03`, `bk3`, `III`, `Third`). The subtitle also counts written as one word
+  (`HeroOfAges`). Ranges, decimals and releases that read as a set
+  are left to the rules above. Book 1, and a book with no stored position (often
+  a collection or a side story), are still matched by the bare series name,
+  because nothing in the release says which book it is.
 - A main title only release is dropped with `release carries only the main
   title, but this book is a later entry or the main title is another of the
   author's books` in two cases, both positive evidence: the main title is itself
