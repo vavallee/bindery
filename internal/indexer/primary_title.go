@@ -38,7 +38,8 @@ import (
 //     the wanted number right after the main title ("Legion 2"). A stored
 //     series position of 2 or more is NOT evidence on its own: the plain
 //     "Author - Main (epub)" release is the commonest form of a subtitled book
-//     after the first.
+//     after the first. The exception is a main title that is the series
+//     name, see seriesNameOnly (#4273).
 //
 // A lone main title release with no position, no library title to compare it
 // with, and no full title in the batch stays approved. With a known position, a
@@ -71,6 +72,8 @@ type subtitleInfo struct {
 	authorSets [][]string
 	// seriesIdent are the identity words of the book's primary series title.
 	seriesIdent []string
+	// joined is the subtitle run together as one word (see runTogether).
+	joined []string
 	// mainTail are the words that end the main title but are too short to be
 	// identity words ("li" in "A Thousand Li"). The phrase match ends before
 	// them, so the number readers skip them (see locateMain).
@@ -116,6 +119,7 @@ func newSubtitleInfo(title string) subtitleInfo {
 	si := subtitleInfo{has: true, ident: titleIdentityKeywords(sub), known: map[string]bool{},
 		wantsSet: isSetTitle(oneBookNumberRe.ReplaceAllStringFunc(title, dropOneBookNumber)), pack: PackContext{Title: title}}
 	si.addKnown(sub)
+	si.joined = runTogether(sub)
 	mainToks := strings.Fields(NormalizeRelease(title[:i]))
 	j := len(mainToks)
 	for j > 0 && !isAllDigits(mainToks[j-1]) && len(newznab.SigWords(mainToks[j-1])) == 0 {
@@ -916,6 +920,9 @@ func (si subtitleInfo) mainTitleOnly(tr *trailingRules, raw, n, identity string,
 			(volume < tr.posLo || volume > tr.posHi) {
 			return reasonLaterNumber
 		}
+	}
+	if len(primary) > 0 && si.seriesNameOnly(tr, raw, n, identity, primary[0]) {
+		return reasonSeriesNameOnly
 	}
 	if mt := releaseMediaType(raw); mt != "" && anyFull(mt) {
 		return reasonMainTitleOnlyFullFound
