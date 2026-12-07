@@ -706,6 +706,18 @@ a CWA ingest folder, Grimmory's BookDrop, an Audiobookshelf library scan,
 webhooks. The three ways of reaching Calibre or CWA are easy to mix up; the
 [Calibre integration guide](Calibre-Integration-Wiki.md) tells them apart.
 
+**A locked book language is allowed for that book.** When you change a book's
+language in the edit dialog the value is locked, and every search for that book
+(interactive, automatic, bulk and series fill) allows it on top of the languages
+on the author's metadata profile, or on top of English when the profile allows
+any language and the preferred search language is English. The import check
+below does the same. The lock only adds: releases in the profile's languages are
+still accepted, and a release tagged with one of them ranks level with one tagged
+with the locked language, so automatic search can still take it. To be sure of
+the translated edition, pick it in the book's interactive search. A language
+filled in by a metadata provider, never edited by you, changes nothing, and a
+profile that allows any language stays that way.
+
 **The release name's language is read at search time.** Bindery looks for a
 language name or a local word like "Hörbuch" as a whole word in the release
 name, and also at the edge of a name joined to another word by capital
@@ -787,7 +799,7 @@ To keep a rejected file anyway, use **Match to book** on the Queue row, or
 import it through **Import → From a folder**. A manual import is your own
 choice and is never refused for its language. If you locked a book's language
 by editing it, a file in that language is accepted for that book even when the
-profile does not allow it. Only downloads are checked: a library scan,
+profile does not allow it, as it is at search time. Only downloads are checked: a library scan,
 adopting files already in your library, and books imported before this check
 existed are left alone. With the import mode set to **External**, Bindery
 hands the download to your other tool without opening its files, so nothing
