@@ -436,7 +436,7 @@ func (s *Searcher) SearchQuery(ctx context.Context, indexers []models.Indexer, q
 			client := s.makeClient(idx.URL, idx.APIKey)
 			qctx := newznab.WithQueryBudget(ctx, s.quotaBudget(idx))
 			start := time.Now()
-			hits, err := client.Search(qctx, query, idx.Categories)
+			hits, err := client.Search(qctx, query, searchQueryCategories(idx.Categories, idx.IncludeParentCategories))
 			observeSearch(idx, start, err)
 			if err != nil {
 				if budgetExhausted(err) {
