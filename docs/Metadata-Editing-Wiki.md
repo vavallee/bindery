@@ -13,7 +13,7 @@ through the API, to change:
 | Title | Also used for sorting and file naming on the next rename |
 | Description | |
 | Genres | Comma-separated; the first genre drives the `{Genre}` naming token |
-| Language | Language code, e.g. `en`, `it` — drives the `{Lang}` naming token |
+| Language | Language code, e.g. `en`, `it` — drives the `{Lang}` naming token, and a changed value is also allowed when searching for and importing this book, on top of the author's profile languages |
 | Release date | `YYYY-MM-DD` (the API also takes the RFC 3339 timestamp it returns), or clear it entirely |
 | Series | The author's series, with a position; admin only. See [Fixing one book's series](Hardcover-Series-Wiki.md#fixing-one-books-series) |
 | Narrator | API only; not in the edit dialog; at most 1000 bytes |

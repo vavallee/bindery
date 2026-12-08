@@ -2040,7 +2040,8 @@
       "healthAuthFail": "This indexer rejected the last search and will keep rejecting until someone fixes it: {{error}}",
       "healthFail": "Last search failed: {{error}}",
       "cooldown": "Rate limited. Searches resume at {{until}}: {{error}}",
-      "requestFailed": "Request failed"
+      "requestFailed": "Request failed",
+      "saveFailed": "Save failed"
     },
     "prowlarr": {
       "heading": "Prowlarr",
@@ -2216,7 +2217,7 @@
         "grab": "a release was sent to your download client",
         "import": "a finished download was added to your library",
         "failure": "a grab or a download failed, so nothing was added",
-        "upgrade": "reserved for a better file replacing one you already have. Nothing sends it yet.",
+        "upgrade": "a download brought a better format, at or above the cutoff, for an ebook only book whose file was below it, with upgrades on in its quality profile. Sent instead of the import event. Manual imports never send it.",
         "health": "an indexer or a download client started failing its checks",
         "bookAnnounced": "a refresh or the scheduled check found new books for an author you already follow",
         "requestCreated": "one of your users asked for a book or an author to be added"
