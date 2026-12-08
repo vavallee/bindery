@@ -11,6 +11,14 @@ import (
 // wanted multi-word title into a longer one (#4401).
 const reasonRunsOn = "release title runs on past this title into a longer one"
 
+// connectiveFurniture are words that may follow a connective in a correct release
+// name and name a device, a store, the file layout or a German edition note:
+// "Title for Kindle", "Title from Audible", "Titel in ungekürzter Lesung".
+var connectiveFurniture = []string{
+	"kindle", "kobo", "nook", "ipad", "audible", "chapterized", "large", "bonus",
+	"deutscher", "ungekuerzter", "gekuerzter",
+}
+
 // runOnRule is the multi-word counterpart of keywordExtendsIntoLongerTitle
 // (#1731). That rule is applied in titleMatchesResult to one-word titles only,
 // so a multi-word title was accepted wherever its phrase appeared: "Pride and
@@ -57,6 +65,11 @@ func newRunOnRule(title string, bc bookContext) runOnRule {
 	r := runOnRule{wanted: strings.Fields(NormalizeRelease(title)), otherTitles: bc.otherTitles}
 	for _, a := range bc.authorNames {
 		r.authorToks = append(r.authorToks, authorTokens(a)...)
+	}
+	r.authorToks = append(r.authorToks, connectiveFurniture...)
+	// "Leviathan Wakes of The Expanse" goes on into the book's own series.
+	if ident := titleIdentityKeywords(bc.seriesTitle); len(ident) > 0 {
+		r.siblings = append(r.siblings, ident)
 	}
 	for _, raw := range bc.otherTitles {
 		cleaned := newznab.StripFormatQualifiers(newznab.NormalizeQueryTitle(raw))
@@ -122,6 +135,7 @@ func (r runOnRule) extends(raw, n string, ident []string) (hit, runs bool) {
 		// does not run on. When it cannot be read, the occurrence runs on, as
 		// in keywordExtendsIntoLongerTitle.
 		if rawOK && (strings.ContainsAny(rawToks[i+1].sep, subtitleBreakRunes) ||
+			periodSpaceRe.MatchString(rawToks[i+1].sep) ||
 			(opensAlternateTitle(rawToks, i+1) && !r.namesOtherTitle(toks, i, ident))) {
 			return true, false
 		}

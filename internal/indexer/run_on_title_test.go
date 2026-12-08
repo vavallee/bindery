@@ -164,6 +164,49 @@ func TestFilterRelevantMultiWordRunOnTitle(t *testing.T) {
 			release: "William Shakespeare - Twelfth Night, or Malvolio's Revenge (epub)",
 			bc:      bookContext{otherTitles: []string{"Twelfth Night or Malvolio's Revenge"}},
 		},
+		{
+			name:  "for a device",
+			title: pp, author: austen,
+			release: "Pride and Prejudice for Kindle - Jane Austen (mobi)",
+			want:    true,
+		},
+		{
+			name:  "from a store",
+			title: pp, author: austen,
+			release: "Jane Austen Pride and Prejudice from Audible 64kbps",
+			want:    true,
+		},
+		{
+			name:  "in large print",
+			title: pp, author: austen,
+			release: "Jane Austen - Pride and Prejudice in Large Print epub",
+			want:    true,
+		},
+		{
+			name:  "and bonus material",
+			title: pp, author: austen,
+			release: "Jane Austen - Pride and Prejudice and Bonus Material epub",
+			want:    true,
+		},
+		{
+			name:  "German edition note",
+			title: "Das Parfum", author: "Patrick Süskind",
+			release: "Patrick Süskind - Das Parfum in ungekürzter Lesung",
+			want:    true,
+		},
+		{
+			name:  "full stop before the connective",
+			title: pp, author: austen,
+			release: "Jane Austen, Pride and Prejudice. In the Penguin Classics series",
+			want:    true,
+		},
+		{
+			name:  "of the book's own series",
+			title: "Leviathan Wakes", author: "James S. A. Corey",
+			release: "James S A Corey - Leviathan Wakes of The Expanse",
+			bc:      bookContext{seriesTitle: "The Expanse", seriesPosition: "1"},
+			want:    true,
+		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
