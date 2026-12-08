@@ -247,9 +247,7 @@
   "mediaType": "ebook",
   "release": "Brothers and Sisters of Disabled Children - P. Burke (2004) REPOST",
   "expect": "drop",
-  "note": "other author, title starts with the wanted title",
-  "knownGap": true,
-  "gapReason": "Junk that passes. A different author's book whose title starts with the wanted title; the author trails the title and nothing compares it with the wanted author."
+  "note": "other author, title starts with the wanted title"
  },
  {
   "source": "3455",
