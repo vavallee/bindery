@@ -2040,7 +2040,8 @@
       "healthAuthFail": "This indexer rejected the last search and will keep rejecting until someone fixes it: {{error}}",
       "healthFail": "Last search failed: {{error}}",
       "cooldown": "Rate limited. Searches resume at {{until}}: {{error}}",
-      "requestFailed": "Request failed"
+      "requestFailed": "Request failed",
+      "saveFailed": "Save failed"
     },
     "prowlarr": {
       "heading": "Prowlarr",

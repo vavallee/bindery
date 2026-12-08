@@ -1,5 +1,6 @@
 import { useEffect, useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import Alert from '../../components/Alert'
 import { useConfirmDialog } from '../../components/useConfirmDialog'
 import { api, DownloadClient, Indexer, IndexerTestResult, ProwlarrInstance } from '../../api/client'
 // client.ts re-exports types only, so the helper comes from its own module.
@@ -692,14 +693,24 @@ function EditIndexerForm({ indexer, clients, onClose, onSaved }: { indexer: Inde
   const [downloadClientId, setDownloadClientId] = useState<number | null>(indexer.downloadClientId ?? null)
   const [testing, setTesting] = useState(false)
   const [testResult, setTestResult] = useState<IndexerTestResult | null>(null)
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState<string | null>(null)
   const labelCls = 'block text-xs text-fg-muted mb-1'
 
   const submit = async () => {
-    const payload: Partial<Indexer> = { ...indexer, name, type, url, categories: parseCats(categories), includeParentCategories, priority: parsePriority(priority), seedRatio, seedTimeMinutes, inactiveSeedTimeMinutes, freeleechOnly, dailyQueryLimit, downloadClientId }
-    delete payload.apiKey
-    if (apiKey) payload.apiKey = apiKey
-    const updated = await api.updateIndexer(indexer.id, payload)
-    onSaved(updated)
+    setSaving(true)
+    setError(null)
+    try {
+      const payload: Partial<Indexer> = { ...indexer, name, type, url, categories: parseCats(categories), includeParentCategories, priority: parsePriority(priority), seedRatio, seedTimeMinutes, inactiveSeedTimeMinutes, freeleechOnly, dailyQueryLimit, downloadClientId }
+      delete payload.apiKey
+      if (apiKey) payload.apiKey = apiKey
+      const updated = await api.updateIndexer(indexer.id, payload)
+      onSaved(updated)
+    } catch (err: unknown) {
+      setError(errorText(err, t('settings.indexers.saveFailed')))
+    } finally {
+      setSaving(false)
+    }
   }
 
   const handleTest = async () => {
@@ -764,10 +775,11 @@ function EditIndexerForm({ indexer, clients, onClose, onSaved }: { indexer: Inde
       <DailyQueryLimitField value={dailyQueryLimit} onChange={setDailyQueryLimit} />
       <DownloadClientField value={downloadClientId} onChange={setDownloadClientId} indexerType={type} clients={clients} />
       {testResult && <IndexerTestResultBanner r={testResult} />}
+      {error && <Alert tier="error" className="break-words">{error}</Alert>}
       <div className="flex gap-2 justify-end">
         <button onClick={onClose} className="px-3 py-1.5 text-sm text-fg-muted">{t('common.cancel')}</button>
         <button onClick={handleTest} disabled={testing || !url} className="px-3 py-1.5 text-sm text-fg-muted hover:text-slate-900 dark:hover:text-white disabled:opacity-50">{testing ? t('common.testing') : t('common.test')}</button>
-        <button onClick={submit} className={`px-3 py-1.5 ${primaryFill} rounded text-sm font-medium`}>{t('common.save')}</button>
+        <button onClick={submit} disabled={saving} className={`px-3 py-1.5 ${primaryFill} rounded text-sm font-medium disabled:opacity-50`}>{saving ? t('common.saving') : t('common.save')}</button>
       </div>
     </div>
   )
@@ -791,11 +803,21 @@ function AddIndexerForm({ clients, onClose, onAdded }: { clients: DownloadClient
   const [downloadClientId, setDownloadClientId] = useState<number | null>(null)
   const [testing, setTesting] = useState(false)
   const [testResult, setTestResult] = useState<IndexerTestResult | null>(null)
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState<string | null>(null)
   const labelCls = 'block text-xs text-fg-muted mb-1'
 
   const submit = async () => {
-    const idx = await api.addIndexer({ name, url, apiKey, type, categories: parseCats(categories), includeParentCategories, priority: parsePriority(priority), enabled: true, seedRatio, seedTimeMinutes, inactiveSeedTimeMinutes, freeleechOnly, dailyQueryLimit, downloadClientId })
-    onAdded(idx)
+    setSaving(true)
+    setError(null)
+    try {
+      const idx = await api.addIndexer({ name, url, apiKey, type, categories: parseCats(categories), includeParentCategories, priority: parsePriority(priority), enabled: true, seedRatio, seedTimeMinutes, inactiveSeedTimeMinutes, freeleechOnly, dailyQueryLimit, downloadClientId })
+      onAdded(idx)
+    } catch (err: unknown) {
+      setError(errorText(err, t('settings.indexers.saveFailed')))
+    } finally {
+      setSaving(false)
+    }
   }
 
   const handleTest = async () => {
@@ -852,10 +874,11 @@ function AddIndexerForm({ clients, onClose, onAdded }: { clients: DownloadClient
       <DailyQueryLimitField value={dailyQueryLimit} onChange={setDailyQueryLimit} />
       <DownloadClientField value={downloadClientId} onChange={setDownloadClientId} indexerType={type} clients={clients} />
       {testResult && <IndexerTestResultBanner r={testResult} />}
+      {error && <Alert tier="error" className="break-words">{error}</Alert>}
       <div className="flex gap-2 justify-end">
         <button onClick={onClose} className="px-3 py-1.5 text-sm text-fg-muted">{t('common.cancel')}</button>
         <button onClick={handleTest} disabled={testing || !url} className="px-3 py-1.5 text-sm text-fg-muted hover:text-slate-900 dark:hover:text-white disabled:opacity-50">{testing ? t('common.testing') : t('common.test')}</button>
-        <button onClick={submit} className={`px-3 py-1.5 ${primaryFill} rounded text-sm font-medium`}>{t('common.save')}</button>
+        <button onClick={submit} disabled={saving} className={`px-3 py-1.5 ${primaryFill} rounded text-sm font-medium disabled:opacity-50`}>{saving ? t('common.saving') : t('common.save')}</button>
       </div>
     </div>
   )
