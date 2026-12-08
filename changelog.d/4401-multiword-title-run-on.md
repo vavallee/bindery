@@ -1,2 +1,0 @@
-### Fixed
-- **A release that carries a title on into a longer one is no longer grabbed** (#4401). Searching for "Pride and Prejudice" no longer grabs "Pride and Prejudice and Zombies". A release is dropped when every place it has your title is followed by a connecting word (of, and, or, in, on, at, to, for, from) and more title words. It still shows in the filtered list of the search panel, where you can grab it by hand. Thanks @nickcorona for the report and the fix.
