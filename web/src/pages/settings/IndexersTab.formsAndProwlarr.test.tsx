@@ -549,6 +549,21 @@ describe('IndexersTab save errors', () => {
       expect(save()).toBeEnabled()
     })
 
+    it('drops the old save error when Test is run', async () => {
+      mock().mockRejectedValue(new Error(refused))
+      m.testIndexer.mockResolvedValue(okResult)
+      m.testIndexerConfig.mockResolvedValue(okResult)
+      open()
+      fireEvent.change(url(), { target: { value: badUrl } })
+      fireEvent.click(save())
+      await screen.findByRole('alert')
+
+      // The edit row has its own Test button above the form's, so take the last.
+      fireEvent.click(screen.getAllByRole('button', { name: 'common.test' }).at(-1)!)
+      expect(await screen.findByText(/settings\.indexers\.testOk/)).toBeInTheDocument()
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    })
+
     it('clears the error and closes once a retry succeeds', async () => {
       mock().mockRejectedValueOnce(new Error(refused)).mockResolvedValue(makeIndexer({ id: 2, name: 'Saved' }))
       open()

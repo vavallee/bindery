@@ -716,6 +716,7 @@ function EditIndexerForm({ indexer, clients, onClose, onSaved }: { indexer: Inde
   const handleTest = async () => {
     setTesting(true)
     setTestResult(null)
+    setError(null)
     try {
       // A blank field means "keep the stored key", which the inline
       // test-by-config endpoint has no access to. Testing by id makes the
@@ -823,6 +824,7 @@ function AddIndexerForm({ clients, onClose, onAdded }: { clients: DownloadClient
   const handleTest = async () => {
     setTesting(true)
     setTestResult(null)
+    setError(null)
     try {
       const r = await api.testIndexerConfig({ name, type, url, apiKey, categories: parseCats(categories) })
       setTestResult(r)
