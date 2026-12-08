@@ -126,7 +126,7 @@ Narrator and edition type from metadata sources, in order of trust:
 
 ## Ranking
 
-Phase 1 adds terms to `scoreResult` in `internal/indexer/searcher.go`, gated by
+Phase 1 adds terms to `scoreResult` in `internal/indexer/rank.go`, gated by
 the profile fields above:
 
 - `edition_preference = prefer_unabridged`: a release whose parsed type is

@@ -240,7 +240,7 @@ func WordBoundaryRegex(kw string) *regexp.Regexp {
 // phraseRegex returns the cached contiguous-phrase regex for the given words:
 // each word at a boundary, separated only by non-word characters, with German
 // umlauts matched flexibly (a kept ä/ö/ü matches ae/a, oe/o, ue/u).
-// Callers needing the match position (see matchAnchored in searcher.go) share
+// Callers needing the match position (see matchAnchored in title_match.go) share
 // this instead of rebuilding the pattern.
 func phraseRegex(phrase []string) *regexp.Regexp {
 	parts := make([]string, len(phrase))
