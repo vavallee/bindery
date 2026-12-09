@@ -76,8 +76,8 @@ Before reporting work complete, run the relevant subset — see the **`testing`*
 Test patterns (`db.OpenMemory`, `httptest`, `vitest` + `@testing-library/react`) and the rule that tests are required for new handlers / domain logic / components-with-logic are documented in the **`testing`** skill.
 
 ## Things to be careful with
-- **Release cadence and follow up fixes.** See [CONTRIBUTING.md](CONTRIBUTING.md#release-cadence): weekly batches, 48 hours on the dev preview before a tag, and a second fix for an issue must say why the first missed it.
 
+- **Release cadence and follow up fixes.** See [CONTRIBUTING.md](CONTRIBUTING.md#release-cadence): weekly batches, 48 hours on the dev preview before a tag, and a second fix for an issue must say why the first missed it.
 - **Migrations** are forward-only. Add a new file in `internal/db/migrations/` — never edit a migration that has shipped.
 - **Schema drift in tests** — tests run real migrations against `db.OpenMemory`. If a migration fails, every test in the package fails; check there first.
 - **`internal/webui/dist/`** is generated; `make build` copies `web/dist/*` into it before `go build`. Don't commit changes to it; `web/` is the source of truth.
