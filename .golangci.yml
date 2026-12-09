@@ -15,7 +15,21 @@ linters:
     - sqlclosecheck
     - revive
     - rowserrcheck
+    - depguard
   settings:
+    depguard:
+      rules:
+        # internal/api is the top layer: only cmd/bindery wires it up. Anything
+        # another package needs from it belongs in a package below (#4304).
+        api-is-top-layer:
+          list-mode: lax
+          files:
+            - $all
+            - "!$test"
+            - "!**/cmd/bindery/*.go"
+          deny:
+            - pkg: github.com/vavallee/bindery/internal/api$
+              desc: only cmd/bindery imports internal/api
     staticcheck:
       checks: ["all"]
     revive:
