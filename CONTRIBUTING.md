@@ -284,6 +284,18 @@ fragment per PR; format and examples are in
 5. Run the full local check suite above — every item must pass.
 6. Open a PR. Tie it to the tracking issue with `Closes #NN` in the body when applicable.
 
+## Release cadence
+
+Fixes are batched into a weekly release. Security and data loss fixes can ship at once.
+
+The build being released runs on the development preview for 48 hours before the tag. The maintainer can shorten that for an urgent fix, and says so in the release notes. Nothing in CI enforces the cadence.
+
+## Follow up fixes
+
+If a pull request is the second fix for the same issue, say why the first one missed it and add the test that would have caught it.
+
+A feature that has not been tried on a real library goes behind a setting that is off by default, or waits.
+
 ## Claiming an issue
 
 Comment on the issue to say you are working on it. A maintainer will assign it to you; people without triage rights cannot self-assign, so the comment is the request. Search open issues and open PRs for the same thing first, so two people do not build it twice.
