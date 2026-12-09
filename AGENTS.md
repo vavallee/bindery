@@ -76,6 +76,7 @@ Before reporting work complete, run the relevant subset — see the **`testing`*
 Test patterns (`db.OpenMemory`, `httptest`, `vitest` + `@testing-library/react`) and the rule that tests are required for new handlers / domain logic / components-with-logic are documented in the **`testing`** skill.
 
 ## Things to be careful with
+- **Release cadence and follow up fixes.** See [CONTRIBUTING.md](CONTRIBUTING.md#release-cadence): weekly batches, 48 hours on the dev preview before a tag, and a second fix for an issue must say why the first missed it.
 
 - **Migrations** are forward-only. Add a new file in `internal/db/migrations/` — never edit a migration that has shipped.
 - **Schema drift in tests** — tests run real migrations against `db.OpenMemory`. If a migration fails, every test in the package fails; check there first.
@@ -98,7 +99,6 @@ Test patterns (`db.OpenMemory`, `httptest`, `vitest` + `@testing-library/react`)
 
 ## Out of scope for agents
 
-- **Release cadence and follow up fixes.** See [CONTRIBUTING.md](CONTRIBUTING.md#release-cadence): weekly batches, 48 hours on the dev preview before a tag, and a second fix for an issue must say why the first missed it.
 - **Releases.** Do not push `v*` tags outside the **`tag-release`** skill, and run that only when the maintainer asks for a release. A `v*` tag deploys automatically: it triggers GoReleaser + provenance signing, a public GitHub Release and Discord post, and `deploy-prod`. There is no manual promotion step after the tag.
 - **`[skip ci]` commits.** Reserved for the deploy bot; human and agent commits must go through CI.
 - **Security advisories.** If you find a vulnerability, surface it to the user — do not file a public issue. The disclosure flow is in [SECURITY.md](SECURITY.md).

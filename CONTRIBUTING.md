@@ -288,11 +288,11 @@ fragment per PR; format and examples are in
 
 Fixes are batched into a weekly release. Security and data loss fixes can ship at once.
 
-The build being released runs on the development preview for 48 hours before the tag. The maintainer can shorten that for an urgent fix, and says so in the release notes. Nothing in CI enforces the cadence.
+The code being released runs on the development preview (the `development` branch) for 48 hours before the tag. The maintainer can shorten that for an urgent fix, and says so in the release notes. Nothing in CI enforces the cadence.
 
-## Follow up fixes
+## Follow up fixes and untried features
 
-If a pull request is the second fix for the same issue, say why the first one missed it and add the test that would have caught it.
+If a pull request is the second or a later fix for the same issue, say why the first one missed it and add the test that would have caught it.
 
 A feature that has not been tried on a real library goes behind a setting that is off by default, or waits.
 
