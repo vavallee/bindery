@@ -6,6 +6,7 @@ import GoodreadsImportSection from './GoodreadsImportSection'
 import { secretInputAttrs } from '../../util/inputAttrs'
 import { primaryFill } from '../../components/buttons'
 import { errorText } from '../../util/errorText'
+import { userLabel } from '../../util/userNames'
 
 // onNavigate threads SettingsPage's soft (no-reload) tab switch into the
 // "Configure … in General settings →" link so it doesn't full-page-reload.
@@ -719,7 +720,7 @@ function HardcoverListsSection({ onNavigate }: { onNavigate?: (tab: string) => v
                     >
                       <option value="">{t('settings.import.ownerGlobal', 'Global (all users)')}</option>
                       {users.map(u => (
-                        <option key={u.id} value={u.id}>{u.username}</option>
+                        <option key={u.id} value={u.id}>{userLabel(u)}</option>
                       ))}
                     </select>
                     <button

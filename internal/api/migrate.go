@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/vavallee/bindery/internal/db"
 	"github.com/vavallee/bindery/internal/metadata"
@@ -111,6 +112,7 @@ func (h *MigrateHandler) ImportCSV(w http.ResponseWriter, r *http.Request) {
 	defer file.Close()
 
 	result, err := migrate.ImportCSVAuthors(r.Context(), file, h.authors, h.settings, h.meta, h.onNewAuthor)
+	extendReplyDeadline(w)
 	if err != nil {
 		writeMigrateError(w, r, err)
 		return
@@ -184,6 +186,21 @@ func (h *MigrateHandler) ImportReadarrStatus(w http.ResponseWriter, _ *http.Requ
 	writeJSON(w, http.StatusOK, h.readarrImporter.Progress())
 }
 
+// migrateReplyTimeout is how long a migrate handler gets to write its answer
+// once the resolving is done.
+const migrateReplyTimeout = 2 * time.Minute
+
+// extendReplyDeadline restarts the response's write deadline. The server's
+// WriteTimeout (120 s) runs from the moment the request headers were read, so
+// a CSV import that resolves hundreds of rows against the metadata providers
+// (7.5 min for 431 Goodreads rows, #4403) used up the whole budget before it
+// had anything to write, and the answer was dropped. Call it after the slow
+// work, before writing. A writer that cannot move its deadline (a test
+// recorder) keeps the server's setting.
+func extendReplyDeadline(w http.ResponseWriter) {
+	_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(migrateReplyTimeout))
+}
+
 // acceptUpload reads a multipart "file" field with a size cap, returning
 // the file reader. Caller must Close. The body is wrapped in MaxBytesReader, so
 // a body past maxBytes surfaces as a *http.MaxBytesError from the parse below
@@ -249,6 +266,7 @@ func (h *MigrateHandler) ImportGoodreadsPreview(w http.ResponseWriter, r *http.R
 	// Detach from the request context: a slow browser must not abort a
 	// resolution pass that may run for minutes on a large library.
 	preview, err := h.goodreadsImporter.Preview(context.WithoutCancel(r.Context()), rows, opts)
+	extendReplyDeadline(w)
 	if err != nil {
 		if errors.Is(err, migrate.ErrGoodreadsRunning) {
 			writeJSON(w, http.StatusConflict, map[string]string{"error": err.Error()})

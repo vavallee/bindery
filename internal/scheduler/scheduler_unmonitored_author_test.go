@@ -215,9 +215,9 @@ func TestSweepContext_AnswersAuthorMonitoringFromOneLoad(t *testing.T) {
 // a grab is dispatched from checks the author", so a future automatic caller
 // inherits the rule instead of having to know it exists.
 func TestAuthorMonitoringChokepointHolds(t *testing.T) {
-	raw, err := os.ReadFile(filepath.Join(schedulerSourceDir, "scheduler.go"))
+	raw, err := os.ReadFile(filepath.Join(schedulerSourceDir, "search.go"))
 	if err != nil {
-		t.Fatalf("reading scheduler.go: %v (this guard needs the full repo checkout)", err)
+		t.Fatalf("reading search.go: %v (this guard needs the full repo checkout)", err)
 	}
 	body, _, _ := funcBody(t, string(raw), "func (s *Scheduler) searchAndGrabFormats(")
 

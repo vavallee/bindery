@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api } from '../../api/client'
-import type { LibraryRequest, RequestStatus } from '../../api/client'
+import type { LibraryRequest, ManagedUser, RequestStatus } from '../../api/client'
 import ApproveRequestForm from './ApproveRequestForm'
 import { mediaTypeLabel, REQUESTS_CHANGED_EVENT, requestStatusClass, requestStatusLabel } from './requestLabels'
 import { primaryFill } from '../../components/buttons'
+import { userLabel } from '../../util/userNames'
 
 type Filter = RequestStatus | 'all'
 const FILTERS: Filter[] = ['pending', 'approved', 'declined', 'all']
@@ -26,6 +27,17 @@ export default function RequestsPage() {
   // What the last approval told the approver, e.g. that the book was already
   // in the library. Shown above the list because the row has just left it.
   const [notice, setNotice] = useState<string | null>(null)
+
+  // The queue carries only the requester's username, which for an OIDC account
+  // can be a bare subject ID (#4400). Without the user list the username stands.
+  const [users, setUsers] = useState<ManagedUser[]>([])
+  useEffect(() => {
+    api.listUsers().then(setUsers).catch(() => setUsers([]))
+  }, [])
+  const requester = (username: string) => {
+    const u = users.find(x => x.username === username)
+    return u ? userLabel(u) : username
+  }
 
   const load = useCallback(async (offset: number) => {
     setLoading(true)
@@ -115,7 +127,7 @@ export default function RequestsPage() {
                     {' · '}
                     {mediaTypeLabel(t, r.mediaType)}
                     {' · '}
-                    {t('requests.admin.requestedBy', { username: r.username ?? '', date: new Date(r.createdAt).toLocaleDateString() })}
+                    {t('requests.admin.requestedBy', { username: requester(r.username ?? ''), date: new Date(r.createdAt).toLocaleDateString() })}
                     {r.createdVia === 'api_key' && <>{' · '}{t('requests.admin.createdByAPIKey')}</>}
                     {r.createdVia === 'admin' && <>{' · '}{t('requests.admin.createdByAdmin', { username: r.createdBy || t('requests.admin.deletedAdmin') })}</>}
                   </div>
