@@ -59,6 +59,7 @@ vi.mock('../../api/client', () => ({
     listMyRequests: vi.fn(),
     withdrawRequest: vi.fn(),
     listRequestQueue: vi.fn(),
+    listUsers: vi.fn().mockResolvedValue([]),
     approveRequest: vi.fn(),
     declineRequest: vi.fn(),
     listMetadataProfiles: vi.fn().mockResolvedValue([{ id: 1, name: 'Standard' }]),
@@ -195,6 +196,16 @@ describe('RequestsPage', () => {
     expect(within(await row('Own')).queryByText(/made for them/)).not.toBeInTheDocument()
     // The queue loads once, not again on every render (#3606).
     expect(api.listRequestQueue).toHaveBeenCalledTimes(1)
+  })
+
+  // #4400: an OIDC username can be a bare subject ID.
+  it('names the requester by display name and email beside the username', async () => {
+    vi.mocked(api.listUsers).mockResolvedValueOnce([
+      { id: 2, username: '100200300', role: 'requester', displayName: 'Jane Doe', email: 'jane@example.com', createdAt: '2026-01-01T00:00:00Z', autoApproveRequests: null },
+    ])
+    vi.mocked(api.listRequestQueue).mockResolvedValue({ items: [req({ username: '100200300' })], total: 1, limit: 50, offset: 0 })
+    render(<RequestsPage />)
+    expect(await screen.findByText(/Jane Doe \(jane@example\.com, 100200300\)/)).toBeInTheDocument()
   })
 
   it('offers the author choices prefilled from the instance defaults', async () => {
