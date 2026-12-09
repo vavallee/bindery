@@ -1,5 +1,5 @@
 image:
-  tag: "sha-1e02653"
+  tag: "sha-7646bf4"
 
 # Log-rate alerting (#1085): page Discord when bindery-dev accumulates
 # WARN/ERROR log entries, so the dev instance acts as a live canary instead
