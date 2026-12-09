@@ -15,6 +15,7 @@ Closes #
 - [ ] Every commit carries a `Signed-off-by` that matches its author (`git commit -s`), see [Sign your work](../CONTRIBUTING.md#sign-your-work-dco). Commits authored by a coding agent fail this check; author them as yourself.
 - [ ] Changelog fragment added as `changelog.d/<issue-number>-<slug>.md`, not an edit to `CHANGELOG.md`, see [changelog.d/README.md](../changelog.d/README.md)
 - [ ] Tests added or updated
+- [ ] If this is a second fix for the same issue: why the first one missed it, and a test that would have caught it
 - [ ] `docs/DEPLOYMENT.md` updated if env vars, config, or upgrade path changed
 - [ ] Wiki pages under `docs/` updated if user-facing behaviour changed
 - [ ] No new dependency, or its licence is permissive (Bindery is MIT; GPL, AGPL, SSPL and BUSL are not accepted) and `THIRD_PARTY_LICENSES.md` is regenerated
