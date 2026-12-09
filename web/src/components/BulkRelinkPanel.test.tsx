@@ -76,7 +76,8 @@ describe('BulkRelinkPanel', () => {
     expect(await screen.findByText('bulkRelink.moreCandidates')).toBeInTheDocument()
     const hrefs = screen.getAllByRole('link', { name: 'authorMetadataLink.verify', hidden: true }).map(a => a.getAttribute('href'))
     expect(hrefs).toEqual(['https://hardcover.app/authors/auto', 'https://hardcover.app/authors/unsure'])
-    expect(onProviders).toHaveBeenLastCalledWith(['openlibrary', 'hardcover'])
+    // The panel reports providers from an effect, which can run after the text appears.
+    await waitFor(() => expect(onProviders).toHaveBeenLastCalledWith(['openlibrary', 'hardcover']))
   })
 
   it('lets an admin cancel another run', async () => {
