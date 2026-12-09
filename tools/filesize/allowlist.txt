@@ -14,7 +14,6 @@
 #
 # `make filesize-update` lowers ceilings to the current counts and drops
 # entries that are no longer needed.
-2666 internal/scheduler/scheduler.go
 1949 internal/abs/import_upserts.go
 1927 internal/importer/scanner_poll.go
 1922 cmd/bindery/main.go

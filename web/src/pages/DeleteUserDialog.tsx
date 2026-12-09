@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ManagedUser, UserOwnedRows, UserDeletePlan } from '../api/client'
 import { useModal } from '../components/useModal'
+import { userLabel } from '../util/userNames'
 
 const btnCls = 'px-3 py-1.5 rounded text-sm font-medium transition-colors'
 const inputCls = 'w-full bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded px-3 py-2 text-sm'
@@ -60,7 +61,7 @@ export default function DeleteUserDialog({ user, counts, users, busy, onCancel, 
   return (
     <div className="modal-overlay fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
       <div {...panelProps} className="bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-lg p-5 w-full max-w-md space-y-4 modal-max-h overflow-y-auto">
-        <h2 id={titleId} className="text-base font-semibold">{t('users.deleteTitle', { username: user.username })}</h2>
+        <h2 id={titleId} className="text-base font-semibold [overflow-wrap:anywhere]">{t('users.deleteTitle', { username: userLabel(user) })}</h2>
 
         <div className="text-sm text-fg-muted space-y-2">
           <p>{t('users.deleteOwns')}</p>
@@ -100,7 +101,7 @@ export default function DeleteUserDialog({ user, counts, users, busy, onCancel, 
             >
               <option value="">{t('users.deleteGlobal')}</option>
               {others.map(u => (
-                <option key={u.id} value={u.id}>{u.username}</option>
+                <option key={u.id} value={u.id}>{userLabel(u)}</option>
               ))}
             </select>
           )}

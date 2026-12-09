@@ -2,6 +2,7 @@ package api
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"io"
 	"mime/multipart"
@@ -439,5 +440,79 @@ func TestMigrate_Goodreads_PreviewBadCSV(t *testing.T) {
 	h.ImportGoodreadsPreview(rec, req)
 	if rec.Code != http.StatusBadRequest {
 		t.Fatalf("expected 400 for a CSV with no Title column, got %d", rec.Code)
+	}
+}
+
+// slowProvider answers every lookup after a delay, like a metadata provider
+// that takes about a second per row.
+type slowProvider struct {
+	stubProvider
+	delay time.Duration
+}
+
+func (s *slowProvider) SearchAuthors(ctx context.Context, q string) ([]models.Author, error) {
+	time.Sleep(s.delay)
+	return s.stubProvider.SearchAuthors(ctx, q)
+}
+
+func (s *slowProvider) GetBookByISBN(ctx context.Context, isbn string) (*models.Book, error) {
+	time.Sleep(s.delay)
+	return s.stubProvider.GetBookByISBN(ctx, isbn)
+}
+
+// postOutlastingWriteTimeout posts a one-row upload to handler on a real server
+// whose WriteTimeout (300 ms) is shorter than the handler's slow lookup (600 ms).
+// Before the fix the server dropped the answer and the client saw an EOF.
+func postOutlastingWriteTimeout(t *testing.T, handler http.HandlerFunc, csv string) (int, []byte) {
+	t.Helper()
+	srv := httptest.NewUnstartedServer(handler)
+	srv.Config.WriteTimeout = 300 * time.Millisecond
+	srv.Start()
+	t.Cleanup(srv.Close)
+
+	body, ct := multipartBody(t, "file", "upload.csv", csv)
+	start := time.Now()
+	resp, err := http.Post(srv.URL, ct, body)
+	if err != nil {
+		t.Fatalf("no answer after %v: %v", time.Since(start), err)
+	}
+	defer resp.Body.Close()
+	if time.Since(start) < 500*time.Millisecond {
+		t.Fatalf("answered in %v, too quick to prove anything about a 300 ms WriteTimeout", time.Since(start))
+	}
+	out, err := io.ReadAll(resp.Body)
+	if err != nil {
+		t.Fatalf("read answer: %v", err)
+	}
+	return resp.StatusCode, out
+}
+
+// A Goodreads preview that resolves for longer than the server WriteTimeout
+// still gets its answer through (#4403).
+func TestMigrate_Goodreads_PreviewOutlastsServerWriteTimeout(t *testing.T) {
+	h := migrateFixture(t, &slowProvider{delay: 600 * time.Millisecond})
+	h.goodreadsImporter.WithPacing(0)
+
+	csv := goodreadsTestHeader + "\n" +
+		`1,Project Hail Mary,Andy Weir,"Weir, Andy",,="0593135202",="9780593135204",5,4.5,Pub,Hardcover,476,2021,2021,,2024/01/01,to-read,,to-read,,false,,0,0` + "\n"
+
+	status, out := postOutlastingWriteTimeout(t, h.ImportGoodreadsPreview, csv)
+	var preview migrate.GoodreadsPreview
+	if err := json.Unmarshal(out, &preview); err != nil {
+		t.Fatalf("decode preview: %v", err)
+	}
+	if status != http.StatusOK || preview.TotalRows != 1 || preview.Token == "" {
+		t.Fatalf("status %d, preview %+v", status, preview)
+	}
+}
+
+// The author-name CSV import resolves one name at a time and has the same
+// problem.
+func TestMigrate_ImportCSV_OutlastsServerWriteTimeout(t *testing.T) {
+	h := migrateFixture(t, &slowProvider{delay: 600 * time.Millisecond})
+
+	status, _ := postOutlastingWriteTimeout(t, h.ImportCSV, "Andy Weir\n")
+	if status != http.StatusOK {
+		t.Fatalf("status %d", status)
 	}
 }

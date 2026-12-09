@@ -319,6 +319,15 @@ describe('ImportTab coverage', () => {
     expect(mocked.hardcoverLists).toHaveBeenCalledWith(undefined)
   })
 
+  // #4400: an OIDC username can be a bare subject ID.
+  it('names accounts in the owner picker by display name and email', async () => {
+    mocked.listUsers.mockResolvedValue([{ id: 2, username: '100200300', role: 'user', displayName: 'Jane Doe', email: 'jane@example.com' }])
+    mocked.listImportLists.mockResolvedValue([importList()])
+    render(<ImportTab />)
+    const owner = within(await rowFor('Want to Read')).getByRole('combobox', { name: 'settings.import.ownerLabel' })
+    expect(await within(owner).findByRole('option', { name: 'Jane Doe (jane@example.com, 100200300)' })).toBeInTheDocument()
+  })
+
   it('renders saved, remote only and stale rows and edits a saved list', async () => {
     const saved = importList()
     const stale = importList({ id: 3, name: 'Gone', url: 'gone', lastSyncAt: '2026-09-01T10:00:00Z', apiKeyConfigured: true } as Partial<ImportList>)
