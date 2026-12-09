@@ -21,8 +21,8 @@ export const RAW_STATUS_ALLOWLIST: Record<string, string> = {
     'The external import and held queue chips (indigo, violet) are two non-terminal states told apart from the blue and sky chips by hue; no role stands for them yet.',
   'pages/HistoryPage.tsx':
     'The purple rename events and the indigo audiobook badge are a category and an event kind, not a status role.',
-  'pages/BookDetailPage.tsx':
-    'The purple rename dot and the indigo Audible enrich button are an event kind and a one-off action colour, not a status role.',
+  'pages/BookDetailPage.tsx': 'The indigo Audible enrich button is a one-off action colour, not a status role.',
+  'pages/bookDetail/HistorySection.tsx': 'The purple rename dot is an event kind, not a status role.',
   'pages/AuthorDetailPage.tsx': 'The indigo audiobook badge is a media category, like MediaBadge.',
   'pages/BooksPage.tsx': 'The indigo audiobook label is a media category, like MediaBadge.',
   'pages/settings/IndexersTab.tsx':
