@@ -75,6 +75,12 @@ func (h *stubSensitiveHandler) LastSearchDebug(w http.ResponseWriter, _ *http.Re
 func (h *stubSensitiveHandler) ImportCSV(w http.ResponseWriter, _ *http.Request) {
 	h.record("import-csv", w)
 }
+func (h *stubSensitiveHandler) ImportCSVStatus(w http.ResponseWriter, _ *http.Request) {
+	h.record("import-csv-status", w)
+}
+func (h *stubSensitiveHandler) CancelCSVImport(w http.ResponseWriter, _ *http.Request) {
+	h.record("import-csv-cancel", w)
+}
 
 func (h *stubSensitiveHandler) ImportReadarr(w http.ResponseWriter, _ *http.Request) {
 	h.record("import-readarr", w)
@@ -276,6 +282,8 @@ func TestSensitiveRoutesRequireAdmin(t *testing.T) {
 		{name: "test download client config", method: http.MethodPost, path: "/downloadclient/test"},
 		// Migrate imports — pull in indexer/client credentials, so admin-only.
 		{name: "import csv", method: http.MethodPost, path: "/migrate/csv"},
+		{name: "import csv status", method: http.MethodGet, path: "/migrate/csv"},
+		{name: "cancel csv import", method: http.MethodDelete, path: "/migrate/csv"},
 		{name: "import readarr", method: http.MethodPost, path: "/migrate/readarr"},
 		{name: "import readarr status", method: http.MethodGet, path: "/migrate/readarr/status"},
 		{name: "import goodreads preview", method: http.MethodPost, path: "/migrate/goodreads/preview"},
@@ -344,6 +352,8 @@ func TestSensitiveRoutesAllowAdmin(t *testing.T) {
 		// Migrate imports — admin must still reach each handler (guards against
 		// accidentally mounting them outside the group so they 404 instead).
 		{name: "import csv", method: http.MethodPost, path: "/migrate/csv", called: "import-csv"},
+		{name: "import csv status", method: http.MethodGet, path: "/migrate/csv", called: "import-csv-status"},
+		{name: "cancel csv import", method: http.MethodDelete, path: "/migrate/csv", called: "import-csv-cancel"},
 		{name: "import readarr", method: http.MethodPost, path: "/migrate/readarr", called: "import-readarr"},
 		{name: "import readarr status", method: http.MethodGet, path: "/migrate/readarr/status", called: "import-readarr-status"},
 		{name: "import goodreads preview", method: http.MethodPost, path: "/migrate/goodreads/preview", called: "import-goodreads-preview"},

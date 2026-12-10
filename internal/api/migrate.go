@@ -12,7 +12,6 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"time"
 
 	"github.com/vavallee/bindery/internal/auth"
 	"github.com/vavallee/bindery/internal/db"
@@ -73,6 +72,9 @@ type MigrateHandler struct {
 	// each author is resolved against the metadata providers.
 	readarrImporter *migrate.ReadarrImporter
 
+	// csvImporter runs the author list CSV import in the background.
+	csvImporter *migrate.CSVImporter
+
 	// goodreadsImporter coordinates the two-step Goodreads CSV import:
 	// a dry-run preview followed by a commit of the resolved books.
 	goodreadsImporter *migrate.GoodreadsImporter
@@ -95,6 +97,7 @@ func NewMigrateHandler(
 		readarrImporter: migrate.NewReadarrImporter(
 			authors, indexers, clients, blocklist, settings, meta, onNewAuthor,
 		),
+		csvImporter:       migrate.NewCSVImporter(authors, settings, meta, onNewAuthor),
 		goodreadsImporter: migrate.NewGoodreadsImporter(authors, settings, books, meta),
 	}
 }
@@ -105,6 +108,9 @@ func NewMigrateHandler(
 // fallbacks, and the first match carrying a provider id is chosen, subject to
 // the primary provider guard (#2332). A third column, if present, is ignored
 // for backward compatibility (#966).
+//
+// A long list takes minutes, so the import runs in the background (#4427): this
+// answers 202 and the caller polls ImportCSVStatus.
 func (h *MigrateHandler) ImportCSV(w http.ResponseWriter, r *http.Request) {
 	file, err := acceptUpload(w, r, 5<<20) // 5 MB cap — CSV of names is tiny
 	if err != nil {
@@ -113,13 +119,42 @@ func (h *MigrateHandler) ImportCSV(w http.ResponseWriter, r *http.Request) {
 	}
 	defer file.Close()
 
-	result, err := migrate.ImportCSVAuthors(r.Context(), file, h.authors, h.settings, h.meta, h.onNewAuthor)
-	extendReplyDeadline(w)
-	if err != nil {
+	// The job outlives the request.
+	userID := auth.UserIDFromContext(r.Context())
+	err = h.csvImporter.Start(context.WithoutCancel(r.Context()), userID, file)
+	switch {
+	case errors.Is(err, migrate.ErrCSVRunning):
+		writeJSON(w, http.StatusConflict, map[string]string{"error": err.Error()})
+		return
+	case err != nil:
 		writeMigrateError(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, result)
+	writeJSON(w, http.StatusAccepted, h.csvImporter.Status(userID))
+}
+
+// ImportCSVStatus answers GET /migrate/csv with the caller's own import job.
+// Another user's result is never included.
+func (h *MigrateHandler) ImportCSVStatus(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, h.csvImporter.Status(auth.UserIDFromContext(r.Context())))
+}
+
+// CancelCSVImport answers DELETE /migrate/csv: it stops the caller's running
+// import. With ?dismiss=true it instead forgets the caller's finished one, and
+// with ?other=true it stops another admin's running import. Stopping and
+// dismissing are separate so that a stop which arrives just after the run ended
+// does not throw the result away.
+func (h *MigrateHandler) CancelCSVImport(w http.ResponseWriter, r *http.Request) {
+	userID := auth.UserIDFromContext(r.Context())
+	switch q := r.URL.Query(); {
+	case q.Get("other") == "true":
+		h.csvImporter.CancelOthers(userID)
+	case q.Get("dismiss") == "true":
+		h.csvImporter.Dismiss(userID)
+	default:
+		h.csvImporter.Cancel(userID)
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 // ImportReadarr accepts a multipart form with a "file" field containing
@@ -188,21 +223,6 @@ func (h *MigrateHandler) ImportReadarrStatus(w http.ResponseWriter, _ *http.Requ
 	writeJSON(w, http.StatusOK, h.readarrImporter.Progress())
 }
 
-// migrateReplyTimeout is how long a migrate handler gets to write its answer
-// once the resolving is done.
-const migrateReplyTimeout = 2 * time.Minute
-
-// extendReplyDeadline restarts the response's write deadline. The server's
-// WriteTimeout (120 s) runs from the moment the request headers were read, so
-// a CSV import that resolves hundreds of rows against the metadata providers
-// (#4403) used up the whole budget before it
-// had anything to write, and the answer was dropped. Call it after the slow
-// work, before writing. A writer that cannot move its deadline (a test
-// recorder) keeps the server's setting.
-func extendReplyDeadline(w http.ResponseWriter) {
-	_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(migrateReplyTimeout))
-}
-
 // acceptUpload reads a multipart "file" field with a size cap, returning
 // the file reader. Caller must Close. The body is wrapped in MaxBytesReader, so
 // a body past maxBytes surfaces as a *http.MaxBytesError from the parse below
@@ -231,8 +251,9 @@ func acceptUpload(w http.ResponseWriter, r *http.Request, maxBytes int64) (io.Re
 	return f, nil
 }
 
-// WithJobs drains a running Goodreads preview on shutdown.
+// WithJobs drains a running CSV import or Goodreads preview on shutdown.
 func (h *MigrateHandler) WithJobs(g *jobs.Group) *MigrateHandler {
+	h.csvImporter.WithJobs(g)
 	h.goodreadsImporter.WithJobs(g)
 	return h
 }

@@ -137,15 +137,30 @@ func ImportCSVAuthors(
 	agg *metadata.Aggregator,
 	onCatalogueFetch func(author *models.Author),
 ) (*Result, error) {
-	res := newResult()
 	if reader == nil {
-		return res, errors.New("reader is nil")
+		return newResult(), errors.New("reader is nil")
 	}
 
 	rows, err := parseCSVRows(reader)
 	if err != nil {
-		return res, err
+		return newResult(), err
 	}
+	return importCSVRows(ctx, rows, authors, settings, agg, onCatalogueFetch, nil)
+}
+
+// importCSVRows is ImportCSVAuthors after parsing. progress, when set, is told
+// how many rows have been handled. A cancelled ctx stops the run before the
+// next row and returns ctx's error with what was done so far.
+func importCSVRows(
+	ctx context.Context,
+	rows []csvRow,
+	authors *db.AuthorRepo,
+	settings *db.SettingsRepo,
+	agg *metadata.Aggregator,
+	onCatalogueFetch func(author *models.Author),
+	progress func(done int),
+) (*Result, error) {
+	res := newResult()
 	res.Requested = len(rows)
 
 	var newlyAdded []*models.Author
@@ -153,7 +168,13 @@ func ImportCSVAuthors(
 	outage := &primaryOutage{}
 	known := newLibraryAuthors(authors)
 
-	for _, row := range rows {
+	for i, row := range rows {
+		if progress != nil {
+			progress(i)
+		}
+		if err := ctx.Err(); err != nil {
+			return res, err
+		}
 		if err := agg.CheckQuota(ctx); err != nil {
 			return res, err
 		}
@@ -162,14 +183,21 @@ func ImportCSVAuthors(
 			continue
 		}
 
+		failed := res.Errors
 		full := resolveAndCreateAuthor(ctx, "csv", name, row.monitored, authors, settings, agg, outage, known, res)
+		if full != nil {
+			newlyAdded = append(newlyAdded, full)
+		} else if err := ctx.Err(); err != nil {
+			// The row was interrupted, which says nothing about the name.
+			if res.Errors > failed {
+				res.Errors = failed
+				delete(res.Failures, name)
+			}
+			return res, err
+		}
 		if err := agg.CheckQuota(ctx); err != nil {
 			return res, err
 		}
-		if full == nil {
-			continue
-		}
-		newlyAdded = append(newlyAdded, full)
 	}
 
 	// Always populate the catalogue for every newly-created author — the
