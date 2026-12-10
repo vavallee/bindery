@@ -131,6 +131,12 @@
       "fix": "Fix:",
       "open": "Open",
       "checks": {
+        "backup": {
+          "failed": {
+            "message": "The scheduled database backup failed: {{error}}",
+            "fix": "Check the free space and permissions of the backups folder and read the logs. Bindery tries again within an hour."
+          }
+        },
         "indexer": {
           "refused": {
             "message": "Indexer {{name}} refused Bindery: {{error}}",
@@ -2614,6 +2620,13 @@
       "backupCreating": "Creating…",
       "backupLabelPlaceholder": "Label (optional)",
       "existingBackups": "Existing backups:",
+      "backupScheduleLabel": "Scheduled backups",
+      "backupScheduleHint": "Bindery backs up its database on its own, into the same backups folder. Off by default. A change applies within an hour.",
+      "backupScheduleOff": "Off",
+      "backupScheduleDaily": "Daily",
+      "backupScheduleWeekly": "Weekly",
+      "backupKeepLabel": "Scheduled backups to keep",
+      "backupKeepHint": "Older scheduled backups are deleted. Backups you create yourself and safety backups are never deleted.",
       "security": "Security",
       "logRetention": "Log Retention",
       "logRetentionLabel": "Keep log entries for",

@@ -69,6 +69,7 @@ const (
 	HealthSourceQueue          = "queue"
 	HealthSourceRootFolder     = "rootFolder"
 	HealthSourceScheduler      = "scheduler"
+	HealthSourceBackup         = "backup"
 
 	HealthSeverityWarning = "warning"
 	HealthSeverityError   = "error"
@@ -145,6 +146,7 @@ type SystemHealthDeps struct {
 	Downloads    healthDownloadCounter
 	RootFolders  healthRootFolderLister
 	Jobs         healthJobSource
+	Backups      healthBackupStatus
 }
 
 // SystemHealthHandler serves GET /system/health. Admin only: it names
@@ -237,6 +239,7 @@ func (h *SystemHealthHandler) evaluate(ctx context.Context) systemHealthResponse
 	add(within(h.checkQueue))
 	add(within(func(c context.Context) ([]HealthCheck, int) { return h.checkRootFolders(c, ctx) }))
 	add(h.checkScheduler())
+	add(within(h.checkBackups))
 
 	// Errors before warnings, then by source, so the list reads worst first
 	// and does not reshuffle between polls.

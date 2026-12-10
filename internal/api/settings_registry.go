@@ -2,8 +2,10 @@ package api
 
 import (
 	"sort"
+	"strconv"
 
 	"github.com/vavallee/bindery/internal/abs"
+	"github.com/vavallee/bindery/internal/backup"
 	"github.com/vavallee/bindery/internal/indexer"
 	"github.com/vavallee/bindery/internal/metadata/audnex"
 )
@@ -113,6 +115,19 @@ type SettingDescriptor struct {
 // Ordering is by area, then by key, and is not significant: SettingDescriptors
 // sorts before returning.
 var settingDescriptors = []SettingDescriptor{
+	// Scheduled database backups (#4425).
+	{
+		Key: SettingBackupSchedule, Type: SettingTypeEnum, Default: backup.ScheduleOff,
+		Values:      []string{backup.ScheduleOff, backup.ScheduleDaily, backup.ScheduleWeekly},
+		Description: "How often Bindery backs up its database on its own. A change applies within an hour, without a restart.",
+		State:       SettingStateActive,
+	},
+	{
+		Key: SettingBackupKeep, Type: SettingTypeInt, Default: strconv.Itoa(backup.DefaultKeep), Min: "1", Max: strconv.Itoa(backup.MaxKeep),
+		Description: "How many scheduled backups are kept; older scheduled ones are deleted. Manual and safety backups are never deleted.",
+		State:       SettingStateActive,
+	},
+
 	// Library and metadata defaults.
 	{
 		Key: SettingDefaultMediaType, Type: SettingTypeEnum, Default: "ebook",

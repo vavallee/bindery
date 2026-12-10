@@ -833,7 +833,7 @@ Under the previous default (`synchronous=FULL`) every single commit was flushed 
 
 If your instance runs somewhere with unreliable power and you would rather have the old behaviour, run it on a UPS, or open an issue and it can be made configurable. There is no environment variable for it today because no one has needed one.
 
-This has no bearing on backups. Take a copy of `bindery.db` on your own schedule as before, with the instance stopped or via `sqlite3 bindery.db ".backup"`.
+This has no bearing on backups. Bindery can take them on a schedule (see [Scheduled backups](#scheduled-backups)), or take a copy of `bindery.db` yourself with the instance stopped or via `sqlite3 bindery.db ".backup"`.
 
 ## Upgrading
 
@@ -1143,6 +1143,19 @@ curl -X POST -H "X-Api-Key: ..." http://bindery:8787/api/v1/backup
 ```
 
 or via the UI: **Settings → Logs → Backup & Restore → Create Backup.** Backups land in `$BINDERY_DATA_DIR/backups` (default `/config/backups`).
+
+### Scheduled backups
+
+**Settings → Logs → Backup & Restore → Scheduled backups** makes Bindery back up its database on its own: off (the default), daily or weekly. It is admin only, and a change applies within an hour without a restart.
+
+- Scheduled backups go into the same folder as manual ones, named `bindery_<UTC time>__scheduled.db`. They are restored the same way.
+- **Scheduled backups to keep** (default 7, from 1 to 365) is how many of them stay. Older ones are deleted after a new one has been written. Backups you create yourself and safety backups (such as `..._pre-fk-cleanup.db`) are never deleted, whatever their label. Renaming a scheduled backup so it no longer ends in `__scheduled.db` also takes it out of rotation.
+- A backup is due 24 hours or 7 days after the last scheduled one, judged from the file names, so a restart neither skips nor repeats it. Bindery checks at startup and then hourly.
+- It does not stop the app. The copy is read over its own read only connection, so sign in, the UI and imports carry on.
+- **Disk space.** Each backup is about the size of the database, so allow `keep + 1` times that (the new copy is written before the old one goes). A run that would not fit, with 64 MiB to spare, is not started (this check is skipped on Windows), and nothing old is deleted to make room.
+- A failed run is written to the log, shows in the Dashboard health list until a later run succeeds, and is tried again an hour later.
+
+The backups sit on the same disk as the database by default, so they do not protect against losing that disk. Copy them somewhere else as well, and read the next section before you choose where.
 
 ### What a backup contains, and how to treat it
 

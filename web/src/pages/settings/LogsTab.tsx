@@ -19,6 +19,10 @@ import { errorText } from '../../util/errorText'
 const RETENTION_MIN = 1
 const RETENTION_MAX = 365
 
+// The bounds of the backup.keep descriptor in settings_registry.go.
+const KEEP_MIN = 1
+const KEEP_MAX = 365
+
 // <input type="datetime-local"> produces "2026-08-12T14:03" — no zone, which
 // the API's RFC3339 parse rejects, so the range was silently ignored. The
 // picker means local time, so interpret it here and send a real instant.
@@ -104,6 +108,16 @@ export default function LogsTab() {
   }
   // A value saved before the range was enforced is shown as it is, with a note.
   const retentionOutOfRange = storedRetention !== '' && !isIntInRange(storedRetention, RETENTION_MIN, RETENTION_MAX)
+
+  const backupSchedule = settings['backup.schedule'] || 'off'
+  const scheduleOptions = [
+    { value: 'off', label: t('settings.general.backupScheduleOff') },
+    { value: 'daily', label: t('settings.general.backupScheduleDaily') },
+    { value: 'weekly', label: t('settings.general.backupScheduleWeekly') },
+  ]
+  const saveKeep = async (value: string) => {
+    await api.setSetting('backup.keep', value)
+  }
 
   const handleBackup = async () => {
     setCreatingBackup(true)
@@ -467,6 +481,48 @@ export default function LogsTab() {
           <p className="text-xs text-warning border-t border-slate-200 dark:border-zinc-800 pt-3">
             {t('settings.general.backupSecretsNote')}
           </p>
+          {/* Scheduled backups (#4425). Off until chosen. */}
+          <div className="border-t border-slate-200 dark:border-zinc-800 pt-3 space-y-3">
+            <div id="backup.schedule">
+              <label htmlFor={`${fid}-schedule`} className="block text-sm font-medium text-slate-800 dark:text-zinc-200 mb-1">
+                {t('settings.general.backupScheduleLabel')}
+              </label>
+              <FieldValue for={`${fid}-schedule`} value={scheduleOptions.find(o => o.value === backupSchedule)?.label ?? backupSchedule} />
+              <p className="text-xs text-fg-muted mb-2">{t('settings.general.backupScheduleHint')}</p>
+              <select
+                id={`${fid}-schedule`}
+                aria-describedby={fieldValueId(`${fid}-schedule`)}
+                value={backupSchedule}
+                onChange={async e => {
+                  const next = e.target.value
+                  setSettings(s => ({ ...s, 'backup.schedule': next }))
+                  await autoSave('backup.schedule', () => api.setSetting('backup.schedule', next), { previous: settings['backup.schedule'], next, revert: to => restoreSetting(setSettings, 'backup.schedule', to) })
+                }}
+                className="bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded-md px-3 py-2 text-sm"
+              >
+                {scheduleOptions.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+              </select>
+            </div>
+            <div id="backup.keep">
+              <label htmlFor={`${fid}-keep`} className="block text-sm font-medium text-slate-800 dark:text-zinc-200">{t('settings.general.backupKeepLabel')}</label>
+              <p className="text-xs text-fg-muted mt-0.5 mb-2">{t('settings.general.backupKeepHint')}</p>
+              <CommitInput
+                id={`${fid}-keep`}
+                type="number"
+                min={KEEP_MIN}
+                max={KEEP_MAX}
+                settingKey="backup.keep"
+                name={t('settings.general.backupKeepLabel')}
+                value={settings['backup.keep'] ?? '7'}
+                onChange={v => setSettings(s => ({ ...s, 'backup.keep': v }))}
+                save={saveKeep}
+                validate={v => isIntInRange(v, KEEP_MIN, KEEP_MAX)}
+                invalidMessage={t('settings.commit.invalidRange', { min: KEEP_MIN, max: KEEP_MAX })}
+                wrapperClassName="min-w-0"
+                className="w-20 bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded px-2 py-1 text-sm"
+              />
+            </div>
+          </div>
           {backups.length > 0 && (
             <div className="mt-3 border-t border-slate-200 dark:border-zinc-800 pt-3">
               <p className="text-xs text-fg-muted mb-2">{t('settings.general.existingBackups')}</p>

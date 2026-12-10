@@ -1224,8 +1224,8 @@ func validateSettingValue(key, value string) error {
 	if !ok {
 		return fmt.Errorf("unknown setting key %q: bindery does not read this key, so storing it would change nothing. GET /api/v1/settings/descriptors lists every key it knows", key)
 	}
-	if d.Type == SettingTypeInt {
-		return validateIntSetting(d, value)
+	if d.Type == SettingTypeInt || key == SettingBackupSchedule {
+		return validateScalarSetting(d, value)
 	}
 	switch key {
 	case SettingHardcoverAPIToken:

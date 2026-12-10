@@ -4,6 +4,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/vavallee/bindery/internal/api"
 	"github.com/vavallee/bindery/internal/auth"
+	"github.com/vavallee/bindery/internal/backup"
 	"github.com/vavallee/bindery/internal/db"
 	"github.com/vavallee/bindery/internal/downloader"
 	"github.com/vavallee/bindery/internal/indexer"
@@ -258,11 +259,27 @@ func (a schedulerHealthJobs) StartedAt() time.Time { return a.s.StartedAt() }
 func newSystemHealthHandler(
 	indexers *db.IndexerRepo, searcher *indexer.Searcher, clients *db.DownloadClientRepo,
 	clientHealth *downloader.HealthStore, downloads *db.DownloadRepo, roots *db.RootFolderRepo,
-	sched *scheduler.Scheduler,
+	sched *scheduler.Scheduler, backups *backup.Schedule,
 ) *api.SystemHealthHandler {
 	return api.NewSystemHealthHandler(api.SystemHealthDeps{
 		Indexers: indexers, Cooldowns: searcher, Clients: clients, ClientHealth: clientHealth,
 		Downloads: downloads, RootFolders: roots, Jobs: schedulerHealthJobs{sched},
+		Backups: backups,
+	})
+}
+
+// registerBackupRoutes mounts the backup endpoints. Restore replaces the live
+// database (staged now, swapped in by db.ApplyPendingRestore at the next
+// start), Delete removes stored backups, and List leaks filenames containing
+// timestamps that help an attacker target Restore. Admin-only across the whole
+// surface.
+func registerBackupRoutes(r chi.Router, h *api.BackupHandler) {
+	r.Group(func(r chi.Router) {
+		r.Use(auth.RequireAdmin)
+		r.Get("/backup", h.List)
+		r.Post("/backup", h.Create)
+		r.Post("/backup/{filename}/restore", h.Restore)
+		r.Delete("/backup/{filename}", h.Delete)
 	})
 }
 

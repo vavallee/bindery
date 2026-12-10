@@ -1422,6 +1422,7 @@ POST   /api/v1/backup                             snapshot the SQLite database (
 GET    /api/v1/backup                             list stored backups (admin)
 DELETE /api/v1/backup/{filename}                  delete one backup (admin)
 POST   /api/v1/backup/{filename}/restore          stage a backup for the next restart (admin, X-Confirm-Restore: true)
+                                                  scheduled backups are set with the `backup.schedule` (off, daily, weekly) and `backup.keep` settings
 GET    /api/v1/system/status                      version, commit, build date, newest published release, image cache size (`imageCacheBytes`) and its ceiling (`imageCacheMaxBytes`, both in bytes as counted on disk; the cache is full when they are close), Hardcover feature state; `googleBooksKeyConfigured` and `calibrePluginKeyConfigured` (never the keys); `hardcoverPausedUntil` while the daily quota holds, `hardcoverTokenRejected` while Hardcover has refused the saved token; `features` lists optional API behaviour an integration can detect (`requestsForUser`)
 GET    /api/v1/system/health                      the Dashboard's health list: only the failing checks, with fix text and a link, plus passing and total counts (admin, see below)
 GET    /api/v1/system/setup-state                 first run checklist state (indexer, client, author, grab, import, complete); admins also get `blocked`, `blockedArea`, `blockedReason` and `hasLibraryFolder` (a root folder exists, or BINDERY_LIBRARY_DIR is writable; left out while the storage probe has no answer)
@@ -1483,7 +1484,7 @@ Only failing checks are listed, errors first; `total` counts every check that
 ran and `passing` is `total` minus the failures. `code` is stable and is what
 the UI translates (with `params`); `message` and `fix` are the English
 fallback. `source` is one of `indexer`, `downloadClient`, `queue`,
-`rootFolder`, `scheduler`, and `severity` is `warning` or `error`.
+`rootFolder`, `scheduler`, `backup`, and `severity` is `warning` or `error`.
 
 | Source | One check per | Code and severity |
 | --- | --- | --- |
@@ -1492,6 +1493,7 @@ fallback. `source` is one of `indexer`, `downloadClient`, `queue`,
 | queue | install (one check) | `queue.failed` warning: downloads in `failed`, `importFailed` or `importBlocked` (`params.count`), the nav badge's states |
 | rootFolder | root folder | `rootFolder.unavailable` error: missing, not a directory, unreadable, or no answer in time (a stale mount). `rootFolder.diskLow` warning: under 10 GiB AND under 5% free. `rootFolder.diskCritical` error: under 2 GiB AND under 1% free. Free space is not measured on Windows |
 | scheduler | job with an interval | `scheduler.stale` warning: last clean run older than 3 intervals (at least 15 minutes). `scheduler.neverRan` warning: no clean run since start. Neither fires until the process has been up for that long, so a restart raises nothing |
+| backup | install (one check, only while scheduled backups are on) | `backup.failed` error: the last scheduled backup failed (`params.error`) |
 
 A source whose own state cannot be read (a database error) reports one
 `<source>.unchecked` error rather than going quiet. `/metrics` is unchanged;

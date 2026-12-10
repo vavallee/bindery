@@ -74,6 +74,7 @@ type Scheduler struct {
 	logs                 *db.LogRepo      // optional; enables periodic log retention trim
 	fileSizes            *db.BookFileRepo // optional; enables the book_files size backfill (#4216)
 	notif                eventNotifier    // optional; fires EventGrabbed on auto-grab success (#849)
+	backups              backupJob        // optional; takes the scheduled database backups (#4425)
 	logRetainDays        int              // 0 = use default (14)
 	downloadRetainDays   int              // 0 = never trim finished download rows
 	downloadDir          string

@@ -19,6 +19,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/vavallee/bindery/internal/backup"
 	"github.com/vavallee/bindery/internal/db"
 )
 
@@ -37,21 +38,18 @@ var backupFilenameRe = regexp.MustCompile(`^bindery_[A-Za-z0-9_-]+\.db$`)
 const maxBackupLabelLen = 40
 
 type BackupHandler struct {
-	db      *sql.DB
+	store   *backup.Store
 	dbPath  string
 	dataDir string
 }
 
-// NewBackupHandler wires the backup endpoints. The *sql.DB is required so
-// Create can take a WAL-consistent snapshot via VACUUM INTO instead of a
-// naive file copy of the main database file (which would miss any writes
-// still resident in the WAL).
+// NewBackupHandler wires the backup endpoints.
 func NewBackupHandler(database *sql.DB, dbPath, dataDir string) *BackupHandler {
-	return &BackupHandler{db: database, dbPath: dbPath, dataDir: dataDir}
+	return &BackupHandler{store: backup.NewStore(database, dbPath, dataDir), dbPath: dbPath, dataDir: dataDir}
 }
 
 func (h *BackupHandler) backupDir() string {
-	return filepath.Join(h.dataDir, "backups")
+	return h.store.Dir()
 }
 
 // sanitizeBackupLabel reduces a user-supplied backup label to the safe charset
@@ -130,23 +128,8 @@ func (h *BackupHandler) List(w http.ResponseWriter, r *http.Request) {
 }
 
 // Create writes a WAL-consistent snapshot of the live SQLite database into
-// the backups directory.
-//
-// The previous implementation copied h.dbPath byte-for-byte. SQLite runs in
-// WAL mode (see internal/db/db.go setPragmas), which means every write goes
-// into <db>-wal first and only migrates into the main file on checkpoint.
-// A file copy of the main file therefore silently omits any write that has
-// not yet been checkpointed: a user restoring such a backup loses recent
-// data with no warning. VACUUM INTO reads the live database through SQLite's
-// query layer (so it sees the WAL pages), and writes a fresh, self-contained
-// database file in a single read transaction. The output is a regular
-// SQLite file with no -wal/-shm sidecar, which is what lets Restore stage it
-// as a plain file copy and swap it in at the next start.
-//
-// Cost: VACUUM INTO rebuilds the database into a new file, so it is O(db size)
-// rather than the O(file size) of the old copy. For a multi-gigabyte library
-// this is measured in seconds, not milliseconds. The endpoint is user-initiated
-// (no scheduled job) so the cost lands on the user who pressed the button.
+// the backups directory (see backup.Store.Create, which the scheduled backup
+// of #4425 uses too).
 func (h *BackupHandler) Create(w http.ResponseWriter, r *http.Request) {
 	label := ""
 	if r.Body != nil {
@@ -164,7 +147,7 @@ func (h *BackupHandler) Create(w http.ResponseWriter, r *http.Request) {
 
 	snap, err := h.CreateSnapshot(r.Context(), label)
 	if err != nil {
-		if errors.Is(err, errBackupDir) {
+		if errors.Is(err, backup.ErrDir) {
 			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to create backup directory"})
 			return
 		}
@@ -179,109 +162,13 @@ func (h *BackupHandler) Create(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// errBackupDir marks a failure to create the backups directory.
-var errBackupDir = errors.New("failed to create backup directory")
-
 // BackupSnapshot describes a backup file CreateSnapshot wrote.
-type BackupSnapshot struct {
-	Name     string
-	Path     string
-	Size     int64
-	Duration time.Duration
-}
+type BackupSnapshot = backup.Snapshot
 
-// CreateSnapshot writes a backup the way the Backup endpoint does and is the
-// one place that does it: the Settings backup button and the foreign key
-// cleanup (#3357) both take their backup here, so there is a single mechanism
-// to keep correct. label is already sanitised (sanitizeBackupLabel) or empty.
+// CreateSnapshot writes a backup the way the Backup endpoint does. label is
+// already sanitised (sanitizeBackupLabel) or empty.
 func (h *BackupHandler) CreateSnapshot(ctx context.Context, label string) (BackupSnapshot, error) {
-	start := time.Now()
-	dir := h.backupDir()
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return BackupSnapshot{}, fmt.Errorf("%w: %w", errBackupDir, err)
-	}
-
-	timestamp := start.UTC().Format("20060102_150405")
-	destName := fmt.Sprintf("bindery_%s.db", timestamp)
-	if label != "" {
-		destName = fmt.Sprintf("bindery_%s_%s.db", timestamp, label)
-	}
-	destPath := filepath.Join(dir, destName)
-	// Stage the snapshot under a .tmp name and rename on success. SQLite's
-	// VACUUM INTO refuses to overwrite an existing file, and an aborted
-	// vacuum (process crash, disk full) on the final path would leave a
-	// partial file masquerading as a real backup. The rename is atomic on
-	// POSIX so observers either see the old absence or the complete file.
-	tmpPath := destPath + ".tmp"
-	// Defensive: a previous failed Create in the same UTC second would leave
-	// the .tmp lying around and re-fail this call with SQLITE_ERROR.
-	_ = os.Remove(tmpPath)
-
-	if err := h.vacuumInto(ctx, tmpPath); err != nil {
-		_ = os.Remove(tmpPath)
-		slog.Error("backup failed", "error", err)
-		return BackupSnapshot{}, err
-	}
-	// Match the live DB file's 0600 mode. VACUUM INTO honours umask, which on
-	// many distros leaves the file world-readable, exposing bcrypt hashes,
-	// session secrets, and the API key.
-	if err := os.Chmod(tmpPath, 0o600); err != nil {
-		_ = os.Remove(tmpPath)
-		slog.Error("backup chmod failed", "error", err)
-		return BackupSnapshot{}, err
-	}
-	if err := os.Rename(tmpPath, destPath); err != nil {
-		_ = os.Remove(tmpPath)
-		slog.Error("backup rename failed", "error", err)
-		return BackupSnapshot{}, err
-	}
-
-	info, _ := os.Stat(destPath)
-	var size int64
-	if info != nil {
-		size = info.Size()
-	}
-
-	// Log duration so an operator can see when backup cost is creeping up.
-	// VACUUM INTO is O(db size) because it rewrites the entire database into
-	// a fresh file (this is the correctness trade vs. the prior plain file
-	// copy that silently omitted WAL pages). On a few-hundred-MB database
-	// this is sub-second; on multi-GB databases it can be tens of seconds.
-	// If anyone later wires the endpoint to a scheduled job, the duration
-	// log is the heads-up to size the schedule appropriately.
-	duration := time.Since(start)
-	slog.Info("backup created", "file", destName, "size", size, "duration_ms", duration.Milliseconds())
-	return BackupSnapshot{Name: destName, Path: destPath, Size: size, Duration: duration}, nil
-}
-
-// vacuumInto runs `VACUUM INTO 'dst'` against the live database. SQLite does
-// not accept bind parameters in VACUUM INTO, so the destination is embedded
-// in the SQL with single-quotes escaped. dst is a server-generated path
-// rooted at h.backupDir(), never user input, so injection is not possible.
-func (h *BackupHandler) vacuumInto(ctx context.Context, dst string) error {
-	if h.db == nil {
-		return fmt.Errorf("backup handler has no database handle")
-	}
-	stmt := `VACUUM INTO '` + strings.ReplaceAll(dst, `'`, `''`) + `'` // #nosec G202 -- dst is server-generated (backupDir + timestamp), never user input; SQLite refuses bind params in VACUUM INTO so interpolation is required
-	// VACUUM INTO is O(db size) and only reads the source, so on a real file it
-	// runs on its own read only connection. On the pool it would hold the app's
-	// ONE connection for the whole copy and stall /health, sign in and the UI
-	// (measured in #3357 on a large database). In-memory and file: URI
-	// databases cannot be reopened and still use the pool.
-	exec := h.db.ExecContext
-	if db.IsReopenablePath(h.dbPath) {
-		ro, err := sql.Open("sqlite", db.SQLiteFileURI(h.dbPath, "mode=ro&_pragma=busy_timeout(5000)"))
-		if err != nil {
-			return fmt.Errorf("open %q read-only: %w", h.dbPath, err)
-		}
-		defer func() { _ = ro.Close() }()
-		ro.SetMaxOpenConns(1)
-		exec = ro.ExecContext
-	}
-	if _, err := exec(ctx, stmt); err != nil {
-		return fmt.Errorf("vacuum into %q: %w", dst, err)
-	}
-	return nil
+	return h.store.Create(ctx, label)
 }
 
 // Restore stages a backup file to be swapped in at the next start. Dangerous,
