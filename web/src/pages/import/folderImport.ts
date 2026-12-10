@@ -18,6 +18,32 @@ export interface RowState {
   // cleared marks a proposal the person removed, so a running match does not
   // put it back.
   cleared?: boolean
+  // autoTick is whether a proposal may be ticked without the person picking the
+  // row: by arriving, or by Select all.
+  autoTick?: boolean
+}
+
+// untickSharedTargets leaves proposals unticked when rows that would import
+// into one book are not the audio tracks of one folder: different files would
+// be merged into that book. Only groups holding a newly added proposal are
+// touched, so a tick the person set later stays.
+export function untickSharedTargets(rows: Record<string, RowState>, added: Set<string>, tracks: Map<string, string[]>) {
+  const byTarget = new Map<string, string[]>()
+  for (const [path, r] of Object.entries(rows)) {
+    const key = targetKey(r)
+    if (!key) continue
+    const group = byTarget.get(key)
+    if (group) group.push(path)
+    else byTarget.set(key, [path])
+  }
+  for (const group of byTarget.values()) {
+    if (group.length < 2 || !group.some(p => added.has(p))) continue
+    const folder = tracks.get(group[0])
+    if (folder && group.every(p => folder.includes(p))) continue
+    for (const p of group) {
+      if (rows[p].proposal) rows[p] = { ...rows[p], selected: false, autoTick: false }
+    }
+  }
 }
 
 // resolved reports whether a row has something to import into.

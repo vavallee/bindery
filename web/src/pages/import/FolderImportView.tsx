@@ -1,11 +1,11 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api } from '../../api/client'
 import type { BatchImportItem, BatchImportResult, Book, ImportFolderBrowseResponse, MatchProposal, ScanItem } from '../../api/client'
 import { btn, btnSize } from '../../components/buttons'
 import { useFolderScan } from '../../components/useFolderScan'
 import FolderImportRow from './FolderImportRow'
-import { groupHeading, importChunks, resolved, targetKey, trackFolders, type RowState } from './folderImport'
+import { groupHeading, importChunks, resolved, targetKey, trackFolders, untickSharedTargets, type RowState } from './folderImport'
 import { useMatchAll } from './useMatchAll'
 import { errorText } from '../../util/errorText'
 
@@ -40,6 +40,8 @@ export default function FolderImportView() {
   const [folderBrowser, setFolderBrowser] = useState<ImportFolderBrowseResponse | null>(null)
   const [browsing, setBrowsing] = useState(false)
   const [browseError, setBrowseError] = useState('')
+  // onScanned lets a scan that ends after a resumed run apply its proposals.
+  const onScanned = useRef<(scanned: ScanItem[]) => void>(() => {})
 
   const folderScan = useFolderScan(scanned => {
     setResults({})
@@ -49,26 +51,40 @@ export default function FolderImportView() {
       init[it.path] = { chosen, format: it.detectedFormat || '', selected: Boolean(chosen) && !it.alreadyImported }
     }
     setRows(init)
+    onScanned.current(scanned)
   })
   const { path, setPath, scanning, items, truncated, showImported, error: scanError, toggleShowImported } = folderScan
 
   // A proposal starts ticked only when it is confident, the library offered
-  // no candidates of its own and the file is not imported already.
-  const applyProposals = (proposals: MatchProposal[]) => {
-    const byPath = new Map((items ?? []).map(it => [it.path, it]))
+  // no candidates of its own, neither the file nor its book has a file there
+  // already, and no other unrelated row would import into the same book.
+  const applyProposals = (proposals: MatchProposal[], list: ScanItem[] = items ?? []) => {
+    const byPath = new Map(list.map(it => [it.path, it]))
     setRows(prev => {
       const n = { ...prev }
+      const added = new Set<string>()
       for (const p of proposals) {
         const it = byPath.get(p.path)
         const r = n[p.path]
         if (!it || !r || r.chosen || r.proposal || r.cleared) continue
-        const selected = p.confident && it.match !== 'ambiguous' && !it.alreadyImported
-        n[p.path] = { ...r, proposal: p, chosen: p.libraryBook ?? null, selected }
+        const autoTick = p.confident && it.match !== 'ambiguous' && !it.alreadyImported && !p.libraryHasFile
+        n[p.path] = { ...r, proposal: p, chosen: p.libraryBook ?? null, selected: autoTick, autoTick }
+        added.add(p.path)
       }
+      untickSharedTargets(n, added, trackFolders(list))
       return n
     })
   }
   const matchAll = useMatchAll(applyProposals, t('manualImport.matchAllFailed', 'Matching failed'))
+
+  useEffect(() => {
+    onScanned.current = scanned => applyProposals(matchAll.proposals.current, scanned)
+  })
+  const resumeMatchAll = () => {
+    const folder = matchAll.offer?.folder
+    matchAll.resume()
+    if (folder) folderScan.scanFolder(folder)
+  }
 
   const unmatched = (items ?? []).filter(it => !it.alreadyImported && !resolved(rows[it.path]) && !results[it.path]?.accepted)
   const handleMatchAll = () => {
@@ -77,7 +93,7 @@ export default function FolderImportView() {
       for (const it of unmatched) n[it.path] = { ...n[it.path], cleared: false }
       return n
     })
-    void matchAll.start(unmatched.map(it => ({ path: it.path, asin: it.asin, title: it.parsedTitle, author: it.parsedAuthor })))
+    void matchAll.start(path.trim(), unmatched.map(it => ({ path: it.path, asin: it.asin, title: it.parsedTitle, author: it.parsedAuthor })))
   }
 
   const browse = async (folder?: string) => {
@@ -204,11 +220,11 @@ export default function FolderImportView() {
     // be selected. Already-imported units are deliberately left out of "select
     // all" too: they start unchecked so a bulk action can't silently re-import
     // them, and a bulk toggle re-including them here would defeat that (#2480).
-    // A weak proposal is only ever ticked by hand (#4200).
+    // A proposal that did not start ticked is only ever ticked by hand (#4200).
     const resolvable = items
       .filter(it => !it.alreadyImported)
       .map(it => it.path)
-      .filter(p => resolved(rows[p]) && rows[p].proposal?.confident !== false && !results[p]?.accepted)
+      .filter(p => resolved(rows[p]) && (!rows[p].proposal || rows[p].autoTick) && !results[p]?.accepted)
     const turnOn = !resolvable.every(p => rows[p]?.selected)
     setRows(prev => {
       const n = { ...prev }
@@ -321,6 +337,21 @@ export default function FolderImportView() {
         </section>
       )}
 
+      {matchAll.offer && (
+        <div role="status" className="mb-4 flex flex-wrap items-center gap-2 text-sm">
+          <span className="text-fg-muted">
+            {t('manualImport.matchAllFound', { folder: matchAll.offer.folder ?? '', done: matchAll.offer.done, total: matchAll.offer.total, defaultValue: 'A Match all run for {{folder}} has looked up {{done}} of {{total}} rows.' })}
+          </span>
+          <button type="button" onClick={resumeMatchAll} className={`${btn.secondary} ${btnSize.sm}`}>
+            {t('manualImport.matchAllResume', 'Resume')}
+          </button>
+          <button type="button" onClick={matchAll.discard} className={`${btn.secondary} ${btnSize.sm}`}>
+            {matchAll.offer.status === 'running' ? t('manualImport.matchAllStop', 'Stop') : t('manualImport.matchAllDiscard', 'Discard')}
+          </button>
+        </div>
+      )}
+      {matchAll.error && <p role="alert" className="mb-4 text-sm text-danger">{matchAll.error}</p>}
+
       {scanError && (
         <p className="mb-4 text-sm text-danger">{scanError}</p>
       )}
@@ -391,7 +422,6 @@ export default function FolderImportView() {
               {matchAll.status.message && ` ${t('manualImport.matchAllStopped', { reason: matchAll.status.message, defaultValue: 'Stopped early: {{reason}}' })}`}
             </p>
           )}
-          {matchAll.error && <p role="alert" className="mb-4 text-sm text-danger">{matchAll.error}</p>}
 
           {importError && (
             <p className="mb-4 text-sm text-danger">{importError}</p>

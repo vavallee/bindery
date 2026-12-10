@@ -286,3 +286,75 @@ func TestImportBatch_ProposalBadPathAddsNothing(t *testing.T) {
 }
 
 var _ proposalSource = (*metadata.Aggregator)(nil)
+
+func TestAsinProposalAgreement(t *testing.T) {
+	book := providerBook("OL1W", "Dune", "Frank Herbert")
+	sub := providerBook("OL2W", "Mistborn: The Final Empire", "Brandon Sanderson")
+	cases := []struct {
+		title     string
+		record    models.Book
+		confident bool
+	}{
+		{"Dune", book, true},
+		{"Dune: Messiah", book, false},
+		{"", book, false},
+		{"Mistborn", sub, true},
+	}
+	for _, c := range cases {
+		if got := asinProposal(matchKey{title: c.title}, &c.record); got.Confident != c.confident {
+			t.Errorf("%q against %q: confident %v, want %v", c.title, c.record.Title, got.Confident, c.confident)
+		}
+	}
+}
+
+func TestMatchAll_FlagsLibraryBookWithAFile(t *testing.T) {
+	f := newAdoptionFixture(t, addBookBackCatalogueStub(false))
+	ctx := context.Background()
+	author := &models.Author{ForeignID: "A1", Name: "Jane Austen", SortName: "Austen, Jane"}
+	if err := f.authors.Create(ctx, author); err != nil {
+		t.Fatal(err)
+	}
+	book := &models.Book{ForeignID: "OL2W", AuthorID: author.ID, Title: "Emma", SortTitle: "Emma", Status: models.BookStatusWanted}
+	if err := f.books.Create(ctx, book); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.books.AddBookFile(ctx, book.ID, models.MediaTypeEbook, f.write(t, "emma.epub")); err != nil {
+		t.Fatal(err)
+	}
+	h := NewManualImportHandler(&stubManualImportScanner{}, db.NewDownloadRepo(f.db), f.books).
+		WithMatchAll(&fakeProposalSource{results: []models.Book{providerBook("OL2W", "Emma", "Jane Austen")}}, nil)
+	h.match.pacing = 0
+	startMatchAll(t, h, []matchAllItem{{Path: "/a", Title: "Emma", Author: "Jane Austen"}})
+	status := waitMatchAll(t, h)
+	if len(status.Proposals) != 1 || !status.Proposals[0].LibraryHasFile {
+		t.Fatalf("proposals = %+v, want the library book flagged as having a file", status.Proposals)
+	}
+}
+
+func TestUndoFailedProposalKeepsABookAnotherImportIsUsing(t *testing.T) {
+	f := newAdoptionFixture(t, addBookBackCatalogueStub(false))
+	ctx := context.Background()
+	authorHandler := f.h.adder.(*AuthorHandler)
+	downloads := db.NewDownloadRepo(f.db)
+	h := NewManualImportHandler(&stubManualImportScanner{}, downloads, f.books).WithMatchAll(&fakeProposalSource{}, authorHandler)
+	res, err := authorHandler.addProposedBook(ctx, addBookParams{
+		ForeignBookID: "OL27482W", ForeignAuthorID: "OL39307A", AuthorName: "H. G. Wells", MediaType: models.MediaTypeEbook,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	other, _, msg := h.createManualDownload(ctx, res.Book)
+	if other == nil {
+		t.Fatal(msg)
+	}
+	added := map[string]*proposedAdd{"OL27482W": {res: res, book: res.Book}}
+	h.undoFailedProposals(ctx, added, nil)
+	if book, err := f.books.GetByID(ctx, res.Book.ID); err != nil || book == nil {
+		t.Fatalf("removed a book another import points at: %v", err)
+	}
+	(&failingImportScanner{downloads: downloads}).ImportFromPath(ctx, other, "", "")
+	h.undoFailedProposals(ctx, added, nil)
+	if book, _ := f.books.GetByID(ctx, res.Book.ID); book != nil {
+		t.Fatal("kept a book nothing is importing into")
+	}
+}

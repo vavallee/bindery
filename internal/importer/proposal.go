@@ -59,6 +59,14 @@ func TitlesDifferBySubtitle(a, b string) bool {
 	return na != nb && (normalizeTitle(mainTitle(a)) == nb || normalizeTitle(mainTitle(b)) == na)
 }
 
+// RecordAddsSubtitle reports whether record is title with a subtitle or
+// bracketed note added. It is one way: a title that carries a subtitle the
+// record lacks may name another book of the same series.
+func RecordAddsSubtitle(title, record string) bool {
+	n := normalizeTitle(title)
+	return n != "" && n != normalizeTitle(record) && n == normalizeTitle(mainTitle(record))
+}
+
 // SameProposalTitle reports whether two titles are the same once normalised.
 func SameProposalTitle(a, b string) bool {
 	n := normalizeTitle(a)

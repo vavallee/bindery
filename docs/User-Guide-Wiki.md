@@ -91,7 +91,10 @@ an arbitrary release is unreliable. The escape hatches:
   if needed, its author are then added unmonitored in the files' format, with no
   indexer search, and removed again if the import fails. The lookups run in the
   background, a few at a time, with a **Stop** button, and stop early if the
-  provider's quota runs out. Leaving the page ends the run.
+  provider's quota runs out. Moving to another page ends the run; after a reload
+  or a closed tab the page offers to resume or stop it. A row is also left
+  unticked when its library book already has a file, or when unrelated files
+  were proposed as the same book.
 
 Both still end by attaching a file to a catalogue record.
 

@@ -63,6 +63,10 @@ type ManualImportHandler struct {
 	excluded []string
 	// match holds the "Match all" runs (#4200); nil until WithMatchAll.
 	match *matchAllRuns
+	// proposedMu is held for reading while a batch picks its books and creates
+	// their downloads, and for writing while a failed proposal's book is
+	// removed, so a book is never removed under a request that is taking it.
+	proposedMu sync.RWMutex
 }
 
 // WithExcludedDirs sets folders folder import leaves out when they sit inside
@@ -1183,6 +1187,9 @@ func (h *ManualImportHandler) ImportBatch(w http.ResponseWriter, r *http.Request
 	}
 	// One add per proposed book, however many rows carry it.
 	added := map[string]*proposedAdd{}
+	h.proposedMu.RLock()
+	unlock := sync.OnceFunc(h.proposedMu.RUnlock)
+	defer unlock()
 	for i, it := range items {
 		var path, msg string
 		var book *models.Book
@@ -1246,10 +1253,11 @@ func (h *ManualImportHandler) ImportBatch(w http.ResponseWriter, r *http.Request
 		accept([]validItem{v}, dl)
 	}
 	resp.Results = results
+	unlock()
 	// A book added for rows that then got no download record is removed.
 	for id, a := range added {
 		if a.res.Book != nil && !slices.ContainsFunc(jobs, func(j job) bool { return *j.dl.BookID == a.res.Book.ID }) {
-			h.match.books.removeProposedBook(context.WithoutCancel(r.Context()), a.res)
+			h.removeIfUnused(context.WithoutCancel(r.Context()), a, nil)
 			delete(added, id)
 		}
 	}
@@ -1376,9 +1384,30 @@ func (h *ManualImportHandler) undoFailedProposals(ctx context.Context, added map
 			}
 		}
 		if failed {
-			h.match.books.removeProposedBook(ctx, a.res)
+			h.removeIfUnused(ctx, a, downloads)
 		}
 	}
+}
+
+// removeIfUnused removes a proposal's book unless a download other than this
+// batch's own, still live, points at it: another request is importing into it.
+func (h *ManualImportHandler) removeIfUnused(ctx context.Context, a *proposedAdd, own []*models.Download) {
+	h.proposedMu.Lock()
+	defer h.proposedMu.Unlock()
+	all, err := h.downloads.List(ctx)
+	if err != nil {
+		slog.Warn("manual import: could not check for other imports; keeping the proposed book", "bookID", a.res.Book.ID, "error", err)
+		return
+	}
+	for _, d := range all {
+		if d.BookID == nil || *d.BookID != a.res.Book.ID ||
+			d.Status == models.StateImportFailed || d.Status == models.StateImportBlocked ||
+			slices.ContainsFunc(own, func(o *models.Download) bool { return o.ID == d.ID }) {
+			continue
+		}
+		return
+	}
+	h.match.books.removeProposedBook(ctx, a.res)
 }
 
 // isAudiobookTrack reports whether a validated batch path is one audio file

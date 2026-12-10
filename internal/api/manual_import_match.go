@@ -93,10 +93,16 @@ type matchProposal struct {
 	Score       float64      `json:"score"`
 	Confident   bool         `json:"confident"`
 	LibraryBook *models.Book `json:"libraryBook,omitempty"`
+	// LibraryHasFile reports that LibraryBook already has a file, so the row
+	// must not start ticked.
+	LibraryHasFile bool `json:"libraryHasFile,omitempty"`
 }
 
 type matchAllStatus struct {
-	ID        string          `json:"id,omitempty"`
+	ID string `json:"id,omitempty"`
+	// Folder is the scanned folder the run was started from, so a page that
+	// lost the run can scan it again and pick the proposals up.
+	Folder    string          `json:"folder,omitempty"`
 	Status    string          `json:"status"`
 	Total     int             `json:"total"`
 	Done      int             `json:"done"`
@@ -132,7 +138,8 @@ func (h *ManualImportHandler) WithMatchAll(source proposalSource, books proposal
 // StartMatchAll handles POST /queue/manual-import/match-all.
 func (h *ManualImportHandler) StartMatchAll(w http.ResponseWriter, r *http.Request) {
 	var req struct {
-		Items []matchAllItem `json:"items"`
+		Folder string         `json:"folder"`
+		Items  []matchAllItem `json:"items"`
 	}
 	if !decodeJSON(w, r, &req) {
 		return
@@ -152,7 +159,7 @@ func (h *ManualImportHandler) StartMatchAll(w http.ResponseWriter, r *http.Reque
 	// library check.
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), matchAllDeadline)
 	job := &matchAllJob{cancel: cancel, status: matchAllStatus{
-		ID: uuid.NewString(), Status: matchAllRunning, Total: len(req.Items), Proposals: []matchProposal{},
+		ID: uuid.NewString(), Folder: req.Folder, Status: matchAllRunning, Total: len(req.Items), Proposals: []matchProposal{},
 	}}
 	m.mu.Lock()
 	if m.running {
@@ -308,6 +315,12 @@ func (h *ManualImportHandler) stampProposal(ctx context.Context, p *matchProposa
 			book.Author = &models.Author{Name: p.AuthorName}
 		}
 		p.LibraryBook = proxiedBook(book)
+		files, err := h.books.ListFiles(ctx, book.ID)
+		if err != nil {
+			slog.Warn("match all: library file check failed", "bookID", book.ID, "error", err)
+		}
+		// An unreadable list counts as having one: the row stays unticked.
+		p.LibraryHasFile = err != nil || len(files) > 0
 	}
 }
 
@@ -353,8 +366,7 @@ func (m *matchAllRuns) propose(ctx context.Context, key matchKey) (*matchProposa
 // disagrees with what the unit says it is: a tag can be wrong or left over
 // from a template.
 func asinProposal(key matchKey, b *models.Book) *matchProposal {
-	titleAgrees := key.title == "" ||
-		importer.SameProposalTitle(key.title, b.Title) || importer.TitlesDifferBySubtitle(key.title, b.Title)
+	titleAgrees := importer.SameProposalTitle(key.title, b.Title) || importer.RecordAddsSubtitle(key.title, b.Title)
 	authorAgrees := key.author == "" || importer.ProposalAuthorMatches(key.author, b.Author.Name)
 	if titleAgrees && authorAgrees {
 		return newProposal(b, "asin", 1, true)

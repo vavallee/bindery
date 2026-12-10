@@ -1144,7 +1144,7 @@ POST   /api/v1/queue/manual-import/batch          import selected {path, bookId}
                                                     authorName} instead of "bookId" (format required): the book is added
                                                     unmonitored first and removed again if its import fails; at most 5
                                                     new books per request
-POST   /api/v1/queue/manual-import/match-all      start proposing matches for {items:[{path, asin, title, author}]}
+POST   /api/v1/queue/manual-import/match-all      start proposing matches for {folder, items:[{path, asin, title, author}]}
                                                     (admin, 1 to 1000 rows, 409 while a run is in progress); writes nothing
 GET    /api/v1/queue/manual-import/match-all      the caller's run: status, done, total, failed, proposals (admin)
 DELETE /api/v1/queue/manual-import/match-all      stop or discard the caller's run (admin)

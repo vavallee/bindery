@@ -105,10 +105,14 @@ export interface MatchProposal {
   score: number
   confident: boolean
   libraryBook?: Book
+  // libraryBook already has a file, so the row must not start ticked.
+  libraryHasFile?: boolean
 }
 
 export interface MatchAllStatus {
   id?: string
+  // The scanned folder the run was started from.
+  folder?: string
   status: 'idle' | 'running' | 'completed' | 'stopped' | 'cancelled'
   total: number
   done: number
@@ -241,8 +245,8 @@ export const queueApi = {
     request<ImportFolderBrowseResponse>(`/queue/manual-import/folders${path ? `?path=${encodeURIComponent(path)}` : ''}`),
   batchImport: (items: BatchImportItem[]) =>
     request<BatchImportResponse>('/queue/manual-import/batch', { method: 'POST', body: JSON.stringify(items) }),
-  startMatchAll: (items: MatchAllItem[]) =>
-    request<MatchAllStatus>('/queue/manual-import/match-all', { method: 'POST', body: JSON.stringify({ items }) }),
+  startMatchAll: (folder: string, items: MatchAllItem[]) =>
+    request<MatchAllStatus>('/queue/manual-import/match-all', { method: 'POST', body: JSON.stringify({ folder, items }) }),
   matchAllStatus: () => request<MatchAllStatus>('/queue/manual-import/match-all'),
   cancelMatchAll: () => request<void>('/queue/manual-import/match-all', { method: 'DELETE' }),
 
