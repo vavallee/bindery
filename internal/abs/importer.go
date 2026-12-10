@@ -421,11 +421,6 @@ func (i *Importer) run(ctx context.Context, cfg ImportConfig) *ImportStats {
 		return stats
 	}
 
-	// A full run starts over, and what it records is its own progress.
-	if cfg.Full {
-		i.clearItemProgress(ctx, cfg)
-	}
-
 	libraryIDs := cfg.LibraryIDs
 	startLibraryID := resumeLibraryIDFromCheckpoint(ctx, i.settings, libraryIDs, cfg.LibraryID)
 	startIndex := libraryStartIndex(libraryIDs, startLibraryID)
@@ -520,7 +515,15 @@ func (i *Importer) runLibrary(ctx context.Context, cfg ImportConfig, authorMatch
 		i.setProgress(func(p *ImportProgress) {
 			p.Message = importItemMessage(cfg.DryRun, firstNonEmpty(item.Title, item.ItemID))
 		})
-		if i.itemAlreadyImported(ctx, cfg, item) {
+		// A full run starts over, and what it records is its own progress.
+		// Not before an item arrives: a run that cannot read its source must
+		// leave an earlier run's progress alone.
+		if cfg.Full && !totalStats.progressRestarted {
+			i.clearItemProgress(ctx, cfg)
+			totalStats.progressRestarted = true
+		}
+		if book := i.itemAlreadyImported(ctx, cfg, item); book != nil {
+			i.reconcileResumedItem(ctx, cfg, run.ID, book, item, totalStats)
 			totalStats.ResumeSkipped++
 			i.setProgress(func(p *ImportProgress) { p.Processed++ })
 			return nil

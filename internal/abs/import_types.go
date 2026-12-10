@@ -138,6 +138,9 @@ type ImportStats struct {
 	// not finish had already imported them unchanged (#4264).
 	ResumeSkipped int `json:"resumeSkipped"`
 
+	// progressRestarted is set once a full run has dropped the item progress.
+	progressRestarted bool
+
 	dryRunAuthors           map[string]struct{}
 	dryRunSeriesExternalIDs map[string]struct{}
 	dryRunSeriesTitles      map[string]struct{}

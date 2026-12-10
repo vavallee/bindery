@@ -2,6 +2,9 @@ package abs
 
 import (
 	"context"
+	"errors"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -189,5 +192,70 @@ func TestImporter_ResumedRunRetriesAFailedItem(t *testing.T) {
 		if err == nil || stats.Failed != 1 {
 			t.Fatalf("run %d: err %v, %s", run, err, stats)
 		}
+	}
+}
+
+// A fixed mount or root folder is picked up by the resumed run, not only by
+// the one after it.
+func TestImporter_ResumedRunAttachesAFileThatBecameVisible(t *testing.T) {
+	importer, books := newResumeFixture(t)
+	dir := t.TempDir()
+	importer.WithStoragePaths(dir, "", nil)
+	provider := &meteredHardcover{countingProvider: newCountingHardcover(), budget: 2}
+	items := unmatchedItems()
+	items[0].EbookPath = filepath.Join(dir, "artemis.epub")
+	items[0].Path, items[0].AudioFiles = "", nil
+	stats, err := runResume(t, importer, provider, items, nil)
+	if err == nil || stats.PendingManual == 0 || stats.OwnedMarked != 0 {
+		t.Fatalf("first run: err %v, %s", err, stats)
+	}
+
+	if err := os.WriteFile(items[0].EbookPath, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	provider.budget = 0
+	stats, err = runResume(t, importer, provider, items, nil)
+	if err != nil || stats.ResumeSkipped != 1 || stats.OwnedMarked != 1 {
+		t.Fatalf("second run: err %v, %s", err, stats)
+	}
+	all, err := books.List(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, book := range all {
+		if book.Title != "Artemis" {
+			continue
+		}
+		files, err := books.ListFiles(context.Background(), book.ID)
+		if err != nil || len(files) != 1 || files[0].Path != items[0].EbookPath {
+			t.Fatalf("files = %v, %v", files, err)
+		}
+		return
+	}
+	t.Fatal("Artemis was not imported")
+}
+
+func TestImporter_FullRunThatCannotReadItsSourceKeepsProgress(t *testing.T) {
+	importer, _ := newResumeFixture(t)
+	provider := &meteredHardcover{countingProvider: newCountingHardcover(), budget: 3}
+	items := unmatchedItems()
+	if _, err := runResume(t, importer, provider, items, nil); err == nil {
+		t.Fatal("first run was not stopped by the quota")
+	}
+
+	importer.enumerateFn = func(context.Context, string, func(context.Context, NormalizedLibraryItem) error) (EnumerationStats, error) {
+		return EnumerationStats{}, errors.New("source is down")
+	}
+	if _, err := importer.Run(context.Background(), ImportConfig{
+		SourceID: "bookorbit", BaseURL: "https://books.example.com", APIKey: "secret",
+		LibraryID: items[0].LibraryID, Enabled: true, Full: true,
+	}); err == nil {
+		t.Fatal("full run did not fail")
+	}
+
+	provider.budget = 0
+	stats, err := runResume(t, importer, provider, items, nil)
+	if err != nil || stats.ResumeSkipped != 2 {
+		t.Fatalf("run after the failed full run: err %v, %s", err, stats)
 	}
 }

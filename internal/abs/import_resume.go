@@ -9,6 +9,7 @@ import (
 	"slices"
 
 	"github.com/vavallee/bindery/internal/db"
+	"github.com/vavallee/bindery/internal/models"
 )
 
 // A source without a checkpoint of its own (BookOrbit) used to start from the
@@ -49,28 +50,56 @@ func (i *Importer) itemInputHash(cfg ImportConfig, item NormalizedLibraryItem) s
 	return hex.EncodeToString(sum[:])
 }
 
-// itemAlreadyImported reports whether an earlier, unfinished run dealt with
-// this item as it is now. The book it was linked to must still be there, so a
-// deleted or rolled back book is imported again. Full runs and dry runs look
-// at everything.
-func (i *Importer) itemAlreadyImported(ctx context.Context, cfg ImportConfig, item NormalizedLibraryItem) bool {
+// itemAlreadyImported returns the item's book when an earlier, unfinished run
+// dealt with the item as it is now, and nil otherwise. The book must still be
+// there, so a deleted or rolled back book is imported again. Full runs and dry
+// runs look at everything.
+func (i *Importer) itemAlreadyImported(ctx context.Context, cfg ImportConfig, item NormalizedLibraryItem) *models.Book {
 	if i.itemProgress == nil || i.provenance == nil || cfg.Full || cfg.DryRun {
-		return false
+		return nil
 	}
 	hash, err := i.itemProgress.InputHash(ctx, cfg.SourceID, cfg.LibraryID, item.ItemID)
 	if err != nil {
 		slog.Warn("import: read item progress failed", "itemID", item.ItemID, "error", err)
-		return false
+		return nil
 	}
 	if hash == "" || hash != i.itemInputHash(cfg, item) {
-		return false
+		return nil
 	}
 	link, err := i.provenance.GetByExternal(ctx, cfg.SourceID, item.LibraryID, entityTypeBook, item.ItemID)
 	if err != nil || link == nil {
-		return false
+		return nil
 	}
 	book, err := i.books.GetByID(ctx, link.LocalID)
-	return err == nil && book != nil
+	if err != nil {
+		return nil
+	}
+	return book
+}
+
+// reconcileResumedItem registers a passed over item's files. Whether they can
+// be attached depends on Bindery's mounts and root folders, which may have
+// been fixed since, and checking costs no provider request.
+func (i *Importer) reconcileResumedItem(ctx context.Context, cfg ImportConfig, runID int64, book *models.Book, item NormalizedLibraryItem, stats *ImportStats) {
+	author, err := i.authors.GetByID(ctx, book.AuthorID)
+	if err != nil {
+		slog.Warn("import: read author of an imported item failed", "itemID", item.ItemID, "error", err)
+		return
+	}
+	reconcile := i.reconcileOwnedState(ctx, cfg, author, book, item)
+	stats.OwnedMarked += reconcile.OwnedMarked
+	stats.PendingManual += reconcile.PendingManual
+	if reconcile.OwnedMarked == 0 {
+		return
+	}
+	// book was read before the files were attached.
+	err = i.recordBookBeforeSnapshot(ctx, runID, cfg, item, item.ItemID, book, itemOutcomeUpdated, nil)
+	if err == nil {
+		err = i.recordBookAfterSnapshot(ctx, runID, cfg, item, book.ID, itemOutcomeUpdated, nil)
+	}
+	if err != nil {
+		slog.Warn("import: persist book rollback snapshot failed", "bookID", book.ID, "runID", runID, "error", err)
+	}
 }
 
 func (i *Importer) recordItemImported(ctx context.Context, cfg ImportConfig, item NormalizedLibraryItem) {
