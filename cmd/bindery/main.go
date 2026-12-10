@@ -520,7 +520,8 @@ func main() {
 			WithStoragePaths(cfg.LibraryDir, cfg.AudiobookDir, rootFolderRepo).
 			WithMetadata(metaAgg).
 			WithJobs(bgJobs).
-			WithRunGate(importRunGate),
+			WithRunGate(importRunGate).
+			WithItemProgress(db.NewImportItemProgressRepo(database)), // resumes a stopped run (#4264)
 	).WithUserAgent(abs.UserAgent(version))
 	storedABS := api.LoadABSConfig(ctxBoot, settingsRepo)
 	resumeCfg := abs.ImportConfig{

@@ -83,6 +83,21 @@ var releaseLanguageTagKeywords = map[string]string{
 	"hoerbuch": "hörbuch", "ungekuerzt": "ungekürzt", "gekuerzt": "gekürzt",
 }
 
+// mojibakeRe matches a UTF-8 two byte letter that was decoded as Latin-1:
+// "ü" arrives as "Ã¼".
+var mojibakeRe = regexp.MustCompile(`Ã[\x{80}-\x{BF}]`)
+
+// repairMojibake restores the letters mojibakeRe matches, so that
+// "UngekÃ¼rzt" reads as the German marker it is (#4273). Only the language
+// detectors read the repaired name; title matching and what is shown or
+// grabbed keep the name as the indexer sent it.
+func repairMojibake(s string) string {
+	return mojibakeRe.ReplaceAllStringFunc(s, func(m string) string {
+		r := []rune(m)
+		return string(r[1] + 0x40)
+	})
+}
+
 // releaseLanguageCodes returns the distinct language codes indicated by
 // markers in the normalized release title. Empty means the release carries no
 // recognisable language tag.
