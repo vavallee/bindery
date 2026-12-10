@@ -1,0 +1,2 @@
+### Changed
+- **The Goodreads CSV preview runs in the background** (#4403). A large shelf no longer depends on your browser or reverse proxy waiting for it: the Import page shows how many rows have been checked, you can cancel, and you can leave the page and come back for the preview. API clients: `POST /api/v1/migrate/goodreads/preview` now answers 202 at once, and the preview comes from `GET` on the same path. Thanks to @erikt311 for the report.

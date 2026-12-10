@@ -2062,9 +2062,43 @@ and every route here is as privileged as an admin reading the queue.
 POST   /api/v1/migrate/readarr                    upload readarr.db (multipart "file"); 202 with the status below, 409 if one is running
 GET    /api/v1/migrate/readarr/status             poll the import and its catalogue backfill
 POST   /api/v1/migrate/csv                        upload a CSV of author names; answers when the names are added
-POST   /api/v1/migrate/goodreads/preview          upload a Goodreads library CSV (multipart "file", optional "shelves"); answers counts, rows and a `token`; 409 if one is running
+POST   /api/v1/migrate/goodreads/preview          upload a Goodreads library CSV (multipart "file", optional "shelves"); 202 with the status below, 409 if one is running
+GET    /api/v1/migrate/goodreads/preview          poll your preview: progress, then counts, rows and a `token`
+DELETE /api/v1/migrate/goodreads/preview          stop your running preview or discard a finished one; ?other=true stops another admin's run; 204
 POST   /api/v1/migrate/goodreads/commit           add the previewed books, body {"token": "..."}; 404 for an unknown preview
 ```
+
+The Goodreads preview resolves every row against the metadata providers, which
+takes minutes for a large export, so it runs in the background. The `POST`
+answers at once; poll the `GET` until `status` is no longer `running`.
+
+```json
+{
+  "status": "completed",
+  "total": 431,
+  "done": 431,
+  "expiresAt": "2026-12-10T12:30:00Z",
+  "preview": {
+    "token": "9f2c...",
+    "totalRows": 450,
+    "resolved": 400,
+    "skippedShelf": 19,
+    "skippedExisting": 11,
+    "unresolved": 20,
+    "shelfFilter": ["to-read"],
+    "rows": []
+  }
+}
+```
+
+`status` is `idle`, `running`, `completed`, `failed` or `cancelled`. `total` and
+`done` count the rows on the selected shelves. `preview` is present only when
+`completed`. Each user sees, cancels and commits only their own preview;
+another user's token answers 404. One preview runs at a time for the whole
+instance, and `otherRunning: true` says the one running is someone else's. A
+finished preview is dropped 30 minutes after it finishes, when it is committed
+or discarded, when you start a new one, or sooner if more than four users have
+one waiting. Previews are held in memory, so a restart forgets them.
 
 The Readarr import runs in the background, in two phases. First the database
 import (`running`), then a catalogue backfill that fetches each added author's

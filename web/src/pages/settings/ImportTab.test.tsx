@@ -25,6 +25,7 @@ vi.mock('../../api/client', () => ({
     syncImportList: vi.fn(),
     importListSyncStatus: vi.fn(),
     goodreadsPreview: vi.fn(),
+    goodreadsPreviewStatus: vi.fn().mockResolvedValue({ status: 'idle', total: 0, done: 0 }),
   },
 }))
 

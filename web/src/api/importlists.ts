@@ -139,6 +139,17 @@ export interface GoodreadsPreview {
   rows: GoodreadsResolvedRow[]
 }
 
+// GoodreadsPreviewStatus is the caller's own preview job, polled from
+// GET /migrate/goodreads/preview. `preview` is set once it has completed.
+export interface GoodreadsPreviewStatus {
+  status: 'idle' | 'running' | 'completed' | 'failed' | 'cancelled'
+  total: number
+  done: number
+  preview?: GoodreadsPreview
+  expiresAt?: string
+  otherRunning?: boolean
+}
+
 export interface GoodreadsCommitResult {
   added: number
   skipped: number
@@ -163,10 +174,16 @@ export const importListsApi = {
     uploadFile<T>(`/migrate/${endpoint}`, body),
   readarrImportStatus: () => request<ReadarrImportProgress>('/migrate/readarr/status'),
 
-  // Goodreads CSV import — two steps: a dry-run preview that resolves every
-  // row, then a commit of the resolved books keyed by the preview token.
+  // Goodreads CSV import, in two steps: a dry-run preview that resolves every
+  // row in the background, then a commit of the resolved books keyed by the
+  // preview token.
   goodreadsPreview: (body: FormData) =>
-    uploadFile<GoodreadsPreview>('/migrate/goodreads/preview', body),
+    uploadFile<GoodreadsPreviewStatus>('/migrate/goodreads/preview', body),
+  goodreadsPreviewStatus: () => request<GoodreadsPreviewStatus>('/migrate/goodreads/preview'),
+  // Stops the running preview or discards a finished one. With other, stops
+  // another admin's running preview instead.
+  goodreadsPreviewCancel: (other = false) =>
+    request<void>(`/migrate/goodreads/preview${other ? '?other=true' : ''}`, { method: 'DELETE' }),
   goodreadsCommit: (token: string) =>
     request<GoodreadsCommitResult>('/migrate/goodreads/commit', {
       method: 'POST',

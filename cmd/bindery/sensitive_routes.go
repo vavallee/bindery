@@ -44,6 +44,8 @@ type migrateRouteHandler interface {
 	ImportReadarr(http.ResponseWriter, *http.Request)
 	ImportReadarrStatus(http.ResponseWriter, *http.Request)
 	ImportGoodreadsPreview(http.ResponseWriter, *http.Request)
+	ImportGoodreadsStatus(http.ResponseWriter, *http.Request)
+	CancelGoodreadsPreview(http.ResponseWriter, *http.Request)
 	ImportGoodreadsCommit(http.ResponseWriter, *http.Request)
 }
 
@@ -60,9 +62,12 @@ func registerMigrateRoutes(r chi.Router, h migrateRouteHandler) {
 		r.With(api.WithMaxBody(6<<20)).Post("/migrate/csv", h.ImportCSV)         // CSV under 5 MiB
 		r.With(api.WithMaxBody(2<<30)).Post("/migrate/readarr", h.ImportReadarr) // readarr.db can be hundreds of MiB
 		r.Get("/migrate/readarr/status", h.ImportReadarrStatus)
-		// Goodreads library CSV import — POST the export to /goodreads/preview
-		// for a dry-run, then POST the returned token to /goodreads/commit.
+		// Goodreads library CSV import: POST the export to /goodreads/preview
+		// for a dry-run that runs in the background, GET it for progress and
+		// the result, then POST its token to /goodreads/commit.
 		r.With(api.WithMaxBody(24<<20)).Post("/migrate/goodreads/preview", h.ImportGoodreadsPreview) // export under 20 MiB
+		r.Get("/migrate/goodreads/preview", h.ImportGoodreadsStatus)
+		r.Delete("/migrate/goodreads/preview", h.CancelGoodreadsPreview)
 		r.Post("/migrate/goodreads/commit", h.ImportGoodreadsCommit)
 	})
 }

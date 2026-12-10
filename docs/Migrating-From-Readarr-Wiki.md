@@ -66,12 +66,12 @@ Every Goodreads row carries exactly one **Exclusive Shelf** value: `to-read`, `c
 
 The import is a two-step, dry-run-first flow — nothing is written until you confirm:
 
-1. **Preview (dry run).** After upload, Bindery parses the CSV and resolves every in-scope row against its metadata providers (by ISBN-13, then ISBN-10, then a title+author search). No data is written. The preview summarises:
+1. **Preview (dry run).** After upload, Bindery parses the CSV and resolves every in-scope row against its metadata providers (by ISBN-13, then ISBN-10, then a title+author search). No data is written. This runs on the server and a large export takes several minutes: the page shows how many rows have been checked, and you can leave it and come back, or click **Cancel**. The preview summarises:
    - **resolved** — matched and ready to add
    - **skippedExisting** — already in your library (deduped by metadata id, so re-running an import is safe)
    - **skippedShelf** — filtered out by the shelf filter
    - **unresolved** — no provider could match the row
-2. **Commit.** Click **Add N books** to persist the resolved books. Each is added as a **monitored, wanted** book — nothing is auto-grabbed; grab from the **Wanted** page when you are ready. The resolved preview is held server-side for 30 minutes; commit within that window or re-upload.
+2. **Commit.** Click **Add N books** to persist the resolved books. Each is added as a **monitored, wanted** book. Nothing is auto-grabbed; grab from the **Wanted** page when you are ready. The finished preview is held server-side for 30 minutes (a server restart forgets it); commit within that window or re-upload.
 
 ### 5. Failed rows
 

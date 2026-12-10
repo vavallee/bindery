@@ -88,6 +88,14 @@ func (h *stubSensitiveHandler) ImportGoodreadsPreview(w http.ResponseWriter, _ *
 	h.record("import-goodreads-preview", w)
 }
 
+func (h *stubSensitiveHandler) ImportGoodreadsStatus(w http.ResponseWriter, _ *http.Request) {
+	h.record("import-goodreads-status", w)
+}
+
+func (h *stubSensitiveHandler) CancelGoodreadsPreview(w http.ResponseWriter, _ *http.Request) {
+	h.record("import-goodreads-cancel", w)
+}
+
 func (h *stubSensitiveHandler) ImportGoodreadsCommit(w http.ResponseWriter, _ *http.Request) {
 	h.record("import-goodreads-commit", w)
 }
@@ -271,6 +279,8 @@ func TestSensitiveRoutesRequireAdmin(t *testing.T) {
 		{name: "import readarr", method: http.MethodPost, path: "/migrate/readarr"},
 		{name: "import readarr status", method: http.MethodGet, path: "/migrate/readarr/status"},
 		{name: "import goodreads preview", method: http.MethodPost, path: "/migrate/goodreads/preview"},
+		{name: "import goodreads status", method: http.MethodGet, path: "/migrate/goodreads/preview"},
+		{name: "import goodreads cancel", method: http.MethodDelete, path: "/migrate/goodreads/preview"},
 		{name: "import goodreads commit", method: http.MethodPost, path: "/migrate/goodreads/commit"},
 	}
 
@@ -337,6 +347,8 @@ func TestSensitiveRoutesAllowAdmin(t *testing.T) {
 		{name: "import readarr", method: http.MethodPost, path: "/migrate/readarr", called: "import-readarr"},
 		{name: "import readarr status", method: http.MethodGet, path: "/migrate/readarr/status", called: "import-readarr-status"},
 		{name: "import goodreads preview", method: http.MethodPost, path: "/migrate/goodreads/preview", called: "import-goodreads-preview"},
+		{name: "import goodreads status", method: http.MethodGet, path: "/migrate/goodreads/preview", called: "import-goodreads-status"},
+		{name: "import goodreads cancel", method: http.MethodDelete, path: "/migrate/goodreads/preview", called: "import-goodreads-cancel"},
 		{name: "import goodreads commit", method: http.MethodPost, path: "/migrate/goodreads/commit", called: "import-goodreads-commit"},
 	}
 
