@@ -2869,7 +2869,7 @@
       "goodreadsProgress": "{{done}} of {{total}} rows checked",
       "goodreadsBackgroundHint": "This runs on the server. You can leave this page and come back for the preview.",
       "goodreadsPreviewFailed": "The preview failed. Check the server log, then upload the file again.",
-      "goodreadsPreviewLost": "The preview was lost, probably because the server restarted. Upload the file again.",
+      "goodreadsPreviewLost": "The preview is no longer on the server. It may have been cancelled or used in another tab, expired, or been lost in a server restart. Upload the file again if you still need it.",
       "goodreadsOtherRunning": "Another admin's Goodreads preview is running.",
       "goodreadsCancelOther": "Stop it",
       "configureHardcoverToken": "Configure the Hardcover API token in API Keys settings →",

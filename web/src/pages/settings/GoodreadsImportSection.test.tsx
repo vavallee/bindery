@@ -179,6 +179,17 @@ describe('GoodreadsImportSection', () => {
     expect(screen.queryByText(/goodreadsPreviewLost/)).not.toBeInTheDocument()
   })
 
+  it('reports nothing lost when the run had finished before Cancel', async () => {
+    mockStatus.mockResolvedValue(idle)
+    mockStatus.mockResolvedValueOnce(running(2))
+    await act(async () => void render(<GoodreadsImportSection />))
+    // The DELETE discarded a finished preview, so the next answer is idle.
+    await act(async () => void fireEvent.click(screen.getByText('common.cancel')))
+    expect(mockCancel).toHaveBeenCalledWith(false)
+    expect(screen.queryByText(/goodreadsProgress/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/goodreadsPreviewLost/)).not.toBeInTheDocument()
+  })
+
   it('says so when a running preview disappears', async () => {
     vi.useFakeTimers()
     mockStatus.mockResolvedValueOnce(running(1))

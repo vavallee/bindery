@@ -65,7 +65,7 @@ export default function GoodreadsImportSection() {
   const otherRunning = status?.otherRunning === true
 
   const apply = useCallback((next: GoodreadsPreviewStatus | null) => {
-    // A run that vanishes was lost to a server restart.
+    // A run that vanishes without this page cancelling it.
     if (wasRunning.current && next?.status === 'idle') setRunError('settings.import.goodreadsPreviewLost')
     else if (next?.status === 'failed') setRunError('settings.import.goodreadsPreviewFailed')
     else if (next?.status !== 'idle') setRunError(null)
@@ -164,9 +164,10 @@ export default function GoodreadsImportSection() {
     setError(null)
     try {
       await api.goodreadsPreviewCancel(other)
-      // The poll sees a stopped run through to its end.
-      if (!running && !other) reset()
-      else await load()
+      // Reset after any cancel of our own: the run may have finished meanwhile,
+      // so the server discarded the preview and a poll would take it for lost.
+      if (other) await load()
+      else reset()
     } catch (e) {
       setError(e instanceof Error ? e.message : t('common.actionFailed'))
     }
