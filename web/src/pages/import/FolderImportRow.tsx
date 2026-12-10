@@ -5,7 +5,7 @@ import type { BatchImportResult, Book, ScanItem } from '../../api/client'
 import { btn, btnSize } from '../../components/buttons'
 import BookPicker from '../../components/import/BookPicker'
 import CatalogueAdder from '../../components/import/CatalogueAdder'
-import { groupHeading, type RowState } from './folderImport'
+import { groupHeading, resolved, type RowState } from './folderImport'
 
 function bookLabel(b: Book): string {
   return b.author?.authorName ? `${b.title} · ${b.author.authorName}` : b.title
@@ -22,14 +22,18 @@ interface ImportRowProps {
   siblingCount?: number
   onApplyToSiblings?: () => void
   onToggle: () => void
+  // onClear removes a "Match all" proposal from the row (#4200).
+  onClear: () => void
   onFormat: (f: string) => void
   onImport: () => void
 }
 
-export default function FolderImportRow({ item, row, result, importing, onPick, siblingCount = 0, onApplyToSiblings, onToggle, onFormat, onImport }: ImportRowProps) {
+export default function FolderImportRow({ item, row, result, importing, onPick, siblingCount = 0, onApplyToSiblings, onToggle, onClear, onFormat, onImport }: ImportRowProps) {
   const { t } = useTranslation()
   const [overriding, setOverriding] = useState(false)
   const chosen = row?.chosen ?? null
+  const proposal = row?.proposal ?? null
+  const matched = resolved(row)
   const accepted = result?.accepted
 
   const badgeCls: Record<ScanItem['match'], string> = {
@@ -45,7 +49,7 @@ export default function FolderImportRow({ item, row, result, importing, onPick, 
           type="checkbox"
           className="mt-1"
           checked={Boolean(row?.selected)}
-          disabled={!chosen || Boolean(accepted)}
+          disabled={!matched || Boolean(accepted)}
           onChange={onToggle}
           aria-label={t('manualImport.selectUnit', { name: item.name, defaultValue: `Select ${item.name}` })}
         />
@@ -75,9 +79,24 @@ export default function FolderImportRow({ item, row, result, importing, onPick, 
 
           {/* Resolution area */}
           <div className="mt-2 space-y-2">
-            {chosen && !overriding && (
+            {matched && !overriding && (
               <div className="flex flex-wrap items-center gap-2 text-xs">
-                <span className="text-accent-text">→ {bookLabel(chosen)}</span>
+                <span className="text-accent-text">→ {chosen ? bookLabel(chosen) : `${proposal?.title} · ${proposal?.authorName}`}</span>
+                {proposal && (
+                  <span className={proposal.confident ? 'text-fg-muted' : 'text-warning-strong'}>
+                    {proposal.source === 'asin'
+                      ? proposal.confident
+                        ? t('manualImport.proposalAsin', 'Proposed from the ASIN')
+                        : t('manualImport.proposalAsinDiffers', 'The ASIN names a different title or author; check it')
+                      : t('manualImport.proposalScore', { percent: Math.round(proposal.score * 100), defaultValue: 'Proposed, {{percent}}% match' })}
+                    {!chosen && ` · ${t('manualImport.proposalNew', 'new book')}`}
+                  </span>
+                )}
+                {!accepted && proposal && (
+                  <button type="button" onClick={onClear} className="text-fg-muted hover:underline">
+                    {t('manualImport.clear', 'Clear')}
+                  </button>
+                )}
                 {!accepted && (
                   <button
                     type="button"
@@ -100,7 +119,7 @@ export default function FolderImportRow({ item, row, result, importing, onPick, 
             )}
 
             {/* Ambiguous candidate picker */}
-            {item.match === 'ambiguous' && !chosen && item.candidates && item.candidates.length > 0 && (
+            {item.match === 'ambiguous' && (!chosen || proposal) && item.candidates && item.candidates.length > 0 && (
               <fieldset className="space-y-1">
                 <legend className="text-xs text-fg-muted">{t('manualImport.pickCandidate', 'Pick the correct book')}</legend>
                 {item.candidates.map(c => (
@@ -120,7 +139,7 @@ export default function FolderImportRow({ item, row, result, importing, onPick, 
                 from provider metadata when the library has nothing to bind to.
                 A row with an ASIN keeps both beside its candidates: the one
                 offered for the ASIN may be wrong (#4200). */}
-            {(((item.match === 'none' || item.asin) && !chosen) || overriding) && (
+            {(((item.match === 'none' || item.asin) && !matched) || overriding) && (
               <>
                 <BookPicker
                   onPick={b => { onPick(b); setOverriding(false) }}
@@ -164,7 +183,7 @@ export default function FolderImportRow({ item, row, result, importing, onPick, 
           <button
             type="button"
             onClick={onImport}
-            disabled={!chosen || !row?.selected || importing || Boolean(accepted)}
+            disabled={!matched || !row?.selected || importing || Boolean(accepted)}
             className={`${btn.secondary} ${btnSize.sm}`}
           >
             {importing ? t('manualImport.importing', 'Importing…') : t('manualImport.import', 'Import')}

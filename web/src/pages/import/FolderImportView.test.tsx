@@ -28,6 +28,9 @@ vi.mock('../../api/client', () => ({
     lookupISBN: vi.fn(),
     lookupASIN: vi.fn(),
     addBook: vi.fn(),
+    startMatchAll: vi.fn(),
+    matchAllStatus: vi.fn(),
+    cancelMatchAll: vi.fn(() => Promise.resolve()),
   },
 }))
 
@@ -499,5 +502,53 @@ describe('FolderImportView', () => {
       { path: '/dl/Hunter/02.mp3', bookId: 44, format: 'audiobook' },
       { path: '/dl/Hunter/03.mp3', bookId: 44, format: 'audiobook' },
     ])
+  })
+})
+
+describe('FolderImportView Match all', () => {
+  const mockStart = api.startMatchAll as ReturnType<typeof vi.fn>
+  const proposal = (confident: boolean) => ({
+    path: '/dl/Orphan', foreignBookId: 'OL1W', foreignAuthorId: 'OL1A', authorName: 'New Author',
+    title: 'Orphan', source: 'search' as const, score: confident ? 1 : 0.9, confident,
+  })
+  const finished = (p: ReturnType<typeof proposal>) => ({ status: 'completed', total: 2, done: 2, failed: 0, proposals: [p] })
+
+  beforeEach(() => vi.clearAllMocks())
+
+  it('ticks a confident proposal and imports it by proposal, adding nothing before that', async () => {
+    mockStart.mockResolvedValue(finished(proposal(true)))
+    mockBatch.mockResolvedValue({ accepted: 1, failed: 0, results: [] })
+    await scan()
+    fireEvent.click(screen.getByText('manualImport.matchAll'))
+    await waitFor(() => expect(screen.getByText(/manualImport\.importSelected count=2/)).toBeInTheDocument())
+    expect(mockStart).toHaveBeenCalledWith([
+      { path: '/dl/Maybe Book', asin: undefined, title: 'Maybe Book', author: '' },
+      { path: '/dl/Orphan', asin: undefined, title: 'Orphan', author: '' },
+    ])
+    expect(mockBatch).not.toHaveBeenCalled()
+    expect(mockAddBook).not.toHaveBeenCalled()
+
+    fireEvent.click(screen.getByText(/manualImport\.importSelected count=2/))
+    await waitFor(() => expect(mockBatch).toHaveBeenCalledTimes(2))
+    expect(mockBatch).toHaveBeenNthCalledWith(2, [{
+      path: '/dl/Orphan', format: 'audiobook',
+      proposal: { foreignBookId: 'OL1W', foreignAuthorId: 'OL1A', authorName: 'New Author' },
+    }])
+  })
+
+  it('leaves a weak proposal unticked, also under Select all, and Clear removes it', async () => {
+    mockStart.mockResolvedValue(finished(proposal(false)))
+    await scan()
+    fireEvent.click(screen.getByText('manualImport.matchAll'))
+    await waitFor(() => expect(screen.getByText('manualImport.clear')).toBeInTheDocument())
+    expect(screen.getByText(/manualImport\.importSelected count=1/)).toBeInTheDocument()
+
+    fireEvent.click(screen.getByLabelText('manualImport.selectAll'))
+    expect(screen.getByText(/manualImport\.importSelected count=0/)).toBeInTheDocument()
+    fireEvent.click(screen.getByLabelText('manualImport.selectAll'))
+    expect(screen.getByText(/manualImport\.importSelected count=1/)).toBeInTheDocument()
+
+    fireEvent.click(screen.getByText('manualImport.clear'))
+    expect(screen.queryByText('manualImport.clear')).not.toBeInTheDocument()
   })
 })

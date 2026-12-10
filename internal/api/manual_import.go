@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -60,6 +61,8 @@ type ManualImportHandler struct {
 	// imported: the download folders, as in the library scan. Cleaned and
 	// symlink-resolved at setup (see WithExcludedDirs).
 	excluded []string
+	// match holds the "Match all" runs (#4200); nil until WithMatchAll.
+	match *matchAllRuns
 }
 
 // WithExcludedDirs sets folders folder import leaves out when they sit inside
@@ -231,33 +234,15 @@ func (h *ManualImportHandler) prepareImport(ctx context.Context, rawPath string,
 // inside a library root and loads the book, creating nothing. On failure the
 // book is nil and status and message describe why.
 func (h *ManualImportHandler) validateImport(ctx context.Context, rawPath string, bookID int64, format string) (string, *models.Book, int, string) {
-	path := filepath.Clean(rawPath)
-	if path == "" || path == "." {
-		return "", nil, http.StatusBadRequest, "path is required"
-	}
-	if !filepath.IsAbs(path) {
-		return "", nil, http.StatusBadRequest, "path must be absolute"
-	}
-	// Resolve symlinks and confirm containment so a symlink inside a root that
-	// points outside it can't redirect the read/move to an arbitrary file.
-	resolved, res := h.roots.CheckContained(ctx, path)
-	if res != ContainOK {
-		status, msg := h.containFailure(ctx, path, res)
+	path, status, msg := h.resolveImportPath(ctx, rawPath)
+	if path == "" {
 		return "", nil, status, msg
 	}
-	path = resolved
 	if bookID <= 0 {
 		return "", nil, http.StatusBadRequest, "bookId is required"
 	}
-	if format != "" && format != models.MediaTypeEbook && format != models.MediaTypeAudiobook {
-		return "", nil, http.StatusBadRequest, "format must be \"ebook\" or \"audiobook\""
-	}
-	info, err := os.Stat(path) //nolint:gosec // #nosec G304 -- path is symlink-resolved and confirmed inside a configured library root; RequireAdmin middleware enforced at route level
-	if err != nil {
-		return "", nil, http.StatusBadRequest, pathNotAccessible(path, err)
-	}
-	if !info.IsDir() && !importer.IsBookFile(path) {
-		return "", nil, http.StatusBadRequest, "path is not a recognised book file"
+	if status, msg = checkImportFile(path, format); status != 0 {
+		return "", nil, status, msg
 	}
 	book, err := h.books.GetByID(ctx, bookID)
 	if err != nil {
@@ -268,6 +253,42 @@ func (h *ManualImportHandler) validateImport(ctx context.Context, rawPath string
 		return "", nil, http.StatusBadRequest, "book not found"
 	}
 	return path, book, 0, ""
+}
+
+// resolveImportPath resolves rawPath inside a library root. On failure the
+// returned path is empty and status and message describe why.
+func (h *ManualImportHandler) resolveImportPath(ctx context.Context, rawPath string) (string, int, string) {
+	path := filepath.Clean(rawPath)
+	if path == "" || path == "." {
+		return "", http.StatusBadRequest, "path is required"
+	}
+	if !filepath.IsAbs(path) {
+		return "", http.StatusBadRequest, "path must be absolute"
+	}
+	// Resolve symlinks and confirm containment so a symlink inside a root that
+	// points outside it can't redirect the read/move to an arbitrary file.
+	resolved, res := h.roots.CheckContained(ctx, path)
+	if res != ContainOK {
+		status, msg := h.containFailure(ctx, path, res)
+		return "", status, msg
+	}
+	return resolved, 0, ""
+}
+
+// checkImportFile checks the format and file of a path resolveImportPath
+// returned. A zero status means both are fine.
+func checkImportFile(path, format string) (int, string) {
+	if format != "" && format != models.MediaTypeEbook && format != models.MediaTypeAudiobook {
+		return http.StatusBadRequest, "format must be \"ebook\" or \"audiobook\""
+	}
+	info, err := os.Stat(path) //nolint:gosec // #nosec G304 -- path is symlink-resolved and confirmed inside a configured library root; RequireAdmin middleware enforced at route level
+	if err != nil {
+		return http.StatusBadRequest, pathNotAccessible(path, err)
+	}
+	if !info.IsDir() && !importer.IsBookFile(path) {
+		return http.StatusBadRequest, "path is not a recognised book file"
+	}
+	return 0, ""
 }
 
 // createManualDownload creates the synthetic Download record a manual import
@@ -1072,6 +1093,15 @@ type BatchImportItem struct {
 	Path   string `json:"path"`
 	BookID int64  `json:"bookId"`
 	Format string `json:"format"`
+	// Proposal, sent in place of BookID, is a "Match all" proposal the person
+	// confirmed: the book is added first, then imported into (#4200).
+	Proposal *batchProposal `json:"proposal,omitempty"`
+}
+
+type batchProposal struct {
+	ForeignBookID   string `json:"foreignBookId"`
+	ForeignAuthorID string `json:"foreignAuthorId"`
+	AuthorName      string `json:"authorName"`
 }
 
 // BatchImportResult reports the per-item outcome of validation. The actual
@@ -1141,8 +1171,26 @@ func (h *ManualImportHandler) ImportBatch(w http.ResponseWriter, r *http.Request
 	tracksByBook := make(map[int64][]validItem)
 	var trackBooks []int64
 	resp := BatchImportResponse{}
+	proposed := map[string]bool{}
+	for _, it := range items {
+		if it.Proposal != nil && it.BookID <= 0 {
+			proposed[it.Proposal.ForeignBookID] = true
+		}
+	}
+	if len(proposed) > maxProposedBooksPerBatch {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": fmt.Sprintf("too many new books in one request (max %d)", maxProposedBooksPerBatch)})
+		return
+	}
+	// One add per proposed book, however many rows carry it.
+	added := map[string]*proposedAdd{}
 	for i, it := range items {
-		path, book, _, msg := h.validateImport(r.Context(), it.Path, it.BookID, it.Format)
+		var path, msg string
+		var book *models.Book
+		if it.Proposal != nil && it.BookID <= 0 {
+			path, book, msg = h.addForProposal(r.Context(), it, added)
+		} else {
+			path, book, _, msg = h.validateImport(r.Context(), it.Path, it.BookID, it.Format)
+		}
 		if book == nil {
 			results[i] = BatchImportResult{Path: it.Path, Accepted: false, Error: msg}
 			resp.Failed++
@@ -1198,6 +1246,13 @@ func (h *ManualImportHandler) ImportBatch(w http.ResponseWriter, r *http.Request
 		accept([]validItem{v}, dl)
 	}
 	resp.Results = results
+	// A book added for rows that then got no download record is removed.
+	for id, a := range added {
+		if a.res.Book != nil && !slices.ContainsFunc(jobs, func(j job) bool { return *j.dl.BookID == a.res.Book.ID }) {
+			h.match.books.removeProposedBook(context.WithoutCancel(r.Context()), a.res)
+			delete(added, id)
+		}
+	}
 
 	if len(jobs) > 0 {
 		started := h.goBackground("manual-batch-import", context.WithoutCancel(r.Context()), func(ctx context.Context) {
@@ -1217,14 +1272,113 @@ func (h *ManualImportHandler) ImportBatch(w http.ResponseWriter, r *http.Request
 				}(j)
 			}
 			wg.Wait()
+			if len(added) > 0 {
+				downloads := make([]*models.Download, len(jobs))
+				for i, j := range jobs {
+					downloads[i] = j.dl
+				}
+				h.undoFailedProposals(ctx, added, downloads)
+			}
 		})
 		if !started {
+			h.undoFailedProposals(r.Context(), added, nil)
 			writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "server is shutting down"})
 			return
 		}
 	}
 
 	writeJSON(w, http.StatusAccepted, resp)
+}
+
+// proposedAdd is the outcome of adding one proposed book.
+type proposedAdd struct {
+	res  addBookResult
+	book *models.Book
+	msg  string
+}
+
+// addForProposal validates a proposal row's path and adds its book, once per
+// proposed record. Nothing is added for a path that cannot be imported.
+func (h *ManualImportHandler) addForProposal(ctx context.Context, it BatchImportItem, added map[string]*proposedAdd) (string, *models.Book, string) {
+	if h.match == nil {
+		return "", nil, "adding books is not available"
+	}
+	if it.Format == "" {
+		return "", nil, "format is required for a proposed book"
+	}
+	path, _, msg := h.resolveImportPath(ctx, it.Path)
+	if path == "" {
+		return "", nil, msg
+	}
+	if status, msg := checkImportFile(path, it.Format); status != 0 {
+		return "", nil, msg
+	}
+	id := strings.TrimSpace(it.Proposal.ForeignBookID)
+	a := added[id]
+	if a == nil {
+		a = &proposedAdd{}
+		added[id] = a
+		// The add finishes even if the page is closed, so it is never left
+		// half done.
+		addCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), proposedAddTimeout)
+		defer cancel()
+		res, err := h.match.books.addProposedBook(addCtx, addBookParams{
+			ForeignBookID:   id,
+			ForeignAuthorID: strings.TrimSpace(it.Proposal.ForeignAuthorID),
+			AuthorName:      strings.TrimSpace(it.Proposal.AuthorName),
+			MediaType:       it.Format,
+		})
+		var inLibrary *bookInLibraryError
+		switch {
+		case errors.As(err, &inLibrary):
+			a.book = inLibrary.Book
+		case err != nil:
+			a.msg = proposalAddMessage(id, err)
+		default:
+			a.res, a.book = res, res.Book
+		}
+	}
+	return path, a.book, a.msg
+}
+
+// proposalAddMessage is the row's error for a proposed book that could not be
+// added, without relaying a provider's or the database's own words.
+func proposalAddMessage(foreignID string, err error) string {
+	slog.Warn("manual import: could not add a proposed book", "foreignBookId", foreignID, "error", err)
+	var lookup *addBookLookupError
+	if errors.As(err, &lookup) {
+		return upstreamErrorMessage(lookup.Err)
+	}
+	for _, r := range addBookErrorResponses {
+		if errors.Is(err, r.err) {
+			return r.body
+		}
+	}
+	return "could not add the book"
+}
+
+// undoFailedProposals removes each book added for this batch whose imports all
+// failed, or never ran. A download handed off or held keeps its book.
+func (h *ManualImportHandler) undoFailedProposals(ctx context.Context, added map[string]*proposedAdd, downloads []*models.Download) {
+	ctx = context.WithoutCancel(ctx)
+	for _, a := range added {
+		if a.res.Book == nil {
+			continue
+		}
+		failed := true
+		for _, dl := range downloads {
+			if dl.BookID == nil || *dl.BookID != a.res.Book.ID {
+				continue
+			}
+			now, err := h.downloads.GetByGUID(ctx, dl.GUID)
+			if err != nil || now == nil || (now.Status != models.StateImportFailed && now.Status != models.StateImportBlocked) {
+				failed = false
+			}
+		}
+		if failed {
+			h.match.books.removeProposedBook(ctx, a.res)
+		}
+	}
 }
 
 // isAudiobookTrack reports whether a validated batch path is one audio file

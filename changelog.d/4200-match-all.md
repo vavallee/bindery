@@ -1,0 +1,2 @@
+### Added
+- **Match all in Manual Import** (#4200, thanks @andrewjeffree). From a folder now has a Match all button that suggests a match for every unresolved row: by ASIN when the file has one, otherwise by title and author from your primary metadata provider. Confident matches start ticked, weaker ones are shown unticked, and each can be changed or cleared. Nothing is added to your library until you import.

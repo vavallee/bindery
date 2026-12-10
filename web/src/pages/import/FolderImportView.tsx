@@ -1,11 +1,12 @@
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api } from '../../api/client'
-import type { BatchImportItem, BatchImportResult, Book, ImportFolderBrowseResponse, ScanItem } from '../../api/client'
+import type { BatchImportItem, BatchImportResult, Book, ImportFolderBrowseResponse, MatchProposal, ScanItem } from '../../api/client'
 import { btn, btnSize } from '../../components/buttons'
 import { useFolderScan } from '../../components/useFolderScan'
 import FolderImportRow from './FolderImportRow'
-import { groupHeading, trackFolders, type RowState } from './folderImport'
+import { groupHeading, importChunks, resolved, targetKey, trackFolders, type RowState } from './folderImport'
+import { useMatchAll } from './useMatchAll'
 import { errorText } from '../../util/errorText'
 
 // FolderImportView is the Import page's "From a folder" view, the manual
@@ -51,6 +52,34 @@ export default function FolderImportView() {
   })
   const { path, setPath, scanning, items, truncated, showImported, error: scanError, toggleShowImported } = folderScan
 
+  // A proposal starts ticked only when it is confident, the library offered
+  // no candidates of its own and the file is not imported already.
+  const applyProposals = (proposals: MatchProposal[]) => {
+    const byPath = new Map((items ?? []).map(it => [it.path, it]))
+    setRows(prev => {
+      const n = { ...prev }
+      for (const p of proposals) {
+        const it = byPath.get(p.path)
+        const r = n[p.path]
+        if (!it || !r || r.chosen || r.proposal || r.cleared) continue
+        const selected = p.confident && it.match !== 'ambiguous' && !it.alreadyImported
+        n[p.path] = { ...r, proposal: p, chosen: p.libraryBook ?? null, selected }
+      }
+      return n
+    })
+  }
+  const matchAll = useMatchAll(applyProposals, t('manualImport.matchAllFailed', 'Matching failed'))
+
+  const unmatched = (items ?? []).filter(it => !it.alreadyImported && !resolved(rows[it.path]) && !results[it.path]?.accepted)
+  const handleMatchAll = () => {
+    setRows(prev => {
+      const n = { ...prev }
+      for (const it of unmatched) n[it.path] = { ...n[it.path], cleared: false }
+      return n
+    })
+    void matchAll.start(unmatched.map(it => ({ path: it.path, asin: it.asin, title: it.parsedTitle, author: it.parsedAuthor })))
+  }
+
   const browse = async (folder?: string) => {
     setBrowsing(true)
     setBrowseError('')
@@ -73,23 +102,26 @@ export default function FolderImportView() {
 
   // A scan attempt (fresh or re-triggered by the toggle) supersedes whatever
   // the last import attempt reported.
-  const handleScan = () => { setImportError(''); folderScan.scan() }
-  const handleToggleShowImported = (checked: boolean) => { setImportError(''); toggleShowImported(checked) }
+  const handleScan = () => { setImportError(''); matchAll.reset(); folderScan.scan() }
+  const handleToggleShowImported = (checked: boolean) => { setImportError(''); matchAll.reset(); toggleShowImported(checked) }
 
   const patchRow = (unitPath: string, patch: Partial<RowState>) =>
     setRows(prev => ({ ...prev, [unitPath]: { ...prev[unitPath], ...patch } }))
 
   const pickBook = (unitPath: string, book: Book) =>
-    patchRow(unitPath, { chosen: book, selected: true })
+    patchRow(unitPath, { chosen: book, proposal: null, selected: true })
+
+  const clearRow = (unitPath: string) =>
+    patchRow(unitPath, { chosen: null, proposal: null, selected: false, cleared: true })
 
   // The other tracks in this row's folder that do not yet point at the row's
   // book: what "use this book for the other tracks" would change (#2935).
   const tracksByPath = useMemo(() => trackFolders(items ?? []), [items])
   const pendingSiblings = (unitPath: string): string[] => {
-    const book = rows[unitPath]?.chosen
-    if (!book) return []
+    const target = targetKey(rows[unitPath])
+    if (!target) return []
     return (tracksByPath.get(unitPath) ?? [])
-      .filter(p => p !== unitPath && rows[p]?.chosen?.id !== book.id && !results[p]?.accepted)
+      .filter(p => p !== unitPath && targetKey(rows[p]) !== target && !results[p]?.accepted)
   }
 
   // Bind every other track in the folder to the same book, so a folder of an
@@ -97,13 +129,13 @@ export default function FolderImportView() {
   // batch import then places them together as one audiobook. Already imported
   // tracks get the book but stay unchecked, as with Select all (#2480).
   const applyToSiblings = (unitPath: string) => {
-    const book = rows[unitPath]?.chosen
-    if (!items || !book) return
+    const source = rows[unitPath]
+    if (!items || !resolved(source)) return
     const imported = new Set(items.filter(it => it.alreadyImported).map(it => it.path))
     const targets = pendingSiblings(unitPath)
     setRows(prev => {
       const n = { ...prev }
-      for (const p of targets) n[p] = { ...n[p], chosen: book, selected: !imported.has(p) }
+      for (const p of targets) n[p] = { ...n[p], chosen: source.chosen, proposal: source.proposal, selected: !imported.has(p) }
       return n
     })
   }
@@ -111,7 +143,7 @@ export default function FolderImportView() {
   const toggleSelected = (unitPath: string) =>
     setRows(prev => {
       const r = prev[unitPath]
-      if (!r || !r.chosen) return prev
+      if (!r || !resolved(r)) return prev
       return { ...prev, [unitPath]: { ...r, selected: !r.selected } }
     })
 
@@ -124,7 +156,7 @@ export default function FolderImportView() {
       .map(it => it.path)
       .filter(p => {
         const r = rows[p]
-        return Boolean(r?.chosen) && r.selected && !results[p]?.accepted
+        return resolved(r) && r.selected && !results[p]?.accepted
       })
   }, [items, rows, results])
 
@@ -132,20 +164,30 @@ export default function FolderImportView() {
     const batch: BatchImportItem[] = []
     for (const p of paths) {
       const r = rows[p]
-      if (!r?.chosen || !r.selected) continue
+      if (!resolved(r) || !r.selected) continue
       if (results[p]?.accepted) continue
-      batch.push({ path: p, bookId: r.chosen.id, format: r.format || undefined })
+      if (r.chosen) {
+        batch.push({ path: p, bookId: r.chosen.id, format: r.format || undefined })
+      } else if (r.proposal) {
+        const { foreignBookId, foreignAuthorId, authorName } = r.proposal
+        // The server needs the format of a book it adds.
+        const format = r.format || items?.find(it => it.path === p)?.detectedFormat
+        batch.push({ path: p, format, proposal: { foreignBookId, foreignAuthorId, authorName } })
+      }
     }
     if (batch.length === 0) return
     setImportError('')
     setImportingPaths(prev => { const n = new Set(prev); batch.forEach(b => n.add(b.path)); return n })
     try {
-      const res = await api.batchImport(batch)
-      setResults(prev => {
-        const n = { ...prev }
-        for (const r of res.results) n[r.path] = r
-        return n
-      })
+      for (const chunk of importChunks(batch)) {
+        const res = await api.batchImport(chunk)
+        setResults(prev => {
+          const n = { ...prev }
+          for (const r of res.results) n[r.path] = r
+          return n
+        })
+        setImportingPaths(prev => { const n = new Set(prev); chunk.forEach(b => n.delete(b.path)); return n })
+      }
     } catch (e) {
       setImportError(errorText(e, t('manualImport.importFailed', 'Import failed')))
     } finally {
@@ -162,14 +204,18 @@ export default function FolderImportView() {
     // be selected. Already-imported units are deliberately left out of "select
     // all" too: they start unchecked so a bulk action can't silently re-import
     // them, and a bulk toggle re-including them here would defeat that (#2480).
+    // A weak proposal is only ever ticked by hand (#4200).
     const resolvable = items
       .filter(it => !it.alreadyImported)
       .map(it => it.path)
-      .filter(p => rows[p]?.chosen && !results[p]?.accepted)
+      .filter(p => resolved(rows[p]) && rows[p].proposal?.confident !== false && !results[p]?.accepted)
     const turnOn = !resolvable.every(p => rows[p]?.selected)
     setRows(prev => {
       const n = { ...prev }
       for (const p of resolvable) n[p] = { ...n[p], selected: turnOn }
+      if (!turnOn) {
+        for (const p of Object.keys(n)) n[p] = { ...n[p], selected: false }
+      }
       return n
     })
   }
@@ -309,6 +355,26 @@ export default function FolderImportView() {
               />
               {t('manualImport.selectAll', 'Select all matched')}
             </label>
+            {matchAll.running ? (
+              <>
+                <span role="status" className="text-xs text-fg-muted">
+                  {t('manualImport.matchAllProgress', { done: matchAll.status?.done ?? 0, total: matchAll.status?.total ?? unmatched.length, defaultValue: 'Looking up {{done}} of {{total}}…' })}
+                </span>
+                <button type="button" onClick={matchAll.stop} className={`${btn.secondary} ${btnSize.sm}`}>
+                  {t('manualImport.matchAllStop', 'Stop')}
+                </button>
+              </>
+            ) : unmatched.length > 0 && (
+              <button
+                type="button"
+                onClick={handleMatchAll}
+                disabled={importingPaths.size > 0}
+                title={t('manualImport.matchAllHint', 'Suggests a match for each unresolved row, for you to check. Nothing is added until you import.')}
+                className={`${btn.secondary} ${btnSize.md}`}
+              >
+                {t('manualImport.matchAll', 'Match all')}
+              </button>
+            )}
             <button
               onClick={() => submit(submittablePaths)}
               disabled={submittablePaths.length === 0 || importingPaths.size > 0}
@@ -317,6 +383,15 @@ export default function FolderImportView() {
               {t('manualImport.importSelected', { count: submittablePaths.length, defaultValue: `Import ${submittablePaths.length} selected` })}
             </button>
           </div>
+
+          {matchAll.status && !matchAll.running && (
+            <p role="status" className="mb-4 text-sm text-fg-muted">
+              {t('manualImport.matchAllDone', { found: matchAll.status.proposals.length, total: matchAll.status.total, defaultValue: 'Proposed a match for {{found}} of {{total}} rows. Check them before importing; nothing has been added yet.' })}
+              {matchAll.status.failed > 0 && ` ${t('manualImport.matchAllLookupsFailed', { failed: matchAll.status.failed, defaultValue: 'Lookups failed for {{failed}}.' })}`}
+              {matchAll.status.message && ` ${t('manualImport.matchAllStopped', { reason: matchAll.status.message, defaultValue: 'Stopped early: {{reason}}' })}`}
+            </p>
+          )}
+          {matchAll.error && <p role="alert" className="mb-4 text-sm text-danger">{matchAll.error}</p>}
 
           {importError && (
             <p className="mb-4 text-sm text-danger">{importError}</p>
@@ -342,6 +417,7 @@ export default function FolderImportView() {
                       siblingCount={pendingSiblings(it.path).length}
                       onApplyToSiblings={() => applyToSiblings(it.path)}
                       onToggle={() => toggleSelected(it.path)}
+                      onClear={() => clearRow(it.path)}
                       onFormat={f => patchRow(it.path, { format: f })}
                       onImport={() => submit([it.path])}
                     />

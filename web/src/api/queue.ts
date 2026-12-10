@@ -80,8 +80,41 @@ export interface ImportFolderBrowseResponse {
 
 export interface BatchImportItem {
   path: string
-  bookId: number
+  // One of bookId or proposal. A proposal adds the book first (#4200).
+  bookId?: number
   format?: string
+  proposal?: { foreignBookId: string; foreignAuthorId: string; authorName: string }
+}
+
+// MatchAllItem is one unresolved scan row sent to "Match all" (#4200).
+export interface MatchAllItem {
+  path: string
+  asin?: string
+  title: string
+  author: string
+}
+
+export interface MatchProposal {
+  path: string
+  foreignBookId: string
+  foreignAuthorId: string
+  authorName: string
+  title: string
+  source: 'asin' | 'search'
+  // 0 to 1; 0 is an ASIN record that disagrees with the file.
+  score: number
+  confident: boolean
+  libraryBook?: Book
+}
+
+export interface MatchAllStatus {
+  id?: string
+  status: 'idle' | 'running' | 'completed' | 'stopped' | 'cancelled'
+  total: number
+  done: number
+  failed: number
+  message?: string
+  proposals: MatchProposal[]
 }
 
 export interface BatchImportResult {
@@ -208,6 +241,10 @@ export const queueApi = {
     request<ImportFolderBrowseResponse>(`/queue/manual-import/folders${path ? `?path=${encodeURIComponent(path)}` : ''}`),
   batchImport: (items: BatchImportItem[]) =>
     request<BatchImportResponse>('/queue/manual-import/batch', { method: 'POST', body: JSON.stringify(items) }),
+  startMatchAll: (items: MatchAllItem[]) =>
+    request<MatchAllStatus>('/queue/manual-import/match-all', { method: 'POST', body: JSON.stringify({ items }) }),
+  matchAllStatus: () => request<MatchAllStatus>('/queue/manual-import/match-all'),
+  cancelMatchAll: () => request<void>('/queue/manual-import/match-all', { method: 'DELETE' }),
 
   // Pending releases
   listPending: () => request<PendingRelease[]>('/pending'),
