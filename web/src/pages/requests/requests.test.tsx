@@ -36,6 +36,7 @@ vi.mock('react-i18next', () => {
         'requests.admin.confirmDecline': 'Decline',
         'requests.admin.reason': 'Reason',
         'requests.admin.format': 'Format',
+        'requests.admin.language': 'Language',
         'requests.admin.searchOnAdd': 'Search indexers after adding',
         'requests.admin.metadataProfile': 'Metadata profile',
         'requests.admin.rootFolder': 'Root folder',
@@ -131,6 +132,20 @@ describe('MyRequestsPage', () => {
 describe('RequestsPage', () => {
   beforeEach(() => vi.clearAllMocks())
 
+  it('shows the requested language and lets the admin clear it', async () => {
+    vi.mocked(api.listRequestQueue).mockResolvedValue({ items: [req({ id: 9, language: 'fre', username: 'reader' })], total: 1, limit: 50, offset: 0 })
+    vi.mocked(api.approveRequest).mockResolvedValue(req({ id: 9, status: 'approved' }))
+    render(<RequestsPage />)
+
+    const { form, submit } = await openApproveForm('Dune')
+    const language = within(form).getByLabelText('Language')
+    expect(language).toHaveValue('fre')
+    fireEvent.change(language, { target: { value: '' } })
+    fireEvent.click(submit)
+
+    await waitFor(() => expect(api.approveRequest).toHaveBeenCalledWith(9, expect.objectContaining({ language: '' })))
+  })
+
   it('approves a book request with the choices from the inline form', async () => {
     vi.mocked(api.listRequestQueue).mockResolvedValue({ items: [req({ id: 9, mediaType: 'audiobook', username: 'reader' })], total: 1, limit: 50, offset: 0 })
     vi.mocked(api.approveRequest).mockResolvedValue(req({ id: 9, status: 'approved' }))
@@ -147,7 +162,7 @@ describe('RequestsPage', () => {
     fireEvent.click(within(form).getByLabelText('Search indexers after adding'))
     fireEvent.click(submit)
 
-    await waitFor(() => expect(api.approveRequest).toHaveBeenCalledWith(9, { searchOnAdd: false, mediaType: 'audiobook' }))
+    await waitFor(() => expect(api.approveRequest).toHaveBeenCalledWith(9, { searchOnAdd: false, mediaType: 'audiobook', language: '' }))
     await waitFor(() => expect(screen.queryByText('Dune')).not.toBeInTheDocument())
     expect(changed).toHaveBeenCalled()
     // A book approval has none of the author choices, so it fetches no defaults.

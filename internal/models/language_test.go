@@ -183,7 +183,7 @@ func TestIsLanguageAllowed(t *testing.T) {
 
 // metadataTabPath points at the metadata profile editor, relative to this
 // package directory (go test runs with the package dir as cwd).
-const metadataTabPath = "../../web/src/pages/settings/MetadataTab.tsx"
+const metadataTabPath = "../../web/src/util/knownLanguages.ts"
 
 // editorLanguageCodes returns the ISO 639-2/B codes KNOWN_LANGUAGES offers as
 // checkboxes in the metadata profile editor.

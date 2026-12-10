@@ -42,6 +42,9 @@ type LibraryRequest struct {
 	Kind          string
 	ForeignID     string
 	MediaType     string
+	// Language is the language a book request asks for, an ISO 639-2/B code
+	// or "" for no particular one (#4384).
+	Language string
 	// Title is the book title, or the author's name for an author request,
 	// as the metadata provider reported it when the request was made.
 	Title      string

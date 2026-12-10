@@ -5,13 +5,14 @@ import { api } from '../../api/client'
 import type { LibraryRequest } from '../../api/client'
 import { mediaTypeLabel, requestStatusClass, requestStatusLabel } from './requestLabels'
 import { primaryFill } from '../../components/buttons'
+import { displayLanguageName } from '../../util/language'
 
 const PAGE_SIZE = 50
 
 // A requester's own requests, newest first, with what became of each one.
 // A pending request can be withdrawn.
 export default function MyRequestsPage() {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const [items, setItems] = useState<LibraryRequest[]>([])
   const [total, setTotal] = useState(0)
   const [loading, setLoading] = useState(true)
@@ -68,6 +69,7 @@ export default function MyRequestsPage() {
                   {r.kind === 'author' ? t('requests.kindAuthor') : r.authorName || t('requests.kindBook')}
                   {' · '}
                   {mediaTypeLabel(t, r.mediaType)}
+                  {r.language && <>{' · '}{displayLanguageName(r.language, i18n?.resolvedLanguage)}</>}
                   {' · '}
                   {new Date(r.createdAt).toLocaleDateString()}
                 </div>

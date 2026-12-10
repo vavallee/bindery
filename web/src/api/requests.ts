@@ -10,6 +10,9 @@ export interface LibraryRequest {
   kind: RequestKind
   foreignId: string
   mediaType: string
+  // The language a book request asks for, an ISO 639-2/B code. Absent means
+  // none was asked for.
+  language?: string
   title: string
   authorName: string
   status: RequestStatus
@@ -62,8 +65,8 @@ export interface RequesterLibraryPage {
 }
 
 // The admin's choices when approving. The profile, root folder and monitor
-// fields apply to author requests; a book request uses searchOnAdd and
-// mediaType.
+// fields apply to author requests; a book request uses searchOnAdd, mediaType
+// and language ('' clears what was asked for).
 export interface ApproveRequestChoices {
   qualityProfileId?: number | null
   metadataProfileId?: number | null
@@ -73,6 +76,7 @@ export interface ApproveRequestChoices {
   monitorNewItems?: string
   searchOnAdd?: boolean
   mediaType?: string
+  language?: string
 }
 
 function pageQuery(params: Record<string, string | number | undefined>): string {
@@ -85,8 +89,8 @@ function pageQuery(params: Record<string, string | number | undefined>): string 
 }
 
 export const requestsApi = {
-  createRequest: (kind: RequestKind, foreignId: string, mediaType = '') =>
-    request<LibraryRequest>('/requests', { method: 'POST', body: JSON.stringify({ kind, foreignId, mediaType }) }),
+  createRequest: (kind: RequestKind, foreignId: string, mediaType = '', language = '') =>
+    request<LibraryRequest>('/requests', { method: 'POST', body: JSON.stringify({ kind, foreignId, mediaType, language: language || undefined }) }),
   listMyRequests: (params: { limit?: number; offset?: number } = {}) =>
     request<LibraryRequestList>(`/requests${pageQuery(params)}`),
   withdrawRequest: (id: number) => request<void>(`/requests/${id}`, { method: 'DELETE' }),

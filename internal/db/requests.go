@@ -63,7 +63,7 @@ const RequestClaimTTL = 5 * time.Minute
 const requestColumns = `r.id, r.owner_user_id, COALESCE(u.username, ''), r.kind, r.foreign_id, r.media_type,
 	r.title, r.author_name, r.payload_json, r.status, r.decline_reason, r.decided_by,
 	r.result_book_id, r.result_author_id, r.created_at, r.updated_at, r.decided_at,
-	COALESCE(b.status, ''), r.created_via, r.created_by_user_id, COALESCE(cu.username, '')`
+	COALESCE(b.status, ''), r.created_via, r.created_by_user_id, COALESCE(cu.username, ''), r.language`
 
 const requestJoins = `FROM requests r
 	LEFT JOIN users u ON u.id = r.owner_user_id
@@ -80,7 +80,7 @@ func scanRequest(s scanner) (*models.LibraryRequest, error) {
 	if err := s.Scan(&req.ID, &req.OwnerUserID, &req.OwnerUsername, &req.Kind, &req.ForeignID, &req.MediaType,
 		&req.Title, &req.AuthorName, &req.PayloadJSON, &req.Status, &req.DeclineReason, &decidedBy,
 		&resultBook, &resultAuthor, &req.CreatedAt, &req.UpdatedAt, &decidedAt, &req.BookStatus,
-		&req.CreatedVia, &createdBy, &req.CreatedByUsername); err != nil {
+		&req.CreatedVia, &createdBy, &req.CreatedByUsername, &req.Language); err != nil {
 		return nil, err
 	}
 	if decidedBy.Valid {
@@ -120,11 +120,11 @@ func (r *RequestRepo) Create(ctx context.Context, req *models.LibraryRequest, ma
 	now := time.Now().UTC()
 	res, err := r.db.ExecContext(ctx, `
 		INSERT INTO requests (owner_user_id, kind, foreign_id, media_type, title, author_name,
-		                      payload_json, status, created_at, updated_at, created_via, created_by_user_id)
-		SELECT ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?
+		                      payload_json, status, created_at, updated_at, created_via, created_by_user_id, language)
+		SELECT ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?
 		WHERE `+pendingBelowCap,
 		req.OwnerUserID, req.Kind, req.ForeignID, req.MediaType, req.Title, req.AuthorName,
-		req.PayloadJSON, now, now, req.CreatedVia, req.CreatedByUserID, req.OwnerUserID, maxPending)
+		req.PayloadJSON, now, now, req.CreatedVia, req.CreatedByUserID, req.Language, req.OwnerUserID, maxPending)
 	if err != nil {
 		if strings.Contains(err.Error(), "UNIQUE constraint failed") {
 			return ErrRequestExists
@@ -447,17 +447,17 @@ func (r *RequestRepo) Decline(ctx context.Context, id, adminID int64, reason str
 // check is part of the same UPDATE, as in Create. createdVia and createdBy
 // replace who made the request, as Create records them: a reopen is a new
 // ask, made by whoever asked this time.
-func (r *RequestRepo) Reopen(ctx context.Context, id, ownerID int64, mediaType, payload, createdVia string, createdBy *int64, maxPending int) error {
+func (r *RequestRepo) Reopen(ctx context.Context, id, ownerID int64, mediaType, language, payload, createdVia string, createdBy *int64, maxPending int) error {
 	if maxPending <= 0 {
 		maxPending = int(^uint32(0) >> 1)
 	}
 	now := time.Now().UTC()
 	res, err := r.db.ExecContext(ctx, `
-		UPDATE requests SET status = 'pending', media_type = ?, payload_json = ?, decided_by = NULL,
+		UPDATE requests SET status = 'pending', media_type = ?, language = ?, payload_json = ?, decided_by = NULL,
 		       decided_at = NULL, result_book_id = NULL, result_author_id = NULL,
 		       decline_reason = '', created_at = ?, updated_at = ?, created_via = ?, created_by_user_id = ?
 		WHERE id = ? AND owner_user_id = ? AND status = 'approved' AND `+pendingBelowCap,
-		mediaType, payload, now, now, createdVia, createdBy, id, ownerID, ownerID, maxPending)
+		mediaType, language, payload, now, now, createdVia, createdBy, id, ownerID, ownerID, maxPending)
 	if err != nil {
 		return fmt.Errorf("reopen request: %w", err)
 	}

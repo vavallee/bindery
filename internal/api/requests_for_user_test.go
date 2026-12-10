@@ -331,7 +331,7 @@ func TestRequestsCreate_WithoutForUserUnchanged(t *testing.T) {
 	}
 	// The strict three field body still holds, with the same sentence.
 	rec = f.create(t, f.requester, `{"kind":"book","foreignId":"OL27482W","title":"x"}`)
-	if rec.Code != http.StatusBadRequest || requestErrorBody(rec) != "A request takes only kind, foreignId and mediaType." {
+	if rec.Code != http.StatusBadRequest || requestErrorBody(rec) != "A request takes only kind, foreignId, mediaType and language." {
 		t.Fatalf("unknown field: %d %q", rec.Code, requestErrorBody(rec))
 	}
 }

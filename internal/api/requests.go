@@ -337,6 +337,7 @@ type requestResponse struct {
 	Kind          string     `json:"kind"`
 	ForeignID     string     `json:"foreignId"`
 	MediaType     string     `json:"mediaType"`
+	Language      string     `json:"language,omitempty"`
 	Title         string     `json:"title"`
 	AuthorName    string     `json:"authorName"`
 	Status        string     `json:"status"`
@@ -393,6 +394,7 @@ func toRequestResponse(req models.LibraryRequest, admin bool) requestResponse {
 		Kind:          req.Kind,
 		ForeignID:     req.ForeignID,
 		MediaType:     req.MediaType,
+		Language:      req.Language,
 		Title:         req.Title,
 		AuthorName:    req.AuthorName,
 		Status:        status,
@@ -488,8 +490,22 @@ func validRequestMediaType(m string) bool {
 	return false
 }
 
+// requestLanguage is the stored form of a requested language: "" for none,
+// otherwise the ISO 639-2/B code. ok is false for anything that does not name a
+// language Bindery knows, "any" included.
+func requestLanguage(raw string) (code string, ok bool) {
+	if strings.TrimSpace(raw) == "" {
+		return "", true
+	}
+	if !models.IsKnownLanguage(raw) {
+		return "", false
+	}
+	return models.NormalizeLanguageCode(raw), true
+}
+
 // Create records a request. POST /requests with exactly
-// {"kind": "book"|"author", "foreignId": "...", "mediaType": ""|"ebook"|"audiobook"|"both"}.
+// {"kind": "book"|"author", "foreignId": "...", "mediaType": ""|"ebook"|"audiobook"|"both"},
+// plus, for a book, an optional "language" (#4384).
 //
 // An admin session or the API key may add "forUser": <user id> to make the
 // request on that account's behalf (#3337). It is then stored exactly as if
@@ -516,16 +532,17 @@ func (h *RequestHandler) Create(w http.ResponseWriter, r *http.Request) {
 		Kind      string `json:"kind"`
 		ForeignID string `json:"foreignId"`
 		MediaType string `json:"mediaType"`
+		Language  string `json:"language"`
 		// ForUser is kept raw so that its presence is what counts: a
 		// non-admin sending it is refused whatever its value, null included.
 		ForUser json.RawMessage `json:"forUser"`
 	}
 	if err := decodeStrict(w, r, requestCreateMaxBody, false, &body); err != nil {
 		if isAdmin {
-			writeErr(w, http.StatusBadRequest, "A request takes only kind, foreignId, mediaType and forUser.")
+			writeErr(w, http.StatusBadRequest, "A request takes only kind, foreignId, mediaType, language and forUser.")
 			return
 		}
-		writeErr(w, http.StatusBadRequest, "A request takes only kind, foreignId and mediaType.")
+		writeErr(w, http.StatusBadRequest, "A request takes only kind, foreignId, mediaType and language.")
 		return
 	}
 	// createdVia and createdBy record who asked when it was not the owner.
@@ -571,6 +588,16 @@ func (h *RequestHandler) Create(w http.ResponseWriter, r *http.Request) {
 	}
 	if !validRequestMediaType(body.MediaType) {
 		writeErr(w, http.StatusBadRequest, "mediaType must be ebook, audiobook, both or empty.")
+		return
+	}
+
+	language, ok := requestLanguage(body.Language)
+	if !ok {
+		writeErr(w, http.StatusBadRequest, "language must be a language code such as eng or fre, or empty.")
+		return
+	}
+	if language != "" && body.Kind != models.RequestKindBook {
+		writeErr(w, http.StatusBadRequest, "Only a book request takes a language.")
 		return
 	}
 
@@ -627,6 +654,7 @@ func (h *RequestHandler) Create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	req.CreatedVia, req.CreatedByUserID = createdVia, createdBy
+	req.Language = language
 	// The provider may answer with a canonical record whose id differs from
 	// the one asked for, and that record may be in the library already.
 	if req.resolvedID != "" && req.resolvedID != body.ForeignID {
@@ -640,7 +668,7 @@ func (h *RequestHandler) Create(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if reopen {
-		if err := h.requests.Reopen(ctx, existing.ID, owner, req.MediaType, req.PayloadJSON, createdVia, createdBy, limit); err != nil {
+		if err := h.requests.Reopen(ctx, existing.ID, owner, req.MediaType, req.Language, req.PayloadJSON, createdVia, createdBy, limit); err != nil {
 			if errors.Is(err, db.ErrRequestCapReached) {
 				capReached()
 				return
@@ -1310,7 +1338,7 @@ func (h *RequestHandler) PendingCount(w http.ResponseWriter, r *http.Request) {
 // approveBody is the admin's choices at approval. Every field is optional;
 // the web form prefills them from the instance defaults. The profile, root
 // folder and monitor fields apply to author requests; a book request uses
-// SearchOnAdd and MediaType, the same two choices the Add Book dialog offers.
+// SearchOnAdd, MediaType and Language.
 type approveBody struct {
 	// Left out means the install wide default quality profile; null means
 	// none (#3831).
@@ -1323,6 +1351,8 @@ type approveBody struct {
 	MonitorNewItems       *string       `json:"monitorNewItems"`
 	SearchOnAdd           *bool         `json:"searchOnAdd"`
 	MediaType             *string       `json:"mediaType"`
+	// Left out keeps the language the request asked for; "" clears it.
+	Language *string `json:"language"`
 }
 
 // Approve adds what a request asked for and marks it approved.
@@ -1349,6 +1379,14 @@ func (h *RequestHandler) Approve(w http.ResponseWriter, r *http.Request) {
 	if body.MediaType != nil && !validRequestMediaType(*body.MediaType) {
 		writeErr(w, http.StatusBadRequest, "mediaType must be ebook, audiobook, both or empty.")
 		return
+	}
+	if body.Language != nil {
+		code, ok := requestLanguage(*body.Language)
+		if !ok {
+			writeErr(w, http.StatusBadRequest, "language must be a language code such as eng or fre, or empty.")
+			return
+		}
+		body.Language = &code
 	}
 
 	req, err := h.requests.Claim(ctx, id, auth.UserIDFromContext(ctx))
@@ -1486,6 +1524,13 @@ func (h *RequestHandler) runApproval(ctx context.Context, req *models.LibraryReq
 		mediaType = *body.MediaType
 	}
 	searchOnAdd := body.SearchOnAdd != nil && *body.SearchOnAdd
+	language := req.Language
+	if body.Language != nil {
+		language = *body.Language
+	}
+	if language != "" && p.Kind != models.RequestKindBook {
+		return nil, nil, "", "", http.StatusBadRequest, "Only a book request takes a language.", nil
+	}
 
 	// A book that reached the library while the request waited is no dead end
 	// (#3835): the approval widens the existing row to the formats the request
@@ -1499,6 +1544,15 @@ func (h *RequestHandler) runApproval(ctx context.Context, req *models.LibraryReq
 		if existing != nil {
 			if h.adder == nil {
 				return nil, nil, "", "", http.StatusServiceUnavailable, "Adding is not available right now.", nil
+			}
+			// The row may be one another user relies on, so approving never
+			// changes its language (#4384). A different language is refused
+			// rather than dropped: the approver clears it, or sets it on the
+			// book, and an auto approval leaves the request pending.
+			if language != "" && models.NormalizeLanguageCode(existing.Language) != language {
+				name := models.LanguageName(language)
+				return nil, nil, "", "", http.StatusConflict, "This book is already in the library and approving does not change its language. To approve without " +
+					name + ", set the language to Default. To get it in " + name + ", change the language on the book first.", nil
 			}
 			runID, note, aerr := h.approveExistingBook(ctx, existing, h.effectiveMediaType(ctx, mediaType), searchOnAdd)
 			if aerr != nil {
@@ -1530,12 +1584,16 @@ func (h *RequestHandler) runApproval(ctx context.Context, req *models.LibraryReq
 			AuthorName:      p.AuthorName,
 			SearchOnAdd:     searchOnAdd,
 			MediaType:       mediaType,
+			Language:        language,
 		})
 		if aerr != nil {
 			status, msg, err := approvalErrorResponse(aerr)
 			return nil, nil, "", "", status, msg, err
 		}
 		searchRunID = res.SearchRunID
+		if language != "" && !res.LanguageApplied {
+			notice = "The request asked for " + models.LanguageName(language) + ", but the book matched one already in the library, so its language was not changed."
+		}
 		if res.Book != nil {
 			bookID = &res.Book.ID
 		}

@@ -5,6 +5,7 @@ import type { LibraryRequest, ManagedUser, RequestStatus } from '../../api/clien
 import ApproveRequestForm from './ApproveRequestForm'
 import { mediaTypeLabel, REQUESTS_CHANGED_EVENT, requestStatusClass, requestStatusLabel } from './requestLabels'
 import { primaryFill } from '../../components/buttons'
+import { displayLanguageName } from '../../util/language'
 import { userLabel } from '../../util/userNames'
 
 type Filter = RequestStatus | 'all'
@@ -15,7 +16,7 @@ const PAGE_SIZE = 50
 // decline takes an optional reason the requester sees. Every decision tells
 // the nav badge to recount.
 export default function RequestsPage() {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const [filter, setFilter] = useState<Filter>('pending')
   const [items, setItems] = useState<LibraryRequest[]>([])
   const [total, setTotal] = useState(0)
@@ -126,6 +127,7 @@ export default function RequestsPage() {
                     {r.kind === 'author' ? t('requests.kindAuthor') : r.authorName || t('requests.kindBook')}
                     {' · '}
                     {mediaTypeLabel(t, r.mediaType)}
+                    {r.language && <>{' · '}{displayLanguageName(r.language, i18n?.resolvedLanguage)}</>}
                     {' · '}
                     {t('requests.admin.requestedBy', { username: requester(r.username ?? ''), date: new Date(r.createdAt).toLocaleDateString() })}
                     {r.createdVia === 'api_key' && <>{' · '}{t('requests.admin.createdByAPIKey')}</>}

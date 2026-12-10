@@ -4,6 +4,7 @@ import { api } from '../../api/client'
 import type { ApproveRequestChoices, LibraryRequest } from '../../api/client'
 import { AuthorAddDefaults, loadAuthorAddDefaults } from '../../components/authorAddDefaults'
 import { primaryFill } from '../../components/buttons'
+import LanguageOptions from './LanguageOptions'
 
 interface Props {
   request: LibraryRequest
@@ -14,8 +15,8 @@ interface Props {
 // The admin's choices for one approval, inline under the request. An author
 // request takes the same profile, root folder, monitoring and format choices
 // the Add Author dialog offers, prefilled from the instance defaults; a book
-// request takes the format and whether to search. The requester's format
-// choice is the starting value, not a constraint.
+// request takes the format, language and whether to search. The requester's
+// format and language choices are the starting values, not constraints.
 export default function ApproveRequestForm({ request, onApproved, onCancel }: Props) {
   const { t } = useTranslation()
   const isAuthor = request.kind === 'author'
@@ -29,6 +30,7 @@ export default function ApproveRequestForm({ request, onApproved, onCancel }: Pr
   const [rootFolderId, setRootFolderId] = useState<number | null>(null)
   const [monitorMode, setMonitorMode] = useState('all')
   const [mediaType, setMediaType] = useState(request.mediaType)
+  const [language, setLanguage] = useState(request.language ?? '')
   const [searchOnAdd, setSearchOnAdd] = useState(!isAuthor)
   const [sending, setSending] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -53,7 +55,10 @@ export default function ApproveRequestForm({ request, onApproved, onCancel }: Pr
     setSending(true)
     setError(null)
     const choices: ApproveRequestChoices = { searchOnAdd, mediaType }
-    if (isAuthor) {
+    if (!isAuthor) {
+      // Always sent, so that choosing Default clears what was asked for.
+      choices.language = language
+    } else {
       choices.metadataProfileId = profileId
       // Only when the admin changed the picker, None included; left out, the
       // server applies the default.
@@ -126,6 +131,14 @@ export default function ApproveRequestForm({ request, onApproved, onCancel }: Pr
             <option value="both">{t('common.both')}</option>
           </select>
         </div>
+        {!isAuthor && (
+          <div>
+            <label htmlFor={fieldId('language')} className="block text-xs text-fg-muted mb-1">{t('requests.admin.language')}</label>
+            <select id={fieldId('language')} value={language} onChange={e => setLanguage(e.target.value)} className={selectClass}>
+              <LanguageOptions current={request.language} />
+            </select>
+          </div>
+        )}
       </div>
       <label className="flex items-center gap-2 text-sm">
         <input type="checkbox" checked={searchOnAdd} onChange={e => setSearchOnAdd(e.target.checked)} />
