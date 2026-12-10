@@ -726,7 +726,8 @@ two letter codes ("it", "de", "no") are only read in the scene suffix of a
 name, never inside a joined word, because they are ordinary words too. A
 joined name whose first or last part is a language word (for example
 `DutchOven` or `FrenchPress`) is treated like its spaced form, so an English
-only profile drops those as well.
+only profile drops those as well. A name whose accented letters arrived garbled
+(`UngekÃ¼rzt` for `Ungekürzt`) is read as the word it was.
 
 **The indexer's language attribute is read when the name says nothing.** Some
 indexers send a `language` attribute with each result. When the release name

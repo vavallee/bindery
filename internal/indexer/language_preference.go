@@ -63,6 +63,7 @@ func allowedLanguageSet(allowed []string) (set map[string]bool, restricted bool)
 // suffix detector only reads the metadata after the format marker, where the
 // title cannot be, so it reads the raw name.
 func releaseDetectedLanguages(title string, c MatchCriteria) []string {
+	title = repairMojibake(title)
 	norm := NormalizeRelease(title)
 	raw := title
 	for _, own := range append([]string{c.Title, c.Author}, c.AuthorAliases...) {
