@@ -1,9 +1,8 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { api, ApiError, GoodreadsCommitResult, GoodreadsPreviewStatus, GoodreadsResolvedRow } from '../../api/client'
+import { api, ApiError, GoodreadsCommitResult, GoodreadsResolvedRow } from '../../api/client'
 import { primaryFill } from '../../components/buttons'
-
-const POLL_MS = 2000
+import { useImportJob } from './useImportJob'
 
 // The three Goodreads "Exclusive Shelf" values. to-read is the default and
 // the only one ticked on first render.
@@ -45,60 +44,23 @@ function buildUnresolvedCSV(rows: GoodreadsResolvedRow[]): string {
   return lines.join('\n')
 }
 
+const fetchPreviewStatus = () => api.goodreadsPreviewStatus()
+
+const JOB_ERROR_KEYS = {
+  lost: 'settings.import.goodreadsPreviewLost',
+  failed: 'settings.import.goodreadsPreviewFailed',
+}
+
 export default function GoodreadsImportSection() {
   const { t } = useTranslation()
   const [shelves, setShelves] = useState<Set<Shelf>>(new Set(['to-read']))
   const [uploading, setUploading] = useState(false)
   const [committing, setCommitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [status, setStatus] = useState<GoodreadsPreviewStatus | null>(null)
   const [commitResult, setCommitResult] = useState<GoodreadsCommitResult | null>(null)
-  // How a run ended badly, as an i18n key, so apply need not depend on t.
-  const [runError, setRunError] = useState<string | null>(null)
-  // Bumped by every action, so a poll answer that was asked for before it is
-  // dropped instead of overwriting what the action did.
-  const generation = useRef(0)
-  const wasRunning = useRef(false)
+  const { status, running, otherRunning, runError, load, replace, reset } = useImportJob(fetchPreviewStatus, JOB_ERROR_KEYS)
 
   const preview = status?.status === 'completed' ? status.preview ?? null : null
-  const running = status?.status === 'running'
-  const otherRunning = status?.otherRunning === true
-
-  const apply = useCallback((next: GoodreadsPreviewStatus | null) => {
-    // A run that vanishes without this page cancelling it.
-    if (wasRunning.current && next?.status === 'idle') setRunError('settings.import.goodreadsPreviewLost')
-    else if (next?.status === 'failed') setRunError('settings.import.goodreadsPreviewFailed')
-    else if (next?.status !== 'idle') setRunError(null)
-    wasRunning.current = next?.status === 'running'
-    setStatus(next)
-  }, [])
-
-  // A failed poll is tried again on the next tick.
-  const load = useCallback(async () => {
-    const asked = generation.current
-    try {
-      const next = await api.goodreadsPreviewStatus()
-      if (asked === generation.current) apply(next)
-    } catch {
-      /* try again on the next poll */
-    }
-  }, [apply])
-
-  // Picks up a run or a finished preview after a reload.
-  useEffect(() => { void load() }, [load])
-
-  useEffect(() => {
-    if (!running && !otherRunning) return
-    const id = setInterval(() => void load(), POLL_MS)
-    return () => clearInterval(id)
-  }, [running, otherRunning, load])
-
-  // Forgets what is on screen and any poll still in flight.
-  const reset = () => {
-    generation.current++
-    setRunError(null)
-    apply(null)
-  }
 
   const unresolvedRows = useMemo(
     () => (preview ? preview.rows.filter(r => r.outcome === 'unresolved') : []),
@@ -131,8 +93,7 @@ export default function GoodreadsImportSection() {
       fd.append('file', file)
       fd.append('shelves', Array.from(shelves).join(','))
       const started = await api.goodreadsPreview(fd)
-      generation.current++
-      apply(started)
+      replace(started)
     } catch (e) {
       setError(e instanceof Error ? e.message : t('settings.import.goodreadsUploadFailed'))
       // A 409 means a run is going, perhaps this user's from another tab.

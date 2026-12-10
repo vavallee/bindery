@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, useId } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api, BINDERY_BASE, Book, HardcoverList, ImportList, ImportListSyncProgress, ManagedUser, ManualImportLookup, MigrateResult, ReadarrImportProgress } from '../../api/client'
 import { inputCls } from './formStyles'
+import CsvImportSection from './CsvImportSection'
 import GoodreadsImportSection from './GoodreadsImportSection'
 import { secretInputAttrs } from '../../util/inputAttrs'
 import { primaryFill } from '../../components/buttons'
@@ -16,35 +17,25 @@ export interface ImportTabProps {
 
 export default function ImportTab({ onNavigate }: ImportTabProps = {}) {
   const { t } = useTranslation()
-  const [csvResult, setCsvResult] = useState<MigrateResult | null>(null)
   const [readarrProgress, setReadarrProgress] = useState<ReadarrImportProgress | null>(null)
-  const [uploading, setUploading] = useState<'csv' | 'readarr' | null>(null)
+  const [uploading, setUploading] = useState(false)
   const [err, setErr] = useState<string | null>(null)
   const uploadStartedRef = useRef(false)
 
-  const upload = async (endpoint: 'csv' | 'readarr', file: File) => {
-    setUploading(endpoint)
+  const uploadReadarr = async (file: File) => {
+    setUploading(true)
     setErr(null)
-    setCsvResult(null)
-    // Only a new Readarr upload clears the Readarr view. A CSV upload must not
-    // hide a catalogue backfill that is still running.
-    if (endpoint === 'readarr') {
-      uploadStartedRef.current = true
-      setReadarrProgress(null)
-    }
+    uploadStartedRef.current = true
+    setReadarrProgress(null)
     try {
       const fd = new FormData()
       fd.append('file', file)
-      if (endpoint === 'csv') {
-        setCsvResult(await api.uploadMigrate<MigrateResult>(endpoint, fd))
-      } else {
-        // 202: the import runs in the background and is followed by polling.
-        setReadarrProgress(await api.uploadMigrate<ReadarrImportProgress>(endpoint, fd))
-      }
+      // 202: the import runs in the background and is followed by polling.
+      setReadarrProgress(await api.uploadMigrate<ReadarrImportProgress>('readarr', fd))
     } catch (e) {
       setErr(errorText(e, t('settings.import.uploadFailed', 'Upload failed')))
     } finally {
-      setUploading(null)
+      setUploading(false)
     }
   }
 
@@ -110,23 +101,7 @@ export default function ImportTab({ onNavigate }: ImportTabProps = {}) {
 
   return (
     <div className="space-y-8 max-w-2xl">
-      <section>
-        <h3 className="text-base font-semibold mb-2 text-slate-800 dark:text-zinc-200">{t('settings.import.csvHeading')}</h3>
-        <p className="text-xs text-fg-muted mb-3">
-          {t('settings.import.csvDescription')}
-        </p>
-        <label className={`inline-flex items-center gap-2 px-3 py-2 ${primaryFill} rounded text-sm font-medium cursor-pointer`}>
-          {uploading === 'csv' ? t('settings.import.importingCsv') : t('settings.import.uploadCsv')}
-          <input
-            type="file"
-            accept=".csv,.txt,text/csv,text/plain"
-            className="hidden"
-            disabled={uploading !== null}
-            onChange={e => { const f = e.target.files?.[0]; if (f) upload('csv', f); e.currentTarget.value = '' }}
-          />
-        </label>
-        {csvResult && <div className="mt-4">{renderResult(csvResult, t('settings.import.resultAuthors', 'Authors'))}</div>}
-      </section>
+      <CsvImportSection renderResult={renderResult} />
 
       <section>
         <h3 className="text-base font-semibold mb-2 text-slate-800 dark:text-zinc-200">{t('settings.import.readarrHeading')}</h3>
@@ -134,13 +109,13 @@ export default function ImportTab({ onNavigate }: ImportTabProps = {}) {
           {t('settings.import.readarrDescription')}
         </p>
         <label className={`inline-flex items-center gap-2 px-3 py-2 ${primaryFill} rounded text-sm font-medium cursor-pointer`}>
-          {uploading === 'readarr' ? t('settings.import.importingReadarr') : t('settings.import.uploadReadarr')}
+          {uploading ? t('settings.import.importingReadarr') : t('settings.import.uploadReadarr')}
           <input
             type="file"
             accept=".db,.sqlite,application/x-sqlite3,application/octet-stream"
             className="hidden"
-            disabled={uploading !== null || readarrProgress?.running === true}
-            onChange={e => { const f = e.target.files?.[0]; if (f) upload('readarr', f); e.currentTarget.value = '' }}
+            disabled={uploading || readarrProgress?.running === true}
+            onChange={e => { const f = e.target.files?.[0]; if (f) uploadReadarr(f); e.currentTarget.value = '' }}
           />
         </label>
         {readarrProgress?.running && (
