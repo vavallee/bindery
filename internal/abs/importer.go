@@ -421,6 +421,11 @@ func (i *Importer) run(ctx context.Context, cfg ImportConfig) *ImportStats {
 		return stats
 	}
 
+	// A full run starts over, and what it records is its own progress.
+	if cfg.Full {
+		i.clearItemProgress(ctx, cfg)
+	}
+
 	libraryIDs := cfg.LibraryIDs
 	startLibraryID := resumeLibraryIDFromCheckpoint(ctx, i.settings, libraryIDs, cfg.LibraryID)
 	startIndex := libraryStartIndex(libraryIDs, startLibraryID)
@@ -434,6 +439,8 @@ func (i *Importer) run(ctx context.Context, cfg ImportConfig) *ImportStats {
 		}
 	}
 
+	// Every library was walked to the end, so the next run starts afresh.
+	i.clearItemProgress(ctx, cfg)
 	if i.settings != nil && !cfg.DryRun {
 		if err := i.settings.Set(ctx, SettingABSLastImportAt, time.Now().UTC().Format(time.RFC3339)); err != nil {
 			slog.Warn("abs import: persist last_import_at failed", "error", err)
@@ -513,12 +520,18 @@ func (i *Importer) runLibrary(ctx context.Context, cfg ImportConfig, authorMatch
 		i.setProgress(func(p *ImportProgress) {
 			p.Message = importItemMessage(cfg.DryRun, firstNonEmpty(item.Title, item.ItemID))
 		})
+		if i.itemAlreadyImported(ctx, cfg, item) {
+			totalStats.ResumeSkipped++
+			i.setProgress(func(p *ImportProgress) { p.Processed++ })
+			return nil
+		}
 		// Bound each item. Nothing below has a deadline of its own beyond the
 		// per-request HTTP timeouts, so an item whose upstream work never
 		// converges used to hold the whole run at "importing <title>" with no
 		// log line, and a restart resumed straight back into it (#2578).
 		timeout := i.effectiveItemTimeout()
 		itemCtx, cancelItem := context.WithTimeout(ctx, timeout)
+		seriesFailedBefore := totalStats.SeriesLinkFailed
 		result := i.importOne(itemCtx, cfg, run.ID, item, totalStats, allowImmediateImport(item), authorMatcher)
 		itemErr := itemCtx.Err()
 		cancelItem()
@@ -566,6 +579,10 @@ func (i *Importer) runLibrary(ctx context.Context, cfg ImportConfig, authorMatch
 		}
 		if isMatchedOutcome(result.Outcome) {
 			matchedItemIDs = append(matchedItemIDs, item.ItemID)
+			// Anything that failed is left unrecorded and tried again.
+			if totalStats.SeriesLinkFailed == seriesFailedBefore {
+				i.recordItemImported(ctx, cfg, item)
+			}
 		}
 		i.setProgress(func(p *ImportProgress) {
 			p.Processed++
@@ -625,6 +642,7 @@ func (i *Importer) runLibrary(ctx context.Context, cfg ImportConfig, authorMatch
 		"editionsAdded", libStats.EditionsAdded,
 		"skipped", libStats.Skipped,
 		"failed", libStats.Failed,
+		"resumeSkipped", libStats.ResumeSkipped,
 		"seriesLinkFailed", libStats.SeriesLinkFailed)
 	return libStats, nil
 }
@@ -728,6 +746,7 @@ func diffImportStats(before ImportStats, after *ImportStats) *ImportStats {
 		Skipped:              after.Skipped - before.Skipped,
 		Failed:               after.Failed - before.Failed,
 		SeriesLinkFailed:     after.SeriesLinkFailed - before.SeriesLinkFailed,
+		ResumeSkipped:        after.ResumeSkipped - before.ResumeSkipped,
 	}
 }
 
