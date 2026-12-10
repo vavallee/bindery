@@ -2,6 +2,8 @@ package backup
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -100,14 +102,69 @@ func TestRun_DueByCadence(t *testing.T) {
 	}
 }
 
-func TestRun_ClockMovedBack(t *testing.T) {
-	s, _ := testSchedule(t, fakeSettings{SettingSchedule: ScheduleDaily, SettingKeep: "1"})
-	seed(t, s, "bindery_20270101_000000__scheduled.db")
-	s.Run(context.Background())
-	// The new backup survives rotation although the old one sorts after it.
-	want := []string{"bindery_20260320_120000__scheduled.db"}
+// A file dated in the future (the clock was moved back) must neither make every
+// tick take a backup nor push the real ones out of rotation.
+func TestRun_FutureDatedFile(t *testing.T) {
+	s, now := testSchedule(t, fakeSettings{SettingSchedule: ScheduleDaily, SettingKeep: "2"})
+	seed(t, s,
+		"bindery_20260318_120000__scheduled.db",
+		"bindery_20260319_120000__scheduled.db",
+		"bindery_20270101_000000__scheduled.db",
+	)
+	ctx := context.Background()
+	s.Run(ctx)
+	*now = testNow.Add(time.Hour)
+	s.Run(ctx)
+
+	want := []string{
+		"bindery_20260319_120000__scheduled.db",
+		"bindery_20260320_120000__scheduled.db",
+		"bindery_20270101_000000__scheduled.db",
+	}
 	if got := files(t, s); !slices.Equal(got, want) {
 		t.Fatalf("files = %v, want %v", got, want)
+	}
+}
+
+type failingKeep struct{ fakeSettings }
+
+func (f failingKeep) Get(ctx context.Context, key string) (*models.Setting, error) {
+	if key == SettingKeep {
+		return nil, errors.New("database is locked")
+	}
+	return f.fakeSettings.Get(ctx, key)
+}
+
+// A keep value that cannot be read must not be taken for the default of seven.
+func TestRun_UnreadableKeepDeletesNothing(t *testing.T) {
+	settings := fakeSettings{SettingSchedule: ScheduleDaily, SettingKeep: "30"}
+	s, now := testSchedule(t, settings)
+	s.settings = failingKeep{settings}
+	var old []string
+	for day := 1; day <= 9; day++ {
+		old = append(old, fmt.Sprintf("bindery_202603%02d_120000__scheduled.db", day))
+	}
+	seed(t, s, old...)
+	ctx := context.Background()
+
+	s.Run(ctx)
+	// The next tick has nothing to write, and the failure must still show.
+	*now = testNow.Add(time.Hour)
+	s.Run(ctx)
+
+	want := append(slices.Clone(old), "bindery_20260320_120000__scheduled.db")
+	if got := files(t, s); !slices.Equal(got, want) {
+		t.Fatalf("files = %v, want %v", got, want)
+	}
+	if _, failure := s.Status(ctx); !strings.Contains(failure, "old backups were not removed") {
+		t.Fatalf("failure = %q", failure)
+	}
+
+	s.settings = settings
+	*now = testNow.Add(24 * time.Hour)
+	s.Run(ctx)
+	if _, failure := s.Status(ctx); failure != "" {
+		t.Fatalf("a good rotation must clear the failure, got %q", failure)
 	}
 }
 

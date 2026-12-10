@@ -1493,7 +1493,7 @@ fallback. `source` is one of `indexer`, `downloadClient`, `queue`,
 | queue | install (one check) | `queue.failed` warning: downloads in `failed`, `importFailed` or `importBlocked` (`params.count`), the nav badge's states |
 | rootFolder | root folder | `rootFolder.unavailable` error: missing, not a directory, unreadable, or no answer in time (a stale mount). `rootFolder.diskLow` warning: under 10 GiB AND under 5% free. `rootFolder.diskCritical` error: under 2 GiB AND under 1% free. Free space is not measured on Windows |
 | scheduler | job with an interval | `scheduler.stale` warning: last clean run older than 3 intervals (at least 15 minutes). `scheduler.neverRan` warning: no clean run since start. Neither fires until the process has been up for that long, so a restart raises nothing |
-| backup | install (one check, only while scheduled backups are on) | `backup.failed` error: the last scheduled backup failed (`params.error`) |
+| backup | install (one check, only while scheduled backups are on) | `backup.failed` error: the last scheduled backup was not written, or old ones were not removed (`params.error`) |
 
 A source whose own state cannot be read (a database error) reports one
 `<source>.unchecked` error rather than going quiet. `/metrics` is unchanged;

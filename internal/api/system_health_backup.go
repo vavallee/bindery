@@ -8,7 +8,7 @@ type healthBackupStatus interface {
 	Status(ctx context.Context) (enabled bool, failure string)
 }
 
-// checkBackups lists a scheduled backup whose last attempt failed. With
+// checkBackups lists scheduled backups that failed to be written or rotated. With
 // scheduled backups off there is nothing to check.
 func (h *SystemHealthHandler) checkBackups(ctx context.Context) ([]HealthCheck, int) {
 	if h.deps.Backups == nil {
@@ -24,8 +24,8 @@ func (h *SystemHealthHandler) checkBackups(ctx context.Context) ([]HealthCheck, 
 	msg := clip(failure)
 	return []HealthCheck{{
 		Source: HealthSourceBackup, Code: "backup.failed", Severity: HealthSeverityError,
-		Message: "The scheduled database backup failed: " + msg,
-		Fix:     "Check the free space and permissions of the backups folder and read the logs. Bindery tries again within an hour.",
+		Message: "Scheduled database backups have a problem: " + msg,
+		Fix:     "Check the free space and permissions of the backups folder and read the logs. If the disk is full, delete old backups by hand; Bindery does not remove any to make room.",
 		Link:    "/settings?tab=logs", Params: map[string]string{"error": msg},
 	}}, 1
 }

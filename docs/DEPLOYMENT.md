@@ -1153,7 +1153,9 @@ or via the UI: **Settings → Logs → Backup & Restore → Create Backup.** Bac
 - A backup is due 24 hours or 7 days after the last scheduled one, judged from the file names, so a restart neither skips nor repeats it. Bindery checks at startup and then hourly.
 - It does not stop the app. The copy is read over its own read only connection, so sign in, the UI and imports carry on.
 - **Disk space.** Each backup is about the size of the database, so allow `keep + 1` times that (the new copy is written before the old one goes). A run that would not fit, with 64 MiB to spare, is not started (this check is skipped on Windows), and nothing old is deleted to make room.
-- A failed run is written to the log, shows in the Dashboard health list until a later run succeeds, and is tried again an hour later.
+- A failed run is written to the log, shows in the Dashboard health list until a later run succeeds, and is tried again an hour later. If the disk is full, delete old backups by hand.
+- If old backups could not be removed, nothing more is deleted and the health list says so until a later rotation works.
+- A scheduled file dated in the future (the clock was moved back) is left alone: it is not counted or deleted, and does not delay the next backup.
 
 The backups sit on the same disk as the database by default, so they do not protect against losing that disk. Copy them somewhere else as well, and read the next section before you choose where.
 

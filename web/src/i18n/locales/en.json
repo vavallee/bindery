@@ -133,8 +133,8 @@
       "checks": {
         "backup": {
           "failed": {
-            "message": "The scheduled database backup failed: {{error}}",
-            "fix": "Check the free space and permissions of the backups folder and read the logs. Bindery tries again within an hour."
+            "message": "Scheduled database backups have a problem: {{error}}",
+            "fix": "Check the free space and permissions of the backups folder and read the logs. If the disk is full, delete old backups by hand; Bindery does not remove any to make room."
           }
         },
         "indexer": {
