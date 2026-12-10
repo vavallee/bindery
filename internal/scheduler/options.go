@@ -182,3 +182,12 @@ func (s *Scheduler) WithBookFileSizes(r *db.BookFileRepo) {
 func (s *Scheduler) WithNotifier(n eventNotifier) {
 	s.notif = n
 }
+
+// backupJob takes a database backup when one is due.
+type backupJob interface{ Run(ctx context.Context) }
+
+// WithBackups attaches the scheduled database backup (#4425). Must be called
+// before Start.
+func (s *Scheduler) WithBackups(b backupJob) {
+	s.backups = b
+}

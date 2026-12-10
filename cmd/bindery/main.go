@@ -23,6 +23,7 @@ import (
 	"github.com/vavallee/bindery/internal/api"
 	"github.com/vavallee/bindery/internal/auth"
 	oidcauth "github.com/vavallee/bindery/internal/auth/oidc"
+	"github.com/vavallee/bindery/internal/backup"
 	"github.com/vavallee/bindery/internal/bookhydrate"
 	"github.com/vavallee/bindery/internal/bookorbit"
 	"github.com/vavallee/bindery/internal/calibre"
@@ -581,6 +582,8 @@ func main() {
 	sched := scheduler.New(appCtx, importScanner, idxSearcher, metaAgg,
 		authorRepo, bookRepo, indexerRepo, downloadRepo, dlClientRepo, settingsRepo, blocklistRepo)
 	sched.WithHistory(historyRepo)
+	backupSchedule := backup.NewSchedule(backup.NewStore(database, cfg.DBPath, cfg.DataDir), settingsRepo)
+	sched.WithBackups(backupSchedule)
 	sched.WithBookFileSizes(db.NewBookFileRepo(database))
 	sched.WithAliases(authorAliasRepo)
 	sched.WithSeries(seriesRepo)
@@ -697,7 +700,7 @@ func main() {
 	duplicateReviewHandler := api.NewDuplicateReviewHandler(bookRepo, seriesRepo)
 	// Collection dashboard figures (GET /stats/collection), cached per scope.
 	statsHandler := api.NewStatsHandler(db.NewStatsRepo(database), bookRepo, settingsRepo, cfg.EnhancedHardcoverAPI)
-	systemHealthHandler := newSystemHealthHandler(indexerRepo, idxSearcher, dlClientRepo, downloadHealth, downloadRepo, rootFolderRepo, sched)
+	systemHealthHandler := newSystemHealthHandler(indexerRepo, idxSearcher, dlClientRepo, downloadHealth, downloadRepo, rootFolderRepo, sched, backupSchedule)
 	// Library-root containment checker (Wave 1 / Bundle B): used by the book
 	// and author delete handlers to refuse on-disk removal of any path that
 	// isn't inside a configured root. Defaults to the legacy single-root env
@@ -922,7 +925,7 @@ func main() {
 		// Pass an empty media type so the handler falls back to the global
 		// default.media_type setting for each newly-created book.
 		func(a *models.Author) { authorHandler.FetchAuthorBooks(a, false, "") },
-	).WithJobs(bgJobs) // drain a running Goodreads preview on shutdown
+	).WithJobs(bgJobs) // drain running CSV and Goodreads imports on shutdown
 
 	// Router
 	r := chi.NewRouter()
@@ -1275,18 +1278,8 @@ func main() {
 		// registerMetadataProfileRoutes).
 		registerMetadataProfileRoutes(r, metadataProfileHandler)
 
-		// Backups — Restore replaces the live database (staged now, swapped
-		// in by db.ApplyPendingRestore at the next start), Delete removes
-		// stored backups, and List leaks filenames containing timestamps that
-		// help an attacker target Restore. Admin-only across the whole
-		// surface.
-		r.Group(func(r chi.Router) {
-			r.Use(auth.RequireAdmin)
-			r.Get("/backup", backupHandler.List)
-			r.Post("/backup", backupHandler.Create)
-			r.Post("/backup/{filename}/restore", backupHandler.Restore)
-			r.Delete("/backup/{filename}", backupHandler.Delete)
-		})
+		// Backups, admin-only (see registerBackupRoutes).
+		registerBackupRoutes(r, backupHandler)
 
 		// System logs — admin-only (see registerSystemLogRoutes).
 		registerSystemLogRoutes(r, logHandler)

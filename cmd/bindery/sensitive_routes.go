@@ -4,6 +4,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/vavallee/bindery/internal/api"
 	"github.com/vavallee/bindery/internal/auth"
+	"github.com/vavallee/bindery/internal/backup"
 	"github.com/vavallee/bindery/internal/db"
 	"github.com/vavallee/bindery/internal/downloader"
 	"github.com/vavallee/bindery/internal/indexer"
@@ -41,6 +42,8 @@ func registerSystemLogRoutes(r chi.Router, h systemLogRouteHandler) {
 // migrateRouteHandler is the surface registerMigrateRoutes needs.
 type migrateRouteHandler interface {
 	ImportCSV(http.ResponseWriter, *http.Request)
+	ImportCSVStatus(http.ResponseWriter, *http.Request)
+	CancelCSVImport(http.ResponseWriter, *http.Request)
 	ImportReadarr(http.ResponseWriter, *http.Request)
 	ImportReadarrStatus(http.ResponseWriter, *http.Request)
 	ImportGoodreadsPreview(http.ResponseWriter, *http.Request)
@@ -59,7 +62,11 @@ type migrateRouteHandler interface {
 func registerMigrateRoutes(r chi.Router, h migrateRouteHandler) {
 	r.Group(func(r chi.Router) {
 		r.Use(auth.RequireAdmin)
-		r.With(api.WithMaxBody(6<<20)).Post("/migrate/csv", h.ImportCSV)         // CSV under 5 MiB
+		// Author list CSV: POST starts the import in the background, GET polls
+		// it, DELETE stops it.
+		r.With(api.WithMaxBody(6<<20)).Post("/migrate/csv", h.ImportCSV) // CSV under 5 MiB
+		r.Get("/migrate/csv", h.ImportCSVStatus)
+		r.Delete("/migrate/csv", h.CancelCSVImport)
 		r.With(api.WithMaxBody(2<<30)).Post("/migrate/readarr", h.ImportReadarr) // readarr.db can be hundreds of MiB
 		r.Get("/migrate/readarr/status", h.ImportReadarrStatus)
 		// Goodreads library CSV import: POST the export to /goodreads/preview
@@ -258,11 +265,27 @@ func (a schedulerHealthJobs) StartedAt() time.Time { return a.s.StartedAt() }
 func newSystemHealthHandler(
 	indexers *db.IndexerRepo, searcher *indexer.Searcher, clients *db.DownloadClientRepo,
 	clientHealth *downloader.HealthStore, downloads *db.DownloadRepo, roots *db.RootFolderRepo,
-	sched *scheduler.Scheduler,
+	sched *scheduler.Scheduler, backups *backup.Schedule,
 ) *api.SystemHealthHandler {
 	return api.NewSystemHealthHandler(api.SystemHealthDeps{
 		Indexers: indexers, Cooldowns: searcher, Clients: clients, ClientHealth: clientHealth,
 		Downloads: downloads, RootFolders: roots, Jobs: schedulerHealthJobs{sched},
+		Backups: backups,
+	})
+}
+
+// registerBackupRoutes mounts the backup endpoints. Restore replaces the live
+// database (staged now, swapped in by db.ApplyPendingRestore at the next
+// start), Delete removes stored backups, and List leaks filenames containing
+// timestamps that help an attacker target Restore. Admin-only across the whole
+// surface.
+func registerBackupRoutes(r chi.Router, h *api.BackupHandler) {
+	r.Group(func(r chi.Router) {
+		r.Use(auth.RequireAdmin)
+		r.Get("/backup", h.List)
+		r.Post("/backup", h.Create)
+		r.Post("/backup/{filename}/restore", h.Restore)
+		r.Delete("/backup/{filename}", h.Delete)
 	})
 }
 
