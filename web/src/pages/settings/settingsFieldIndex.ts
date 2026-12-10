@@ -97,6 +97,8 @@ export const FIELDS: FieldEntry[] = [
 
   // Logs
   { key: 'log.retention_days', tab: 'logs', label: G + 'logRetentionLabel', help: G + 'logRetentionHint' },
+  { key: 'backup.schedule', tab: 'logs', adminOnly: true, label: G + 'backupScheduleLabel', help: G + 'backupScheduleHint' },
+  { key: 'backup.keep', tab: 'logs', adminOnly: true, label: G + 'backupKeepLabel', help: G + 'backupKeepHint' },
   { key: 'telemetry.enabled', tab: 'logs', label: G + 'telemetryLabel', help: G + 'telemetryHint' },
 ]
 

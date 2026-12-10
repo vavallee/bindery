@@ -137,6 +137,20 @@ func (s *Scheduler) Start() {
 		}()
 	}
 
+	// Scheduled database backups (#4425). The job ticks hourly, and once at
+	// startup so an install that restarts often still gets them; whether a
+	// backup is due is decided from the settings and the files on disk.
+	if s.backups != nil {
+		s.addJob("@every 1h", "scheduled-backup", func() {
+			s.backups.Run(s.ctx())
+		})
+		s.bgWg.Add(1)
+		go func() {
+			defer s.bgWg.Done()
+			s.backups.Run(s.ctx())
+		}()
+	}
+
 	// Trim old log entries once per day.
 	if s.logs != nil {
 		defaultRetainDays := s.logRetainDays

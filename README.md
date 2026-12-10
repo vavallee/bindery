@@ -187,7 +187,7 @@ Being upfront saves everyone time. These are tracked, and the [roadmap](docs/ROA
 - Multi user: admins manage indexers, clients and users. Accounts share one library by default; `BINDERY_ENFORCE_TENANCY` gives each user their own authors, books and downloads. See [docs/multi-user.md](docs/multi-user.md) for what stays shared.
 - Requests: a requester account browses read only and asks for books or authors. Admins approve from a queue and the added books belong to the person who asked. Accounts can auto approve with a daily quota, pending requests are capped (25 by default), and request front ends can file on a user's behalf.
 - Webhook notifications for grabs, imports, failures, new books found, new requests and health changes, ready for Apprise, ntfy, Home Assistant, Discord or Slack.
-- Backups on demand, restore from the UI, a database integrity check, and `bindery db-check` and `bindery db-repair` for an instance that will not start.
+- Backups on demand or daily or weekly with rotation, restore from the UI, a database integrity check, and `bindery db-check` and `bindery db-repair` for an instance that will not start.
 - History records where each import came from: the release, indexer, download client and the exact files placed.
 - A log viewer with a runtime debug switch, log download for bug reports, and an *arr compatible queue at `/api/queue` for tools like Harpoon.
 

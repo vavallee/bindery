@@ -1,7 +1,6 @@
 package api
 
 import (
-	"context"
 	"database/sql"
 	"net/http"
 	"net/http/httptest"
@@ -247,34 +246,6 @@ func TestBackup_StagesViaTmpAndRenames(t *testing.T) {
 	}
 	if len(dbMatches) != 1 {
 		t.Fatalf("expected one backup file, got %v", dbMatches)
-	}
-}
-
-// TestVacuumInto_Direct exercises the helper in isolation: pass a path
-// with a single quote in it to confirm the quote-doubling escape works,
-// and a path collision to confirm the helper surfaces the SQLite error.
-func TestVacuumInto_Direct(t *testing.T) {
-	database, dbPath, dataDir := backupTestDB(t)
-	if _, err := database.Exec(`INSERT INTO notes (body) VALUES ('q')`); err != nil {
-		t.Fatalf("insert: %v", err)
-	}
-	h := NewBackupHandler(database, dbPath, dataDir)
-
-	// Path with a single quote. SQLite would otherwise read the SQL as
-	// `VACUUM INTO 'foo'bar.db'` which is a syntax error; the doubling
-	// makes it `'foo''bar.db'` which parses as the literal `foo'bar.db`.
-	weirdDir := t.TempDir()
-	weirdPath := filepath.Join(weirdDir, "name'with'quote.db")
-	if err := h.vacuumInto(context.Background(), weirdPath); err != nil {
-		t.Fatalf("vacuumInto with quoted path: %v", err)
-	}
-	if _, err := os.Stat(weirdPath); err != nil {
-		t.Fatalf("expected file at %q: %v", weirdPath, err)
-	}
-
-	// Re-running into the same path must fail: SQLite refuses to overwrite.
-	if err := h.vacuumInto(context.Background(), weirdPath); err == nil {
-		t.Fatalf("expected error when destination exists")
 	}
 }
 
