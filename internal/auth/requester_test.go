@@ -96,6 +96,8 @@ var requesterDeniedRoutes = []struct{ method, path string }{
 	{http.MethodPost, "/api/v1/recommendations/refresh"},
 	{http.MethodPost, "/api/v1/queue/manual-import"},
 	{http.MethodPost, "/api/v1/migrate/csv"},
+	{http.MethodGet, "/api/v1/migrate/csv"},
+	{http.MethodDelete, "/api/v1/migrate/csv"},
 	{http.MethodPost, "/api/v1/calibre/import"},
 	{http.MethodPost, "/api/v1/abs/import"},
 	{http.MethodGet, "/api/v1/backup"},

@@ -924,7 +924,7 @@ func main() {
 		// Pass an empty media type so the handler falls back to the global
 		// default.media_type setting for each newly-created book.
 		func(a *models.Author) { authorHandler.FetchAuthorBooks(a, false, "") },
-	).WithJobs(bgJobs) // drain a running Goodreads preview on shutdown
+	).WithJobs(bgJobs) // drain running CSV and Goodreads imports on shutdown
 
 	// Router
 	r := chi.NewRouter()

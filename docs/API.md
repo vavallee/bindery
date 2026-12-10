@@ -2063,12 +2063,42 @@ and every route here is as privileged as an admin reading the queue.
 ```
 POST   /api/v1/migrate/readarr                    upload readarr.db (multipart "file"); 202 with the status below, 409 if one is running
 GET    /api/v1/migrate/readarr/status             poll the import and its catalogue backfill
-POST   /api/v1/migrate/csv                        upload a CSV of author names; answers when the names are added
+POST   /api/v1/migrate/csv                        upload a CSV of author names (multipart "file"); 202 with the status below, 409 if one is running
+GET    /api/v1/migrate/csv                        poll your import: progress, then the result
+DELETE /api/v1/migrate/csv                        stop your running import; ?dismiss=true drops your finished one; ?other=true stops another admin's run; 204
 POST   /api/v1/migrate/goodreads/preview          upload a Goodreads library CSV (multipart "file", optional "shelves"); 202 with the status below, 409 if one is running
 GET    /api/v1/migrate/goodreads/preview          poll your preview: progress, then counts, rows and a `token`
 DELETE /api/v1/migrate/goodreads/preview          stop your running preview or discard a finished one; ?other=true stops another admin's run; 204
 POST   /api/v1/migrate/goodreads/commit           add the previewed books, body {"token": "..."}; 404 for an unknown preview
 ```
+
+The author list import looks up every name on the metadata providers, which
+takes minutes for a long list, so it runs in the background. The `POST` used to
+block and answer 200 with the result object. It now answers 202 at once with the
+status, so a script must poll the `GET` until `status` is no longer `running`
+and read `result` from there.
+
+```json
+{
+  "status": "completed",
+  "total": 120,
+  "done": 120,
+  "expiresAt": "2026-12-10T12:30:00Z",
+  "result": { "requested": 120, "added": 110, "skipped": 7, "errors": 3, "addedNames": [], "failures": {} }
+}
+```
+
+`status` is `idle`, `running`, `completed`, `failed` or `cancelled`. Authors are
+added as the run goes, so a cancelled or failed run keeps the ones it added,
+and its `result` counts them (`requested` is every row in the file). A failed
+run also carries `error`, for example a provider's daily quota; uploading the
+same file again skips the authors already in the library. A malformed CSV is
+still refused by the `POST` with 400. Each user sees and cancels only their own
+import. One runs at a time for the whole instance, and `otherRunning: true` says
+the one running is someone else's. A finished import is dropped 30 minutes after
+it ends, when it is dismissed, when you start a new one, or sooner if more than
+four users have one waiting. Jobs are held in memory, so a restart forgets them
+and stops a running one. The `bindery migrate csv` command is unchanged.
 
 The Goodreads preview resolves every row against the metadata providers, which
 takes minutes for a large export, so it runs in the background. The `POST`
@@ -2130,8 +2160,7 @@ running, in which case the new authors are added to its total), and live in
 memory only: a restart sets them back to `false`, `0`, `0`. An older server
 leaves them out, which clients should read as no backfill.
 
-The CSV upload has no status endpoint. Its catalogue backfill runs the same way
-but is not reported.
+The CSV import's catalogue backfill runs the same way but is not reported.
 
 ### BookOrbit import (admin)
 

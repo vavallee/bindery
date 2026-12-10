@@ -131,7 +131,7 @@ func TestGoodreadsJob_ShutdownCancels(t *testing.T) {
 func TestGoodreadsJob_ExpiryAndBound(t *testing.T) {
 	imp, release := gatedImporter()
 	close(release)
-	for user := int64(1); user <= goodreadsMaxFinished+1; user++ {
+	for user := int64(1); user <= maxFinishedJobs+1; user++ {
 		startGoodreads(t, imp, user)
 		waitGoodreads(t, imp, user, GoodreadsCompleted)
 		time.Sleep(2 * time.Millisecond) // distinct finish times
@@ -140,7 +140,7 @@ func TestGoodreadsJob_ExpiryAndBound(t *testing.T) {
 		t.Fatalf("oldest preview kept past the bound: %q", s.Status)
 	}
 
-	imp.ttl = 10 * time.Millisecond
+	imp.jobs.ttl = 10 * time.Millisecond
 	startGoodreads(t, imp, 9)
 	waitGoodreads(t, imp, 9, GoodreadsIdle)
 	if _, err := imp.Commit(context.Background(), 9, "anything"); !errors.Is(err, ErrGoodreadsPreviewNotFound) {

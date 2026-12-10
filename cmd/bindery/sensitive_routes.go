@@ -42,6 +42,8 @@ func registerSystemLogRoutes(r chi.Router, h systemLogRouteHandler) {
 // migrateRouteHandler is the surface registerMigrateRoutes needs.
 type migrateRouteHandler interface {
 	ImportCSV(http.ResponseWriter, *http.Request)
+	ImportCSVStatus(http.ResponseWriter, *http.Request)
+	CancelCSVImport(http.ResponseWriter, *http.Request)
 	ImportReadarr(http.ResponseWriter, *http.Request)
 	ImportReadarrStatus(http.ResponseWriter, *http.Request)
 	ImportGoodreadsPreview(http.ResponseWriter, *http.Request)
@@ -60,7 +62,11 @@ type migrateRouteHandler interface {
 func registerMigrateRoutes(r chi.Router, h migrateRouteHandler) {
 	r.Group(func(r chi.Router) {
 		r.Use(auth.RequireAdmin)
-		r.With(api.WithMaxBody(6<<20)).Post("/migrate/csv", h.ImportCSV)         // CSV under 5 MiB
+		// Author list CSV: POST starts the import in the background, GET polls
+		// it, DELETE stops it.
+		r.With(api.WithMaxBody(6<<20)).Post("/migrate/csv", h.ImportCSV) // CSV under 5 MiB
+		r.Get("/migrate/csv", h.ImportCSVStatus)
+		r.Delete("/migrate/csv", h.CancelCSVImport)
 		r.With(api.WithMaxBody(2<<30)).Post("/migrate/readarr", h.ImportReadarr) // readarr.db can be hundreds of MiB
 		r.Get("/migrate/readarr/status", h.ImportReadarrStatus)
 		// Goodreads library CSV import: POST the export to /goodreads/preview
