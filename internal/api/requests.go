@@ -1456,7 +1456,7 @@ func (h *RequestHandler) runClaimedApproval(ctx context.Context, req *models.Lib
 		}
 		return nil, status, msg, err
 	}
-	if err := h.requests.Complete(ctx, req.ID, req.ClaimToken, bookID, authorID); err != nil {
+	if err := h.requests.Complete(ctx, req.ID, req.ClaimToken, bookID, authorID, req.Language); err != nil {
 		if errors.Is(err, db.ErrRequestNotPending) {
 			// The claim was lost despite renewal (the database was
 			// unreachable for longer than the TTL). The add has happened;
@@ -1531,6 +1531,8 @@ func (h *RequestHandler) runApproval(ctx context.Context, req *models.LibraryReq
 	if language != "" && p.Kind != models.RequestKindBook {
 		return nil, nil, "", "", http.StatusBadRequest, "Only a book request takes a language.", nil
 	}
+	// Complete stores what the approval used, not only what was asked for.
+	req.Language = language
 
 	// A book that reached the library while the request waited is no dead end
 	// (#3835): the approval widens the existing row to the formats the request
@@ -1549,10 +1551,8 @@ func (h *RequestHandler) runApproval(ctx context.Context, req *models.LibraryReq
 			// changes its language (#4384). A different language is refused
 			// rather than dropped: the approver clears it, or sets it on the
 			// book, and an auto approval leaves the request pending.
-			if language != "" && models.NormalizeLanguageCode(existing.Language) != language {
-				name := models.LanguageName(language)
-				return nil, nil, "", "", http.StatusConflict, "This book is already in the library and approving does not change its language. To approve without " +
-					name + ", set the language to Default. To get it in " + name + ", change the language on the book first.", nil
+			if languageConflicts(existing.Language, language) {
+				return nil, nil, "", "", http.StatusConflict, (&bookLanguageError{Language: language}).Error(), nil
 			}
 			runID, note, aerr := h.approveExistingBook(ctx, existing, h.effectiveMediaType(ctx, mediaType), searchOnAdd)
 			if aerr != nil {
@@ -1560,6 +1560,9 @@ func (h *RequestHandler) runApproval(ctx context.Context, req *models.LibraryReq
 				return nil, nil, "", "", status, msg, err
 			}
 			authorID := existing.AuthorID
+			if language != "" && models.IsUndeterminedLanguage(existing.Language) {
+				note += " " + languageNotSetNotice(language)
+			}
 			return &existing.ID, &authorID, runID, note, 0, "", nil
 		}
 	} else if inLib, lerr := h.alreadyInLibrary(ctx, req.OwnerUserID, p.Kind, p.ForeignID, mediaType); lerr != nil {
@@ -1591,8 +1594,8 @@ func (h *RequestHandler) runApproval(ctx context.Context, req *models.LibraryReq
 			return nil, nil, "", "", status, msg, err
 		}
 		searchRunID = res.SearchRunID
-		if language != "" && !res.LanguageApplied {
-			notice = "The request asked for " + models.LanguageName(language) + ", but the book matched one already in the library, so its language was not changed."
+		if language != "" && !res.LanguageApplied && res.Book != nil && models.IsUndeterminedLanguage(res.Book.Language) {
+			notice = languageNotSetNotice(language)
 		}
 		if res.Book != nil {
 			bookID = &res.Book.ID
@@ -1630,6 +1633,12 @@ func (h *RequestHandler) runApproval(ctx context.Context, req *models.LibraryReq
 	return bookID, authorID, searchRunID, notice, 0, "", nil
 }
 
+// languageNotSetNotice tells the approver that a book already in the library
+// has no language and was left that way.
+func languageNotSetNotice(language string) string {
+	return "The request asked for " + models.LanguageName(language) + ", but the book in the library has no language set, and approving did not set one."
+}
+
 // approvalErrorResponse maps an add core error to what the approve route
 // answers, reusing the sentences the Add dialog's handlers answer with.
 func approvalErrorResponse(err error) (int, string, error) {
@@ -1638,6 +1647,10 @@ func approvalErrorResponse(err error) (int, string, error) {
 	}
 	if errors.Is(err, errBookChangedMeanwhile) {
 		return http.StatusConflict, bookChangedMessage, nil
+	}
+	var otherLanguage *bookLanguageError
+	if errors.As(err, &otherLanguage) {
+		return http.StatusConflict, otherLanguage.Error(), nil
 	}
 	var inLibrary *bookInLibraryError
 	if errors.As(err, &inLibrary) {

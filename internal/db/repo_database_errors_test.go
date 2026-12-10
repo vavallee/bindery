@@ -419,7 +419,7 @@ func TestReposSurfaceDatabaseErrors(t *testing.T) {
 		}},
 		{"RequestRepo.Claim", func() error { _, err := NewRequestRepo(closed).Claim(ctx, 1, 1); return err }},
 		{"RequestRepo.ClaimAutoApprove", func() error { _, err := NewRequestRepo(closed).ClaimAutoApprove(ctx, 1, 1, now, 1); return err }},
-		{"RequestRepo.Complete", func() error { return NewRequestRepo(closed).Complete(ctx, 1, "x", ptrInt64(1), ptrInt64(1)) }},
+		{"RequestRepo.Complete", func() error { return NewRequestRepo(closed).Complete(ctx, 1, "x", ptrInt64(1), ptrInt64(1), "") }},
 		{"RequestRepo.CountPending", func() error { _, err := NewRequestRepo(closed).CountPending(ctx); return err }},
 		{"RequestRepo.CountPendingByOwner", func() error { _, err := NewRequestRepo(closed).CountPendingByOwner(ctx, 1); return err }},
 		{"RequestRepo.Create", func() error { return NewRequestRepo(closed).Create(ctx, &models.LibraryRequest{}, 1) }},

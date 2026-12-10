@@ -401,13 +401,13 @@ func (r *RequestRepo) RenewClaim(ctx context.Context, id int64, token string) er
 }
 
 // Complete marks a request this approval still holds approved with what the
-// approval created.
-func (r *RequestRepo) Complete(ctx context.Context, id int64, token string, bookID, authorID *int64) error {
+// approval created and the language it used.
+func (r *RequestRepo) Complete(ctx context.Context, id int64, token string, bookID, authorID *int64, language string) error {
 	now := time.Now().UTC()
 	res, err := r.db.ExecContext(ctx, `
 		UPDATE requests SET status = 'approved', result_book_id = ?, result_author_id = ?,
-		       decided_at = ?, updated_at = ?, claimed_at = NULL, claim_token = NULL
-		WHERE id = ? AND status = 'approving' AND claim_token = ?`, bookID, authorID, now, now, id, token)
+		       language = ?, decided_at = ?, updated_at = ?, claimed_at = NULL, claim_token = NULL
+		WHERE id = ? AND status = 'approving' AND claim_token = ?`, bookID, authorID, language, now, now, id, token)
 	if err != nil {
 		return fmt.Errorf("complete request: %w", err)
 	}

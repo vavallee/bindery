@@ -534,6 +534,15 @@ func (h *AuthorHandler) addBookCore(ctx context.Context, req addBookParams) (add
 			// user who is not an admin never adopts a shared row, and gets a
 			// row of their own instead.
 			if ferr == nil && match != nil && auth.CheckWriteOwnership(ctx, match.OwnerUserID) && !h.directInsertSeriesConflict(ctx, match.ID, primary.SeriesRefs) {
+				// Before the adopt, which writes to the match.
+				if languageConflicts(match.Language, req.Language) {
+					return addBookResult{}, &bookLanguageError{Language: req.Language}
+				}
+				// A match with no language keeps none, rather than taking the
+				// provider's, which is not the one asked for.
+				if req.Language != "" {
+					primary.Language = ""
+				}
 				widened := h.adoptDirectInsertMatch(ctx, match, primary, req.ForeignBookID)
 				if match.ForeignID != req.ForeignBookID {
 					dedupedOnto = match
@@ -639,11 +648,17 @@ func (h *AuthorHandler) addBookCore(ctx context.Context, req addBookParams) (add
 	if !auth.CheckWriteOwnership(ctx, book.OwnerUserID) {
 		return addBookResult{}, &bookInLibraryError{Book: book}
 	}
+	// A row this add did not make, one a concurrent insert put there included,
+	// is refused in another language before it is monitored or searched.
+	isNew := bookInserted || (fallbackSynced && !book.CreatedAt.Before(started))
+	if !isNew && languageConflicts(book.Language, req.Language) {
+		return addBookResult{}, &bookLanguageError{Language: req.Language}
+	}
 	bookCreated = true
 
 	// The language goes only on a row this add made: one that was already
 	// there, a title match adopted above included, may be someone else's.
-	if !bookInserted && (!fallbackSynced || book.CreatedAt.Before(started)) {
+	if !isNew {
 		req.Language = ""
 	}
 
@@ -662,6 +677,23 @@ func (h *AuthorHandler) addBookCore(ctx context.Context, req addBookParams) (add
 		AuthorCreated:   authorWasJustCreated,
 		SearchRunID:     runID,
 	}, nil
+}
+
+// bookLanguageError refuses an add that asked for a language when the book is
+// already in the library in another one (#4384). Nothing is written to it.
+type bookLanguageError struct{ Language string }
+
+func (e *bookLanguageError) Error() string {
+	name := models.LanguageName(e.Language)
+	return "This book is already in the library and approving does not change its language. To approve without " +
+		name + ", set the language to Default. To get it in " + name + ", change the language on the book first."
+}
+
+// languageConflicts reports whether a book in have cannot stand in for one
+// asked for in want. No request language, and a book with no language, do not
+// conflict.
+func languageConflicts(have, want string) bool {
+	return want != "" && !models.IsUndeterminedLanguage(have) && models.NormalizeLanguageCode(have) != want
 }
 
 // lockRequestedLanguage sets and locks language on book. An empty language

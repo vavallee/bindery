@@ -131,10 +131,10 @@ func TestRequestRepo_ClaimIsExclusive(t *testing.T) {
 	if err := repo.Decline(ctx, req.ID, admin.ID, "no"); !errors.Is(err, ErrRequestNotPending) {
 		t.Fatalf("decline of a claimed request: err = %v, want ErrRequestNotPending", err)
 	}
-	if err := repo.Complete(ctx, req.ID, "not-the-token", nil, nil); !errors.Is(err, ErrRequestNotPending) {
+	if err := repo.Complete(ctx, req.ID, "not-the-token", nil, nil, ""); !errors.Is(err, ErrRequestNotPending) {
 		t.Fatalf("complete with another claim's token: err = %v, want ErrRequestNotPending", err)
 	}
-	if err := repo.Complete(ctx, req.ID, token, nil, nil); err != nil {
+	if err := repo.Complete(ctx, req.ID, token, nil, nil, ""); err != nil {
 		t.Fatalf("complete: %v", err)
 	}
 	if _, err := repo.Claim(ctx, req.ID, admin.ID); !errors.Is(err, ErrRequestNotPending) {
@@ -220,7 +220,7 @@ func TestRequestRepo_DeclineAndReopen(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := repo.Complete(ctx, b.ID, claimedB.ClaimToken, nil, nil); err != nil {
+	if err := repo.Complete(ctx, b.ID, claimedB.ClaimToken, nil, nil, ""); err != nil {
 		t.Fatal(err)
 	}
 	if err := repo.Reopen(ctx, b.ID, admin.ID, "", "", "{}", "", nil, 0); !errors.Is(err, ErrRequestNotPending) {
@@ -264,10 +264,10 @@ func TestRequestRepo_ListDerivesFulfilment(t *testing.T) {
 		tokens[id] = c.ClaimToken
 	}
 	bookID, authorID := int64(101), int64(10)
-	if err := repo.Complete(ctx, bookReq.ID, tokens[bookReq.ID], &bookID, &authorID); err != nil {
+	if err := repo.Complete(ctx, bookReq.ID, tokens[bookReq.ID], &bookID, &authorID, ""); err != nil {
 		t.Fatal(err)
 	}
-	if err := repo.Complete(ctx, authorReq.ID, tokens[authorReq.ID], nil, &authorID); err != nil {
+	if err := repo.Complete(ctx, authorReq.ID, tokens[authorReq.ID], nil, &authorID, ""); err != nil {
 		t.Fatal(err)
 	}
 

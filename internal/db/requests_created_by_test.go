@@ -52,7 +52,7 @@ func TestRequestRepo_RecordsWhoAskedForTheOwner(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := repo.Complete(ctx, forOwner.ID, claimed.ClaimToken, nil, nil); err != nil {
+	if err := repo.Complete(ctx, forOwner.ID, claimed.ClaimToken, nil, nil, ""); err != nil {
 		t.Fatal(err)
 	}
 	if err := repo.Reopen(ctx, forOwner.ID, owner.ID, "", "", "{}", models.RequestCreatedViaAPIKey, nil, 0); err != nil {

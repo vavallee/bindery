@@ -2431,7 +2431,7 @@ A request as the API returns it:
 | Field | Meaning |
 |-------|---------|
 | `id`, `kind`, `foreignId`, `mediaType` | as requested |
-| `language` | the ISO 639-2/B code a book request asked for; absent when none was. An admin changing it at approval does not rewrite it |
+| `language` | the ISO 639-2/B code a book request asked for; absent when none was. After approval it is the one the approval used |
 | `title`, `authorName` | from the provider at request time (for an author request, `title` is the author's name) |
 | `status` | `pending` \| `approved` \| `declined` |
 | `declineReason` | the admin's reason, when declined with one |
@@ -2458,7 +2458,8 @@ what was asked for, send `""` to clear it, or send another code. The book the
 approval creates gets that language, locked, before any search runs, so search
 and import accept releases in it as well as the metadata profile's languages
 (see [Requester](multi-user.md#requester)). A book already in the library is
-never changed: if a language is set and the book's own differs, the approval
+never changed, a title match the add would adopt included: if a language is set
+and the book has a different one, the approval
 answers `409` and the request stays pending (an auto approval too). The approval
 is claimed atomically, so of two concurrent
 approvals one adds and the other gets `409`, and a running approval renews its

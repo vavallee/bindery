@@ -73,7 +73,7 @@ func TestRequestRepo_ReopenRespectsCap(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := repo.Complete(ctx, approved.ID, c.ClaimToken, nil, nil); err != nil {
+	if err := repo.Complete(ctx, approved.ID, c.ClaimToken, nil, nil, ""); err != nil {
 		t.Fatal(err)
 	}
 	mustRequest(t, repo, owner.ID, models.RequestKindBook, "OL2W")
@@ -108,7 +108,7 @@ func TestRequestRepo_CapCountsRequestsBeingApproved(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := repo.Complete(ctx, approved.ID, c.ClaimToken, nil, nil); err != nil {
+	if err := repo.Complete(ctx, approved.ID, c.ClaimToken, nil, nil, ""); err != nil {
 		t.Fatal(err)
 	}
 	if err := repo.Reopen(ctx, approved.ID, owner.ID, "", "", "{}", "", nil, 1); !errors.Is(err, ErrRequestCapReached) {
