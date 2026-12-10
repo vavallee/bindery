@@ -10,9 +10,11 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/vavallee/bindery/internal/auth"
 	"github.com/vavallee/bindery/internal/db"
 	"github.com/vavallee/bindery/internal/metadata"
 	"github.com/vavallee/bindery/internal/migrate"
@@ -324,6 +326,46 @@ func TestMigrate_ImportReadarrStatus_BeforeFirstRun(t *testing.T) {
 
 const goodreadsTestHeader = "Book Id,Title,Author,Author l-f,Additional Authors,ISBN,ISBN13,My Rating,Average Rating,Publisher,Binding,Number of Pages,Year Published,Original Publication Year,Date Read,Date Added,Bookshelves,Bookshelves with positions,Exclusive Shelf,My Review,Spoiler,Private Notes,Read Count,Owned Copies"
 
+// goodreadsPreviewAs starts a preview with req and waits for the finished one.
+func goodreadsPreviewAs(t *testing.T, h *MigrateHandler, req *http.Request) migrate.GoodreadsPreview {
+	t.Helper()
+	rec := httptest.NewRecorder()
+	h.ImportGoodreadsPreview(rec, req)
+	if rec.Code != http.StatusAccepted {
+		t.Fatalf("preview: expected 202, got %d: %s", rec.Code, rec.Body.String())
+	}
+	return *waitGoodreadsStatus(req.Context(), t, h, migrate.GoodreadsCompleted).Preview
+}
+
+func goodreadsStatus(ctx context.Context, t *testing.T, h *MigrateHandler) migrate.GoodreadsStatus {
+	t.Helper()
+	rec := httptest.NewRecorder()
+	h.ImportGoodreadsStatus(rec, httptest.NewRequestWithContext(ctx, http.MethodGet, "/api/v1/migrate/goodreads/preview", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status: %d: %s", rec.Code, rec.Body.String())
+	}
+	var status migrate.GoodreadsStatus
+	if err := json.NewDecoder(rec.Body).Decode(&status); err != nil {
+		t.Fatalf("decode status: %v", err)
+	}
+	return status
+}
+
+func waitGoodreadsStatus(ctx context.Context, t *testing.T, h *MigrateHandler, want string) migrate.GoodreadsStatus {
+	t.Helper()
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		status := goodreadsStatus(ctx, t, h)
+		if status.Status == want {
+			return status
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("status = %q, want %q", status.Status, want)
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+}
+
 // TestMigrate_Goodreads_PreviewAndCommit drives the two-step flow end to end
 // through the HTTP handlers with a stub metadata provider.
 func TestMigrate_Goodreads_PreviewAndCommit(t *testing.T) {
@@ -345,15 +387,7 @@ func TestMigrate_Goodreads_PreviewAndCommit(t *testing.T) {
 	body, ct := multipartBody(t, "file", "goodreads.csv", csv)
 	req := httptest.NewRequest(http.MethodPost, "/api/v1/migrate/goodreads/preview", body)
 	req.Header.Set("Content-Type", ct)
-	rec := httptest.NewRecorder()
-	h.ImportGoodreadsPreview(rec, req)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("preview: expected 200, got %d: %s", rec.Code, rec.Body.String())
-	}
-	var preview migrate.GoodreadsPreview
-	if err := json.NewDecoder(rec.Body).Decode(&preview); err != nil {
-		t.Fatalf("decode preview: %v", err)
-	}
+	preview := goodreadsPreviewAs(t, h, req)
 	if preview.TotalRows != 2 {
 		t.Errorf("totalRows = %d, want 2", preview.TotalRows)
 	}
@@ -404,15 +438,7 @@ func TestMigrate_Goodreads_ShelfFilter(t *testing.T) {
 	body, ct := multipartBodyWithFields(t, "goodreads.csv", csv, map[string]string{"shelves": "to-read,read"})
 	req := httptest.NewRequest(http.MethodPost, "/api/v1/migrate/goodreads/preview", body)
 	req.Header.Set("Content-Type", ct)
-	rec := httptest.NewRecorder()
-	h.ImportGoodreadsPreview(rec, req)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("preview: expected 200, got %d: %s", rec.Code, rec.Body.String())
-	}
-	var preview migrate.GoodreadsPreview
-	if err := json.NewDecoder(rec.Body).Decode(&preview); err != nil {
-		t.Fatalf("decode: %v", err)
-	}
+	preview := goodreadsPreviewAs(t, h, req)
 	if preview.Resolved != 1 {
 		t.Errorf("resolved = %d, want 1 (read shelf explicitly included)", preview.Resolved)
 	}
@@ -487,22 +513,57 @@ func postOutlastingWriteTimeout(t *testing.T, handler http.HandlerFunc, csv stri
 	return resp.StatusCode, out
 }
 
-// A Goodreads preview that resolves for longer than the server WriteTimeout
-// still gets its answer through (#4403).
-func TestMigrate_Goodreads_PreviewOutlastsServerWriteTimeout(t *testing.T) {
-	h := migrateFixture(t, &slowProvider{delay: 600 * time.Millisecond})
+// The POST answers while the rows are still being resolved, so no server,
+// proxy or browser time limit applies to the preview (#4403). Only the user
+// who started it can see or commit it.
+func TestMigrate_Goodreads_PreviewRunsInBackground(t *testing.T) {
+	h := migrateFixture(t, &slowProvider{
+		delay:        600 * time.Millisecond,
+		stubProvider: stubProvider{byISBN: &models.Book{ForeignID: "OL-GR-W3", Title: "Slow", Author: &models.Author{ForeignID: "OL-GR-A3", Name: "Andy Weir"}}},
+	})
 	h.goodreadsImporter.WithPacing(0)
+	alice := auth.WithUserID(context.Background(), 1)
+	bob := auth.WithUserID(context.Background(), 2)
 
 	csv := goodreadsTestHeader + "\n" +
 		`1,Project Hail Mary,Andy Weir,"Weir, Andy",,="0593135202",="9780593135204",5,4.5,Pub,Hardcover,476,2021,2021,,2024/01/01,to-read,,to-read,,false,,0,0` + "\n"
-
-	status, out := postOutlastingWriteTimeout(t, h.ImportGoodreadsPreview, csv)
-	var preview migrate.GoodreadsPreview
-	if err := json.Unmarshal(out, &preview); err != nil {
-		t.Fatalf("decode preview: %v", err)
+	start := func(ctx context.Context) *httptest.ResponseRecorder {
+		body, ct := multipartBody(t, "file", "goodreads.csv", csv)
+		req := httptest.NewRequestWithContext(ctx, http.MethodPost, "/api/v1/migrate/goodreads/preview", body)
+		req.Header.Set("Content-Type", ct)
+		rec := httptest.NewRecorder()
+		h.ImportGoodreadsPreview(rec, req)
+		return rec
 	}
-	if status != http.StatusOK || preview.TotalRows != 1 || preview.Token == "" {
-		t.Fatalf("status %d, preview %+v", status, preview)
+
+	began := time.Now()
+	rec := start(alice)
+	if rec.Code != http.StatusAccepted || time.Since(began) > 500*time.Millisecond {
+		t.Fatalf("start: %d after %v: %s", rec.Code, time.Since(began), rec.Body.String())
+	}
+	if got := start(bob).Code; got != http.StatusConflict {
+		t.Fatalf("second start: %d, want 409", got)
+	}
+	if s := goodreadsStatus(bob, t, h); s.Status != migrate.GoodreadsIdle || !s.OtherRunning {
+		t.Fatalf("bob during the run: %+v", s)
+	}
+	token := waitGoodreadsStatus(alice, t, h, migrate.GoodreadsCompleted).Preview.Token
+	if s := goodreadsStatus(bob, t, h); s.Preview != nil || s.Status != migrate.GoodreadsIdle {
+		t.Fatalf("bob after the run: %+v", s)
+	}
+
+	commit := func(ctx context.Context) int {
+		body := strings.NewReader(`{"token":"` + token + `"}`)
+		req := httptest.NewRequestWithContext(ctx, http.MethodPost, "/api/v1/migrate/goodreads/commit", body)
+		rec := httptest.NewRecorder()
+		h.ImportGoodreadsCommit(rec, req)
+		return rec.Code
+	}
+	if got := commit(bob); got != http.StatusNotFound {
+		t.Fatalf("bob committing alice's preview: %d, want 404", got)
+	}
+	if got := commit(alice); got != http.StatusOK {
+		t.Fatalf("alice commit: %d", got)
 	}
 }
 
