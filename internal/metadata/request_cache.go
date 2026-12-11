@@ -244,3 +244,11 @@ func (a *aggregatorCore) providerEditions(ctx context.Context, p Provider, id st
 		return p.GetEditions(ctx, id)
 	}, cloneEditions)
 }
+
+// SearchPrimaryBooks is SearchBooks asked of the primary provider only.
+func (a *aggregatorCore) SearchPrimaryBooks(ctx context.Context, query string) ([]models.Book, error) {
+	if a == nil || a.primary == nil {
+		return nil, nil
+	}
+	return a.searchProviderBooks(ctx, a.primary, query)
+}

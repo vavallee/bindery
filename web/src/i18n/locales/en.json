@@ -131,6 +131,12 @@
       "fix": "Fix:",
       "open": "Open",
       "checks": {
+        "backup": {
+          "failed": {
+            "message": "Scheduled database backups have a problem: {{error}}",
+            "fix": "Check the free space and permissions of the backups folder and read the logs. If the disk is full, delete old backups by hand; Bindery does not remove any to make room."
+          }
+        },
         "indexer": {
           "refused": {
             "message": "Indexer {{name}} refused Bindery: {{error}}",
@@ -353,6 +359,22 @@
     "metadataAuthorMissing": "Author name missing on this result",
     "metadataAdd": "Add and use",
     "metadataAdding": "Adding…",
+    "matchAll": "Match all",
+    "matchAllHint": "Suggests a match for each unresolved row, for you to check. Nothing is added until you import.",
+    "matchAllProgress": "Looking up {{done}} of {{total}}…",
+    "matchAllStop": "Stop",
+    "matchAllFound": "A Match all run for {{folder}} has looked up {{done}} of {{total}} rows.",
+    "matchAllResume": "Resume",
+    "matchAllDiscard": "Discard",
+    "matchAllDone": "Proposed a match for {{found}} of {{total}} rows. Check them before importing; nothing has been added yet.",
+    "matchAllLookupsFailed": "Lookups failed for {{failed}}.",
+    "matchAllStopped": "Stopped early: {{reason}}",
+    "matchAllFailed": "Matching failed",
+    "proposalAsin": "Proposed from the ASIN",
+    "proposalAsinDiffers": "The ASIN names a different title or author; check it",
+    "proposalScore": "Proposed, {{percent}}% match",
+    "proposalNew": "new book",
+    "clear": "Clear",
     "importFailed": "Import failed"
   },
   "importPage": {
@@ -2614,6 +2636,13 @@
       "backupCreating": "Creating…",
       "backupLabelPlaceholder": "Label (optional)",
       "existingBackups": "Existing backups:",
+      "backupScheduleLabel": "Scheduled backups",
+      "backupScheduleHint": "Bindery backs up its database on its own, into the same backups folder. Off by default. A change applies within an hour.",
+      "backupScheduleOff": "Off",
+      "backupScheduleDaily": "Daily",
+      "backupScheduleWeekly": "Weekly",
+      "backupKeepLabel": "Scheduled backups to keep",
+      "backupKeepHint": "Older scheduled backups are deleted. Backups you create yourself and safety backups are never deleted.",
       "security": "Security",
       "logRetention": "Log Retention",
       "logRetentionLabel": "Keep log entries for",
@@ -2777,6 +2806,14 @@
       "csvDescription": "One name per line, or CSV columns name, monitored. Each name is resolved against your primary metadata provider and its fallbacks, and the top match is added. A third column, if present, is ignored for backward compatibility.",
       "uploadCsv": "Upload CSV",
       "importingCsv": "Importing…",
+      "csvProgress": "{{done}} of {{total}} rows done",
+      "csvBackgroundHint": "This runs on the server. You can leave this page and come back for the result.",
+      "csvCancelled": "The import was stopped. Authors already added are kept.",
+      "csvFailed": "The import stopped early. Authors already added are kept.",
+      "csvLost": "The import is no longer on the server. It may have been dismissed in another tab or stopped by a server restart. Authors already added are kept, and uploading the file again skips them.",
+      "csvOtherRunning": "Another admin's author list import is running.",
+      "csvCancelOther": "Stop it",
+      "csvDismiss": "Dismiss",
       "readarrHeading": "Readarr database",
       "readarrDescription": "Upload readarr.db (typically under /config/readarr.db). Authors are resolved again against your primary metadata provider and its fallbacks. Indexers, download clients, and blocklist entries port directly. Run a library scan afterward to match existing book files.",
       "uploadReadarr": "Upload readarr.db",

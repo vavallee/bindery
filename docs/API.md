@@ -1140,6 +1140,14 @@ GET    /api/v1/queue/manual-import/scan           enumerate + match book units u
 POST   /api/v1/queue/manual-import                import one path against a book (admin)
 POST   /api/v1/queue/manual-import/batch          import selected {path, bookId} pairs (admin); audio files for
                                                     the same book import as one audiobook under one download id
+                                                    an item may carry "proposal" {foreignBookId, foreignAuthorId,
+                                                    authorName} instead of "bookId" (format required): the book is added
+                                                    unmonitored first and removed again if its import fails; at most 5
+                                                    new books per request
+POST   /api/v1/queue/manual-import/match-all      start proposing matches for {folder, items:[{path, asin, title, author}]}
+                                                    (admin, 1 to 1000 rows, 409 while a run is in progress); writes nothing
+GET    /api/v1/queue/manual-import/match-all      the caller's run: status, done, total, failed, proposals (admin)
+DELETE /api/v1/queue/manual-import/match-all      stop or discard the caller's run (admin)
 POST   /api/v1/queue/manual-import/reassign       move a mis-matched file to another book (admin)
                                                     {"path","targetBookId","format"?,"relocate"?}: relocate false links the
                                                     file to the book and leaves it on disk as it is (200, done); true or
@@ -1422,6 +1430,7 @@ POST   /api/v1/backup                             snapshot the SQLite database (
 GET    /api/v1/backup                             list stored backups (admin)
 DELETE /api/v1/backup/{filename}                  delete one backup (admin)
 POST   /api/v1/backup/{filename}/restore          stage a backup for the next restart (admin, X-Confirm-Restore: true)
+                                                  scheduled backups are set with the `backup.schedule` (off, daily, weekly) and `backup.keep` settings
 GET    /api/v1/system/status                      version, commit, build date, newest published release, image cache size (`imageCacheBytes`) and its ceiling (`imageCacheMaxBytes`, both in bytes as counted on disk; the cache is full when they are close), Hardcover feature state; `googleBooksKeyConfigured` and `calibrePluginKeyConfigured` (never the keys); `hardcoverPausedUntil` while the daily quota holds, `hardcoverTokenRejected` while Hardcover has refused the saved token; `features` lists optional API behaviour an integration can detect (`requestsForUser`)
 GET    /api/v1/system/health                      the Dashboard's health list: only the failing checks, with fix text and a link, plus passing and total counts (admin, see below)
 GET    /api/v1/system/setup-state                 first run checklist state (indexer, client, author, grab, import, complete); admins also get `blocked`, `blockedArea`, `blockedReason` and `hasLibraryFolder` (a root folder exists, or BINDERY_LIBRARY_DIR is writable; left out while the storage probe has no answer)
@@ -1483,7 +1492,7 @@ Only failing checks are listed, errors first; `total` counts every check that
 ran and `passing` is `total` minus the failures. `code` is stable and is what
 the UI translates (with `params`); `message` and `fix` are the English
 fallback. `source` is one of `indexer`, `downloadClient`, `queue`,
-`rootFolder`, `scheduler`, and `severity` is `warning` or `error`.
+`rootFolder`, `scheduler`, `backup`, and `severity` is `warning` or `error`.
 
 | Source | One check per | Code and severity |
 | --- | --- | --- |
@@ -1492,6 +1501,7 @@ fallback. `source` is one of `indexer`, `downloadClient`, `queue`,
 | queue | install (one check) | `queue.failed` warning: downloads in `failed`, `importFailed` or `importBlocked` (`params.count`), the nav badge's states |
 | rootFolder | root folder | `rootFolder.unavailable` error: missing, not a directory, unreadable, or no answer in time (a stale mount). `rootFolder.diskLow` warning: under 10 GiB AND under 5% free. `rootFolder.diskCritical` error: under 2 GiB AND under 1% free. Free space is not measured on Windows |
 | scheduler | job with an interval | `scheduler.stale` warning: last clean run older than 3 intervals (at least 15 minutes). `scheduler.neverRan` warning: no clean run since start. Neither fires until the process has been up for that long, so a restart raises nothing |
+| backup | install (one check, only while scheduled backups are on) | `backup.failed` error: the last scheduled backup was not written, or old ones were not removed (`params.error`) |
 
 A source whose own state cannot be read (a database error) reports one
 `<source>.unchecked` error rather than going quiet. `/metrics` is unchanged;
@@ -2061,12 +2071,42 @@ and every route here is as privileged as an admin reading the queue.
 ```
 POST   /api/v1/migrate/readarr                    upload readarr.db (multipart "file"); 202 with the status below, 409 if one is running
 GET    /api/v1/migrate/readarr/status             poll the import and its catalogue backfill
-POST   /api/v1/migrate/csv                        upload a CSV of author names; answers when the names are added
+POST   /api/v1/migrate/csv                        upload a CSV of author names (multipart "file"); 202 with the status below, 409 if one is running
+GET    /api/v1/migrate/csv                        poll your import: progress, then the result
+DELETE /api/v1/migrate/csv                        stop your running import; ?dismiss=true drops your finished one; ?other=true stops another admin's run; 204
 POST   /api/v1/migrate/goodreads/preview          upload a Goodreads library CSV (multipart "file", optional "shelves"); 202 with the status below, 409 if one is running
 GET    /api/v1/migrate/goodreads/preview          poll your preview: progress, then counts, rows and a `token`
 DELETE /api/v1/migrate/goodreads/preview          stop your running preview or discard a finished one; ?other=true stops another admin's run; 204
 POST   /api/v1/migrate/goodreads/commit           add the previewed books, body {"token": "..."}; 404 for an unknown preview
 ```
+
+The author list import looks up every name on the metadata providers, which
+takes minutes for a long list, so it runs in the background. The `POST` used to
+block and answer 200 with the result object. It now answers 202 at once with the
+status, so a script must poll the `GET` until `status` is no longer `running`
+and read `result` from there.
+
+```json
+{
+  "status": "completed",
+  "total": 120,
+  "done": 120,
+  "expiresAt": "2026-12-10T12:30:00Z",
+  "result": { "requested": 120, "added": 110, "skipped": 7, "errors": 3, "addedNames": [], "failures": {} }
+}
+```
+
+`status` is `idle`, `running`, `completed`, `failed` or `cancelled`. Authors are
+added as the run goes, so a cancelled or failed run keeps the ones it added,
+and its `result` counts them (`requested` is every row in the file). A failed
+run also carries `error`, for example a provider's daily quota; uploading the
+same file again skips the authors already in the library. A malformed CSV is
+still refused by the `POST` with 400. Each user sees and cancels only their own
+import. One runs at a time for the whole instance, and `otherRunning: true` says
+the one running is someone else's. A finished import is dropped 30 minutes after
+it ends, when it is dismissed, when you start a new one, or sooner if more than
+four users have one waiting. Jobs are held in memory, so a restart forgets them
+and stops a running one. The `bindery migrate csv` command is unchanged.
 
 The Goodreads preview resolves every row against the metadata providers, which
 takes minutes for a large export, so it runs in the background. The `POST`
@@ -2128,8 +2168,7 @@ running, in which case the new authors are added to its total), and live in
 memory only: a restart sets them back to `false`, `0`, `0`. An older server
 leaves them out, which clients should read as no backfill.
 
-The CSV upload has no status endpoint. Its catalogue backfill runs the same way
-but is not reported.
+The CSV import's catalogue backfill runs the same way but is not reported.
 
 ### BookOrbit import (admin)
 

@@ -37,6 +37,8 @@ func (s universalStub) Sync(w http.ResponseWriter, _ *http.Request)             
 func (s universalStub) SearchQuery(w http.ResponseWriter, _ *http.Request)         { s.h(w) }
 func (s universalStub) LastSearchDebug(w http.ResponseWriter, _ *http.Request)     { s.h(w) }
 func (s universalStub) ImportCSV(w http.ResponseWriter, _ *http.Request)           { s.h(w) }
+func (s universalStub) ImportCSVStatus(w http.ResponseWriter, _ *http.Request)     { s.h(w) }
+func (s universalStub) CancelCSVImport(w http.ResponseWriter, _ *http.Request)     { s.h(w) }
 func (s universalStub) ImportReadarr(w http.ResponseWriter, _ *http.Request)       { s.h(w) }
 func (s universalStub) ImportReadarrStatus(w http.ResponseWriter, _ *http.Request) { s.h(w) }
 func (s universalStub) ImportGoodreadsPreview(w http.ResponseWriter, _ *http.Request) {

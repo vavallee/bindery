@@ -105,27 +105,63 @@ func TestMigrate_ImportCSV_MissingFileField(t *testing.T) {
 	}
 }
 
+// The POST answers 202 and the caller polls for the result (#4427). Only the
+// user who started the import can see or dismiss it.
 func TestMigrate_ImportCSV_Success(t *testing.T) {
 	p := &stubProvider{
 		authors: []models.Author{{Name: "Andy Weir", ForeignID: "OL1A"}},
 	}
 	h := migrateFixture(t, p)
+	alice := auth.WithUserID(context.Background(), 1)
+	bob := auth.WithUserID(context.Background(), 2)
 
 	body, ct := multipartBody(t, "file", "authors.csv", "Andy Weir\n")
-	req := httptest.NewRequest(http.MethodPost, "/api/v1/migrate/csv", body)
+	req := httptest.NewRequestWithContext(alice, http.MethodPost, "/api/v1/migrate/csv", body)
 	req.Header.Set("Content-Type", ct)
 	rec := httptest.NewRecorder()
 	h.ImportCSV(rec, req)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("expected 200, got %d: %s", rec.Code, rec.Body.String())
+	if rec.Code != http.StatusAccepted {
+		t.Fatalf("expected 202, got %d: %s", rec.Code, rec.Body.String())
 	}
-	// Payload should be JSON with "requested" field.
-	var got map[string]any
-	if err := json.NewDecoder(rec.Body).Decode(&got); err != nil {
-		t.Fatal(err)
+
+	status := func(ctx context.Context) (got migrate.CSVStatus) {
+		t.Helper()
+		rec := httptest.NewRecorder()
+		h.ImportCSVStatus(rec, httptest.NewRequestWithContext(ctx, http.MethodGet, "/api/v1/migrate/csv", nil))
+		if err := json.NewDecoder(rec.Body).Decode(&got); err != nil {
+			t.Fatal(err)
+		}
+		return got
 	}
-	if _, ok := got["requested"]; !ok {
-		t.Errorf("expected requested field in result, got %+v", got)
+	dismiss := func(ctx context.Context) {
+		t.Helper()
+		rec := httptest.NewRecorder()
+		h.CancelCSVImport(rec, httptest.NewRequestWithContext(ctx, http.MethodDelete, "/api/v1/migrate/csv?dismiss=true", nil))
+		if rec.Code != http.StatusNoContent {
+			t.Fatalf("dismiss: %d", rec.Code)
+		}
+	}
+
+	deadline := time.Now().Add(5 * time.Second)
+	for status(alice).Status == migrate.JobRunning {
+		if time.Now().After(deadline) {
+			t.Fatal("import did not finish")
+		}
+		time.Sleep(time.Millisecond)
+	}
+	if s := status(alice); s.Status != migrate.JobCompleted || s.Result == nil || s.Result.Requested != 1 || s.Result.Added != 1 {
+		t.Fatalf("owner status = %+v", s)
+	}
+	dismiss(bob)
+	if s := status(bob); s.Status != migrate.JobIdle || s.Result != nil {
+		t.Fatalf("another user sees %+v", s)
+	}
+	if s := status(alice); s.Result == nil {
+		t.Fatal("another user's dismiss dropped the result")
+	}
+	dismiss(alice)
+	if s := status(alice); s.Status != migrate.JobIdle {
+		t.Fatalf("status after dismiss = %q", s.Status)
 	}
 }
 
@@ -564,16 +600,5 @@ func TestMigrate_Goodreads_PreviewRunsInBackground(t *testing.T) {
 	}
 	if got := commit(alice); got != http.StatusOK {
 		t.Fatalf("alice commit: %d", got)
-	}
-}
-
-// The author-name CSV import resolves one name at a time and has the same
-// problem.
-func TestMigrate_ImportCSV_OutlastsServerWriteTimeout(t *testing.T) {
-	h := migrateFixture(t, &slowProvider{delay: 600 * time.Millisecond})
-
-	status, _ := postOutlastingWriteTimeout(t, h.ImportCSV, "Andy Weir\n")
-	if status != http.StatusOK {
-		t.Fatalf("status %d", status)
 	}
 }

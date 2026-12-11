@@ -150,6 +150,18 @@ export interface GoodreadsPreviewStatus {
   otherRunning?: boolean
 }
 
+// CsvImportStatus is the caller's own author list import, polled from
+// GET /migrate/csv. `result` is set once the run has ended.
+export interface CsvImportStatus {
+  status: 'idle' | 'running' | 'completed' | 'failed' | 'cancelled'
+  total: number
+  done: number
+  result?: MigrateResult
+  error?: string
+  expiresAt?: string
+  otherRunning?: boolean
+}
+
 export interface GoodreadsCommitResult {
   added: number
   skipped: number
@@ -172,6 +184,11 @@ export const importListsApi = {
     }),
   uploadMigrate: <T>(endpoint: 'csv' | 'readarr', body: FormData) =>
     uploadFile<T>(`/migrate/${endpoint}`, body),
+  csvImportStatus: () => request<CsvImportStatus>('/migrate/csv'),
+  // Stops the running import. 'dismiss' drops a finished one, 'other' stops
+  // another admin's run.
+  csvImportCancel: (what?: 'dismiss' | 'other') =>
+    request<void>(`/migrate/csv${what ? `?${what}=true` : ''}`, { method: 'DELETE' }),
   readarrImportStatus: () => request<ReadarrImportProgress>('/migrate/readarr/status'),
 
   // Goodreads CSV import, in two steps: a dry-run preview that resolves every

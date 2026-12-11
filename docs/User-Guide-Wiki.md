@@ -81,6 +81,21 @@ an arbitrary release is unreliable. The escape hatches:
   all must carry the same ASIN tag. The lookup needs the audnex source turned on
   in Settings, Metadata. The library scan is not affected.
 
+  **Match all** looks up every row that has no book yet and fills in a proposal
+  for you to check. A row with an ASIN is looked up by it first; otherwise the
+  title and author are searched on your primary metadata provider. A proposal
+  starts ticked only when it is certain: the same title by the same author, or
+  an ASIN record that agrees with the file. Weaker ones are shown unticked, and
+  a row with no good match gets none. Each proposal has **Change** and
+  **Clear**. Nothing is added to your library until you import; the book and,
+  if needed, its author are then added unmonitored in the files' format, with no
+  indexer search, and removed again if the import fails. The lookups run in the
+  background, a few at a time, with a **Stop** button, and stop early if the
+  provider's quota runs out. Moving to another page ends the run; after a reload
+  or a closed tab the page offers to resume or stop it. A row is also left
+  unticked when its library book already has a file, or when unrelated files
+  were proposed as the same book.
+
 Both still end by attaching a file to a catalogue record.
 
 The **Search library** box in the header is the other kind of search: it looks
@@ -1983,10 +1998,10 @@ not reading (Bindery has no reader). From top to bottom:
   Each entry says Error or Warning, what is wrong, how to fix it, and has an
   **Open** link to the right place: an indexer that keeps failing or refused
   its API key, a download client in error, failed downloads in the queue, a
-  root folder that is missing or nearly full, or a background job that has
-  stopped finishing. When everything is fine it is a single line, "All N
-  checks passing". It is checked when the page opens; reload to check again.
-  Other users do not see it.
+  root folder that is missing or nearly full, a failed scheduled backup, or a
+  background job that has stopped finishing. When everything is fine it is a
+  single line, "All N checks passing". It is checked when the page opens;
+  reload to check again. Other users do not see it.
 - **Four figures**: books in the library, wanted books, complete series and
   authors. Each one is a link, and the list it opens shows the same number:
   In library opens the Books page filtered to In library, Wanted opens the
