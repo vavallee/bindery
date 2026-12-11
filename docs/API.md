@@ -2415,11 +2415,11 @@ POST   /api/v1/requests/{id}/approve              add what was asked for, owned 
 POST   /api/v1/requests/{id}/decline              decline, body {"reason": "..."} optional (admin)
 ```
 
-`POST /api/v1/requests` takes exactly three fields and refuses any other with
-`400`, from a body of at most 4 KiB:
+`POST /api/v1/requests` takes three fields, plus an optional `language` for a
+book, and refuses any other with `400`, from a body of at most 4 KiB:
 
 ```json
-{"kind": "book", "foreignId": "OL27482W", "mediaType": "ebook"}
+{"kind": "book", "foreignId": "OL27482W", "mediaType": "ebook", "language": "fre"}
 ```
 
 `kind` is `book` or `author`, `foreignId` (letters, digits and `: _ . - /` only, at most 128 characters, no `..`; anything else is 400) is the provider id a metadata search
@@ -2427,7 +2427,12 @@ returned, and `mediaType` is `ebook`, `audiobook`, `both` or empty. Bindery
 looks the id up at the metadata provider and stores the title and author the
 provider reports.
 
-An admin session or the API key may add a fourth field, `forUser`, to make
+`language` (#4384) is optional: a language code (`fre`, `fr`) or English name,
+stored as the ISO 639-2/B code. Leave it out or empty for the usual behaviour. A
+value that names no language Bindery knows (`any` included), or a language on an
+author request, is `400`.
+
+An admin session or the API key may also add `forUser`, to make
 the request on another account's behalf, for a request front end that keeps
 its own users:
 
@@ -2445,7 +2450,7 @@ requests, and approving it adds the books as theirs. If that account has
 auto-approval on, whether its own or, for a requester only, inherited from `requests.auto_approve_default`, the
 request approves itself the usual way; otherwise it waits in the queue. There is no option to approve on create. Any other caller
 that sends `forUser`, whatever its value, gets `403`, and for them the body
-stays the three fields above. That includes a caller that `disabled` or
+stays the fields above. That includes a caller that `disabled` or
 `local-only` mode admits as admin without signing in, because nobody would be
 recorded as having asked; use the API key instead. An admin who names their
 own id simply makes their own request. A value that is not a positive integer is `400`,
@@ -2465,6 +2470,7 @@ A request as the API returns it:
 | Field | Meaning |
 |-------|---------|
 | `id`, `kind`, `foreignId`, `mediaType` | as requested |
+| `language` | the ISO 639-2/B code a book request asked for; absent when none was. After approval it is the one the approval used |
 | `title`, `authorName` | from the provider at request time (for an author request, `title` is the author's name) |
 | `status` | `pending` \| `approved` \| `declined` |
 | `declineReason` | the admin's reason, when declined with one |
@@ -2486,7 +2492,15 @@ each item has only `id`, `title`, `authorName`, `series`, `seriesPosition`,
 `metadataProfileId`, `qualityProfileId`, `rootFolderId`,
 `audiobookRootFolderId`, `monitorMode`, `monitorLatestCount` and
 `monitorNewItems` apply to an author request; `mediaType` and `searchOnAdd`
-apply to both kinds. The approval is claimed atomically, so of two concurrent
+apply to both kinds. `language` applies to a book request: leave it out to keep
+what was asked for, send `""` to clear it, or send another code. The book the
+approval creates gets that language, locked, before any search runs, so search
+and import accept releases in it as well as the metadata profile's languages
+(see [Requester](multi-user.md#requester)). A book already in the library is
+never changed, a title match the add would adopt included: if a language is set
+and the book has a different one, the approval
+answers `409` and the request stays pending (an auto approval too). The approval
+is claimed atomically, so of two concurrent
 approvals one adds and the other gets `409`, and a running approval renews its
 claim so a slow add cannot be taken over. A request whose item reached the
 library in the meantime no longer answers `409` for a book (#3835): if the

@@ -3,11 +3,12 @@ import { useTranslation } from 'react-i18next'
 import { api } from '../api/client'
 import type { LibraryRequest, RequestKind } from '../api/client'
 import CoverImage from './CoverImage'
+import LanguageOptions from '../pages/requests/LanguageOptions'
 import { primaryFill } from './buttons'
 
 // The confirm step a requester sees in place of the Add Author and Add Book
-// steps. A requester chooses only the format; the admin who approves chooses
-// everything else, so none of the admin options are shown or sent.
+// steps. A requester chooses only the format and, for a book, optionally the
+// language; the admin who approves chooses everything else, so none of the admin options are shown or sent.
 interface Props {
   kind: RequestKind
   foreignId: string
@@ -29,6 +30,7 @@ export default function RequestConfirm({ kind, foreignId, title, subtitle, image
   // "both" would ask for nothing more.
   const onlyFormat = requestableFormats?.length === 1 ? requestableFormats[0] : ''
   const [mediaType, setMediaType] = useState(onlyFormat)
+  const [language, setLanguage] = useState('')
   const [sending, setSending] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const headingRef = useRef<HTMLHeadingElement>(null)
@@ -41,7 +43,7 @@ export default function RequestConfirm({ kind, foreignId, title, subtitle, image
     setSending(true)
     setError(null)
     try {
-      const created = await api.createRequest(kind, foreignId, mediaType)
+      const created = await api.createRequest(kind, foreignId, mediaType, language)
       onRequested(created)
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : t('requests.confirm.failed'))
@@ -78,6 +80,20 @@ export default function RequestConfirm({ kind, foreignId, title, subtitle, image
             <option value="both" disabled={onlyFormat !== ''}>{t('common.both')}</option>
           </select>
         </label>
+
+        {kind === 'book' && (
+          <label className="mt-3 flex items-center gap-2 text-sm select-none">
+            <span className="font-medium">{t('requests.confirm.language')}</span>
+            <select
+              aria-label={t('requests.confirm.languageLabel')}
+              value={language}
+              onChange={e => setLanguage(e.target.value)}
+              className="text-xs bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded px-2 py-1"
+            >
+              <LanguageOptions />
+            </select>
+          </label>
+        )}
 
         {error && (
           <div role="alert" className="mt-3 px-3 py-2 bg-danger-subtle border border-danger-border rounded text-sm text-danger-strong">

@@ -29,6 +29,10 @@ type addBookParams struct {
 	// book (#1397). Empty keeps the provider's media type, falling back to
 	// the default.media_type setting.
 	MediaType string
+	// Language is set and locked on the book this add creates, so search
+	// follows it (#4384). It is never written to a row that was there before;
+	// addBookResult.LanguageApplied says whether it was.
+	Language string
 	// Monitored overrides the monitored flag step 3 sets on the book. Nil
 	// keeps the handler's behaviour, which always marks the book monitored.
 	Monitored *bool
@@ -48,6 +52,8 @@ type addBookParams struct {
 
 // addBookResult is what an Add Book produced.
 type addBookResult struct {
+	// LanguageApplied is true when addBookParams.Language was set on the book.
+	LanguageApplied bool
 	// Book is the library row the add resolved to, after the monitored and
 	// media type update.
 	Book *models.Book
@@ -215,6 +221,7 @@ func (h *AuthorHandler) addBookCore(ctx context.Context, req addBookParams) (add
 	// addBookResult.BookCreated.
 	bookInserted := false
 	fallbackSynced := false
+	started := time.Now().UTC().Truncate(time.Second)
 
 	// bookCreated flips true once the poll loop confirms the requested
 	// book is in the DB. The orphan-cleanup defer below reads it on
@@ -527,12 +534,21 @@ func (h *AuthorHandler) addBookCore(ctx context.Context, req addBookParams) (add
 			// user who is not an admin never adopts a shared row, and gets a
 			// row of their own instead.
 			if ferr == nil && match != nil && auth.CheckWriteOwnership(ctx, match.OwnerUserID) && !h.directInsertSeriesConflict(ctx, match.ID, primary.SeriesRefs) {
+				// Before the adopt, which writes to the match.
+				if languageConflicts(match.Language, req.Language) {
+					return addBookResult{}, &bookLanguageError{Language: req.Language}
+				}
+				// A match with no language keeps none, rather than taking the
+				// provider's, which is not the one asked for.
+				if req.Language != "" {
+					primary.Language = ""
+				}
 				widened := h.adoptDirectInsertMatch(ctx, match, primary, req.ForeignBookID)
 				if match.ForeignID != req.ForeignBookID {
 					dedupedOnto = match
 					dedupedWidened = widened
 				}
-			} else if err := h.books.Create(ctx, primary); err != nil {
+			} else if err := h.createWithLanguage(ctx, primary, req.Language); err != nil {
 				if !strings.Contains(err.Error(), "UNIQUE constraint failed") {
 					slog.Warn("AddBook: direct insert failed",
 						"foreignBookId", req.ForeignBookID, "error", err)
@@ -632,21 +648,69 @@ func (h *AuthorHandler) addBookCore(ctx context.Context, req addBookParams) (add
 	if !auth.CheckWriteOwnership(ctx, book.OwnerUserID) {
 		return addBookResult{}, &bookInLibraryError{Book: book}
 	}
+	// A row this add did not make, one a concurrent insert put there included,
+	// is refused in another language before it is monitored or searched.
+	isNew := bookInserted || (fallbackSynced && !book.CreatedAt.Before(started))
+	if !isNew && languageConflicts(book.Language, req.Language) {
+		return addBookResult{}, &bookLanguageError{Language: req.Language}
+	}
 	bookCreated = true
 
-	// 3 and 4. Monitor the book, apply the requested format, optionally search.
+	// The language goes only on a row this add made: one that was already
+	// there, a title match adopted above included, may be someone else's.
+	if !isNew {
+		req.Language = ""
+	}
+
+	// 3 and 4. Monitor the book, apply the requested format and language,
+	// optionally search.
 	runID, err := h.monitorBookAndSearch(ctx, book, req, "")
 	if err != nil {
 		return addBookResult{}, err
 	}
 
 	return addBookResult{
-		Book:          book,
-		BookCreated:   bookInserted || fallbackSynced,
-		Author:        author,
-		AuthorCreated: authorWasJustCreated,
-		SearchRunID:   runID,
+		Book:            book,
+		LanguageApplied: req.Language != "",
+		BookCreated:     bookInserted || fallbackSynced,
+		Author:          author,
+		AuthorCreated:   authorWasJustCreated,
+		SearchRunID:     runID,
 	}, nil
+}
+
+// bookLanguageError refuses an add that asked for a language when the book is
+// already in the library in another one (#4384). Nothing is written to it.
+type bookLanguageError struct{ Language string }
+
+func (e *bookLanguageError) Error() string {
+	name := models.LanguageName(e.Language)
+	return "This book is already in the library and approving does not change its language. To approve without " +
+		name + ", set the language to Default. To get it in " + name + ", change the language on the book first."
+}
+
+// languageConflicts reports whether a book in have cannot stand in for one
+// asked for in want. No request language, and a book with no language, do not
+// conflict.
+func languageConflicts(have, want string) bool {
+	return want != "" && !models.IsUndeterminedLanguage(have) && models.NormalizeLanguageCode(have) != want
+}
+
+// lockRequestedLanguage sets and locks language on book. An empty language
+// changes nothing.
+func lockRequestedLanguage(book *models.Book, language string) {
+	if language == "" {
+		return
+	}
+	book.Language = language
+	book.LockField(models.BookFieldLanguage)
+}
+
+// createWithLanguage inserts book with language set and locked, so the file
+// check and edition hydration that follow the insert already see it.
+func (h *AuthorHandler) createWithLanguage(ctx context.Context, book *models.Book, language string) error {
+	lockRequestedLanguage(book, language)
+	return h.books.Create(ctx, book)
 }
 
 // monitorBookAndSearch is steps 3 and 4 of addBookCore, shared with the
@@ -673,6 +737,7 @@ func (h *AuthorHandler) monitorBookAndSearch(ctx context.Context, book *models.B
 		book.MediaType = req.MediaType
 		reevaluateBookStatus(book)
 	}
+	lockRequestedLanguage(book, req.Language)
 	if expectedUpdatedAt != "" {
 		ok, err := h.books.UpdateIfUnchanged(ctx, book, expectedUpdatedAt)
 		if err != nil {
