@@ -1,4 +1,4 @@
-import { request } from './core'
+import { request, uploadFile } from './core'
 import type { Book } from './books'
 import type { BookRef } from './common'
 
@@ -234,6 +234,11 @@ export const queueApi = {
     request<ManualImportLookup>(`/queue/manual-import/lookup?path=${encodeURIComponent(path)}`),
   manualImport: (data: { path: string; bookId: number; format?: string }) =>
     request<Download>('/queue/manual-import', { method: 'POST', body: JSON.stringify(data) }),
+  uploadEpub: (bookId: number, file: File) => {
+    const body = new FormData()
+    body.append('file', file)
+    return uploadFile<{ status: 'imported' }>(`/book/${bookId}/epub`, body)
+  },
   // Bulk folder import: scan a folder for book units, then import the selected ones.
   // includeImported (default off) surfaces already-imported units instead of
   // excluding them, labelled via ScanItem.alreadyImported (#2480).

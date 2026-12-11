@@ -18,6 +18,7 @@ vi.mock('../api/client', async importOriginal => {
       listWantedPage: vi.fn(),
       searchBook: vi.fn(),
       grab: vi.fn(),
+      uploadEpub: vi.fn(),
       updateBook: vi.fn(),
       bulkActionWanted: vi.fn(),
     },
@@ -29,6 +30,8 @@ vi.mock('react-i18next', () => ({
     t: (key: string, options?: Record<string, unknown>) => {
       if (key === 'books.countLabel') return `${String(options?.count)} books`
       if (key === 'wanted.selectBook') return `Select ${String(options?.title)}`
+      if (key === 'wanted.uploadEpubForBook') return `Upload EPUB for ${String(options?.title)}`
+      if (key === 'wanted.uploadEpubSuccess') return `Imported ${String(options?.title)}.`
       if (key === 'search.grabs') return `${String(options?.n)} grabs`
       if (key === 'wanted.changeFormat') return `Change format for ${String(options?.title)}`
       if (key === 'bookDetail.filteredHeading') return `Filtered (${String(options?.count)})`
@@ -72,6 +75,7 @@ vi.mock('react-i18next', () => ({
         'wanted.colFormat': 'Format',
         'wanted.colActions': 'Actions',
         'wanted.authorUnknown': 'Author unknown',
+        'wanted.uploadEpub': 'Upload EPUB',
         'wanted.authorNotMonitored': 'Author not monitored, so this is not searched automatically',
         'search.autoGrabDisabled': 'No search was run. Automatic grabbing is off.',
       }
@@ -241,6 +245,57 @@ describe('WantedPage', () => {
 
     expect(await screen.findByRole('link', { name: 'Orphan Book' })).toBeInTheDocument()
     expect(screen.getByText('Author unknown')).toBeInTheDocument()
+  })
+
+  it('uploads a file dropped on the selected Wanted title and refreshes the list', async () => {
+    vi.mocked(api.listWantedPage).mockResolvedValueOnce(pageOf([
+      makeBook({ id: 1, title: 'First book' }),
+      makeBook({ id: 2, title: 'Selected book' }),
+    ])).mockResolvedValue(pageOf([makeBook({ id: 1, title: 'First book' })]))
+    vi.mocked(api.uploadEpub).mockResolvedValue({ status: 'imported' })
+    renderWantedPage()
+
+    const file = new File(['ebook bytes'], 'my-book.epub', { type: 'application/epub+zip' })
+    const target = await screen.findByRole('button', { name: 'Upload EPUB for Selected book' })
+    expect(fireEvent.dragOver(target)).toBe(false)
+    fireEvent.drop(target, { dataTransfer: { files: [file] } })
+
+    expect(api.uploadEpub).toHaveBeenCalledWith(2, file)
+    expect(await screen.findByRole('status')).toHaveTextContent('Imported Selected book.')
+    await waitFor(() => expect(screen.queryByRole('link', { name: 'Selected book' })).not.toBeInTheDocument())
+  })
+
+  it('uses the clicked row for the file picker and lets the admin retry a rejected upload', async () => {
+    vi.mocked(api.listWantedPage).mockResolvedValue(pageOf([
+      makeBook({ id: 7, title: 'Selected book' }),
+    ]))
+    vi.mocked(api.uploadEpub).mockRejectedValueOnce(new Error('This book already has an ebook'))
+    const { container } = renderWantedPage()
+
+    const target = await screen.findByRole('button', { name: 'Upload EPUB for Selected book' })
+    const input = container.querySelector<HTMLInputElement>('input[type="file"]')!
+    const file = new File(['ebook bytes'], 'my-book.epub')
+    fireEvent.click(target)
+    fireEvent.change(input, { target: { files: [file] } })
+
+    expect(api.uploadEpub).toHaveBeenCalledWith(7, file)
+    expect(await screen.findByRole('alert')).toHaveTextContent('This book already has an ebook')
+    await waitFor(() => expect(target).toBeEnabled())
+  })
+
+  it('rejects invalid and oversized EPUBs before sending a request', async () => {
+    vi.mocked(api.listWantedPage).mockResolvedValue(pageOf([makeBook({ id: 1, title: 'Dune' })]))
+    renderWantedPage()
+
+    const target = await screen.findByRole('button', { name: 'Upload EPUB for Dune' })
+    fireEvent.drop(target, { dataTransfer: { files: [new File(['pdf'], 'book.pdf')] } })
+    expect(await screen.findByRole('alert')).toHaveTextContent('wanted.uploadEpubFile')
+
+    const oversized = new File(['ebook'], 'book.epub')
+    Object.defineProperty(oversized, 'size', { value: 32 * 1024 * 1024 + 1 })
+    fireEvent.drop(target, { dataTransfer: { files: [oversized] } })
+    expect(await screen.findByRole('alert')).toHaveTextContent('wanted.uploadEpubSize')
+    expect(api.uploadEpub).not.toHaveBeenCalled()
   })
 
   // A cover that fails to load, such as a stored cover the list returned raw

@@ -1151,6 +1151,7 @@ func main() {
 			r.Get("/queue/manual-import/folders", manualImportHandler.BrowseFolders)
 			r.Get("/queue/manual-import/scan", manualImportHandler.Scan)
 			r.Post("/queue/manual-import", manualImportHandler.Import)
+			r.With(api.WithMaxBody(api.EPUBUploadBodyLimit)).Post("/book/{id}/epub", manualImportHandler.UploadEPUB)
 			r.Post("/queue/manual-import/batch", manualImportHandler.ImportBatch)
 			r.Post("/queue/manual-import/reassign", manualImportHandler.Reassign)
 			// Read-only destination preview for Fix Match (#2055): the modal
