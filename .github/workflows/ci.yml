@@ -73,7 +73,7 @@ jobs:
         run: make go-version-check
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version: "1.26.11"
+          go-version: "1.26.12"
           cache: true
       # A normal run takes about 5 minutes. On 2026-11-24 and 2026-11-25 this
       # step stalled with no output on four runs (two on one PR), ran 43 to
@@ -144,7 +144,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version: "1.26.11"
+          go-version: "1.26.12"
           cache: true
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
@@ -196,7 +196,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version: "1.26.11"
+          go-version: "1.26.12"
           cache: true
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
@@ -340,7 +340,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version: "1.26.11"
+          go-version: "1.26.12"
           cache: true
       - run: go test -coverprofile=coverage.out -covermode=atomic ./cmd/... ./internal/... ./tools/... ./tests/integration/... ./tests/security/...
       - uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
@@ -419,7 +419,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version: "1.26.11"
+          go-version: "1.26.12"
           cache: true
       - name: Run API race shard
         if: matrix.scope == 'api'
@@ -496,7 +496,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version: "1.26.11"
+          go-version: "1.26.12"
           cache: true
       # Coverage runs on main and development only. On a v* tag this job gates
       # the image and goreleaser, so it runs the same suites without coverage:
@@ -577,7 +577,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version: "1.26.11"
+          go-version: "1.26.12"
           cache: true
       - name: Run API race shard
         if: matrix.scope == 'api'
@@ -839,7 +839,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version: "1.26.11"
+          go-version: "1.26.12"
           cache: true
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
@@ -976,7 +976,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version: "1.26.11"
+          go-version: "1.26.12"
           cache: true
       - name: Run ABS contract suite
         env:
@@ -1005,7 +1005,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version: "1.26.11"
+          go-version: "1.26.12"
           cache: true
       - name: Wait for ArgoCD dev to sync
         env:
