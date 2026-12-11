@@ -770,7 +770,8 @@ func main() {
 	manualImportHandler := api.NewManualImportHandler(importScanner, downloadRepo, bookRepo).
 		WithRoots(importRoots).
 		WithExcludedDirs(manualImportExcludedDirs(cfg)...).
-		WithJobs(bgJobs) // drain in-flight batch imports and reassigns on shutdown (#2371)
+		WithJobs(bgJobs).                    // drain in-flight batch imports and reassigns on shutdown (#2371)
+		WithMatchAll(metaAgg, authorHandler) // "Match all" proposals (#4200)
 	pendingHandler := api.NewPendingHandler(pendingReleaseRepo, queueHandler, downloadRepo, bookRepo)
 	reorganizeHandler := api.NewReorganizeHandler(importScanner)
 	importScanner.WithSettings(settingsRepo)
@@ -1156,6 +1157,10 @@ func main() {
 			// warns that the file will be moved and renamed, and names where.
 			r.Get("/queue/manual-import/reassign/preview", manualImportHandler.ReassignPreview)
 			r.Post("/queue/manual-import/match", manualImportHandler.MatchDownload)
+			// "Match all" (#4200): proposals only, nothing is written.
+			r.Post("/queue/manual-import/match-all", manualImportHandler.StartMatchAll)
+			r.Get("/queue/manual-import/match-all", manualImportHandler.MatchAllStatus)
+			r.Delete("/queue/manual-import/match-all", manualImportHandler.CancelMatchAll)
 
 			// Library reorganize (#1181) — admin-only: recomputes tracked files'
 			// paths from the current naming template and moves them in place.
@@ -1897,19 +1902,4 @@ func buildTelemetryGatherer(
 
 		return f
 	}
-}
-
-// settingTruthy reads a setting key and returns true when the stored value
-// represents "on" ("true" / "1" / "yes"). Missing keys and errors return
-// false; the gatherer treats both as "not enabled."
-func settingTruthy(ctx context.Context, settings *db.SettingsRepo, key string) bool {
-	v, err := settings.Get(ctx, key)
-	if err != nil || v == nil {
-		return false
-	}
-	switch strings.ToLower(strings.TrimSpace(v.Value)) {
-	case "true", "1", "yes", "on":
-		return true
-	}
-	return false
 }

@@ -1140,6 +1140,14 @@ GET    /api/v1/queue/manual-import/scan           enumerate + match book units u
 POST   /api/v1/queue/manual-import                import one path against a book (admin)
 POST   /api/v1/queue/manual-import/batch          import selected {path, bookId} pairs (admin); audio files for
                                                     the same book import as one audiobook under one download id
+                                                    an item may carry "proposal" {foreignBookId, foreignAuthorId,
+                                                    authorName} instead of "bookId" (format required): the book is added
+                                                    unmonitored first and removed again if its import fails; at most 5
+                                                    new books per request
+POST   /api/v1/queue/manual-import/match-all      start proposing matches for {folder, items:[{path, asin, title, author}]}
+                                                    (admin, 1 to 1000 rows, 409 while a run is in progress); writes nothing
+GET    /api/v1/queue/manual-import/match-all      the caller's run: status, done, total, failed, proposals (admin)
+DELETE /api/v1/queue/manual-import/match-all      stop or discard the caller's run (admin)
 POST   /api/v1/queue/manual-import/reassign       move a mis-matched file to another book (admin)
                                                     {"path","targetBookId","format"?,"relocate"?}: relocate false links the
                                                     file to the book and leaves it on disk as it is (200, done); true or
