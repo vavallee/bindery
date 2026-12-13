@@ -1557,6 +1557,9 @@ like everything else on that tab that names server paths.
   and **Hardcover**. Switching the primary away from Nasjonalbiblioteket or BnF
   switches it off entirely, so authors linked to it stop syncing until you
   relink each one with "Link metadata" on their page.
+  A search from Add Book gives the primary provider 20 seconds to answer and
+  every other provider 8, so a slow primary can make a search take up to 20
+  seconds; a provider that misses its deadline is left out of the results.
 - **BnF** suits a library of French editions whose indexers name releases
   after the French title ("Alice au pays des merveilles", not "Alice's
   Adventures in Wonderland"). Its data is under the Licence Ouverte / Open
