@@ -352,7 +352,8 @@ you already have the file for).
 
 - **Author.** An author already in your library with that name is reused.
   Any other name becomes a new author with no metadata, unmonitored like any
-  author Add Book brings in. **Link metadata** on that author's page, or adding
+  author Add Book brings in (see
+  [Authors added with a book](#authors-added-with-a-book)). **Link metadata** on that author's page, or adding
   the real author with Add Author, connects it to a metadata source later and
   keeps its books.
 - **Series.** The book joins the series of that title its author is already
@@ -377,6 +378,35 @@ spacing and a bracketed suffix such as "(Unabridged)"), the add is refused with
 a link to the existing one. A title with a subtitle, such as "Mistborn: Secret
 History" beside "Mistborn", counts as a different book. The same title at a different position in the same
 series counts as a different book.
+
+#### Authors added with a book
+
+When you add one book and Bindery does not have its author yet, the author is
+created **unmonitored**. The search you ask for at add time still runs, but the
+scheduled searches skip every book of an unmonitored author.
+
+Turn on **Settings → Metadata Profiles → Library Defaults → Monitor authors
+added with a book** to have those authors come in monitored, so a wanted book
+that is not available yet keeps being searched. It is off by default and covers
+Add Book, Add by hand and approved book requests.
+
+It does not take in the rest of the author's books. Adding one book creates one
+book, and an author created this way has **Monitor new items** set to *Don't add
+them*, whatever the default for that setting says, so a metadata refresh adds
+nothing either. To follow new releases, edit the author and choose *Follow
+monitor mode*. The author's monitor mode then applies to what a refresh finds,
+and with *All books* that includes the whole back catalogue, monitored and
+searched. Pick *Future books only* if you want new releases alone.
+
+The setting does not change authors you already have, the Add Author dialog, or
+imports (Calibre, Audiobookshelf, Readarr, CSV, Goodreads, import lists,
+library adoption and Manual Import's **Match all** proposals).
+
+One part of Manual Import is covered. Picking **add from catalogue** on a folder
+import row is an ordinary Add Book without the search on add. With the setting
+on, a new author added that way is monitored and so is the book. If you then do
+not import the file, the book stays wanted and a scheduled search can grab a
+copy of it.
 
 Two settings decide whether an author add stays a trickle or becomes a flood:
 

@@ -1,0 +1,2 @@
+### Added
+- **Monitor authors added with a book** (#4440). A new setting under Settings, Metadata Profiles, Library Defaults. When it is on, an author created because you added one book or approved a request for it comes in monitored, so scheduled searches keep looking for that book. It is off by default. Such authors do not add newly discovered books unless you change that on the author, so adding one book never pulls in the rest. Thanks @flaevers.

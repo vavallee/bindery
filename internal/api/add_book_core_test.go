@@ -3,6 +3,7 @@ package api
 import (
 	"bytes"
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -39,6 +40,8 @@ type coreFixture struct {
 	authors *db.AuthorRepo
 	books   *db.BookRepo
 	jobs    *jobs.Group
+	// database lets a test wire a repo the fixture leaves out.
+	database *sql.DB
 	// profiles is the metadata profile repo the handler uses (#4132 tests).
 	profiles *db.MetadataProfileRepo
 }
@@ -62,7 +65,7 @@ func newCoreFixture(t *testing.T, provider metadata.Provider) coreFixture {
 	t.Cleanup(func() { group.Shutdown(5 * time.Second) })
 	h := NewAuthorHandler(authorRepo, nil, bookRepo, nil,
 		metadata.NewAggregator(provider), nil, profileRepo, nil).WithJobs(group)
-	return coreFixture{h: h, authors: authorRepo, books: bookRepo, jobs: group, profiles: profileRepo}
+	return coreFixture{database: database, h: h, authors: authorRepo, books: bookRepo, jobs: group, profiles: profileRepo}
 }
 
 // drain waits for every job the handler started and fails on a straggler.
