@@ -4,6 +4,40 @@ All notable changes to Bindery are documented here. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com) and versions follow
 [Semantic Versioning](https://semver.org).
 
+## [v1.56.0] - 2026-12-12
+
+Scheduled database backups, language on book requests, Match all in Manual Import, imports that run in the background, and security fixes from Go 1.26.12. Two database migrations, so back up first.
+
+This release goes out before the usual 48 hours on the development preview are up, because it carries security fixes. The last two changes, #4440 and #4441, had almost no time there.
+
+### Before you upgrade
+- **Take a backup.** Migrations 144 (the new table BookOrbit import resume uses) and 145 (the language on a book request) run on their own at startup. Do not expect v1.55.0 to start on the upgraded database. To go back, stop Bindery, restore the backup you took before upgrading and start v1.55.0.
+- **Two import APIs changed** (#4403, #4427). `POST /api/v1/migrate/goodreads/preview` and `POST /api/v1/migrate/csv` now answer 202 at once instead of returning the result. Read the result with `GET` on the same path. Scripts that read the result from the `POST` need updating.
+
+Nothing needs configuring.
+
+### Added
+- **Scheduled database backups** (#4425). Bindery can now back up its database daily or weekly without being stopped, and keeps the number of scheduled backups you choose (7 by default). Backups you create yourself are never deleted. It is off until you turn it on under Settings, Logs, Backup & Restore, and a failed run shows in the Dashboard health list. Thanks to @Kedryn for asking.
+- **Ask for a language when requesting a book** (#4384). A book request can name a language. The admin sees it when approving and can change or clear it, and the new book gets it locked before searching. A book already in the library is never changed. Thanks @flaevers.
+- **Match all in Manual Import** (#4200, thanks @andrewjeffree). From a folder now has a Match all button that suggests a match for every unresolved row: by ASIN when the file has one, otherwise by title and author from your primary metadata provider. Confident matches start ticked, weaker ones are shown unticked, and each can be changed or cleared. Nothing is added to your library until you import.
+- **Monitor authors added with a book** (#4440). A new setting under Settings, Metadata Profiles, Library Defaults. When it is on, an author created because you added one book or approved a request for it comes in monitored, so scheduled searches keep looking for that book. It is off by default. Such authors do not add newly discovered books unless you change that on the author, so adding one book never pulls in the rest. Thanks @flaevers.
+
+### Changed
+- **The Goodreads CSV preview runs in the background** (#4403). A large shelf no longer depends on your browser or reverse proxy waiting for it: the Import page shows how many rows have been checked, you can cancel, and you can leave the page and come back for the preview. API clients: `POST /api/v1/migrate/goodreads/preview` now answers 202 at once, and the preview comes from `GET` on the same path. Thanks to @erikt311 for the report.
+- **Release policy written down** (#4292, #4293). Fixes ship in weekly batches after 48 hours on the development preview, security and data loss fixes can ship at once, and a second fix for an issue says why the first one missed it.
+- **Internal tidying with no change in behaviour** (#4297, #4302, #4303, #4304). The scheduler, indexer searcher and book page code is split into smaller files, and the linter now checks package layering. Thanks @mvanhorn.
+
+### Fixed
+- **A BookOrbit import stopped by the Hardcover daily quota now continues where it stopped** (#4264). The next import passes over the books the stopped run already brought in, so a library larger than one day's quota finishes over several runs. New, changed and failed books are still imported, and `"full": true` still processes everything. Thanks @ianepreston for the report.
+- **Large author list CSV imports** (#4403). Bindery no longer drops the answer when resolving the names takes longer than its 120 s write timeout. A browser or reverse proxy with a shorter time limit of its own can still give up first. Thanks to @RyoKusnadi for the fix and @erikt311 for the report.
+- **The author list CSV import runs in the background** (#4427). A long list no longer stops part way when your browser or reverse proxy gives up waiting: the Import page shows how many rows are done, you can cancel, and you can leave the page and come back for the result. API clients: `POST /api/v1/migrate/csv` now answers 202 at once, and the result comes from `GET` on the same path.
+- **A slow primary metadata provider keeps its search results** (#4441). Searching for books or authors now gives the primary provider 20 seconds instead of 8, so a BnF answer that takes 9 seconds is no longer thrown away. Other providers still get 8 seconds. Thanks to @gogui63 for the report.
+- **Garbled German release names are recognised** (#4273). A release named with `UngekÃ¼rzt`, `HÃ¶rbuch` or a similar garbled spelling now counts as tagged with that language, so a profile that does not allow it no longer grabs it. Releases that carry no language word at all are not affected. Thanks @LarrySequino for the report.
+- **The Users page shows who each account belongs to** (#4400). Accounts created through OIDC could be listed only by a numeric subject ID. The table now shows the display name and email next to the username, and the delete confirmation, owner list, password reset prompt and role menus name the account the same way, as do the import list owner picker and the request queue. Thanks @tjtiner for the report.
+
+### Security
+- **Bindery is built with Go 1.26.12**, which fixes five security vulnerabilities in the Go standard library's HTTP and multipart form handling (GO-2026-7037, 7039, 7049, 7051 and 7052).
+
 ## [v1.55.0] - 2026-12-08
 
 A Dashboard for your collection, a bulk change of metadata provider, webhooks that retry, stricter search and a batch of import and upgrade fixes. Two database migrations, so back up first.
