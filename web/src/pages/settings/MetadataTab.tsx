@@ -447,6 +447,24 @@ export default function MetadataTab() {
               <option value="none">{t('monitorNewItems.none', 'Don’t add them')}</option>
             </select>
           </div>
+          <label id="author.monitor_on_book_add" className="flex items-start gap-2 text-sm text-slate-800 dark:text-zinc-200">
+            <input
+              type="checkbox"
+              className="mt-0.5"
+              checked={settings['author.monitor_on_book_add'] === 'true'}
+              onChange={async e => {
+                const next = e.target.checked ? 'true' : 'false'
+                setSettings(s => ({ ...s, 'author.monitor_on_book_add': next }))
+                await autoSave('author.monitor_on_book_add', () => api.setSetting('author.monitor_on_book_add', next), { previous: settings['author.monitor_on_book_add'], next, revert: to => restoreSetting(setSettings, 'author.monitor_on_book_add', to) })
+              }}
+            />
+            <span>
+              {t('settings.general.monitorOnBookAddLabel', 'Monitor authors added with a book')}
+              <span className="block text-xs text-fg-muted">
+                {t('settings.general.monitorOnBookAddHint', 'When you add one book (Add Book, Add by hand or an approved request) and its author is new, monitor that author so scheduled searches keep looking for the book. No other book is added or monitored: the author is set to “Don’t add them” for newly discovered books, whatever the default above. Change that on the author to follow new releases, which then follows their monitor mode, and “All books” can take in the back catalogue. Imports and existing authors are not affected.')}
+              </span>
+            </span>
+          </label>
         </div>
 
         {/* Auto-grab */}

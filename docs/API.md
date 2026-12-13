@@ -121,6 +121,15 @@ books, scoped to the caller like `GET /book`) and `statistics.availableBookCount
 a book with at least one tracked file, including a `wanted` book that already holds
 one of its formats. `wantedBookCount` is not filled on the list.
 
+When `POST /api/v1/author/book`, `POST /api/v1/author/book/manual` or the
+approval of a book request creates the author, the author is unmonitored. The
+`author.monitor_on_book_add` setting (#4440), `true` or `false` and `false` when
+unset, creates it monitored instead, so scheduled searches cover the book. Such
+an author gets `monitorNewItems: "none"` whatever
+`author.default_monitor_new_items` says, so no refresh adds or monitors other
+books until someone changes it on the author. Imports, `POST /api/v1/author` and
+existing authors are not affected.
+
 `POST /api/v1/author/book` answers **409 Conflict** when `foreignBookId` (or
 the canonical id it resolves to on the ISBN path) already matches a book in the
 requesting user's library (#1227). "In the library" is scoped exactly like
@@ -156,7 +165,7 @@ or knows too badly to use, without asking any provider (#3840):
 can see) or `authorName`. A name is matched against the authors in the caller's
 library first (with multiple users enabled, an admin's name match looks only at
 the admin's own authors and unowned ones, never another user's); any other name
-becomes a new, unmonitored author with a `manual:author:<slug>` id, and the same
+becomes a new author, unmonitored unless `author.monitor_on_book_add` is on, with a `manual:author:<slug>` id, and the same
 spelling later reuses it. The book gets a `manual:book:<uuid>` id and
 `metadataProvider: "manual"`, is monitored and wanted, has its title locked (see
 `lockedFields`), and takes the `default.media_type` setting when `mediaType` is

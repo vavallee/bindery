@@ -1394,13 +1394,13 @@ func validateSettingValue(key, value string) error {
 		default:
 			return fmt.Errorf("default.media_type %q is not one of: ebook, audiobook, both", value)
 		}
-	case SettingDefaultMediaTypeStrict:
+	case SettingDefaultMediaTypeStrict, SettingAuthorMonitorOnBookAdd:
 		// Boolean flag; empty or "false" = off. Only accept the two canonical
 		// values so a typo can't be misread as truthy.
 		if value == "" || value == "true" || value == "false" {
 			return nil
 		}
-		return fmt.Errorf("default.media_type_strict %q is not one of: true, false", value)
+		return fmt.Errorf("%s %q is not one of: true, false", key, value)
 	case SettingAuthorDefaultMonitorMode:
 		if value == "" {
 			return nil

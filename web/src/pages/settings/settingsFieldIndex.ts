@@ -62,6 +62,7 @@ export const FIELDS: FieldEntry[] = [
   { key: 'author.default_monitor_mode', tab: 'metadata', label: G + 'defaultMonitorModeLabel', help: G + 'defaultMonitorModeHint' },
   { key: 'author.default_monitor_latest_count', tab: 'metadata', label: G + 'defaultMonitorLatestCountLabel' },
   { key: 'author.default_monitor_new_items', tab: 'metadata', label: G + 'defaultMonitorNewItemsLabel', help: G + 'defaultMonitorNewItemsHint' },
+  { key: 'author.monitor_on_book_add', tab: 'metadata', label: G + 'monitorOnBookAddLabel', help: G + 'monitorOnBookAddHint' },
   { key: 'autoGrab.enabled', tab: 'metadata', label: G + 'autoGrabLabel', help: G + 'autoGrabHint' },
   { key: 'recommendations.enabled', tab: 'metadata', label: G + 'recommendationsLabel', help: G + 'recommendationsHint' },
   { key: 'metadata.author_enrichment.wikidata', tab: 'metadata', label: G + 'authorWikidataLabel', help: G + 'authorWikidataHint' },

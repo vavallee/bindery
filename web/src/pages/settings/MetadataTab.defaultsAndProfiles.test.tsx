@@ -91,7 +91,7 @@ describe('MetadataTab library defaults', () => {
     expect(monitorMode).toHaveValue('all')
 
     const outsideSources = () =>
-      screen.queryAllByRole('checkbox').filter(c => !c.closest('[data-testid="metadata-sources"]'))
+      screen.queryAllByRole('checkbox').filter(c => !c.closest('[data-testid="metadata-sources"], [id="author.monitor_on_book_add"]'))
     const strict = outsideSources()[0]
     fireEvent.click(strict)
     await waitFor(() => expect(api.setSetting).toHaveBeenCalledWith('default.media_type_strict', 'true'))
@@ -125,6 +125,17 @@ describe('MetadataTab library defaults', () => {
     fireEvent.change(select, { target: { value: 'none' } })
     await waitFor(() => expect(api.setSetting).toHaveBeenCalledWith('author.default_monitor_new_items', 'none'))
     expect(select).toHaveValue('none')
+  })
+
+  // #4440: off unless switched on.
+  it('leaves authors added with a book unmonitored until the box is ticked', async () => {
+    render(<MetadataTab />)
+    await waitFor(() => expect(api.listSettings).toHaveBeenCalled())
+    const box = await screen.findByRole('checkbox', { name: /settings\.general\.monitorOnBookAddLabel/ })
+    expect(box).not.toBeChecked()
+    fireEvent.click(box)
+    await waitFor(() => expect(api.setSetting).toHaveBeenCalledWith('author.monitor_on_book_add', 'true'))
+    expect(box).toBeChecked()
   })
 
   it('shows "all" for an unrecognised stored new items default', async () => {

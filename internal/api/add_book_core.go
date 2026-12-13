@@ -332,7 +332,8 @@ func (h *AuthorHandler) addBookCore(ctx context.Context, req addBookParams) (add
 		}
 	}
 
-	// 1. Find or create the author (unmonitored if new so we don't auto-want all books).
+	// 1. Find or create the author (unmonitored if new so we don't auto-want all
+	// books, unless the install asks otherwise, see below).
 	author, _ := h.authors.GetByForeignIDForUser(ctx, req.ForeignAuthorID, scopeID)
 	if author == nil {
 		author, _ = h.authors.GetByAnyForeignIDForUser(ctx, req.ForeignAuthorID, scopeID)
@@ -391,6 +392,11 @@ func (h *AuthorHandler) addBookCore(ctx context.Context, req addBookParams) (add
 		if author == nil {
 			// Add-book creates the author as a side effect, so it never carries
 			// an explicit monitor choice — take the install-wide default (#1666).
+			// A caller that asks for an unmonitored book is an import (library
+			// adoption, Match all), which leaves its author unmonitored (#4440).
+			if req.Monitored == nil || *req.Monitored {
+				db.ApplyBookAddAuthorDefaults(ctx, h.settings, fetched)
+			}
 			db.ApplyAuthorCreateDefaults(ctx, h.settings, fetched)
 			if err := h.authors.CreateForUser(ctx, fetched, userID); err != nil {
 				if !strings.Contains(err.Error(), "UNIQUE constraint failed") && !errors.Is(err, db.ErrAuthorIdentifierConflict) {

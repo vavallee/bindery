@@ -158,6 +158,11 @@ var settingDescriptors = []SettingDescriptor{
 		State:       SettingStateActive,
 	},
 	{
+		Key: SettingAuthorMonitorOnBookAdd, Type: SettingTypeBool, Default: "false",
+		Description: "Monitor an author created because a person added one of their books (Add Book, Add by hand, an approved request), so scheduled searches cover that book. Such an author is set not to add newly discovered books, whatever author.default_monitor_new_items says. Imports, the Add Author dialog and existing authors are not affected.",
+		State:       SettingStateActive,
+	},
+	{
 		Key: SettingAuthorDefaultQualityProfileID, Type: SettingTypeInt, Default: "", Min: "1",
 		Description: "quality_profiles.id given to authors added without a quality profile. Empty means none, and an author with no quality profile accepts every format at grab and at import. A deleted profile is treated as empty.",
 		State:       SettingStateActive,
