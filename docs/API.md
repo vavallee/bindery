@@ -128,7 +128,10 @@ unset, creates it monitored instead, so scheduled searches cover the book. Such
 an author gets `monitorNewItems: "none"` whatever
 `author.default_monitor_new_items` says, so no refresh adds or monitors other
 books until someone changes it on the author. Imports, `POST /api/v1/author` and
-existing authors are not affected.
+existing authors are not affected. The catalogue picker on a Manual Import folder
+row is not an import in this sense: it calls `POST /api/v1/author/book` with
+`searchOnAdd: false`, so the setting applies, and a book added there and then not
+imported stays wanted, where a scheduled search can grab a copy.
 
 `POST /api/v1/author/book` answers **409 Conflict** when `foreignBookId` (or
 the canonical id it resolves to on the ISBN path) already matches a book in the

@@ -400,7 +400,13 @@ searched. Pick *Future books only* if you want new releases alone.
 
 The setting does not change authors you already have, the Add Author dialog, or
 imports (Calibre, Audiobookshelf, Readarr, CSV, Goodreads, import lists,
-library adoption and Manual Import matching).
+library adoption and Manual Import's **Match all** proposals).
+
+One part of Manual Import is covered. Picking **add from catalogue** on a folder
+import row is an ordinary Add Book without the search on add. With the setting
+on, a new author added that way is monitored and so is the book. If you then do
+not import the file, the book stays wanted and a scheduled search can grab a
+copy of it.
 
 Two settings decide whether an author add stays a trickle or becomes a flood:
 
