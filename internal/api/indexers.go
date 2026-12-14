@@ -610,6 +610,7 @@ func (h *IndexerHandler) Test(w http.ResponseWriter, r *http.Request) {
 
 	client := newznab.New(idx.URL, idx.APIKey)
 	probe := client.Probe(r.Context())
+	h.noteProbeHealth(r.Context(), *idx, probe)
 	resp := IndexerTestResponse{
 		Status:        probe.Status,
 		Categories:    probe.Categories,

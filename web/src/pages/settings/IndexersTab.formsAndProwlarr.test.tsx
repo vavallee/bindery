@@ -178,6 +178,20 @@ describe('IndexersTab indexer rows', () => {
     expect(await screen.findByText(expected)).toBeInTheDocument()
   })
 
+  // #4449: the server clears the stored failure when the saved indexer's test,
+  // search included, passes, so the row must drop it without a reload.
+  it.each([
+    ['drops', 'a passing test', okResult, false],
+    ['keeps', 'a failed search', { ...okResult, searchResults: 0, searchError: 'limit' }, true],
+    ['keeps', 'a failed test', { ...okResult, ok: false, error: 'HTTP 401' }, true],
+  ])('%s the stored failure after %s', async (_verb, _name, result, kept) => {
+    m.testIndexer.mockResolvedValue(result)
+    render(<Harness indexers={[makeIndexer({ lastError: 'timeout' })]} />)
+    fireEvent.click(screen.getByText('common.test'))
+    await screen.findByText(/^settings\.indexers\.test(Ok|Warn|Fail) /)
+    expect(screen.queryByText('settings.indexers.healthFail error=timeout') !== null).toBe(kept)
+  })
+
   it('renders a thrown saved-row test as a failure', async () => {
     m.testIndexer.mockRejectedValue(new Error('network down'))
     render(<Harness indexers={[makeIndexer()]} />)

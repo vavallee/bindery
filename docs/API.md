@@ -1091,7 +1091,11 @@ therefore always deliberate: it takes `clearApiKey`.
 Setting a key still works normally on create, and `POST /api/v1/indexer/test`
 still accepts an inline `apiKey` so an unsaved configuration can be probed.
 To test a saved indexer against its stored key, use
-`POST /api/v1/indexer/{id}/test`.
+`POST /api/v1/indexer/{id}/test`. When that test passes, including its search
+(`ok` with no `searchError`), the indexer's stored failure (`lastError`,
+`lastErrorCode`, `lastFailureAt`) is cleared and `lastSuccessAt` is set. A rate
+limit cooldown is not lifted. `POST /api/v1/indexer/test` never changes a saved
+indexer.
 
 ### Download clients, queue, history, blocklist
 
@@ -1490,7 +1494,7 @@ arrive while a folder is still being statted share the one stat.
       "code": "indexer.failing",
       "severity": "error",
       "message": "Indexer NZBgeek failed its last search: connection refused",
-      "fix": "Test the indexer in Settings; check its URL and that it is reachable from Bindery.",
+      "fix": "Test the saved indexer in Settings; a passing test clears this. If it fails, check its URL and that it is reachable from Bindery.",
       "link": "/settings?tab=indexers",
       "params": {"name": "NZBgeek", "error": "connection refused"}
     }
@@ -1508,7 +1512,7 @@ fallback. `source` is one of `indexer`, `downloadClient`, `queue`,
 
 | Source | One check per | Code and severity |
 | --- | --- | --- |
-| indexer | enabled indexer | `indexer.refused` error: the last search failed with a Newznab 1xx (bad key, suspended account), whatever its age. `indexer.cooldown` warning: the searcher is holding off after a rate limit (`params.until`). `indexer.failing` error: the last search failed, no success since, and the failure is under 24 hours old |
+| indexer | enabled indexer | `indexer.refused` error: the last search failed with a Newznab 1xx (bad key, suspended account), whatever its age. `indexer.cooldown` warning: the searcher is holding off after a rate limit (`params.until`). `indexer.failing` error: the last search failed, no success since, and the failure is under 24 hours old. A passing `POST /indexer/{id}/test` clears the stored failure |
 | downloadClient | enabled client | `downloadClient.unhealthy` error: the health probe or an advisory reports an error. `checking` and `unknown` pass. Clients with no health store to ask report `downloadClient.unchecked` |
 | queue | install (one check) | `queue.failed` warning: downloads in `failed`, `importFailed` or `importBlocked` (`params.count`), the nav badge's states |
 | rootFolder | root folder | `rootFolder.unavailable` error: missing, not a directory, unreadable, or no answer in time (a stale mount). `rootFolder.diskLow` warning: under 10 GiB AND under 5% free. `rootFolder.diskCritical` error: under 2 GiB AND under 1% free. Free space is not measured on Windows |

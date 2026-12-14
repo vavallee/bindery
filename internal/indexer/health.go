@@ -167,6 +167,30 @@ func (h *indexerHealth) recordSuccess(ctx context.Context, idx models.Indexer) {
 	}
 }
 
+// NoteTestSuccess clears idx's stored failure after the user tested the saved
+// indexer and it answered a real search (#4449). The snapshot is forgotten
+// first so this write is never throttled: it is updated before the store write,
+// so after a failed write it can call an indexer healthy while the row still
+// says failing.
+//
+// Cooldowns and their ladder are deliberately left alone. They protect the
+// indexer's API quota, and one answered test is not a reason to resume a sweep.
+func (s *Searcher) NoteTestSuccess(ctx context.Context, idx models.Indexer) {
+	if s.health == nil {
+		return
+	}
+	s.health.forget(idx.ID)
+	s.health.recordSuccess(ctx, idx)
+}
+
+// forget drops what was last written for an indexer, so the next outcome is
+// written whatever it is.
+func (h *indexerHealth) forget(id int64) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	delete(h.last, id)
+}
+
 // WithHealth attaches persistent per-indexer health recording. Without it the
 // searcher behaves exactly as before, which is what keeps every existing test
 // and every non-wired caller unaffected.
