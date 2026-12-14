@@ -64,7 +64,7 @@ describe('HealthStrip', () => {
     // Severity as a word, not only a colour.
     expect(within(items[0]).getByText('Error:')).toBeInTheDocument()
     expect(items[0]).toHaveTextContent('Indexer NZBgeek failed its last search: connection refused')
-    expect(items[0]).toHaveTextContent('Test the indexer in Settings')
+    expect(items[0]).toHaveTextContent('Test the saved indexer in Settings')
     expect(within(items[0]).getByRole('link', { name: /^Open: / })).toHaveAttribute('href', '/settings?tab=indexers')
 
     expect(within(items[1]).getByText('Warning:')).toBeInTheDocument()

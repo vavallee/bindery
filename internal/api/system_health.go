@@ -340,7 +340,7 @@ func (h *SystemHealthHandler) checkIndexers(ctx context.Context) ([]HealthCheck,
 			out = append(out, HealthCheck{
 				Source: HealthSourceIndexer, Code: "indexer.failing", Severity: HealthSeverityError,
 				Message: fmt.Sprintf("Indexer %s failed its last search: %s", idx.Name, lastErr),
-				Fix:     "Test the indexer in Settings; check its URL and that it is reachable from Bindery.",
+				Fix:     "Test the saved indexer in Settings; a passing test clears this. If it fails, check its URL and that it is reachable from Bindery.",
 				Link:    link, Params: params,
 			})
 		}

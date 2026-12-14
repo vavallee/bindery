@@ -341,6 +341,12 @@ export default function IndexersTab({ indexers, setIndexers, prowlarrInstances, 
   // is never reported missing or disabled on the strength of a list that is not
   // there.
   const [clients, setClients] = useState<DownloadClient[] | null>(null)
+  // A passing test of a saved indexer clears its stored failure on the server
+  // (#4449), so drop the row's copy too. A failed search part clears nothing.
+  const noteTestResult = (id: number, r: IndexerTestResult) => {
+    if (!r.ok || r.searchError) return
+    setIndexers(prev => prev.map(i => i.id === id ? { ...i, lastError: undefined, lastErrorCode: undefined, lastFailureAt: undefined } : i))
+  }
   useEffect(() => {
     let live = true
     Promise.resolve()
@@ -398,6 +404,7 @@ export default function IndexersTab({ indexers, setIndexers, prowlarrInstances, 
                       setIndexerTestResults(prev => ({ ...prev, [idx.id]: { ...(prev[idx.id] ?? { ok: false, status: 0, categories: 0, bookSearch: false, latencyMs: 0, searchResults: 0 }), testing: true } }))
                       try {
                         const r = await api.testIndexer(idx.id)
+                        noteTestResult(idx.id, r)
                         setIndexerTestResults(prev => ({ ...prev, [idx.id]: { ...r, testing: false } }))
                       } catch (err: unknown) {
                         setIndexerTestResults(prev => ({ ...prev, [idx.id]: { ok: false, status: 0, categories: 0, bookSearch: false, latencyMs: 0, searchResults: 0, error: errorText(err, t('settings.indexers.requestFailed', 'Request failed')), testing: false } }))
@@ -545,6 +552,7 @@ export default function IndexersTab({ indexers, setIndexers, prowlarrInstances, 
                   indexer={idx}
                   clients={clients ?? []}
                   onClose={() => setEditingIndexer(null)}
+                  onSavedTested={(r) => noteTestResult(idx.id, r)}
                   onSaved={(updated) => { setIndexers(indexers.map(i => i.id === updated.id ? updated : i)); setEditingIndexer(null) }}
                 />
               )}
@@ -673,7 +681,7 @@ export default function IndexersTab({ indexers, setIndexers, prowlarrInstances, 
   )
 }
 
-function EditIndexerForm({ indexer, clients, onClose, onSaved }: { indexer: Indexer; clients: DownloadClient[]; onClose: () => void; onSaved: (idx: Indexer) => void }) {
+function EditIndexerForm({ indexer, clients, onClose, onSaved, onSavedTested }: { indexer: Indexer; clients: DownloadClient[]; onClose: () => void; onSaved: (idx: Indexer) => void; onSavedTested: (r: IndexerTestResult) => void }) {
   const fid = useId()
   const { t } = useTranslation()
   const [name, setName] = useState(indexer.name)
@@ -726,6 +734,8 @@ function EditIndexerForm({ indexer, clients, onClose, onSaved }: { indexer: Inde
       const r = apiKey
         ? await api.testIndexerConfig({ name, type, url, apiKey, categories: parseCats(categories) })
         : await api.testIndexer(indexer.id)
+      // Only the by id test probes what is saved.
+      if (!apiKey) onSavedTested(r)
       setTestResult(r)
     } catch (err: unknown) {
       setTestResult({ ok: false, status: 0, categories: 0, bookSearch: false, latencyMs: 0, searchResults: 0, error: errorText(err, t('settings.indexers.requestFailed', 'Request failed')) })
