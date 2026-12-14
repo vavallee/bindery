@@ -148,7 +148,7 @@
           },
           "failing": {
             "message": "Indexer {{name}} failed its last search: {{error}}",
-            "fix": "Test the indexer in Settings; check its URL and that it is reachable from Bindery."
+            "fix": "Test the saved indexer in Settings; a passing test clears this. If it fails, check its URL and that it is reachable from Bindery."
           },
           "unchecked": {
             "message": "Bindery could not read the indexers to check them.",
