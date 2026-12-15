@@ -66,10 +66,10 @@ does ship is the failure that matters.
 | [github.com/prometheus/procfs](https://github.com/prometheus/procfs/blob/v0.22.0/LICENSE) | v0.22.0 | Apache-2.0 | yes |
 | [github.com/remyoudompheng/bigfft](https://github.com/remyoudompheng/bigfft/blob/24d4a6f8daec/LICENSE) | v0.0.0-20230129092748-24d4a6f8daec | BSD-3-Clause | — |
 | [github.com/robfig/cron/v3](https://github.com/robfig/cron/blob/v3.0.1/LICENSE) | v3.0.1 | MIT | — |
-| [golang.org/x/crypto](https://cs.opensource.google/go/x/crypto/+/v0.59.0:LICENSE) | v0.59.0 | BSD-3-Clause | — |
+| [golang.org/x/crypto](https://cs.opensource.google/go/x/crypto/+/v0.61.0:LICENSE) | v0.61.0 | BSD-3-Clause | — |
 | [golang.org/x/oauth2](https://cs.opensource.google/go/x/oauth2/+/v0.38.0:LICENSE) | v0.38.0 | BSD-3-Clause | — |
-| [golang.org/x/sys](https://cs.opensource.google/go/x/sys/+/v0.50.0:LICENSE) | v0.50.0 | BSD-3-Clause | — |
-| [golang.org/x/text](https://cs.opensource.google/go/x/text/+/v0.44.0:LICENSE) | v0.44.0 | BSD-3-Clause | — |
+| [golang.org/x/sys](https://cs.opensource.google/go/x/sys/+/v0.51.0:LICENSE) | v0.51.0 | BSD-3-Clause | — |
+| [golang.org/x/text](https://cs.opensource.google/go/x/text/+/v0.45.0:LICENSE) | v0.45.0 | BSD-3-Clause | — |
 | [google.golang.org/protobuf](https://github.com/protocolbuffers/protobuf-go/blob/v1.36.12/LICENSE) | v1.36.12 | BSD-3-Clause | — |
 | [modernc.org/libc](https://gitlab.com/cznic/libc/-/blob/v1.80.1/LICENSE) | v1.80.1 | BSD-3-Clause | — |
 | [modernc.org/mathutil](https://gitlab.com/cznic/mathutil/-/blob/v1.7.1/LICENSE) | v1.7.1 | BSD-3-Clause | — |
@@ -100,7 +100,7 @@ does ship is the failure that matters.
 | react | 19.3.1 | MIT |
 | react-dom | 19.3.1 | MIT |
 | react-i18next | 18.0.3 | MIT |
-| react-router | 8.5.3 | MIT |
+| react-router | 8.5.4 | MIT |
 | scheduler | 0.28.0 | MIT |
 | tailwindcss | 4.3.5 | MIT |
 | typescript | 6.0.3 | Apache-2.0 |
@@ -1051,10 +1051,10 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 <summary>Applies to 5 dependencies</summary>
 
 - Go standard library and runtime (GOROOT/LICENSE)
-- golang.org/x/crypto@v0.59.0 (LICENSE)
+- golang.org/x/crypto@v0.61.0 (LICENSE)
 - golang.org/x/oauth2@v0.38.0 (LICENSE)
-- golang.org/x/sys@v0.50.0 (LICENSE)
-- golang.org/x/text@v0.44.0 (LICENSE)
+- golang.org/x/sys@v0.51.0 (LICENSE)
+- golang.org/x/text@v0.45.0 (LICENSE)
 
 </details>
 
@@ -1743,7 +1743,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### 34. MIT — npm:react-router@8.5.3 (LICENSE.md)
+### 34. MIT — npm:react-router@8.5.4 (LICENSE.md)
 
 ```
 MIT License
