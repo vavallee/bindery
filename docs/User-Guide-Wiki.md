@@ -1585,7 +1585,11 @@ like everything else on that tab that names server paths.
   authors by heading only, with no author identifier, so an author is the name
   heading alone and their catalogue is a search for that name. Two people
   catalogued under the same heading are one author, and one person under two
-  spellings of the heading is two. The search reads the newest 1000 records at
+  spellings of the heading is two. The dates in a heading appear in search
+  results but are not part of the author, so they are lost when the author is
+  added. A heading longer than 84 bytes cannot be turned into an author ID, so
+  such an author is left out of author search and its books come without an
+  author. The search reads the newest 1000 records at
   most and is never treated as complete, so catalogue reconciliation does
   not offer to remove a book because BNE did not list it. BNE has no author
   photos or biographies and few book summaries, and Bindery does not read its
