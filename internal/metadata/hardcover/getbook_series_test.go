@@ -165,3 +165,34 @@ func TestGetAuthorWorksByName_RequestsSeries(t *testing.T) {
 		t.Errorf("series Title = %q, want %q", books[0].SeriesRefs[0].Title, "Legendary Rule")
 	}
 }
+
+func TestGetAuthorWorksByName_CarriesEverySeriesPosition(t *testing.T) {
+	t.Parallel()
+	c, _ := newSeriesResponseClient(t, `{"data":{"books":[{
+		"id": 43,
+		"title": "Cold Warrior",
+		"slug": "cold-warrior",
+		"book_series": [
+			{"position": 0.5, "series": {"id": 7, "name": "Jericho Quinn"}},
+			{"position": 1, "series": {"id": 8, "name": "Jericho Quinn Novellas"}}
+		]
+	}]}}`)
+
+	books, err := c.GetAuthorWorksByName(context.Background(), "Marc Cameron")
+	if err != nil {
+		t.Fatalf("GetAuthorWorksByName: %v", err)
+	}
+	if len(books) == 0 {
+		t.Fatal("no books returned")
+	}
+	if got := books[0].SeriesRefs; len(got) != 1 || got[0].Position != "0.5" || !got[0].Primary {
+		t.Errorf("SeriesRefs = %+v, want only the primary series at 0.5", got)
+	}
+	got := make([]string, 0, len(books[0].AllSeriesRefs))
+	for _, ref := range books[0].AllSeriesRefs {
+		got = append(got, ref.ForeignID+"@"+ref.Position)
+	}
+	if want := "hc-series:7@0.5, hc-series:8@1"; strings.Join(got, ", ") != want {
+		t.Errorf("AllSeriesRefs = %s, want %s", strings.Join(got, ", "), want)
+	}
+}

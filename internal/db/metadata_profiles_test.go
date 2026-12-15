@@ -27,13 +27,14 @@ func TestMetadataProfileRepo_CRUD(t *testing.T) {
 
 	// Create
 	p := &models.MetadataProfile{
-		Name:             "Strict",
-		MinPopularity:    100,
-		MinPages:         50,
-		SkipMissingDate:  true,
-		SkipMissingISBN:  false,
-		SkipPartBooks:    true,
-		AllowedLanguages: "eng,fra",
+		Name:                          "Strict",
+		MinPopularity:                 100,
+		MinPages:                      50,
+		SkipMissingDate:               true,
+		SkipMissingISBN:               false,
+		SkipPartBooks:                 true,
+		SkipFractionalSeriesPositions: true,
+		AllowedLanguages:              "eng,fra",
 	}
 	if err := repo.Create(ctx, p); err != nil {
 		t.Fatalf("Create: %v", err)
@@ -54,7 +55,7 @@ func TestMetadataProfileRepo_CRUD(t *testing.T) {
 	if got.Name != "Strict" || got.MinPopularity != 100 || got.MinPages != 50 {
 		t.Errorf("scalar fields mismatch: %+v", got)
 	}
-	if !got.SkipMissingDate || got.SkipMissingISBN || !got.SkipPartBooks {
+	if !got.SkipMissingDate || got.SkipMissingISBN || !got.SkipPartBooks || !got.SkipFractionalSeriesPositions {
 		t.Errorf("bool fields mismatch: %+v", got)
 	}
 	if got.AllowedLanguages != "eng,fra" {
@@ -81,6 +82,7 @@ func TestMetadataProfileRepo_CRUD(t *testing.T) {
 	p.SkipMissingDate = false
 	p.SkipMissingISBN = true
 	p.SkipPartBooks = false
+	p.SkipFractionalSeriesPositions = false
 	p.MinPages = 10
 	if err := repo.Update(ctx, p); err != nil {
 		t.Fatalf("Update: %v", err)
@@ -89,7 +91,7 @@ func TestMetadataProfileRepo_CRUD(t *testing.T) {
 	if got.Name != "Relaxed" || got.MinPages != 10 {
 		t.Errorf("update not applied: %+v", got)
 	}
-	if got.SkipMissingDate || !got.SkipMissingISBN || got.SkipPartBooks {
+	if got.SkipMissingDate || !got.SkipMissingISBN || got.SkipPartBooks || got.SkipFractionalSeriesPositions {
 		t.Errorf("bool update mismatch: %+v", got)
 	}
 

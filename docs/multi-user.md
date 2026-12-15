@@ -194,11 +194,12 @@ A requester asks for books; an admin decides. It is the role for people who shar
 - Search the metadata providers from the Request page, the same search the Add dialog runs. Those searches spend provider quota, so each requester is limited to a burst of 20 and then one every 3 seconds; creating a request looks the item up too and spends the same allowance. Cover images have a separate, larger allowance.
 - Request a book or an author, choosing only the format and, for a book, optionally a language. Bindery looks the item up itself and stores the title and author the provider reports; nothing else the requester sends is kept. A request for something already in the library, or already requested by the same person, is refused with a sentence saying so.
 - Follow their own requests on My requests: waiting, approved, available once a file is imported (for an author, how many of the author's books are in), or declined with the admin's reason. A pending request can be withdrawn.
+- Ask for a book to be removed from the library, with **Ask to remove** under the book on the Library page. That is a request like any other: it waits for an admin unless the admin has turned on self service removal (see **Removal requests** below).
 - Change their own password, and sign in and out.
 
 **What a requester cannot do**
 
-- Add, grab, search indexers, delete, edit or refresh anything, or see the queue, history, blocklist, wanted list, calendar, series or recommendations.
+- Add, grab, search indexers, delete, edit or refresh anything (a removal request is the only way a requester's action can lead to a delete, and it never reaches the delete routes), or see the queue, history, blocklist, wanted list, calendar, series or recommendations.
 - Open book or author pages, download a file, or use OPDS (OPDS answers 403 for a requester whether they sign in with a cookie or with Basic credentials).
 - See settings, profiles, root folders, indexers, download clients, notifications, users or system pages, or read the API key.
 - Have more than 25 requests waiting at once. An admin can change that with the `requests.max_pending_per_user` setting.
@@ -206,6 +207,29 @@ A requester asks for books; an admin decides. It is the role for people who shar
 These limits are enforced on the server, not just hidden in the UI. Every API route a requester may call is on one allow list (`auth.RequesterAllowList`); any other route, including one added in a later release, answers 403. The list is checked against the path after `BINDERY_URL_BASE` is removed, and a path that is encoded, doubled or dotted in a way that could route differently is refused rather than interpreted.
 
 **Approving a request.** Admins see **Requests** in the nav with a count of pending requests. Approve opens the same choices as adding by hand (metadata profile, root folder, monitoring and format for an author; format and search on add for a book), prefilled from the instance defaults. Bindery then runs the ordinary add with the requester as the owner, so the new author and books belong to the requester. A book request whose author is new creates that author unmonitored, so only the search at approval runs; turn on [Monitor authors added with a book](User-Guide-Wiki.md#authors-added-with-a-book) to have the scheduled searches keep looking for it. Two admins approving the same request at once produce one add; the second is told it was already decided. Decline takes an optional reason, which the requester sees.
+
+**Removal requests.** A requester can ask for a book that is in the library to be removed (#4472). The request names one book, the one the requester clicked, and shows in the queue with a red **Removal** badge. Approving it removes that book, and only that book: the author, the series and the author's other books stay. The approve form has one choice, **Also delete the book's files from disk**, which is off unless you tick it, so by default the library record goes and the files stay where they are. Decline works as for any request, with an optional reason. If other people asked for the same book (a request for it that was not declined, or an approved request for its author), the row says **Also requested by** and lists them, so you can see who else it would be taken from. With `BINDERY_ENFORCE_TENANCY` on, a requester can only ask about a book they can see, which is their own books and shared ones; any other id answers as if the book did not exist. Removal requests count toward the same pending cap as add requests, and the **Request** webhook fires for them with the title "Book Removal Requested".
+
+Two settings in Settings, Advanced decide whether a requester ever removes a book without you. Both are off after an upgrade, and both are admin only to read and write.
+
+| Setting | What it does |
+|---------|--------------|
+| `requests.removal_self_service` | **Requesters can remove books they requested without approval.** A removal request is approved at once when the book came into the library through that person's own approved request and nobody else asked for it. Every other removal request still waits in the queue. |
+| `requests.removal_self_service_delete_files` | A removal that approved itself also deletes the files. Off, only the library record is removed. It does nothing unless the first setting is on, and it does not change what an admin's approval does. |
+
+"A book they requested" means one thing: approving that person's book request is what put the book in the library. Bindery records this on the request when it is approved. These do not count, and the removal waits for an admin:
+
+- A request that only added a format to a book that was already in the library, for example the audiobook of a book you had added as an ebook.
+- A request that was approved after someone had already added the book, so the approval added nothing.
+- A book that was deleted and added again. The earlier request was for the earlier copy.
+- A request for the book's author rather than for the book.
+- Any request approved before the upgrade that introduced removal requests, because nothing recorded how the book arrived.
+
+What self service will never do: remove a book the account's own request did not bring in, remove a book another account also asked for, remove an author or a series, or remove more than the daily allowance (`requests.max_pending_per_user` removals and auto approved adds together per account per UTC day; the rest wait for an admin). The allowance counts every automatic approval once, so asking for a book, removing it and asking again uses it up like any other three requests. With tenancy on, self service also follows the rule the book routes apply, so a shared book or another account's book waits for an admin. The requester is told only whether the book was removed or the request is waiting, not which rule decided.
+
+Two things an approver may see. If the book was matched to a different record after the request was made (Fix Match, a rebind), approving is refused with a sentence saying the book is still in the library; decline the request and the requester can ask again for the book as it is now. The line above the list says what really happened to the files: they were left on disk, the book had none on disk, they were deleted, or how many could not be deleted and are still on disk (a path outside the library folders, or one another book still uses), with the reason for each in the log.
+
+A removal is a plain delete, the same one **Delete** on the book page runs. It leaves no marker that the book was removed on purpose. If the book's author is monitored for new books, a later refresh of that author can add the book back as a wanted book, as it can after any delete. To keep a book out for good, use **Exclude** on the book instead of removing it, or change what the author monitors.
 
 **Asking for a language.** A requester can pick a language for a book; **Default** asks for none. The Requests page shows it, and the approve form lets the admin change it or set it back to Default. Approving puts the language on the new book and locks it before any search runs. A lock adds that language to the ones the author's metadata profile allows, for that one book: it does not turn other allowed languages off, and with a profile that allows any language it changes nothing about which releases pass. The book's title stays the one the metadata provider reports. Approving never changes the language of a book already in the library, since another user may rely on it. That includes a book the add would match by title. A book with no language is approved as it is and stays without one. If the book has a different language from the request's, the approval is refused with a sentence saying so, and an account that auto approves leaves the request in the queue. Set the language to Default to approve without it, or edit the book's language first. A book the library already holds in the requested format cannot be requested again in another language.
 
@@ -249,7 +273,7 @@ curl http://bindery:8787/api/v1/auth/users \
   -H "X-Api-Key: <admin-api-key>"
 ```
 
-Returns: `[{"id": 1, "username": "admin", "role": "admin", "createdAt": "2026-01-01T00:00:00Z"}]`, with `email` and `displayName` present only when the account has them. Passwords and OIDC credentials are never returned.
+Returns: `[{"id": 1, "username": "admin", "role": "admin", "createdAt": "2026-01-01T00:00:00Z", "autoApproveRequests": null, "autoApproveEffective": false}]`, with `email` and `displayName` present only when the account has them. The two auto approve fields are described under [Requester](#requester). Passwords and OIDC credentials are never returned.
 
 ### Updating a user
 
@@ -307,7 +331,7 @@ Everyone sees the **General** tab (appearance, and the Security section, which i
 
 - **Sources** — Indexers, Download Clients
 - **Library** — Quality Profiles, Metadata Profiles, File Naming, Root Folders, Storage
-- **Integrations** — Notifications, Calibre, Audiobookshelf, Grimmory, API Keys
+- **Integrations** — Notifications, Calibre, Audiobookshelf, BookOrbit, Grimmory, API Keys
 - **System** — Schedules, Import / Migrate, Blocklist, Logs, Advanced
 
 Non-admins who open an admin tab are redirected back to General; admin API routes return 403. General shows a non admin only Appearance and Security. The sections that describe or configure the server (file naming, downloads, search, the default library location, storage, the library scan panel and the schedule intervals) live on the admin only File Naming, Storage and Schedules tabs, and the routes behind them, including `GET /system/storage`, `POST /library/scan` and `GET /library/scan/status`, answer 403 to anyone else. The settings API follows the same line: a non admin reading `GET /api/v1/setting` or `GET /api/v1/setting/{key}` gets only the handful of settings a user screen needs (whether Discover recommendations are on, the primary metadata provider, and the add author defaults: default root folder ids, default format and monitoring), and every other key is left out of the list or answers 404 as if it were unset. Filesystem paths, integration URLs and usernames, the telemetry install id and every operator knob stay with admins, as does `GET /grimmory/config`. Requests made with the API key count as admin and see every non secret setting. In the `disabled` and `local-only` auth modes every admitted request counts as admin, so this filter applies only once logins are enforced. Users are managed on the dedicated **Users** page (the people icon in the header), not inside Settings.

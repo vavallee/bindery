@@ -3,7 +3,7 @@ import { Link } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import { api } from '../../api/client'
 import type { LibraryRequest } from '../../api/client'
-import { mediaTypeLabel, requestStatusClass, requestStatusLabel } from './requestLabels'
+import { mediaTypeLabel, requestStatusClass, requestStatusLabel, requestSubject } from './requestLabels'
 import { primaryFill } from '../../components/buttons'
 import { displayLanguageName } from '../../util/language'
 
@@ -66,9 +66,8 @@ export default function MyRequestsPage() {
               <div className="min-w-0">
                 <div className="font-medium [overflow-wrap:anywhere]">{r.title}</div>
                 <div className="text-xs text-fg-muted mt-0.5">
-                  {r.kind === 'author' ? t('requests.kindAuthor') : r.authorName || t('requests.kindBook')}
-                  {' · '}
-                  {mediaTypeLabel(t, r.mediaType)}
+                  {requestSubject(t, r)}
+                  {r.kind !== 'book_removal' && <>{' · '}{mediaTypeLabel(t, r.mediaType)}</>}
                   {r.language && <>{' · '}{displayLanguageName(r.language, i18n?.resolvedLanguage)}</>}
                   {' · '}
                   {new Date(r.createdAt).toLocaleDateString()}

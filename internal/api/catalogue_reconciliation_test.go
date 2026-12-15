@@ -1024,6 +1024,26 @@ func TestReconciliationRejectReason_ProfileReasonsAndIndeterminateEvidence(t *te
 			profile: reconciliationProfile{skipMissingDate: true}, wantReason: reconcileReasonMissingDate,
 		},
 		{
+			name:    "fractional series position",
+			work:    models.Book{Title: "Dead Drop", SeriesRefs: []models.SeriesRef{{Position: "7.5"}}},
+			profile: reconciliationProfile{skipFractional: true}, wantReason: reconcileReasonFractional,
+		},
+		{
+			name:    "whole number in another series kept",
+			work:    models.Book{Title: "The Triple Frontier", SeriesRefs: []models.SeriesRef{{Position: "7.6"}, {Position: "1"}}},
+			profile: reconciliationProfile{skipFractional: true},
+		},
+		{
+			name: "whole number only in AllSeriesRefs kept",
+			work: models.Book{Title: "Cold Warrior", SeriesRefs: []models.SeriesRef{{Position: "0.5"}},
+				AllSeriesRefs: []models.SeriesRef{{Position: "0.5"}, {Position: "1"}}},
+			profile: reconciliationProfile{skipFractional: true},
+		},
+		{
+			name: "no series position kept", work: models.Book{Title: "Standalone"},
+			profile: reconciliationProfile{skipFractional: true},
+		},
+		{
 			name: "edition lookup unavailable", work: models.Book{Title: "Unresolved"},
 			profile: reconciliationProfile{minPages: 200}, wantIndeterminateReason: reconcileIndeterminateReasonEditionUnavailable,
 		},

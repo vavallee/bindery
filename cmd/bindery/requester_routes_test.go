@@ -77,6 +77,7 @@ func (s universalStub) Reset(w http.ResponseWriter, _ *http.Request)            
 func (s universalStub) BookState(w http.ResponseWriter, _ *http.Request)              { s.h(w) }
 func (s universalStub) ListMine(w http.ResponseWriter, _ *http.Request)               { s.h(w) }
 func (s universalStub) Withdraw(w http.ResponseWriter, _ *http.Request)               { s.h(w) }
+func (s universalStub) CreateRemoval(w http.ResponseWriter, _ *http.Request)          { s.h(w) }
 func (s universalStub) Library(w http.ResponseWriter, _ *http.Request)                { s.h(w) }
 func (s universalStub) Queue(w http.ResponseWriter, _ *http.Request)                  { s.h(w) }
 func (s universalStub) PendingCount(w http.ResponseWriter, _ *http.Request)           { s.h(w) }
@@ -252,6 +253,15 @@ func TestRequesterGuard_BothAPITreesAndURLBase(t *testing.T) {
 			{http.MethodGet, "/api/v1/book/7"},
 			{http.MethodGet, "/api/v1/book/7/file"},
 			{http.MethodDelete, "/api/v1/book/7"},
+			// Filing a removal request is a requester's only way to a book
+			// delete: the delete routes themselves stay closed, files included.
+			{http.MethodDelete, "/api/v1/book/7?deleteFiles=true"},
+			{http.MethodDelete, "/api/v1/book/7/file"},
+			{http.MethodPost, "/api/v1/book/bulk"},
+			{http.MethodDelete, "/api/v1/author/7?deleteFiles=true"},
+			{http.MethodGet, "/api/v1/requests/removal"},
+			{http.MethodPut, "/api/v1/requests/removal"},
+			{http.MethodPost, "/api/v1/requests/removal/7"},
 			{http.MethodPost, "/api/v1/author"},
 			{http.MethodPost, "/api/v1/author/book"},
 			{http.MethodGet, "/api/v1/setting"},
@@ -279,6 +289,7 @@ func TestRequesterGuard_BothAPITreesAndURLBase(t *testing.T) {
 			{http.MethodGet, "/api/v1/images?url=https://covers.example/x.jpg"},
 			{http.MethodGet, "/api/v1/requests"},
 			{http.MethodPost, "/api/v1/requests"},
+			{http.MethodPost, "/api/v1/requests/removal"},
 			{http.MethodDelete, "/api/v1/requests/7"},
 			{http.MethodGet, "/api/v1/requests/library?search=dune"},
 		} {

@@ -47,6 +47,7 @@ const profile: MetadataProfile = {
   skipMissingDate: true,
   skipMissingIsbn: true,
   skipPartBooks: true,
+  skipFractionalSeriesPositions: true,
   allowedLanguages: 'eng, ger,xyz',
   unknownLanguageBehavior: 'fail',
 }
@@ -60,6 +61,7 @@ const loose: MetadataProfile = {
   skipMissingDate: false,
   skipMissingIsbn: false,
   skipPartBooks: false,
+  skipFractionalSeriesPositions: false,
   allowedLanguages: '',
   unknownLanguageBehavior: 'pass',
 }
@@ -236,6 +238,7 @@ describe('MetadataTab profiles', () => {
     expect(screen.getByText('settings.metadata.skipMissingDate')).toBeInTheDocument()
     expect(screen.getByText('settings.metadata.skipMissingIsbn')).toBeInTheDocument()
     expect(screen.getByText('settings.metadata.skipPartBooks')).toBeInTheDocument()
+    expect(screen.getByText('settings.metadata.skipFractionalSeriesPositions')).toBeInTheDocument()
     // The loose profile shows "none" for zero thresholds and "any" for no languages.
     expect(screen.getAllByText('none')).toHaveLength(2)
     expect(screen.getByText('settings.metadata.languagesAny')).toBeInTheDocument()
@@ -258,10 +261,13 @@ describe('MetadataTab profiles', () => {
     expect(f.queryByText('settings.metadata.formMinEditionCountHint')).not.toBeInTheDocument()
     fireEvent.change(editions, { target: { value: '4' } })
     expect(f.getByText('settings.metadata.formMinEditionCountHint')).toBeInTheDocument()
-    const [date, isbn, parts] = f.getAllByRole('checkbox')
+    const [date, isbn, parts, fractional] = f.getAllByRole('checkbox')
     fireEvent.click(date)
     fireEvent.click(isbn)
     fireEvent.click(parts)
+    expect(f.queryByText('settings.metadata.formSkipFractionalSeriesPositionsHint')).not.toBeInTheDocument()
+    fireEvent.click(fractional)
+    expect(f.getByText('settings.metadata.formSkipFractionalSeriesPositionsHint')).toBeInTheDocument()
 
     fireEvent.submit(form)
     await waitFor(() => expect(api.addMetadataProfile).toHaveBeenCalledWith({
@@ -272,6 +278,7 @@ describe('MetadataTab profiles', () => {
       skipMissingDate: true,
       skipMissingIsbn: true,
       skipPartBooks: true,
+      skipFractionalSeriesPositions: true,
       allowedLanguages: 'fre,jpn',
       unknownLanguageBehavior: 'fail',
     }))

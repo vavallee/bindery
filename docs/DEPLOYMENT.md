@@ -854,6 +854,38 @@ If an older Bindery is started on a database a newer one has migrated, it exits 
 
 Backups log `backup started`, then `backup created` (path, `size` in bytes, `duration_ms`) or `backup failed`. Scheduled rotation logs `old scheduled backup removed`, deleting one by hand logs `backup deleted`, and a restore logs `database restore staged` and, on the next start, `applied pending database restore`. Why a scheduled run did nothing (off, or not due yet) is logged only with `BINDERY_LOG_LEVEL=debug`.
 
+### Upgrading to the release after v1.56.0
+
+Take a backup first (see [Backup before upgrade](#backup-before-upgrade)). The release adds one schema migration, applied once at startup:
+
+- **Migration 147** rebuilds the `requests` table so a request can be a book removal (`kind = 'book_removal'`, #4472). Every existing request is copied with its id, and the next request id continues from where it was. A request left pointing at a user, book or author that no longer exists (possible only on databases that ran for a while with foreign keys off) is cleaned up the way the foreign keys would have done it: the dangling reference is cleared, and a request whose owner is gone is dropped. The table gains `created_book`, which records that approving a book request inserted the book. It is 0 for every request approved before the upgrade, so with `requests.removal_self_service` on, books requested before the upgrade still wait for an admin when their requester asks for them to be removed. The migration also creates `request_auto_approvals`, a log of approvals that ran without an admin, which the daily auto approve allowance now counts from. Every past approval with no deciding admin (`decided_by` NULL) is copied into it, so the upgrade does not reset anyone's allowance. That includes approvals an admin made with the API key, or under an auth mode with no user id, because the old rows cannot tell those apart from automatic ones. Such approvals made on the day of the upgrade count against the requester's allowance until midnight UTC, as they did before the upgrade. Approvals made after the upgrade are logged only when they really were automatic. Only rows from the current UTC day are counted, and rows older than 48 hours are pruned at the next approval, so the old ones have no effect.
+
+Nothing changes until an admin turns on one of the two new settings, which are off: requesters gain an **Ask to remove** action, and those requests wait in the queue like any other.
+
+**Rolling back.** The `Down` sections of the migration files are never run, and v1.56.0 refuses to start on the upgraded database because `schema_migrations` lists a version it does not know. The error starts `schema_migrations contains version`. The database is not damaged. To roll back, stop Bindery, restore the backup you took before upgrading and start v1.56.0. Anything saved after the upgrade is lost with it, removal requests included.
+
+### Upgrading to v1.56.0
+
+Take a backup first (see [Backup before upgrade](#backup-before-upgrade)). The release adds two schema migrations, both applied once at startup:
+
+- **Migration 144** creates the `import_item_progress` table, which a BookOrbit import uses to resume.
+- **Migration 145** adds `requests.language` (default empty), the language a book request can name.
+
+Two import routes changed. `POST /api/v1/migrate/goodreads/preview` and `POST /api/v1/migrate/csv` now answer 202 at once and run in the background. Read the result with `GET` on the same path. A script that read the result from the `POST` needs updating.
+
+**Rolling back.** v1.55.0 does not start on the upgraded database. To go back, stop Bindery, restore the backup you took before upgrading and start v1.55.0. Anything saved after the upgrade is lost with it.
+
+### Upgrading to v1.55.0
+
+Take a backup first. The release adds two schema migrations, both applied once at startup:
+
+- **Migration 142** adds `downloads.handed_off_at`, a nullable column that records when a download was handed to an external tool.
+- **Migration 143** creates the `notification_deliveries` table behind the webhook delivery log.
+
+Webhooks are now sent in the background and retried. A target can get an event late, out of order after a failure, or twice if Bindery stops in the middle of a send.
+
+**Rolling back.** v1.54.1 refuses to start on the upgraded database, with an error that starts `schema_migrations contains version`. The database is not damaged. To go back, stop Bindery, restore the backup you took before upgrading and start v1.54.1.
+
 ### Upgrading to v1.52.0
 
 Take a backup first (see [Backup before upgrade](#backup-before-upgrade)). The release adds three schema migrations, all applied once at startup:

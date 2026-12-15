@@ -95,7 +95,7 @@ does ship is the failure that matters.
 | cookie-es | 3.1.1 | MIT |
 | csstype | 3.2.3 | MIT |
 | html-parse-stringify | 4.0.1 | MIT |
-| i18next | 27.2.11 | MIT |
+| i18next | 27.2.12 | MIT |
 | i18next-browser-languagedetector | 8.3.1 | MIT |
 | react | 19.3.1 | MIT |
 | react-dom | 19.3.1 | MIT |
@@ -1717,7 +1717,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### 33. MIT — npm:i18next@27.2.11 (LICENSE)
+### 33. MIT — npm:i18next@27.2.12 (LICENSE)
 
 ```
 The MIT License (MIT)

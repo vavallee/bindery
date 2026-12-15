@@ -2,10 +2,12 @@ package models
 
 import "time"
 
-// Request kinds.
+// Request kinds. RequestKindBookRemoval asks for a book that is in the library
+// to be taken out of it (migration 147); the other two ask for an add.
 const (
-	RequestKindBook   = "book"
-	RequestKindAuthor = "author"
+	RequestKindBook        = "book"
+	RequestKindAuthor      = "author"
+	RequestKindBookRemoval = "book_removal"
 )
 
 // Request statuses. RequestStatusApproving is a claim held while an approval
@@ -35,8 +37,12 @@ type LibraryRequest struct {
 	// AlreadyInLibrary is derived for the admin queue: a pending book request
 	// whose requested formats the library already covers (#3835).
 	AlreadyInLibrary bool
-	ID               int64
-	OwnerUserID      int64
+	// OtherRequesters is derived for the admin queue: on a pending removal
+	// request, the usernames of the other accounts that asked for the same
+	// book, so the approver sees who else it is taken from.
+	OtherRequesters []string
+	ID              int64
+	OwnerUserID     int64
 	// OwnerUsername is joined in for the admin queue only.
 	OwnerUsername string
 	Kind          string
@@ -56,9 +62,13 @@ type LibraryRequest struct {
 	DecidedBy      *int64
 	ResultBookID   *int64
 	ResultAuthorID *int64
-	CreatedAt      time.Time
-	UpdatedAt      time.Time
-	DecidedAt      *time.Time
+	// CreatedBook is true on an approved book request whose approval inserted
+	// the book row ResultBookID points at, rather than finding the book
+	// already in the library (migration 147). Reopening clears it.
+	CreatedBook bool
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
+	DecidedAt   *time.Time
 	// ClaimToken is set on the request Claim returns, and only there.
 	ClaimToken string
 	// CreatedVia is who made the request for its owner: "" the owner,

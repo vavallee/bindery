@@ -2,6 +2,7 @@ package hardcover
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"strings"
 	"testing"
@@ -163,5 +164,57 @@ func TestGetSeriesCatalogKeepsOneBookPerPosition(t *testing.T) {
 	}
 	if got := catalog.Books[1].ForeignID; got != "hc:harry-potter-and-the-chamber-of-secrets" {
 		t.Errorf("position 2 = %q", got)
+	}
+}
+
+func TestGetSeriesCatalogCarriesEverySeriesTheBookIsIn(t *testing.T) {
+	c := newMockClient(func(r *http.Request) (*http.Response, error) {
+		var req gqlRequest
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			t.Fatalf("decode series query: %v", err)
+		}
+		if strings.Count(req.Query, "book_series(") != 2 {
+			t.Errorf("series query must select both the series catalogue and the book's memberships: %s", req.Query)
+		}
+		data := map[string]interface{}{
+			"series_by_pk": map[string]interface{}{
+				"id":   2001,
+				"name": "Jericho Quinn",
+				"book_series": []map[string]interface{}{
+					{
+						"position": 7.6,
+						"book": map[string]interface{}{
+							"id":    5001,
+							"title": "The Triple Frontier",
+							"slug":  "the-triple-frontier",
+							"book_series": []map[string]interface{}{
+								{"position": 1, "series": map[string]interface{}{"id": 2002, "name": "Jericho Quinn Novellas"}},
+								{"position": 7.6, "series": map[string]interface{}{"id": 2001, "name": "Jericho Quinn"}},
+							},
+						},
+					},
+				},
+			},
+		}
+		return gqlResponse(t, http.StatusOK, data), nil
+	})
+
+	catalog, err := c.GetSeriesCatalog(context.Background(), "hc-series:2001")
+	if err != nil {
+		t.Fatalf("GetSeriesCatalog: %v", err)
+	}
+	if len(catalog.Books) != 1 {
+		t.Fatalf("catalog holds %d books, want 1", len(catalog.Books))
+	}
+	entry := catalog.Books[0]
+	got := make([]string, 0, len(entry.Book.AllSeriesRefs))
+	for _, ref := range entry.Book.AllSeriesRefs {
+		got = append(got, ref.ForeignID+"@"+ref.Position)
+	}
+	if want := "hc-series:2002@1, hc-series:2001@7.6"; strings.Join(got, ", ") != want {
+		t.Errorf("AllSeriesRefs = %s, want %s", strings.Join(got, ", "), want)
+	}
+	if len(entry.Book.SeriesRefs) != 0 {
+		t.Errorf("Book.SeriesRefs = %+v, want none: a fill would file the book under the novellas", entry.Book.SeriesRefs)
 	}
 }

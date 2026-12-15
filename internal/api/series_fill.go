@@ -13,6 +13,7 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"github.com/vavallee/bindery/internal/concurrency"
+	"github.com/vavallee/bindery/internal/db"
 	"github.com/vavallee/bindery/internal/indexer"
 	"github.com/vavallee/bindery/internal/models"
 	"github.com/vavallee/bindery/internal/seriesmatch"
@@ -167,14 +168,18 @@ func (h *SeriesHandler) Fill(w http.ResponseWriter, r *http.Request) {
 	}
 
 	skippedByProfile := 0
+	var catalogPositions map[string][]string
+	catalogFailed := false
 	if h.enhancedHardcoverEnabled(r.Context()) {
-		skipped, err := h.createMissingHardcoverBooks(r.Context(), id, body.format())
+		skipped, positions, err := h.createMissingHardcoverBooks(r.Context(), id, body.format())
 		skippedByProfile += skipped
+		catalogPositions = positions
 		if err != nil {
 			if !errors.Is(err, errSeriesMetadataProvider) {
 				writeServerError(w, r, err)
 				return
 			}
+			catalogFailed = true
 			slog.Warn("series fill: failed to expand Hardcover catalog; continuing with local books", "seriesID", id, "error", err)
 		}
 	}
@@ -195,6 +200,16 @@ func (h *SeriesHandler) Fill(w http.ResponseWriter, r *http.Request) {
 	} else {
 		for _, p := range parts {
 			splitParts[p.BookID] = struct{}{}
+		}
+	}
+	// Only fileless books are eligible for the fractional position filter.
+	// If a lookup fails, leave the positions unknown so the filter passes.
+	var localPositions map[int64]db.SeriesFillPositions
+	if h.profiles != nil && !catalogFailed {
+		localPositions, err = h.series.ListFilelessSeriesPositions(r.Context(), id)
+		if err != nil {
+			slog.Warn("series fill: failed to list series positions; not filtering by series position", "seriesID", id, "error", err)
+			localPositions = nil
 		}
 	}
 	profiles := make(map[int64]*models.MetadataProfile)
@@ -220,7 +235,16 @@ func (h *SeriesHandler) Fill(w http.ResponseWriter, r *http.Request) {
 			// wanted sweep would not do anyway, and it is not reported as
 			// skipped on every fill.
 			if !b.Monitored {
-				if reason := storedBookProfileFilter(h.profileForAuthor(r.Context(), profiles, b.AuthorID), &b); reason != "" {
+				profile := h.profileForAuthor(r.Context(), profiles, b.AuthorID)
+				var positions []string
+				if local, ok := localPositions[b.ID]; ok && profile != nil && profile.SkipFractionalSeriesPositions {
+					// The catalogue can know about series we never linked.
+					positions = append(local.Positions, catalogPositions[b.ForeignID]...)
+					for _, alias := range local.Aliases {
+						positions = append(positions, catalogPositions[alias]...)
+					}
+				}
+				if reason := storedBookProfileFilter(profile, &b, positions); reason != "" {
 					skippedByProfile++
 					slog.Debug("series fill: not queueing a book the metadata profile filters out",
 						"seriesID", id, "bookID", b.ID, "title", b.Title, "filter", reason)

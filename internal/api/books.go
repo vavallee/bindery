@@ -848,53 +848,12 @@ func (h *BookHandler) Update(w http.ResponseWriter, r *http.Request) {
 
 func (h *BookHandler) Delete(w http.ResponseWriter, r *http.Request) {
 	// The load has to happen before any destructive work, so the ownership
-	// check runs first. The `?deleteFiles=true` branch below re-fetches when
-	// it needs the legacy file columns; the extra lookup is cheap.
+	// check runs first.
 	existing, ok := h.loadWritableBook(w, r)
 	if !ok {
 		return
 	}
-	id := existing.ID
-	// Opt-in `?deleteFiles=true` also removes every on-disk file tracked in
-	// book_files before dropping the record. Each path is first run through
-	// the library-root containment check (Wave 1 / Bundle B) so a tampered
-	// or mis-imported `file_path` outside any configured root cannot redirect
-	// the on-disk delete. Skipped paths are WARN-logged; the DB delete below
-	// still proceeds — the row is going away regardless, and a loud refusal
-	// is better than silently walking outside the library.
-	if r.URL.Query().Get("deleteFiles") == "true" {
-		files, _ := h.books.ListFiles(r.Context(), id)
-		for _, f := range files {
-			if _, err := safeRemoveBookPath(r.Context(), h.roots, h.books, id, f.Path, "", "id", id); err != nil {
-				slog.Warn("book delete: failed to remove file", "id", id, "path", f.Path, "error", err)
-			}
-		}
-		// Fallback for books imported before the book_files migration. This book
-		// has no book_files rows, so safeRemoveBookPath's ownership guard (exclude
-		// this id) skips any legacy path another book still tracks — a stale
-		// legacy column left by a mis-detached reassign must not take out the file
-		// the target now needs (#1368).
-		if len(files) == 0 {
-			if book, _ := h.books.GetByID(r.Context(), id); book != nil {
-				for _, p := range []string{book.EbookFilePath, book.AudiobookFilePath, book.FilePath} {
-					if p == "" {
-						continue
-					}
-					if _, err := safeRemoveBookPath(r.Context(), h.roots, h.books, id, p, "", "id", id); err != nil {
-						slog.Warn("book delete: failed to remove legacy file", "id", id, "path", p, "error", err)
-					}
-				}
-			}
-		}
-		// Clean up any pending/completed download records for this book so the
-		// queue does not show stale entries after a full book deletion.
-		if h.downloads != nil {
-			if err := h.downloads.DeleteByBook(r.Context(), id); err != nil {
-				slog.Warn("book delete: failed to clean download records", "id", id, "error", err)
-			}
-		}
-	}
-	if err := h.books.Delete(r.Context(), id); err != nil {
+	if _, err := h.deleteBookCore(r.Context(), existing.ID, r.URL.Query().Get("deleteFiles") == "true"); err != nil {
 		writeServerError(w, r, err)
 		return
 	}
