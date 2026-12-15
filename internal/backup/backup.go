@@ -64,10 +64,15 @@ func (s *Store) Create(ctx context.Context, label string) (Snapshot, error) {
 
 func (s *Store) write(ctx context.Context, start time.Time, destName string) (Snapshot, error) {
 	dir := s.Dir()
+	destPath := filepath.Join(dir, destName)
+	slog.Info("backup started", "path", destPath)
+	failed := func(msg string, err error) {
+		slog.Error(msg, "path", destPath, "duration_ms", time.Since(start).Milliseconds(), "error", err)
+	}
 	if err := os.MkdirAll(dir, 0o700); err != nil {
+		failed("backup failed", err)
 		return Snapshot{}, fmt.Errorf("%w: %w", ErrDir, err)
 	}
-	destPath := filepath.Join(dir, destName)
 	// Stage the snapshot under a .tmp name and rename on success. SQLite's
 	// VACUUM INTO refuses to overwrite an existing file, and an aborted
 	// vacuum (process crash, disk full) on the final path would leave a
@@ -80,7 +85,7 @@ func (s *Store) write(ctx context.Context, start time.Time, destName string) (Sn
 
 	if err := s.vacuumInto(ctx, tmpPath); err != nil {
 		_ = os.Remove(tmpPath)
-		slog.Error("backup failed", "error", err)
+		failed("backup failed", err)
 		return Snapshot{}, err
 	}
 	// Match the live DB file's 0600 mode. VACUUM INTO honours umask, which on
@@ -88,12 +93,12 @@ func (s *Store) write(ctx context.Context, start time.Time, destName string) (Sn
 	// session secrets, and the API key.
 	if err := os.Chmod(tmpPath, 0o600); err != nil {
 		_ = os.Remove(tmpPath)
-		slog.Error("backup chmod failed", "error", err)
+		failed("backup chmod failed", err)
 		return Snapshot{}, err
 	}
 	if err := os.Rename(tmpPath, destPath); err != nil {
 		_ = os.Remove(tmpPath)
-		slog.Error("backup rename failed", "error", err)
+		failed("backup rename failed", err)
 		return Snapshot{}, err
 	}
 
@@ -108,7 +113,7 @@ func (s *Store) write(ctx context.Context, start time.Time, destName string) (Sn
 	// silently omits WAL pages). On a few-hundred-MB database this is
 	// sub-second; on multi-GB databases it can be tens of seconds.
 	duration := time.Since(start)
-	slog.Info("backup created", "file", destName, "size", size, "duration_ms", duration.Milliseconds())
+	slog.Info("backup created", "file", destName, "path", destPath, "size", size, "duration_ms", duration.Milliseconds())
 	return Snapshot{Name: destName, Path: destPath, Size: size, Duration: duration}, nil
 }
 

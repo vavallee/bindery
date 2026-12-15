@@ -837,6 +837,23 @@ This has no bearing on backups. Bindery can take them on a schedule (see [Schedu
 
 ## Upgrading
 
+### What to look for in the log
+
+Migrations run once, at startup, so after an automatic container update the log (`docker logs`, `kubectl logs`) says what happened to the database.
+
+| Message | Meaning |
+|---------|---------|
+| `starting bindery` | The version that is starting (`version`) and the database path. |
+| `database ready` | The start succeeded. `schema_version` is the schema now; `previous_schema_version` appears only when this start changed it, and `new_database` only when it created the file. A normal restart logs this line and no migration lines. |
+| `database migrations pending` | How many migrations are about to run, `from_version` and `to_version`. It is followed by a warning that no backup is taken automatically before migrating, naming the backup folder. |
+| `applied migration` | One per migration, with its file name and `duration_ms`. |
+| `database migrations finished` | All of them applied. |
+| `database migration failed` | Which one (`version`, `file`), the `error`, and `what_to_do`. Each migration is a transaction, so the failed one is rolled back, but any applied before it stay. |
+
+If an older Bindery is started on a database a newer one has migrated, it exits with `failed to open database` and an error containing `run migrations: schema_migrations contains version`. A build that includes this change goes on to say the database was written by a newer Bindery and how to recover. Older builds (v1.52.0 and earlier, for example) print only the first part, followed by `neither a valid migration filename number nor a valid legacy index`, where the version shown is just the first one their check trips on. In both cases the database is not damaged. Start the newer version again, or restore a backup taken before the upgrade: stop Bindery, copy the backup to `<database path>.restore-pending` (for example `/config/bindery.db.restore-pending`) and start the older version, which swaps it in. That works from v1.33.4. Anything saved after the backup is lost.
+
+Backups log `backup started`, then `backup created` (path, `size` in bytes, `duration_ms`) or `backup failed`. Scheduled rotation logs `old scheduled backup removed`, deleting one by hand logs `backup deleted`, and a restore logs `database restore staged` and, on the next start, `applied pending database restore`. Why a scheduled run did nothing (off, or not due yet) is logged only with `BINDERY_LOG_LEVEL=debug`.
+
 ### Upgrading to the release after v1.56.0
 
 Take a backup first (see [Backup before upgrade](#backup-before-upgrade)). The release adds one schema migration, applied once at startup:

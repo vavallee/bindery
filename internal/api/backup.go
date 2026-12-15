@@ -226,12 +226,17 @@ func (h *BackupHandler) Restore(w http.ResponseWriter, r *http.Request) {
 	// Stage under a .tmp name and rename, the same shape Create uses: a
 	// process death mid-copy would otherwise leave a half-written pending
 	// file that the next start would try to apply.
+	start := time.Now()
 	pendingPath := db.PendingRestorePath(h.dbPath)
+	slog.Info("database restore staging started", "path", srcPath, "pending", pendingPath)
+	failed := func(msg string, err error) {
+		slog.Error(msg, "path", srcPath, "pending", pendingPath, "duration_ms", time.Since(start).Milliseconds(), "error", err)
+	}
 	tmpPath := pendingPath + ".tmp"
 	_ = os.Remove(tmpPath)
 	if err := copyFile(srcPath, tmpPath); err != nil {
 		_ = os.Remove(tmpPath)
-		slog.Error("restore staging failed", "error", err)
+		failed("restore staging failed", err)
 		writeServerError(w, r, err)
 		return
 	}
@@ -239,18 +244,23 @@ func (h *BackupHandler) Restore(w http.ResponseWriter, r *http.Request) {
 	// hashes, session secrets and API key.
 	if err := os.Chmod(tmpPath, 0o600); err != nil {
 		_ = os.Remove(tmpPath)
-		slog.Error("restore staging chmod failed", "error", err)
+		failed("restore staging chmod failed", err)
 		writeServerError(w, r, err)
 		return
 	}
 	if err := os.Rename(tmpPath, pendingPath); err != nil {
 		_ = os.Remove(tmpPath)
-		slog.Error("restore staging rename failed", "error", err)
+		failed("restore staging rename failed", err)
 		writeServerError(w, r, err)
 		return
 	}
 
-	slog.Warn("database restore staged", "file", filename, "pending", pendingPath)
+	var size int64
+	if info, err := os.Stat(pendingPath); err == nil {
+		size = info.Size()
+	}
+	slog.Warn("database restore staged", "file", filename, "path", srcPath, "pending", pendingPath,
+		"size", size, "duration_ms", time.Since(start).Milliseconds())
 	writeJSON(w, http.StatusOK, map[string]string{
 		"message": "restore staged: restart the server to swap this backup in",
 	})
@@ -265,14 +275,20 @@ func (h *BackupHandler) Delete(w http.ResponseWriter, r *http.Request) {
 	}
 
 	path := filepath.Join(h.backupDir(), filename)
+	var size int64
+	if info, err := os.Stat(path); err == nil {
+		size = info.Size()
+	}
 	if err := os.Remove(path); err != nil {
 		if os.IsNotExist(err) {
 			writeJSON(w, http.StatusNotFound, map[string]string{"error": "backup file not found"})
 			return
 		}
+		slog.Error("backup delete failed", "path", path, "error", err)
 		writeServerError(w, r, err)
 		return
 	}
+	slog.Info("backup deleted", "path", path, "size", size)
 	w.WriteHeader(http.StatusNoContent)
 }
 
