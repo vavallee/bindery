@@ -65,15 +65,9 @@ func (i *Importer) resolveAuthor(ctx context.Context, cfg ImportConfig, runID in
 				return nil, false, "", metadataMergeResult{}, err
 			}
 			if existing != nil {
-				matches, err := matcher.authorMatchesABSName(ctx, existing, name)
+				matches, err := i.linkStillHolds(ctx, cfg, item.LibraryID, name, existing, matcher)
 				if err != nil {
 					return nil, false, "", metadataMergeResult{}, err
-				}
-				if !matches {
-					matches, err = i.userResolvedAuthor(ctx, cfg, item.LibraryID, name, existing)
-					if err != nil {
-						return nil, false, "", metadataMergeResult{}, err
-					}
 				}
 				if matches {
 					if !cfg.DryRun {

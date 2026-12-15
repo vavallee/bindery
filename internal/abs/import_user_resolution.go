@@ -6,6 +6,16 @@ import (
 	"github.com/vavallee/bindery/internal/models"
 )
 
+// linkStillHolds reports whether a stored link from this ABS author to author
+// can still be followed: the names agree, or the user chose the pair.
+func (i *Importer) linkStillHolds(ctx context.Context, cfg ImportConfig, libraryID, name string, author *models.Author, matcher *authorMatcher) (bool, error) {
+	matches, err := matcher.authorMatchesABSName(ctx, author, name)
+	if err != nil || matches {
+		return matches, err
+	}
+	return i.userResolvedAuthor(ctx, cfg, libraryID, name, author)
+}
+
 // userResolvedAuthor reports whether the user picked author for this ABS name
 // in the review queue. Such a choice holds whatever the two names look like: a
 // pen name, or an initial the name matcher will not settle on its own. The
