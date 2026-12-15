@@ -69,6 +69,12 @@ func (i *Importer) resolveAuthor(ctx context.Context, cfg ImportConfig, runID in
 				if err != nil {
 					return nil, false, "", metadataMergeResult{}, err
 				}
+				if !matches {
+					matches, err = i.userResolvedAuthor(ctx, cfg, item.LibraryID, name, existing)
+					if err != nil {
+						return nil, false, "", metadataMergeResult{}, err
+					}
+				}
 				if matches {
 					if !cfg.DryRun {
 						if err := i.upsertProvenance(ctx, &models.ABSProvenance{

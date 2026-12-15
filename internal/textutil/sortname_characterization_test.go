@@ -73,6 +73,11 @@ func TestSortNameHardNames(t *testing.T) {
 		"Gabriel Garci\u0301a Ma\u0301rquez": "Ma\u0301rquez, Gabriel Garci\u0301a",
 		"J.  R. R.  Tolkien":                 "Tolkien, J. R. R.",
 		"محمد علي":                           "علي, محمد",
+		"Л. Толстой":                         "Толстой, Л.",
+		"Ф. Достоевский":                     "Достоевский, Ф.",
+		"Фёдор Достоевский":                  "Достоевский, Фёдор",
+		"R. Salvatore":                       "Salvatore, R.",
+		"R.A. Salvatore":                     "Salvatore, R.A.",
 	}
 	raw, err := os.ReadFile("testdata/hard_author_names.json")
 	if err != nil {

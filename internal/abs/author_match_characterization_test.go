@@ -62,6 +62,8 @@ func TestCharacterizeABSAuthorNamesAutoMatch(t *testing.T) {
 		{"R.R.", "Rachel Reid"},
 		{"Tolkien J.R.R.", "John Ronald Reuel Tolkien"},
 		{"J. K. Rowling", "J. Rowling"},
+		{"Лев Толстой", "Л. Толстой"},
+		{"Толстой, Лев", "Л. Толстой"},
 		{"John Smith", "John S"},
 		{"John Smith", "John S."},
 		{"John Smith", "J S"},
@@ -89,6 +91,9 @@ func TestCharacterizeABSAuthorNamesAutoMatch(t *testing.T) {
 		{"N. Lane", "Nck Lane"},
 		{"A. B. Smith", "A. Smith"},
 		{"A. C. Smith", "A. Smith"},
+		{"Л. Толстой", "Лев Толстой"},
+		{"Ф. Достоевский", "Фёдор Достоевский"},
+		{"R. Salvatore", "R.A. Salvatore"},
 	}
 	var got [][2]string
 	for i, a := range names {
