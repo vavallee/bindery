@@ -19,7 +19,7 @@ func TestBackup_PreMigrationFileListsAndRestores(t *testing.T) {
 	if _, err := database.Exec(`INSERT INTO notes (id, body) VALUES (1, 'before')`); err != nil {
 		t.Fatal(err)
 	}
-	snap, err := backup.NewStore(database, dbPath, dataDir).CreatePreMigration(t.Context(), 146)
+	snap, err := backup.NewStore(database, dbPath, dataDir).CreatePreMigration(t.Context(), 146, 147)
 	if err != nil {
 		t.Fatal(err)
 	}

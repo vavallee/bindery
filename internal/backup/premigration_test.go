@@ -97,7 +97,7 @@ func TestPreMigration_PendingWritesRestorableBackupNamedWithVersion(t *testing.T
 		t.Fatalf("want one pre migration backup, got %v", files)
 	}
 	name := filepath.Base(files[0])
-	if !preMigrationNameRe.MatchString(name) || !strings.HasSuffix(name, "from_"+strconv.Itoa(from)+".db") {
+	if !preMigrationNameRe.MatchString(name) || !strings.Contains(name, "from_"+strconv.Itoa(from)+"_to_") {
 		t.Fatalf("name %q does not record from version %d", name, from)
 	}
 	if fi, _ := os.Stat(files[0]); fi.Mode().Perm() != 0o600 {
@@ -138,8 +138,10 @@ func TestPreMigration_FailureLeavesVersionUnchanged(t *testing.T) {
 		d.Close()
 		t.Fatal("Open succeeded without a backup")
 	}
-	if !strings.Contains(err.Error(), "back up before migrating") {
-		t.Fatalf("unclear error: %v", err)
+	for _, want := range []string{"back up before migrating", "BINDERY_PRE_MIGRATION_BACKUP=off", "is not writable", "no migration was applied"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Fatalf("error lacks %q: %v", want, err)
+		}
 	}
 	raw, err := sql.Open("sqlite", p)
 	if err != nil {
@@ -187,17 +189,17 @@ func TestPreMigration_RetentionKeepsThreeAndTouchesOnlyItsOwn(t *testing.T) {
 		"bindery_20200101_000000__scheduled.db.tmp",
 	}
 	old := []string{
-		"bindery_20200101_000001__premigration_from_100.db",
-		"bindery_20200102_000001__premigration_from_101.db",
-		"bindery_20200103_000001__premigration_from_102.db",
-		"bindery_20200104_000001__premigration_from_103.db",
+		"bindery_20200101_000001__premigration_from_100_to_101.db",
+		"bindery_20200102_000001__premigration_from_101_to_102.db",
+		"bindery_20200103_000001__premigration_from_102_to_103.db",
+		"bindery_20200104_000001__premigration_from_103_to_104.db",
 	}
 	for _, n := range append(append([]string{}, others...), old...) {
 		if err := os.WriteFile(filepath.Join(bdir, n), []byte("x"), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
-	snap, err := NewStore(d, p, dir).CreatePreMigration(t.Context(), 146)
+	snap, err := NewStore(d, p, dir).CreatePreMigration(t.Context(), 146, 147)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -223,11 +225,121 @@ func TestPreMigration_RetentionKeepsThreeAndTouchesOnlyItsOwn(t *testing.T) {
 // The scheduled rotation must not count or delete pre migration backups, and a
 // pre migration backup must not be taken for a scheduled one.
 func TestPreMigration_ScheduledRetentionLeavesThemAlone(t *testing.T) {
-	name := "bindery_20200101_000001__premigration_from_100.db"
+	name := "bindery_20200101_000001__premigration_from_100_to_101.db"
 	if scheduledNameRe.MatchString(name) {
 		t.Fatal("a pre migration backup matches the scheduled pattern")
 	}
 	if !regexp.MustCompile(`^bindery_[A-Za-z0-9_-]+\.db$`).MatchString(name) {
 		t.Fatal("name is outside the shape the backup list and restore accept")
+	}
+}
+
+func preFile(t *testing.T, bdir, name string) {
+	t.Helper()
+	if err := os.MkdirAll(bdir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(bdir, name), []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func storeAt(t *testing.T) (*Store, string) {
+	t.Helper()
+	dir := t.TempDir()
+	p := filepath.Join(dir, "b.db")
+	d, err := db.Open(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = d.Close() })
+	return NewStore(d, p, dir), filepath.Join(dir, "backups")
+}
+
+// D1: three files dated in the future (the clock was reset) must not evict the
+// backup just written.
+func TestPreMigration_PruneNeverRemovesTheFileJustWritten(t *testing.T) {
+	st, bdir := storeAt(t)
+	for _, n := range []string{
+		"bindery_20990101_000000__premigration_from_300_to_301.db",
+		"bindery_20990102_000000__premigration_from_301_to_302.db",
+		"bindery_20990103_000000__premigration_from_302_to_303.db",
+	} {
+		preFile(t, bdir, n)
+	}
+	snap, err := st.CreatePreMigration(t.Context(), 1, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(snap.Path); err != nil {
+		t.Fatalf("the backup just written was pruned: %v", err)
+	}
+	if got := len(st.listPreMigration()); got != PreMigrationKeep {
+		t.Fatalf("%d kept, want %d", got, PreMigrationKeep)
+	}
+}
+
+// D2: a partial apply followed by restarts must not write more copies or push
+// the original rollback point out.
+func TestPreMigration_RestartsAfterPartialApplyKeepTheFirstBackup(t *testing.T) {
+	st, bdir := storeAt(t)
+	preFile(t, bdir, "bindery_20261215_100000__premigration_from_146_to_149.db")
+	for range 5 { // 147 and 148 applied, 149 fails, the pod restarts
+		snap, err := st.CreatePreMigration(t.Context(), 148, 149)
+		if err != nil || !snap.Skipped {
+			t.Fatalf("snap=%+v err=%v, want skipped", snap, err)
+		}
+	}
+	files := st.listPreMigration()
+	if len(files) != 1 || files[0].from != 146 {
+		t.Fatalf("files %+v, want only the from 146 backup", files)
+	}
+}
+
+// A later release is a new run: an old file below it must not stop its backup.
+func TestPreMigration_LaterUpgradeIsStillBackedUp(t *testing.T) {
+	st, bdir := storeAt(t)
+	preFile(t, bdir, "bindery_20261215_100000__premigration_from_146_to_149.db")
+	snap, err := st.CreatePreMigration(t.Context(), 149, 150)
+	if err != nil || snap.Skipped {
+		t.Fatalf("snap=%+v err=%v, want a new backup", snap, err)
+	}
+	if len(st.listPreMigration()) != 2 {
+		t.Fatalf("files %+v", st.listPreMigration())
+	}
+}
+
+func TestPreMigration_RemovesOnlyItsOwnStaleTemp(t *testing.T) {
+	st, bdir := storeAt(t)
+	mine := "bindery_20200101_000000__premigration_from_1_to_2.db.tmp"
+	other := "bindery_20200101_000000__scheduled.db.tmp"
+	preFile(t, bdir, mine)
+	preFile(t, bdir, other)
+	if _, err := st.CreatePreMigration(t.Context(), 5, 6); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(bdir, mine)); err == nil {
+		t.Error("stale pre migration temp file left")
+	}
+	if _, err := os.Stat(filepath.Join(bdir, other)); err != nil {
+		t.Error("another kind of temp file was removed")
+	}
+}
+
+// D3: a directory that cannot be written is named as such, before SQLite's
+// generic "unable to open database file".
+func TestPreMigration_NamesTheUnwritableFolder(t *testing.T) {
+	st, bdir := storeAt(t)
+	preFile(t, bdir, "bindery_20200101_000000__premigration_from_1_to_2.db")
+	if err := os.Chmod(bdir, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(bdir, 0o700) })
+	if os.Geteuid() == 0 {
+		t.Skip("root can write anywhere")
+	}
+	_, err := st.CreatePreMigration(t.Context(), 5, 6)
+	if err == nil || !strings.Contains(err.Error(), "is not writable") || !strings.Contains(err.Error(), "BINDERY_PRE_MIGRATION_BACKUP=off") {
+		t.Fatalf("error %v", err)
 	}
 }

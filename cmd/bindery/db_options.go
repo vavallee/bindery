@@ -14,5 +14,5 @@ func dbOpenOptions(cfg *config.Config) []db.Option {
 	if cfg.PreMigrationBackup {
 		return append(opts, db.WithPreMigrationBackup(backup.PreMigrationHook(cfg.DBPath, cfg.DataDir)))
 	}
-	return opts
+	return append(opts, db.WithoutPreMigrationBackup())
 }

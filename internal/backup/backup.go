@@ -47,6 +47,8 @@ type Snapshot struct {
 	Path     string
 	Size     int64
 	Duration time.Duration
+	// Skipped is set when no file was written because one already covers it.
+	Skipped bool
 }
 
 // Create writes a WAL-consistent snapshot of the live database. It is the one

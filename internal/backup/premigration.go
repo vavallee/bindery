@@ -20,79 +20,166 @@ import (
 // PreMigrationKeep is how many backups taken before a migration are kept.
 const PreMigrationKeep = 3
 
-// preMigrationMarker makes a backup recognisable: bindery_<time>__premigration_from_<N>.db,
-// where N is the schema version the database was at. The name fits the shape the
-// backup list and restore accept, and is not a scheduled backup's, so neither
-// kind of retention counts or removes the other's files.
+// PreMigrationOffHint is what an operator can do when the backup cannot be
+// written and they want to start anyway.
+const PreMigrationOffHint = "to start without a backup, set BINDERY_PRE_MIGRATION_BACKUP=off"
+
+// preMigrationMarker makes a backup recognisable:
+// bindery_<time>__premigration_from_<N>_to_<M>.db, where N is the schema version
+// the database was at and M the newest migration that run was about to apply.
+// The name fits the shape the backup list and restore accept, and is not a
+// scheduled backup's, so neither kind of retention counts or removes the other's.
 const preMigrationMarker = "__premigration_from_"
 
-var preMigrationNameRe = regexp.MustCompile(`^bindery_\d{8}_\d{6}__premigration_from_\d+\.db$`)
+var preMigrationNameRe = regexp.MustCompile(`^bindery_(\d{8}_\d{6})__premigration_from_(\d+)_to_(\d+)\.db$`)
+
+// preMigrationFile is a pre migration backup found in the backups folder.
+type preMigrationFile struct {
+	name     string
+	stamp    string
+	from, to int
+}
 
 // CreatePreMigration writes the backup taken before pending migrations are
-// applied to a database at schema version from, then removes all but the
-// newest PreMigrationKeep of its own kind. It goes through the same write as
-// every other backup. A failure to remove old files is logged and not returned:
-// the backup that matters exists.
-func (s *Store) CreatePreMigration(ctx context.Context, from int) (Snapshot, error) {
+// applied to a database at schema version from whose newest pending migration is
+// to. It goes through the same write as every other backup.
+//
+// No file is written when one already covers this run: a start after a partial
+// apply (some migrations applied, a later one failed) sees a higher from, but
+// the file taken before the first attempt already reaches the same to. Without
+// that, every restart would write another copy and, the number kept being
+// fixed, push the rollback point out. The Snapshot then has Skipped set.
+//
+// Afterwards all but the newest PreMigrationKeep of its own kind are removed,
+// ranked by the schema version they came from and not by file name, so a clock
+// that jumped does not decide which go. The file just written is never one of
+// them. A failure to remove old files is logged and not returned.
+func (s *Store) CreatePreMigration(ctx context.Context, from, to int) (Snapshot, error) {
 	if err := os.MkdirAll(s.Dir(), 0o700); err != nil {
-		return Snapshot{}, s.explain(fmt.Errorf("%w: %w", ErrDir, err))
+		return Snapshot{}, s.explain(fmt.Errorf("%w: the folder %s is not writable: %w", ErrDir, s.Dir(), err))
+	}
+	if err := probeWritable(s.Dir()); err != nil {
+		return Snapshot{}, s.explain(fmt.Errorf("the folder %s is not writable: %w", s.Dir(), err))
+	}
+	s.removePreMigrationTemp()
+	if covering, ok := s.covering(from, to); ok {
+		slog.Info("a backup from schema version "+strconv.Itoa(covering.from)+" already exists, not writing another",
+			"file", covering.name, "from_version", from, "to_version", to)
+		return Snapshot{Skipped: true}, nil
 	}
 	sched := &Schedule{store: s, freeSpace: freeSpace}
 	if err := sched.checkSpace(); err != nil {
 		return Snapshot{}, s.explain(err)
 	}
-	slog.Info("backing up the database before migrating", "from_version", from, "backup_dir", s.Dir())
+	slog.Info("backing up the database before migrating", "from_version", from, "to_version", to, "backup_dir", s.Dir())
 	start := time.Now()
-	name := "bindery_" + start.UTC().Format(timestampLayout) + preMigrationMarker + strconv.Itoa(from) + ".db"
+	name := "bindery_" + start.UTC().Format(timestampLayout) + preMigrationMarker +
+		strconv.Itoa(from) + "_to_" + strconv.Itoa(to) + ".db"
 	snap, err := s.write(ctx, start, name)
 	if err != nil {
 		return Snapshot{}, s.explain(err)
 	}
 	slog.Info("backup before migrating written", "path", snap.Path, "size", snap.Size,
 		"duration_ms", snap.Duration.Milliseconds(), "from_version", from)
-	s.prunePreMigration()
+	s.prunePreMigration(snap.Name)
 	return snap, nil
 }
 
-// explain adds where the backup was going and how much room there is.
+// probeWritable fails when a file cannot be created in dir, which names the
+// cause (permissions, read only filesystem, a file in the way) before SQLite
+// reports it as "unable to open database file".
+func probeWritable(dir string) error {
+	f, err := os.CreateTemp(dir, ".premigration-probe-*")
+	if err != nil {
+		return err
+	}
+	name := f.Name()
+	_ = f.Close()
+	return os.Remove(name)
+}
+
+// explain says where the backup was going and how much room there is, and what
+// the operator can do. The migrations were not applied.
 func (s *Store) explain(err error) error {
-	attrs := []any{"backup_dir", s.Dir(), "error", err}
+	attrs := []any{"backup_dir", s.Dir(), "error", err, "what_to_do", PreMigrationOffHint}
 	if free, ok := freeSpace(s.dataDir); ok {
 		attrs = append(attrs, "free_mib", free>>20)
 	}
-	slog.Error("backup before migrating failed", attrs...)
-	return fmt.Errorf("write backup in %s: %w", s.Dir(), err)
+	slog.Error("backup before migrating failed, no migration was applied", attrs...)
+	return fmt.Errorf("write backup in %s: %w; no migration was applied and the schema version is unchanged; %s",
+		s.Dir(), err, PreMigrationOffHint)
 }
 
-// prunePreMigration removes the oldest pre migration backups past the number
-// to keep. Only files of that kind are looked at.
-func (s *Store) prunePreMigration() {
+// list returns the pre migration backups, lowest from version first.
+func (s *Store) listPreMigration() []preMigrationFile {
 	entries, err := os.ReadDir(s.Dir())
 	if err != nil {
-		slog.Warn("old backups made before migrating were not removed", "error", err)
-		return
+		return nil
 	}
-	var names []string
-	for _, e := range entries { // sorted by name, so by timestamp
-		if e.Type().IsRegular() && preMigrationNameRe.MatchString(e.Name()) {
-			names = append(names, e.Name())
-		}
-	}
-	slices.Sort(names)
-	for i := 0; i < len(names)-PreMigrationKeep; i++ {
-		if err := os.Remove(filepath.Join(s.Dir(), names[i])); err != nil && !errors.Is(err, fs.ErrNotExist) {
-			slog.Warn("old backup made before migrating was not removed", "file", names[i], "error", err)
+	var files []preMigrationFile
+	for _, e := range entries {
+		m := preMigrationNameRe.FindStringSubmatch(e.Name())
+		if m == nil || !e.Type().IsRegular() {
 			continue
 		}
-		slog.Info("old backup made before migrating removed", "file", names[i])
+		f, _ := strconv.Atoi(m[2])
+		t, _ := strconv.Atoi(m[3])
+		files = append(files, preMigrationFile{name: e.Name(), stamp: m[1], from: f, to: t})
+	}
+	slices.SortFunc(files, func(a, b preMigrationFile) int {
+		if a.from != b.from {
+			return a.from - b.from
+		}
+		if a.to != b.to {
+			return a.to - b.to
+		}
+		return slices.Compare([]byte(a.stamp), []byte(b.stamp))
+	})
+	return files
+}
+
+// covering finds a backup taken at or before from that was made for a run that
+// reached to, so this run's rollback point already exists.
+func (s *Store) covering(from, to int) (preMigrationFile, bool) {
+	for _, f := range s.listPreMigration() {
+		if f.from <= from && f.to >= to {
+			return f, true
+		}
+	}
+	return preMigrationFile{}, false
+}
+
+// removePreMigrationTemp drops the partial files a crash left behind. Only the
+// pre migration temp names are touched.
+func (s *Store) removePreMigrationTemp() {
+	matches, err := filepath.Glob(filepath.Join(s.Dir(), "bindery_*"+preMigrationMarker+"*.db.tmp"))
+	if err != nil {
+		return
+	}
+	for _, m := range matches {
+		_ = os.Remove(m)
+	}
+}
+
+// prunePreMigration removes the pre migration backups past the newest
+// PreMigrationKeep by schema version. fresh is never removed.
+func (s *Store) prunePreMigration(fresh string) {
+	files := s.listPreMigration()
+	files = slices.DeleteFunc(files, func(f preMigrationFile) bool { return f.name == fresh })
+	for i := 0; i < len(files)-(PreMigrationKeep-1); i++ {
+		if err := os.Remove(filepath.Join(s.Dir(), files[i].name)); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			slog.Warn("old backup made before migrating was not removed", "file", files[i].name, "error", err)
+			continue
+		}
+		slog.Info("old backup made before migrating removed", "file", files[i].name)
 	}
 }
 
 // PreMigrationHook returns the function db.WithPreMigrationBackup takes, for
 // the database at dbPath and the data directory dataDir.
 func PreMigrationHook(dbPath, dataDir string) db.PreMigrationBackup {
-	return func(ctx context.Context, database *sql.DB, from, _ int) error {
-		_, err := NewStore(database, dbPath, dataDir).CreatePreMigration(ctx, from)
+	return func(ctx context.Context, database *sql.DB, from, to, _ int) error {
+		_, err := NewStore(database, dbPath, dataDir).CreatePreMigration(ctx, from, to)
 		return err
 	}
 }
