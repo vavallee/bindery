@@ -72,6 +72,10 @@ const seriesCatalogQuery = `query GetBooksBySeries($seriesId: Int!) {
 						contribution
 						author { id name slug }
 					}
+					book_series(order_by: { position: asc }) {
+						position
+						series { id name }
+					}
 				}
 			}
 		}
@@ -280,6 +284,9 @@ func (c *Client) toSeriesCatalog(series hcSeriesCatalog) *metadata.SeriesCatalog
 	books := make([]metadata.SeriesCatalogBook, 0, len(series.BookSeries))
 	for _, entry := range series.BookSeries {
 		book := c.toBook(entry.Book)
+		// Keep the positions for filtering. Fill links the book to the
+		// series being filled.
+		book.SeriesRefs = nil
 		position := formatSeriesPosition(entry.Position)
 		books = append(books, metadata.SeriesCatalogBook{
 			ForeignID:  book.ForeignID,

@@ -1162,6 +1162,11 @@ func mergeAuthorWorkMetadata(dst *models.Book, src models.Book) {
 	} else if len(dst.SeriesRefs) == 0 {
 		dst.SeriesRefs = src.SeriesRefs
 	}
+	if src.MetadataProvider == "hardcover" && len(src.AllSeriesRefs) > 0 {
+		dst.AllSeriesRefs = src.AllSeriesRefs
+	} else if len(dst.AllSeriesRefs) == 0 {
+		dst.AllSeriesRefs = src.AllSeriesRefs
+	}
 	if dst.DurationSeconds == 0 {
 		dst.DurationSeconds = src.DurationSeconds
 	}

@@ -37,13 +37,14 @@ func TestAuthorSyncSummaryReconciles(t *testing.T) {
 	// the point: one run has to exercise paths that are normally spread over
 	// several installs.
 	profile := &models.MetadataProfile{
-		Name:                    "Everything on",
-		AllowedLanguages:        "eng",
-		UnknownLanguageBehavior: models.UnknownLanguageFail,
-		SkipPartBooks:           true,
-		SkipMissingDate:         true,
-		MinPages:                100,
-		SkipMissingISBN:         true,
+		Name:                          "Everything on",
+		AllowedLanguages:              "eng",
+		UnknownLanguageBehavior:       models.UnknownLanguageFail,
+		SkipPartBooks:                 true,
+		SkipMissingDate:               true,
+		MinPages:                      100,
+		SkipMissingISBN:               true,
+		SkipFractionalSeriesPositions: true,
 	}
 	if err := profileRepo.Create(ctx, profile); err != nil {
 		t.Fatal(err)
@@ -87,6 +88,9 @@ func TestAuthorSyncSummaryReconciles(t *testing.T) {
 		}
 	}
 
+	novella := work("OL-novella", "A Novella Between Volumes", "eng", &released, 500)
+	novella.SeriesRefs = []models.SeriesRef{{ForeignID: "OL-S2449", Title: "The Saga", Position: "2.5", Primary: true}}
+
 	works := []models.Book{
 		work("OL-keeper", "A Book Worth Adding", "eng", &released, 500),
 		work("OL-lang", "Un Livre", "fre", &released, 500),
@@ -95,6 +99,7 @@ func TestAuthorSyncSummaryReconciles(t *testing.T) {
 		work("OL-nodate", "A Book With No Date", "eng", nil, 500),
 		work("OL-thin", "A Very Short Book", "eng", &released, 500),
 		work("OL-noisbn", "A Book With No ISBN", "eng", &released, 500),
+		novella,
 		// The two already-held works. The second arrives under a foreign id the
 		// library has never held, so only the title index can connect it.
 		work("OL-held-id", "The Held One", "eng", &released, 500),
@@ -114,6 +119,7 @@ func TestAuthorSyncSummaryReconciles(t *testing.T) {
 			"OL-junk":     fat,
 			"OL-held-id":  fat,
 			"OL-reissued": fat,
+			"OL-novella":  fat,
 		},
 	}
 	h := NewAuthorHandler(authorRepo, nil, bookRepo, nil, metadata.NewAggregator(provider), nil, profileRepo, nil)
@@ -142,6 +148,7 @@ func TestAuthorSyncSummaryReconciles(t *testing.T) {
 			"\n  skippedMissingDate    " + itoa(sync.SkippedMissingDate) +
 			"\n  skippedMinPages       " + itoa(sync.SkippedMinPages) +
 			"\n  skippedMissingIsbn    " + itoa(sync.SkippedMissingISBN) +
+			"\n  skippedFractional     " + itoa(sync.SkippedFractionalPosition) +
 			"\n  UNACCOUNTED           " + itoa(sync.Unaccounted())
 	}
 
@@ -160,6 +167,7 @@ func TestAuthorSyncSummaryReconciles(t *testing.T) {
 		{"skippedMissingDate", sync.SkippedMissingDate, 1},
 		{"skippedMinPages", sync.SkippedMinPages, 1},
 		{"skippedMissingIsbn", sync.SkippedMissingISBN, 1},
+		{"skippedFractionalPosition", sync.SkippedFractionalPosition, 1},
 	} {
 		if tc.got != tc.want {
 			t.Errorf("%s = %d, want %d%s", tc.name, tc.got, tc.want, report())

@@ -1687,7 +1687,8 @@ When metadata is wrong, you have three levels of fix:
    new provider, so a differently titled book can be added twice and, with
    automatic grabbing on, downloaded again.
 3. A **metadata profile** (languages, minimum page count, minimum edition
-   count, skip part books) filters what a catalogue sync lets in, and what
+   count, skip part books, skip fractional series positions) filters what a
+   catalogue sync lets in, and what
    **Fill gaps** or **add all** on a series creates
    ([#2208](https://github.com/vavallee/bindery/issues/2208)). Adding a single
    row from a series is an explicit pick and is not filtered. Filters screen
@@ -1708,6 +1709,24 @@ such as "Top 100 Books", is caught too. A title that merely starts with a
 number, like "10 Books That Changed America", is not touched. Neither filter
 touches "Trilogy". A bundle already in your library is left alone; it just stops
 being offered back by the catalogue.
+
+Novellas need a setting. Many series number their novellas and short stories
+with a fraction: a prequel novella at 0.5, or a story between books 7 and 8 at
+7.5. **Skip books at a fractional series position** in the metadata profile
+keeps these books out
+([#4453](https://github.com/vavallee/bindery/issues/4453)). It is off by
+default. When it is on, Bindery skips a book only if every series number the
+book has is a fraction. A book with a whole number in any series is kept, for
+example a novella that is 7.5 in the main series and 1 in a separate novellas
+series. A blank series number is ignored, so a book with a fraction in one series and a blank number in another is skipped, and a book with no series number at all is kept. Some full-length prequels are
+numbered 0.5, so check the series before you turn the setting on. The filter can
+only use the series numbers that the metadata source supplies. Hardcover
+supplies them more often than OpenLibrary, so on OpenLibrary fewer novellas are
+skipped. The filter never skips or removes a book that has a file, and it does
+not apply to a single book that you add by hand. For books that are already
+stored and have no file, an author refresh keeps them. **Fill gaps** does not
+put an unmonitored one back on Wanted, and **Reconcile catalogue** offers a
+wanted one for removal.
 
 A **metadata refresh** re-syncs an author's metadata from the provider:
 covers, descriptions, ratings, genres and series links on the books you

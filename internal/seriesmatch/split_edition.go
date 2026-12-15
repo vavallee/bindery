@@ -65,8 +65,8 @@ func SplitEditionBase(partTitle string) (string, bool) {
 // number ("1.1" gives "1"), and false for a whole number, a blank or anything
 // that does not parse.
 func fractionalFloor(pos string) (string, bool) {
-	f, err := strconv.ParseFloat(strings.TrimSpace(pos), 64)
-	if err != nil || math.IsNaN(f) || math.IsInf(f, 0) {
+	f, ok := numericPosition(pos)
+	if !ok {
 		return "", false
 	}
 	floor := math.Floor(f)
@@ -74,4 +74,29 @@ func fractionalFloor(pos string) (string, bool) {
 		return "", false
 	}
 	return strconv.FormatFloat(floor, 'f', -1, 64), true
+}
+
+// OnlyFractionalPositions reports whether at least one position is numeric
+// and every numeric position is fractional. Blank and nonnumeric values are ignored.
+func OnlyFractionalPositions(positions []string) bool {
+	numeric := false
+	for _, pos := range positions {
+		f, ok := numericPosition(pos)
+		if !ok {
+			continue
+		}
+		if math.Abs(f-math.Floor(f)) < 1e-9 {
+			return false
+		}
+		numeric = true
+	}
+	return numeric
+}
+
+func numericPosition(pos string) (float64, bool) {
+	f, err := strconv.ParseFloat(strings.TrimSpace(pos), 64)
+	if err != nil || math.IsNaN(f) || math.IsInf(f, 0) {
+		return 0, false
+	}
+	return f, true
 }

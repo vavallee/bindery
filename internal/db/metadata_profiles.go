@@ -19,8 +19,8 @@ func NewMetadataProfileRepo(db *sql.DB) *MetadataProfileRepo {
 func (r *MetadataProfileRepo) List(ctx context.Context) ([]models.MetadataProfile, error) {
 	rows, err := r.db.QueryContext(ctx, `
 		SELECT id, name, min_popularity, min_pages, min_edition_count, skip_missing_date,
-		       skip_missing_isbn, skip_part_books, allowed_languages, unknown_language_behavior,
-		       created_at, COALESCE(owner_user_id, 0)
+		       skip_missing_isbn, skip_part_books, skip_fractional_series_positions,
+		       allowed_languages, unknown_language_behavior, created_at, COALESCE(owner_user_id, 0)
 		FROM metadata_profiles ORDER BY id`)
 	if err != nil {
 		return nil, fmt.Errorf("list metadata profiles: %w", err)
@@ -41,8 +41,8 @@ func (r *MetadataProfileRepo) List(ctx context.Context) ([]models.MetadataProfil
 func (r *MetadataProfileRepo) GetByID(ctx context.Context, id int64) (*models.MetadataProfile, error) {
 	rows, err := r.db.QueryContext(ctx, `
 		SELECT id, name, min_popularity, min_pages, min_edition_count, skip_missing_date,
-		       skip_missing_isbn, skip_part_books, allowed_languages, unknown_language_behavior,
-		       created_at, COALESCE(owner_user_id, 0)
+		       skip_missing_isbn, skip_part_books, skip_fractional_series_positions,
+		       allowed_languages, unknown_language_behavior, created_at, COALESCE(owner_user_id, 0)
 		FROM metadata_profiles WHERE id=?`, id)
 	if err != nil {
 		return nil, fmt.Errorf("get metadata profile %d: %w", id, err)
@@ -90,11 +90,12 @@ func (r *MetadataProfileRepo) create(ctx context.Context, p *models.MetadataProf
 	result, err := r.db.ExecContext(ctx, `
 		INSERT INTO metadata_profiles (name, min_popularity, min_pages, min_edition_count,
 		                               skip_missing_date, skip_missing_isbn, skip_part_books,
-		                               allowed_languages, unknown_language_behavior, owner_user_id)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		                               skip_fractional_series_positions, allowed_languages,
+		                               unknown_language_behavior, owner_user_id)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		p.Name, p.MinPopularity, p.MinPages, p.MinEditionCount,
-		p.SkipMissingDate, p.SkipMissingISBN, p.SkipPartBooks, p.AllowedLanguages,
-		p.UnknownLanguageBehavior, ownerArg)
+		p.SkipMissingDate, p.SkipMissingISBN, p.SkipPartBooks, p.SkipFractionalSeriesPositions,
+		p.AllowedLanguages, p.UnknownLanguageBehavior, ownerArg)
 	if err != nil {
 		return fmt.Errorf("create metadata profile: %w", err)
 	}
@@ -114,11 +115,12 @@ func (r *MetadataProfileRepo) Update(ctx context.Context, p *models.MetadataProf
 	_, err := r.db.ExecContext(ctx, `
 		UPDATE metadata_profiles SET name=?, min_popularity=?, min_pages=?, min_edition_count=?,
 		                             skip_missing_date=?, skip_missing_isbn=?, skip_part_books=?,
-		                             allowed_languages=?, unknown_language_behavior=?
+		                             skip_fractional_series_positions=?, allowed_languages=?,
+		                             unknown_language_behavior=?
 		WHERE id=?`,
 		p.Name, p.MinPopularity, p.MinPages, p.MinEditionCount,
-		p.SkipMissingDate, p.SkipMissingISBN, p.SkipPartBooks, p.AllowedLanguages,
-		p.UnknownLanguageBehavior, p.ID)
+		p.SkipMissingDate, p.SkipMissingISBN, p.SkipPartBooks, p.SkipFractionalSeriesPositions,
+		p.AllowedLanguages, p.UnknownLanguageBehavior, p.ID)
 	if err != nil {
 		return fmt.Errorf("update metadata profile %d: %w", p.ID, err)
 	}
@@ -151,10 +153,10 @@ func (r *MetadataProfileRepo) Delete(ctx context.Context, id int64) error {
 
 func scanMetadataProfile(rows *sql.Rows) (models.MetadataProfile, error) {
 	var p models.MetadataProfile
-	var skipDate, skipISBN, skipPart int
+	var skipDate, skipISBN, skipPart, skipFractional int
 	err := rows.Scan(
 		&p.ID, &p.Name, &p.MinPopularity, &p.MinPages, &p.MinEditionCount,
-		&skipDate, &skipISBN, &skipPart, &p.AllowedLanguages,
+		&skipDate, &skipISBN, &skipPart, &skipFractional, &p.AllowedLanguages,
 		&p.UnknownLanguageBehavior, &p.CreatedAt, &p.OwnerUserID,
 	)
 	if err != nil {
@@ -163,5 +165,6 @@ func scanMetadataProfile(rows *sql.Rows) (models.MetadataProfile, error) {
 	p.SkipMissingDate = skipDate == 1
 	p.SkipMissingISBN = skipISBN == 1
 	p.SkipPartBooks = skipPart == 1
+	p.SkipFractionalSeriesPositions = skipFractional == 1
 	return p, nil
 }

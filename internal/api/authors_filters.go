@@ -405,3 +405,11 @@ func (h *AuthorHandler) resolveSkipPartBooks(ctx context.Context, author *models
 	p := res.Profile
 	return p.SkipPartBooks
 }
+
+func (h *AuthorHandler) resolveSkipFractionalSeriesPositions(ctx context.Context, author *models.Author) bool {
+	res, err := db.ResolveMetadataProfile(ctx, h.profiles, author)
+	if err != nil {
+		return false
+	}
+	return res.Profile.SkipFractionalSeriesPositions
+}

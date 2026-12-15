@@ -42,6 +42,7 @@ func cloneBooks(books []models.Book) []models.Book {
 		b.BookFiles = slices.Clone(b.BookFiles)
 		b.Identifiers = slices.Clone(b.Identifiers)
 		b.SeriesRefs = slices.Clone(b.SeriesRefs)
+		b.AllSeriesRefs = slices.Clone(b.AllSeriesRefs)
 		b.ProviderISBNs = slices.Clone(b.ProviderISBNs)
 		b.UnknownFields = slices.Clone(b.UnknownFields)
 		b.Cleared = slices.Clone(b.Cleared)
@@ -80,6 +81,7 @@ func cloneAuthors(authors []models.Author) []models.Author {
 			s.SkippedMinPagesSample = slices.Clone(s.SkippedMinPagesSample)
 			s.SkippedMissingISBNSample = slices.Clone(s.SkippedMissingISBNSample)
 			s.SkippedThinClusterSample = slices.Clone(s.SkippedThinClusterSample)
+			s.SkippedFractionalPositionSample = slices.Clone(s.SkippedFractionalPositionSample)
 		}
 	}
 	return out

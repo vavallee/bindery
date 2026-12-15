@@ -342,6 +342,31 @@ func TestMergeAuthorWorkMetadata_SeriesRefsPreferHardcover(t *testing.T) {
 	}
 }
 
+func TestMergeAuthorWorkMetadata_AllSeriesRefsPreferHardcover(t *testing.T) {
+	primary := []models.SeriesRef{{ForeignID: "jericho-quinn", Position: "8.5"}}
+	hardcover := []models.SeriesRef{
+		{ForeignID: "hc-series:jericho-quinn", Position: "8.5"},
+		{ForeignID: "hc-series:jericho-quinn-novellas", Position: "2"},
+	}
+	for _, tc := range []struct {
+		name, provider         string
+		stored, incoming, want []models.SeriesRef
+	}{
+		{"Hardcover replaces existing positions", "hardcover", primary, hardcover, hardcover},
+		{"empty Hardcover keeps existing positions", "hardcover", primary, nil, primary},
+		{"other provider fills missing positions", "openlibrary", nil, primary, primary},
+		{"other provider keeps existing positions", "openlibrary", hardcover, primary, hardcover},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dst := models.Book{AllSeriesRefs: slices.Clone(tc.stored)}
+			mergeAuthorWorkMetadata(&dst, models.Book{MetadataProvider: tc.provider, AllSeriesRefs: tc.incoming})
+			if !slices.Equal(dst.AllSeriesRefs, tc.want) {
+				t.Errorf("merged positions = %+v, want %+v", dst.AllSeriesRefs, tc.want)
+			}
+		})
+	}
+}
+
 func TestMergeAuthorWorkMetadata_GenrePreferHardcover(t *testing.T) {
 	// Hardcover supplement replaces OL subjects with its taxonomy.
 	dst := models.Book{Genres: []string{"Fiction", "American literature"}}
