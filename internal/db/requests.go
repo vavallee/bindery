@@ -63,7 +63,8 @@ const RequestClaimTTL = 5 * time.Minute
 const requestColumns = `r.id, r.owner_user_id, COALESCE(u.username, ''), r.kind, r.foreign_id, r.media_type,
 	r.title, r.author_name, r.payload_json, r.status, r.decline_reason, r.decided_by,
 	r.result_book_id, r.result_author_id, r.created_at, r.updated_at, r.decided_at,
-	COALESCE(b.status, ''), r.created_via, r.created_by_user_id, COALESCE(cu.username, ''), r.language`
+	COALESCE(b.status, ''), r.created_via, r.created_by_user_id, COALESCE(cu.username, ''), r.language,
+	r.created_book`
 
 const requestJoins = `FROM requests r
 	LEFT JOIN users u ON u.id = r.owner_user_id
@@ -80,7 +81,7 @@ func scanRequest(s scanner) (*models.LibraryRequest, error) {
 	if err := s.Scan(&req.ID, &req.OwnerUserID, &req.OwnerUsername, &req.Kind, &req.ForeignID, &req.MediaType,
 		&req.Title, &req.AuthorName, &req.PayloadJSON, &req.Status, &req.DeclineReason, &decidedBy,
 		&resultBook, &resultAuthor, &req.CreatedAt, &req.UpdatedAt, &decidedAt, &req.BookStatus,
-		&req.CreatedVia, &createdBy, &req.CreatedByUsername, &req.Language); err != nil {
+		&req.CreatedVia, &createdBy, &req.CreatedByUsername, &req.Language, &req.CreatedBook); err != nil {
 		return nil, err
 	}
 	if decidedBy.Valid {
@@ -311,10 +312,8 @@ func (r *RequestRepo) Claim(ctx context.Context, id, adminID int64) (*models.Lib
 // is reached, leaving the request pending for a human.
 func (r *RequestRepo) ClaimAutoApprove(ctx context.Context, id, ownerID int64, since time.Time, quota int) (*models.LibraryRequest, error) {
 	req, err := r.claimPending(ctx, id, 0,
-		`owner_user_id = ? AND (SELECT COUNT(*) FROM requests
-			WHERE owner_user_id = ? AND id <> ? AND decided_by IS NULL
-			  AND (status = 'approving' OR (status = 'approved' AND decided_at >= ?))) < ?`,
-		[]any{ownerID, ownerID, id, since, quota})
+		`owner_user_id = ? AND (`+autoApprovalsSince+`) < ?`,
+		[]any{ownerID, ownerID, id, ownerID, since, quota})
 	if errors.Is(err, ErrRequestNotPending) {
 		// Tell "no longer pending" apart from "at the quota", so the caller
 		// leaves the latter queued instead of reporting a lost claim.
@@ -325,16 +324,26 @@ func (r *RequestRepo) ClaimAutoApprove(ctx context.Context, id, ownerID int64, s
 	return req, err
 }
 
+// autoApprovalsSince is an owner's automatic approval tally as a scalar
+// expression: approvals still running (status 'approving' with no deciding
+// admin, leaving out one request id) plus the ones logged in
+// request_auto_approvals at or after a time. Args: owner, request id to leave
+// out (0 for none), owner, since.
+//
+// The finished ones are read from the log, not from the request rows, because
+// a row's decision is cleared when it is reopened and the row is deleted when
+// a pending request is withdrawn; counting rows let an add and remove cycle
+// over the same book run all day on one allowance.
+const autoApprovalsSince = `(SELECT COUNT(*) FROM requests
+		WHERE owner_user_id = ? AND id <> ? AND decided_by IS NULL AND status = 'approving')
+	+ (SELECT COUNT(*) FROM request_auto_approvals WHERE owner_user_id = ? AND approved_at >= ?)`
+
 // countAutoApprovedSince counts ownerID's requests that approved themselves at
 // or after since. decided_by is NULL only on the automatic path (an admin's
 // Claim stamps their id), so this is the auto-approve tally.
 func (r *RequestRepo) countAutoApprovedSince(ctx context.Context, ownerID int64, since time.Time) (int, error) {
 	var n int
-	err := r.db.QueryRowContext(ctx, `
-		SELECT COUNT(*) FROM requests
-		WHERE owner_user_id = ? AND decided_by IS NULL
-		  AND (status = 'approving' OR (status = 'approved' AND decided_at >= ?))`,
-		ownerID, since).Scan(&n)
+	err := r.db.QueryRowContext(ctx, "SELECT "+autoApprovalsSince, ownerID, 0, ownerID, since).Scan(&n)
 	if err != nil {
 		return 0, fmt.Errorf("count auto approved requests: %w", err)
 	}
@@ -401,18 +410,59 @@ func (r *RequestRepo) RenewClaim(ctx context.Context, id int64, token string) er
 }
 
 // Complete marks a request this approval still holds approved with what the
-// approval created and the language it used.
+// approval created and the language it used. It is CompleteApproval for an
+// approval that did not insert the book row.
 func (r *RequestRepo) Complete(ctx context.Context, id int64, token string, bookID, authorID *int64, language string) error {
+	return r.CompleteApproval(ctx, id, token, RequestOutcome{BookID: bookID, AuthorID: authorID, Language: language})
+}
+
+// RequestOutcome is what an approval did, as CompleteApproval stores it.
+type RequestOutcome struct {
+	BookID   *int64
+	AuthorID *int64
+	Language string
+	// CreatedBook: the approval inserted the book row BookID names. False
+	// when it found the book already in the library.
+	CreatedBook bool
+}
+
+// autoApprovalLogKeep is how long request_auto_approvals rows are kept. The
+// allowance looks back to midnight UTC, so two days is ample.
+const autoApprovalLogKeep = 48 * time.Hour
+
+// CompleteApproval marks a request this approval still holds approved with
+// what the approval did. An approval with no deciding admin is also written
+// to request_auto_approvals, in the same transaction, so it counts against
+// the owner's daily allowance for good (see autoApprovalsSince).
+func (r *RequestRepo) CompleteApproval(ctx context.Context, id int64, token string, out RequestOutcome) error {
 	now := time.Now().UTC()
-	res, err := r.db.ExecContext(ctx, `
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("complete request: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	res, err := tx.ExecContext(ctx, `
 		UPDATE requests SET status = 'approved', result_book_id = ?, result_author_id = ?,
-		       language = ?, decided_at = ?, updated_at = ?, claimed_at = NULL, claim_token = NULL
-		WHERE id = ? AND status = 'approving' AND claim_token = ?`, bookID, authorID, language, now, now, id, token)
+		       language = ?, created_book = ?, decided_at = ?, updated_at = ?, claimed_at = NULL, claim_token = NULL
+		WHERE id = ? AND status = 'approving' AND claim_token = ?`,
+		out.BookID, out.AuthorID, out.Language, out.CreatedBook && out.BookID != nil, now, now, id, token)
 	if err != nil {
 		return fmt.Errorf("complete request: %w", err)
 	}
 	if n, _ := res.RowsAffected(); n != 1 {
 		return ErrRequestNotPending
+	}
+	if _, err := tx.ExecContext(ctx, `
+		INSERT INTO request_auto_approvals (owner_user_id, approved_at)
+		SELECT owner_user_id, ? FROM requests WHERE id = ? AND decided_by IS NULL`, now, id); err != nil {
+		return fmt.Errorf("log automatic approval: %w", err)
+	}
+	if _, err := tx.ExecContext(ctx,
+		"DELETE FROM request_auto_approvals WHERE approved_at < ?", now.Add(-autoApprovalLogKeep)); err != nil {
+		return fmt.Errorf("prune automatic approval log: %w", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("complete request: %w", err)
 	}
 	return nil
 }
@@ -454,7 +504,7 @@ func (r *RequestRepo) Reopen(ctx context.Context, id, ownerID int64, mediaType, 
 	now := time.Now().UTC()
 	res, err := r.db.ExecContext(ctx, `
 		UPDATE requests SET status = 'pending', media_type = ?, language = ?, payload_json = ?, decided_by = NULL,
-		       decided_at = NULL, result_book_id = NULL, result_author_id = NULL,
+		       decided_at = NULL, result_book_id = NULL, result_author_id = NULL, created_book = 0,
 		       decline_reason = '', created_at = ?, updated_at = ?, created_via = ?, created_by_user_id = ?
 		WHERE id = ? AND owner_user_id = ? AND status = 'approved' AND `+pendingBelowCap,
 		mediaType, language, payload, now, now, createdVia, createdBy, id, ownerID, ownerID, maxPending)

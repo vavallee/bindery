@@ -51,6 +51,13 @@ CREATE TABLE requests_new (
                                 CHECK (created_via IN ('', 'api_key', 'admin')),
     created_by_user_id INTEGER  REFERENCES users(id) ON DELETE SET NULL,
     language           TEXT     NOT NULL DEFAULT '',
+    -- 1 when approving this book request inserted the book row it points at
+    -- (result_book_id). 0 when the approval found the book already in the
+    -- library and widened or simply resolved against it, for every other
+    -- kind, and for every request approved before this migration, since
+    -- nothing recorded which it was. Self service removal asks for 1, so only
+    -- a book the account's own request brought in can go without an admin.
+    created_book       INTEGER  NOT NULL DEFAULT 0,
     UNIQUE (owner_user_id, kind, foreign_id)
 );
 
@@ -79,7 +86,35 @@ ALTER TABLE requests_new RENAME TO requests;
 -- 089's index went with the old table.
 CREATE INDEX idx_requests_status_created ON requests (status, created_at);
 
+-- One row per approval that ran without a deciding admin, for the daily
+-- allowance (requests.max_pending_per_user per account per UTC day).
+--
+-- The allowance used to be counted off the request rows themselves: approved,
+-- decided_by NULL, decided today. A request row can be reopened, which clears
+-- its decision, and a pending one can be withdrawn, which deletes it, so with
+-- removals in the picture an account could add and remove the same book all
+-- day and never be counted more than once. This log is only ever appended to
+-- (and pruned by age), so each automatic approval counts once whatever
+-- happens to its request afterwards.
+--
+-- Today's automatic approvals are copied in, so the upgrade does not hand
+-- every account a fresh allowance for the day.
+CREATE TABLE request_auto_approvals (
+    id            INTEGER  PRIMARY KEY,
+    owner_user_id INTEGER  NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    approved_at   DATETIME NOT NULL
+);
+
+CREATE INDEX idx_request_auto_approvals_owner ON request_auto_approvals (owner_user_id, approved_at);
+
+INSERT INTO request_auto_approvals (owner_user_id, approved_at)
+SELECT owner_user_id, decided_at FROM requests
+WHERE status = 'approved' AND decided_by IS NULL AND decided_at IS NOT NULL;
+
 -- +migrate Down
+
+DROP TABLE request_auto_approvals;
+
 
 -- Removal requests cannot be stored under the old check, so they are dropped.
 

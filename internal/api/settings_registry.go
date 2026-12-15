@@ -184,7 +184,7 @@ var settingDescriptors = []SettingDescriptor{
 	},
 	{
 		Key: SettingRequestsRemovalSelfService, Type: SettingTypeBool, Default: "false",
-		Description: "Requesters can remove books they requested without approval. A removal request then approves itself when the account asking has an approved request for that same book and no other account asked for it. Every other removal request still waits for an admin. requests.max_pending_per_user caps how many approve themselves each day, counted together with auto approved adds.",
+		Description: "Requesters can remove books they requested without approval. A removal request then approves itself when the book came into the library through the asking account's own approved request and no other account asked for it. A request that only added a format to a book already in the library does not count, nor does any request approved before this setting existed. Every other removal request still waits for an admin. requests.max_pending_per_user caps how many approve themselves each day, counted together with auto approved adds.",
 		State:       SettingStateActive,
 	},
 	{

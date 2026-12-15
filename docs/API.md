@@ -2521,21 +2521,28 @@ Left out or `false`, the book's record is removed and its files stay on disk.
 does. The other approve fields are ignored for a removal, and `deleteFiles` on
 a book or author request is `400`. The author, the series and every other book
 are left alone. The book removed is the row the request named, and only while
-it still carries the foreign id it had when the request was made; if that book
-has since left the library, nothing is deleted, the request is resolved, and
-`notice` says so. `notice` otherwise says whether the files were kept.
+it still carries the foreign id it had when the request was made. If that row
+is gone, nothing is deleted, the request is resolved, and `notice` says the
+book had already left the library. If the row is still there under a different
+foreign id (Fix Match or a rebind changed it), the answer is `409` with a
+sentence saying so, nothing is deleted and the request stays pending for a
+decline. `notice` otherwise says what happened to the files: left on disk,
+deleted, none to delete, or how many paths could not be deleted and are still
+on disk (outside every library root, still tracked by another book, or a
+failed delete; the log has each one).
 
 Two settings, both admin only and both off by default, let a removal approve
 itself:
 
 | Setting | Meaning |
 |---------|---------|
-| `requests.removal_self_service` | Requesters can remove books they requested without approval. A removal request is approved on create when the caller has an approved `book` request for that same book, no other account asked for it (`otherRequesters` would be empty), and under tenancy the caller may change the book. Anything else waits for an admin |
+| `requests.removal_self_service` | Requesters can remove books they requested without approval. A removal request is approved on create when the caller's own approved `book` request brought that book row into the library (its approval inserted the row, which the request records), no other account asked for it (`otherRequesters` would be empty), and under tenancy the caller may change the book. Anything else waits for an admin, including a request that only added a format to an existing book, one approved after the book was already there, a book deleted and added again, and every request approved before migration 146 |
 | `requests.removal_self_service_delete_files` | A removal that approved itself also deletes the files. Off, the files stay. It has no effect on an admin's approval, or with the first setting off |
 
 A removal that approved itself counts against the same daily allowance as auto
 approved adds (`requests.max_pending_per_user` per account per UTC day); past
-it, removals wait for an admin. It records no deciding admin and sends no
+it, removals wait for an admin. Each automatic approval counts once and stays
+counted if its request is later reopened or withdrawn. It records no deciding admin and sends no
 `requestCreated` notification. A removal request that waits sends
 `requestCreated` with `"kind": "book_removal"` and `"removal": true`.
 

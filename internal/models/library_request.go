@@ -62,9 +62,13 @@ type LibraryRequest struct {
 	DecidedBy      *int64
 	ResultBookID   *int64
 	ResultAuthorID *int64
-	CreatedAt      time.Time
-	UpdatedAt      time.Time
-	DecidedAt      *time.Time
+	// CreatedBook is true on an approved book request whose approval inserted
+	// the book row ResultBookID points at, rather than finding the book
+	// already in the library (migration 146). Reopening clears it.
+	CreatedBook bool
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
+	DecidedAt   *time.Time
 	// ClaimToken is set on the request Claim returns, and only there.
 	ClaimToken string
 	// CreatedVia is who made the request for its owner: "" the owner,

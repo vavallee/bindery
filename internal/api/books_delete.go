@@ -5,6 +5,27 @@ import (
 	"log/slog"
 )
 
+// bookDeleteResult says what deleteBookCore did to the book's files. Both
+// counts are zero when files were not asked to be deleted, or the book had
+// none.
+type bookDeleteResult struct {
+	// FilesRemoved counts tracked paths the delete went through for.
+	FilesRemoved int
+	// FilesKept counts tracked paths still on disk although deleteFiles was
+	// set: outside every library root, still tracked by another book, or the
+	// removal failed. Each one is in the log.
+	FilesKept int
+}
+
+// note records the outcome of one path's removal.
+func (r *bookDeleteResult) note(skipped bool, err error) {
+	if skipped || err != nil {
+		r.FilesKept++
+		return
+	}
+	r.FilesRemoved++
+}
+
 // deleteBookCore removes one book record, and with deleteFiles its files too.
 // It is everything DELETE /book/{id} does after its ownership check, split out
 // so an approved removal request (requests_removal.go) deletes through the
@@ -21,14 +42,18 @@ import (
 // `file_path` outside any configured root cannot redirect the on-disk delete.
 // Skipped paths are WARN-logged; the DB delete below still proceeds — the row
 // is going away regardless, and a loud refusal is better than silently
-// walking outside the library.
-func (h *BookHandler) deleteBookCore(ctx context.Context, id int64, deleteFiles bool) error {
+// walking outside the library. The result says how many paths that was, so a
+// caller that tells a person "the files were deleted" can tell the truth.
+func (h *BookHandler) deleteBookCore(ctx context.Context, id int64, deleteFiles bool) (bookDeleteResult, error) {
+	var result bookDeleteResult
 	if deleteFiles {
 		files, _ := h.books.ListFiles(ctx, id)
 		for _, f := range files {
-			if _, err := safeRemoveBookPath(ctx, h.roots, h.books, id, f.Path, "", "id", id); err != nil {
+			skipped, err := safeRemoveBookPath(ctx, h.roots, h.books, id, f.Path, "", "id", id)
+			if err != nil {
 				slog.Warn("book delete: failed to remove file", "id", id, "path", f.Path, "error", err)
 			}
+			result.note(skipped, err)
 		}
 		// Fallback for books imported before the book_files migration. This book
 		// has no book_files rows, so safeRemoveBookPath's ownership guard (exclude
@@ -41,9 +66,11 @@ func (h *BookHandler) deleteBookCore(ctx context.Context, id int64, deleteFiles 
 					if p == "" {
 						continue
 					}
-					if _, err := safeRemoveBookPath(ctx, h.roots, h.books, id, p, "", "id", id); err != nil {
+					skipped, err := safeRemoveBookPath(ctx, h.roots, h.books, id, p, "", "id", id)
+					if err != nil {
 						slog.Warn("book delete: failed to remove legacy file", "id", id, "path", p, "error", err)
 					}
+					result.note(skipped, err)
 				}
 			}
 		}
@@ -55,5 +82,5 @@ func (h *BookHandler) deleteBookCore(ctx context.Context, id int64, deleteFiles 
 			}
 		}
 	}
-	return h.books.Delete(ctx, id)
+	return result, h.books.Delete(ctx, id)
 }

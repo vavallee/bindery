@@ -837,6 +837,16 @@ This has no bearing on backups. Bindery can take them on a schedule (see [Schedu
 
 ## Upgrading
 
+### Upgrading to the release after v1.56.0
+
+Take a backup first (see [Backup before upgrade](#backup-before-upgrade)). The release adds one schema migration, applied once at startup:
+
+- **Migration 146** rebuilds the `requests` table so a request can be a book removal (`kind = 'book_removal'`, #4472). Every existing request is copied with its id, and the next request id continues from where it was. A request left pointing at a user, book or author that no longer exists (possible only on databases that ran for a while with foreign keys off) is cleaned up the way the foreign keys would have done it: the dangling reference is cleared, and a request whose owner is gone is dropped. The table gains `created_book`, which records that approving a book request inserted the book. It is 0 for every request approved before the upgrade, so with `requests.removal_self_service` on, books requested before the upgrade still wait for an admin when their requester asks for them to be removed. The migration also creates `request_auto_approvals`, a log of approvals that ran without an admin, which the daily auto approve allowance now counts from; today's automatic approvals are copied into it, so the upgrade does not reset anyone's allowance.
+
+Nothing changes until an admin turns on one of the two new settings, which are off: requesters gain an **Ask to remove** action, and those requests wait in the queue like any other.
+
+**Rolling back.** The `Down` sections of the migration files are never run, and v1.56.0 refuses to start on the upgraded database because `schema_migrations` lists a version it does not know. The error starts `schema_migrations contains version`. The database is not damaged. To roll back, stop Bindery, restore the backup you took before upgrading and start v1.56.0. Anything saved after the upgrade is lost with it, removal requests included.
+
 ### Upgrading to v1.52.0
 
 Take a backup first (see [Backup before upgrade](#backup-before-upgrade)). The release adds three schema migrations, all applied once at startup:

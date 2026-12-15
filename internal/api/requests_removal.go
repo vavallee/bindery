@@ -22,7 +22,8 @@ import (
 
 // SettingRequestsRemovalSelfService is "true" to let a removal request approve
 // itself when the account asking is the one whose approved request brought
-// the book in and nobody else asked for it. Unset or anything else is off, so
+// the book into the library (it inserted the book row) and nobody else asked
+// for it. Unset or anything else is off, so
 // an upgrade changes nothing. Admin only to read and write: it is not on
 // nonAdminReadableSettings and PUT /setting sits behind RequireAdmin.
 const SettingRequestsRemovalSelfService = "requests.removal_self_service"
@@ -38,7 +39,7 @@ const SettingRequestsRemovalSelfServiceDeleteFiles = "requests.removal_self_serv
 // delete DELETE /book/{id} runs, and nothing else. *BookHandler satisfies it.
 // The requests handler holds no other way to delete anything.
 type requestRemover interface {
-	deleteBookCore(ctx context.Context, id int64, deleteFiles bool) error
+	deleteBookCore(ctx context.Context, id int64, deleteFiles bool) (bookDeleteResult, error)
 }
 
 // WithRemover gives approvals of removal requests the book delete to run.
@@ -62,7 +63,31 @@ const (
 	removalGoneNotice     = "This book had already left the library, so nothing was removed and the request is resolved."
 	removalKeptFiles      = "The book was removed from the library. Its files were left on disk."
 	removalDeletedFiles   = "The book was removed from the library and its files were deleted."
+	removalNoFiles        = "The book was removed from the library. It had no files to delete."
+	// removalChangedMessage refuses an approval whose book row is still there
+	// under a different provider id (Fix Match, a rebind or a provider
+	// mapping changed it). The row may or may not be the book the requester
+	// meant, so nothing is deleted and the request stays pending.
+	removalChangedMessage = "This book is still in the library, but it was matched to a different record since the request was made, so it may not be the book the requester meant. Nothing was removed. Decline the request; the requester can ask again for the book as it is now."
 )
+
+// removalNotice is the sentence an approver is told after a removal, from
+// what the delete really did. Files that could not be deleted are counted,
+// never passed over: the record is gone either way, and someone has to know
+// the files are not.
+func removalNotice(deleteFiles bool, res bookDeleteResult) string {
+	switch {
+	case !deleteFiles:
+		return removalKeptFiles
+	case res.FilesKept > 0:
+		return fmt.Sprintf("The book was removed from the library, but %d of its %d file paths could not be deleted and are still on disk. The log says why for each.",
+			res.FilesKept, res.FilesKept+res.FilesRemoved)
+	case res.FilesRemoved == 0:
+		return removalNoFiles
+	default:
+		return removalDeletedFiles
+	}
+}
 
 // settingOn reports whether a boolean setting is stored as "true". An unset
 // key, an unreadable one and any other value all answer false: what cannot be
@@ -242,8 +267,11 @@ func (h *RequestHandler) selfServiceRemoval(ctx context.Context, req models.Libr
 // hold, and a lookup that fails answers no:
 //
 //   - requests.removal_self_service is on;
-//   - the owner has an approved book request for this very book, so a book
-//     the account did not ask for is never removed this way;
+//   - the owner's own approved book request brought this very book row into
+//     the library (db.RequestRepo.OwnerRequestCreatedBook). A request that
+//     widened or resolved against a book someone else added, a request from
+//     before migration 146, and a request for an earlier copy of a book that
+//     was deleted and added again all send the removal to an admin;
 //   - no other account asked for the book (see
 //     db.RequestRepo.OtherRequestersForRemovals), so one person cannot take
 //     away what another is waiting for or reading;
@@ -254,7 +282,7 @@ func (h *RequestHandler) removalApprovesItself(ctx context.Context, req *models.
 	if !h.settingOn(ctx, SettingRequestsRemovalSelfService) {
 		return false, nil
 	}
-	mine, err := h.requests.OwnerHasApprovedBookRequest(ctx, req.OwnerUserID, book.ID, book.ForeignID)
+	mine, err := h.requests.OwnerRequestCreatedBook(ctx, req.OwnerUserID, book.ID)
 	if err != nil || !mine {
 		return false, err
 	}
@@ -270,9 +298,12 @@ func (h *RequestHandler) removalApprovesItself(ctx context.Context, req *models.
 // for the approver, or a status and sentence for a refusal, or an error.
 //
 // The book is the row the payload names, and only while that row still
-// carries the foreign id the request was filed under. A row id that now
-// belongs to a different book, or no book at all, means the book asked about
-// has left the library: nothing is deleted and the request is resolved.
+// carries the foreign id the request was filed under. When the row is gone
+// the book has left the library: nothing is deleted and the request is
+// resolved. When the row is there under another foreign id it is refused
+// with removalChangedMessage and the request stays pending, because saying
+// "it left the library" about a book that is on the shelf would be false and
+// would close the request with the book still there.
 //
 // deleteFiles comes from the admin's approve body. A removal approving itself
 // (body.selfService) ignores the body, checks removalApprovesItself again now
@@ -294,8 +325,11 @@ func (h *RequestHandler) runRemoval(ctx context.Context, req *models.LibraryRequ
 	if err != nil {
 		return "", 0, "", err
 	}
-	if book == nil || book.ForeignID != req.ForeignID {
+	if book == nil {
 		return removalGoneNotice, 0, "", nil
+	}
+	if book.ForeignID != req.ForeignID {
+		return "", http.StatusConflict, removalChangedMessage, nil
 	}
 	deleteFiles := body.DeleteFiles != nil && *body.DeleteFiles
 	if body.selfService {
@@ -308,16 +342,15 @@ func (h *RequestHandler) runRemoval(ctx context.Context, req *models.LibraryRequ
 		}
 		deleteFiles = h.settingOn(ctx, SettingRequestsRemovalSelfServiceDeleteFiles)
 	}
-	if err := h.remover.deleteBookCore(ctx, book.ID, deleteFiles); err != nil {
+	res, err := h.remover.deleteBookCore(ctx, book.ID, deleteFiles)
+	if err != nil {
 		return "", 0, "", fmt.Errorf("remove book %d for request %d: %w", book.ID, req.ID, err)
 	}
 	slog.Info("requests: book removed by an approved removal request",
 		"request_id", req.ID, "book_id", book.ID, "owner_user_id", req.OwnerUserID,
-		"delete_files", deleteFiles, "self_service", body.selfService)
-	if deleteFiles {
-		return removalDeletedFiles, 0, "", nil
-	}
-	return removalKeptFiles, 0, "", nil
+		"delete_files", deleteFiles, "files_removed", res.FilesRemoved, "files_kept", res.FilesKept,
+		"self_service", body.selfService)
+	return removalNotice(deleteFiles, res), 0, "", nil
 }
 
 // flagRemovalOtherRequesters sets OtherRequesters on each pending removal

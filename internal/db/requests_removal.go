@@ -9,17 +9,24 @@ import (
 // Removal requests (migration 146). A removal row is a request of kind
 // 'book_removal' whose foreign_id is the foreign id of a book in the library.
 
-// OwnerHasApprovedBookRequest reports whether ownerID has an approved book
-// request for the book: one whose approval produced that book row, or one
-// filed under the book's foreign id. It is what "a book they requested" means
-// for a removal that approves itself. An author request does not count: it
-// asked for a catalogue, not for this book.
-func (r *RequestRepo) OwnerHasApprovedBookRequest(ctx context.Context, ownerID, bookID int64, foreignID string) (bool, error) {
+// OwnerRequestCreatedBook reports whether this very book row was brought into
+// the library by an approved book request of ownerID: the request points at
+// the row (result_book_id) and its approval inserted it (created_book). It is
+// what "a book they requested" means for a removal that approves itself.
+//
+// The match is on the row, never on the foreign id. A book that was deleted
+// and added again is a new row that no old request points at (the foreign key
+// nulls result_book_id on delete), so a stale approval proves nothing about
+// the copy an admin added since. A request that only widened the format of a
+// book already in the library, or resolved against one, has created_book 0,
+// as does every request approved before migration 146. An author request
+// never counts: it asked for a catalogue, not for this book.
+func (r *RequestRepo) OwnerRequestCreatedBook(ctx context.Context, ownerID, bookID int64) (bool, error) {
 	var n int
 	err := r.db.QueryRowContext(ctx, `
 		SELECT COUNT(*) FROM requests
 		WHERE owner_user_id = ? AND kind = 'book' AND status = 'approved'
-		  AND (result_book_id = ? OR foreign_id = ?)`, ownerID, bookID, foreignID).Scan(&n)
+		  AND result_book_id = ? AND created_book = 1`, ownerID, bookID).Scan(&n)
 	if err != nil {
 		return false, fmt.Errorf("owner book request lookup: %w", err)
 	}

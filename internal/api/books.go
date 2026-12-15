@@ -853,7 +853,7 @@ func (h *BookHandler) Delete(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if err := h.deleteBookCore(r.Context(), existing.ID, r.URL.Query().Get("deleteFiles") == "true"); err != nil {
+	if _, err := h.deleteBookCore(r.Context(), existing.ID, r.URL.Query().Get("deleteFiles") == "true"); err != nil {
 		writeServerError(w, r, err)
 		return
 	}

@@ -62,8 +62,8 @@ func (f *removalFixture) withFile(t *testing.T, b *models.Book) string {
 	return path
 }
 
-// requested records that u asked for the book and the request was approved,
-// the way an approval leaves the row.
+// requested records that u asked for the book and the approval brought it
+// into the library, the way an approval that inserted the row leaves it.
 func (f *removalFixture) requested(t *testing.T, u *db.User, b *models.Book) {
 	t.Helper()
 	ctx := context.Background()
@@ -76,7 +76,8 @@ func (f *removalFixture) requested(t *testing.T, u *db.User, b *models.Book) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := f.requests.Complete(ctx, req.ID, claimed.ClaimToken, &b.ID, &b.AuthorID, ""); err != nil {
+	if err := f.requests.CompleteApproval(ctx, req.ID, claimed.ClaimToken,
+		db.RequestOutcome{BookID: &b.ID, AuthorID: &b.AuthorID, CreatedBook: true}); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -315,29 +316,22 @@ func TestRemovalApprove_DeletesOnlyTheNamedBook(t *testing.T) {
 }
 
 // The book a request names is one row with one foreign id. When that row is
-// gone, or its id now belongs to a different book, nothing is deleted.
+// gone nothing is deleted and the request resolves; a row that is still there
+// under another id is TestRemovalApprove_RematchedBookIsRefusedNotClosed.
 func TestRemovalApprove_NeverDeletesADifferentBook(t *testing.T) {
 	f := newRemovalFixture(t)
 	gone := f.book(t, "OL-REM-G1", 0)
-	swapped := f.book(t, "OL-REM-G2", 0)
 	bystander := f.book(t, "OL-REM-G3", 0)
 	goneReq := f.removeBook(t, f.requester, gone)
-	swappedReq := f.removeBook(t, f.requester, swapped)
 
 	if err := f.books.Delete(context.Background(), gone.ID); err != nil {
 		t.Fatal(err)
 	}
-	// The row id the second request names now carries another book.
-	if _, err := f.database.Exec(`UPDATE books SET foreign_id = 'OL-REM-OTHER' WHERE id = ?`, swapped.ID); err != nil {
-		t.Fatal(err)
+	rec := f.approve(f.admin, goneReq.ID, `{"deleteFiles":true}`)
+	if rec.Code != http.StatusOK || decodeRequest(t, rec).Notice != removalGoneNotice {
+		t.Errorf("approve removal of a book that left: %d %s", rec.Code, rec.Body.String())
 	}
-	for _, id := range []int64{goneReq.ID, swappedReq.ID} {
-		rec := f.approve(f.admin, id, `{"deleteFiles":true}`)
-		if rec.Code != http.StatusOK || decodeRequest(t, rec).Notice != removalGoneNotice {
-			t.Errorf("approve removal of a book that left: %d %s", rec.Code, rec.Body.String())
-		}
-	}
-	if !f.inLibrary(t, swapped) || !f.inLibrary(t, bystander) {
+	if !f.inLibrary(t, bystander) {
 		t.Error("a book the request did not name was deleted")
 	}
 

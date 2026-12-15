@@ -1347,7 +1347,7 @@ func (h *RequestHandler) runClaimedApproval(ctx context.Context, req *models.Lib
 		}
 		return nil, status, msg, err
 	}
-	if err := h.requests.Complete(ctx, req.ID, req.ClaimToken, bookID, authorID, req.Language); err != nil {
+	if err := h.requests.CompleteApproval(ctx, req.ID, req.ClaimToken, db.RequestOutcome{BookID: bookID, AuthorID: authorID, Language: req.Language, CreatedBook: req.CreatedBook}); err != nil {
 		if errors.Is(err, db.ErrRequestNotPending) {
 			// The claim was lost despite renewal (the database was
 			// unreachable for longer than the TTL). The add has happened;
@@ -1492,6 +1492,7 @@ func (h *RequestHandler) runApproval(ctx context.Context, req *models.LibraryReq
 			return nil, nil, "", "", status, msg, err
 		}
 		searchRunID = res.SearchRunID
+		req.CreatedBook = res.BookCreated // stored by CompleteApproval; self service removal needs it
 		if language != "" && !res.LanguageApplied && res.Book != nil && models.IsUndeterminedLanguage(res.Book.Language) {
 			notice = languageNotSetNotice(language)
 		}

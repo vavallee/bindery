@@ -598,3 +598,48 @@ func TestMerge_CollidingAliasesNotDuplicated(t *testing.T) {
 		t.Errorf("expected exactly one 'Collision Name' alias on target, got %d", count)
 	}
 }
+
+// TestMerge_RepointsApprovedAuthorRequests: an approved author request points
+// at the author it added. A merge used to leave it on the source row, whose
+// delete nulled the link: the request lost its progress count, and the books
+// stopped counting as asked for by its owner, which is what keeps a removal
+// request for one of them in front of an admin (#4472).
+func TestMerge_RepointsApprovedAuthorRequests(t *testing.T) {
+	database, err := OpenMemory()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer database.Close()
+	ctx := context.Background()
+	authorRepo := NewAuthorRepo(database)
+	requests := NewRequestRepo(database)
+	owner, err := NewUserRepo(database).Create(ctx, "merge-requester", "x")
+	if err != nil {
+		t.Fatal(err)
+	}
+	source := seedAuthor(t, authorRepo, "OL-merge-src", "Merge Source")
+	target := seedAuthor(t, authorRepo, "OL-merge-dst", "Merge Target")
+
+	req := &models.LibraryRequest{OwnerUserID: owner.ID, Kind: models.RequestKindAuthor, ForeignID: "OL-merge-src", PayloadJSON: "{}"}
+	if err := requests.Create(ctx, req, 0); err != nil {
+		t.Fatal(err)
+	}
+	claimed, err := requests.Claim(ctx, req.ID, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := requests.Complete(ctx, req.ID, claimed.ClaimToken, nil, &source.ID, ""); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := NewAuthorAliasRepo(database).Merge(ctx, source.ID, target.ID, MergeOptions{}); err != nil {
+		t.Fatalf("merge: %v", err)
+	}
+	got, err := requests.GetByID(ctx, req.ID)
+	if err != nil || got == nil {
+		t.Fatal(err)
+	}
+	if got.ResultAuthorID == nil || *got.ResultAuthorID != target.ID {
+		t.Errorf("request's author after the merge = %v, want the merge target %d", got.ResultAuthorID, target.ID)
+	}
+}

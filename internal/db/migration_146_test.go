@@ -3,7 +3,9 @@ package db
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"testing"
+	"time"
 
 	"github.com/vavallee/bindery/internal/models"
 )
@@ -13,6 +15,7 @@ import (
 func restorePre146Requests(t *testing.T, database *sql.DB) {
 	t.Helper()
 	for _, stmt := range []string{
+		`DROP TABLE request_auto_approvals`,
 		`DROP TABLE requests`,
 		`CREATE TABLE requests (
 		    id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -126,6 +129,19 @@ func TestMigrate146WidensRequestKindAndKeepsRows(t *testing.T) {
 		t.Errorf("leftover rebuild tables = %d, %v", n, err)
 	}
 
+	// A request approved before the migration is not recorded as having
+	// brought its book in: nothing said whether it had, so it does not count.
+	if got.CreatedBook {
+		t.Error("a request approved before the migration is marked as having created its book")
+	}
+	if mine, err := repo.OwnerRequestCreatedBook(ctx, owner.ID, book.ID); err != nil || mine {
+		t.Errorf("OwnerRequestCreatedBook for a pre migration approval = %v, %v; want false", mine, err)
+	}
+	// It was approved by an admin, so it is not in the automatic approval log.
+	if err := database.QueryRow(`SELECT COUNT(*) FROM request_auto_approvals`).Scan(&n); err != nil || n != 0 {
+		t.Errorf("automatic approval log = %d rows, %v; want none", n, err)
+	}
+
 	removal := &models.LibraryRequest{OwnerUserID: owner.ID, Kind: models.RequestKindBookRemoval, ForeignID: "OL-M146-1", Title: "Title"}
 	if err := repo.Create(ctx, removal, 0); err != nil {
 		t.Fatalf("a removal request for a book the owner also requested: %v", err)
@@ -164,7 +180,23 @@ func TestMigrate146SurvivesDanglingRequestRows(t *testing.T) {
 	}
 	mustExec(t, database, `PRAGMA foreign_keys = ON`)
 
+	// An automatic approval from earlier today, to be carried into the log.
+	mustExec(t, database, `INSERT INTO requests (id, owner_user_id, kind, foreign_id, status, decided_at)
+		VALUES (63, ?, 'author', 'OL-AUTO', 'approved', ?)`, owner.ID, time.Now().UTC())
+
 	rerunMigration146(t, database)
+
+	var logged int
+	if err := database.QueryRow(`SELECT COUNT(*) FROM request_auto_approvals WHERE owner_user_id = ?`, owner.ID).Scan(&logged); err != nil || logged != 1 {
+		t.Errorf("automatic approvals carried into the log = %d, %v; want the one with no deciding admin and a decision time", logged, err)
+	}
+	fresh := &models.LibraryRequest{OwnerUserID: owner.ID, Kind: models.RequestKindBook, ForeignID: "OL-AFTER"}
+	if err := NewRequestRepo(database).Create(ctx, fresh, 0); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := NewRequestRepo(database).ClaimAutoApprove(ctx, fresh.ID, owner.ID, time.Now().UTC().Add(-time.Hour), 1); !errors.Is(err, ErrRequestAutoApproveQuota) {
+		t.Errorf("automatic approval right after the upgrade: err = %v, want today's earlier one to count", err)
+	}
 
 	repo := NewRequestRepo(database)
 	kept, err := repo.GetByID(ctx, 61)
