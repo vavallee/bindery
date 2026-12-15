@@ -2422,13 +2422,14 @@ The requester role's API, and the admin queue that decides requests. See
 
 ```
 POST   /api/v1/requests                           ask for a book or an author
+POST   /api/v1/requests/removal                   ask for a library book to be removed, body {"bookId": n}
 GET    /api/v1/requests                           the caller's own requests, newest first (limit, offset)
 DELETE /api/v1/requests/{id}                      withdraw the caller's own pending request
 GET    /api/v1/requests/library                   read only library projection (search, limit, offset)
 
 GET    /api/v1/requests/queue                     every user's requests (admin), status=pending|approved|declined|all
 GET    /api/v1/requests/pending-count             {"count": n} for the nav badge (admin)
-POST   /api/v1/requests/{id}/approve              add what was asked for, owned by the requester (admin)
+POST   /api/v1/requests/{id}/approve              add what was asked for, owned by the requester, or for a removal request remove the book (admin)
 POST   /api/v1/requests/{id}/decline              decline, body {"reason": "..."} optional (admin)
 ```
 
@@ -2482,14 +2483,89 @@ an id with no account `422`. Answers:
 | `429` | this user already has `requests.max_pending_per_user` requests waiting (default 25), or a requester made creates or searches faster than the per user allowance (burst of 20, then one every 3 seconds; `Retry-After` says when). The cap is checked in the same statement as the insert, so concurrent creates cannot pass it |
 | `502`, `404` | the provider did not answer, or has no such id |
 
+#### Removal requests
+
+`POST /api/v1/requests/removal` asks for a book that is in the library to be
+removed (#4472). It takes exactly one field and refuses any other with `400`:
+
+```json
+{"bookId": 42}
+```
+
+`bookId` is the `id` the library projection (`GET /api/v1/requests/library`)
+lists the book under. The book must be one the caller can see: any book that is
+not excluded, and with `BINDERY_ENFORCE_TENANCY` on only the caller's own books
+and shared ones. There is no `forUser` and no way to name an author, a series
+or more than one book. The request is stored with `kind` `book_removal` and
+waits in the same queue, under the same pending cap, as add requests.
+`DELETE /api/v1/requests/{id}` withdraws it while it is pending. Answers:
+
+| Status | Meaning |
+|--------|---------|
+| `201` | the request. `status` is `pending`, or `approved` when the removal approved itself and the book is already gone (see below). The response does not say why a request waits |
+| `400` | anything but a single positive `bookId` |
+| `403` | no signed in person (an anonymous admin granted by the auth mode) |
+| `404` | no such book, an excluded book, or under tenancy a book the caller cannot see; the answer is the same for all three |
+| `409` | the caller already asked for this book to be removed (pending, or declined before) |
+| `429` | the caller already has `requests.max_pending_per_user` requests waiting |
+
+Approving a removal request (`POST /api/v1/requests/{id}/approve`) deletes that
+one book through the same code as `DELETE /api/v1/book/{id}`. The body takes
+one optional field:
+
+```json
+{"deleteFiles": true}
+```
+
+Left out or `false`, the book's record is removed and its files stay on disk.
+`true` deletes the files too, as `DELETE /api/v1/book/{id}?deleteFiles=true`
+does. The other approve fields are ignored for a removal, except that an
+invalid `mediaType` or `language` is still `400`: the body is validated before
+the request is claimed, whatever its kind. `deleteFiles` on a book or author
+request is `400`. The author, the series and every other book
+are left alone. The book removed is the row the request named, and only while
+it still carries the foreign id it had when the request was made. If that row
+is gone, nothing is deleted, the request is resolved, and `notice` says the
+book had already left the library. If the row is still there under a different
+foreign id (Fix Match or a rebind changed it), the answer is `409` with a
+sentence saying so, nothing is deleted and the request stays pending for a
+decline. `notice` otherwise says what happened to the files: left on disk,
+none on disk, deleted, none on disk to delete, or how many paths could not be
+deleted and are still on disk (outside every library root, still tracked by
+another book, or a failed delete; the log has each one). A tracked path that
+was already gone from disk counts as neither left nor deleted. If the book's
+tracked files cannot be read from the database, what happens depends on
+`deleteFiles`. With `true`, nothing is deleted, the answer is `500` and the
+request stays pending. Without it the record is removed as usual and `notice`
+says the file records could not be read, so any files are still on disk. Once the delete has started it runs to
+the end even if the client disconnects, and the request is then marked
+approved.
+
+Two settings, both admin only and both off by default, let a removal approve
+itself:
+
+| Setting | Meaning |
+|---------|---------|
+| `requests.removal_self_service` | Requesters can remove books they requested without approval. A removal request is approved on create when the caller's own approved `book` request brought that book row into the library (its approval inserted the row, which the request records), no other account asked for it (`otherRequesters` would be empty), and under tenancy the caller may change the book. Anything else waits for an admin, including a request that only added a format to an existing book, one approved after the book was already there, a book deleted and added again, and every request approved before migration 147 |
+| `requests.removal_self_service_delete_files` | A removal that approved itself also deletes the files. Off, the files stay. It has no effect on an admin's approval, or with the first setting off |
+
+A removal that approved itself counts against the same daily allowance as auto
+approved adds (`requests.max_pending_per_user` per account per UTC day); past
+it, removals wait for an admin. Each automatic approval counts once and stays
+counted if its request is later reopened or withdrawn. An admin's approval
+never counts, including one made with the API key or under an auth mode that
+has no user id. A removal that approved itself records no deciding admin and sends no
+`requestCreated` notification. A removal request that waits sends
+`requestCreated` with `"kind": "book_removal"` and `"removal": true`.
+
 A request as the API returns it:
 
 | Field | Meaning |
 |-------|---------|
-| `id`, `kind`, `foreignId`, `mediaType` | as requested |
+| `id`, `kind`, `foreignId`, `mediaType` | as requested. `kind` is `book`, `author` or `book_removal`; for a removal `foreignId` is the book's own and `mediaType` is empty |
 | `language` | the ISO 639-2/B code a book request asked for; absent when none was. After approval it is the one the approval used |
 | `title`, `authorName` | from the provider at request time (for an author request, `title` is the author's name) |
-| `status` | `pending` \| `approved` \| `declined` |
+| `status` | `pending` \| `approved` \| `declined`. An approved `book_removal` means the book was removed |
 | `declineReason` | the admin's reason, when declined with one |
 | `createdAt`, `decidedAt` | timestamps |
 | `fulfilled` | approved and on disk: the book imported, or at least one of the author's books |
@@ -2497,6 +2573,7 @@ A request as the API returns it:
 | `searchRunId` | the approve response for a book request with `searchOnAdd`: the run to poll at `GET /search/runs/{id}` |
 | `notice` | admin responses only, so in practice the approve response, when the book was already in the library (#3835): one sentence saying whether the missing format is now monitored on the existing book or nothing was added. A requester never receives it, not even from a create that an auto approval resolved |
 | `alreadyInLibrary` | admin queue only, on a pending book request: `true` when the book is in the library and every requested format (the default format for a request with none) is on disk or monitored, so approving adds nothing. It is decided by the same rule approve uses, whoever owns the book. A request that needs a format added to another account's book under `BINDERY_ENFORCE_TENANCY` is not flagged, because approving it adds the format |
+| `otherRequesters` | admin queue only, on a pending removal request: the usernames of the other accounts that asked for the book (a book request that was not declined, or an approved request for its author). Absent when nobody else did |
 | `username`, `resultBookId`, `resultAuthorId` | admin queue only |
 | `createdVia`, `createdBy` | admin queue only, and only for a request made with `forUser`: `createdVia` is `api_key` or `admin`, and `createdBy` the admin's username for `admin` |
 

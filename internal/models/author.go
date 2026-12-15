@@ -225,6 +225,9 @@ type AuthorSyncSummary struct {
 	// (same semantics as SkippedMinPages).
 	SkippedThinCluster       int                     `json:"skippedThinCluster,omitempty"`
 	SkippedThinClusterSample []AuthorSyncSkippedBook `json:"skippedThinClusterSample,omitempty"`
+	// SkippedFractionalPosition counts works skipped by the fractional position filter.
+	SkippedFractionalPosition       int                     `json:"skippedFractionalPosition,omitempty"`
+	SkippedFractionalPositionSample []AuthorSyncSkippedBook `json:"skippedFractionalPositionSample,omitempty"`
 }
 
 // AccountedFor is the number of works the summary can name an outcome for.
@@ -297,7 +300,7 @@ func (s *AuthorSyncSummary) SkippedTotal() int {
 	}
 	return s.SkippedLanguage + s.SkippedJunk + s.SkippedMediaType + s.SkippedNotAccepted +
 		s.SkippedPartBooks + s.SkippedMissingDate + s.SkippedMinPages + s.SkippedMissingISBN +
-		s.SkippedThinCluster
+		s.SkippedThinCluster + s.SkippedFractionalPosition
 }
 
 // AuthorProviderFromForeignID returns the metadata provider implied by a

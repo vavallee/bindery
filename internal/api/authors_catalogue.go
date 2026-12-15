@@ -159,6 +159,7 @@ func (h *AuthorHandler) runCatalogueSync(ctx context.Context, author *models.Aut
 	// default) and parse its allowed_languages CSV. Nil means "no filter".
 	allowedLangs, unknownFail := h.resolveAllowedLanguages(ctx, author)
 	skipPartBooks := h.resolveSkipPartBooks(ctx, author)
+	skipFractionalPositions := h.resolveSkipFractionalSeriesPositions(ctx, author)
 	skipMissingDate := h.resolveSkipMissingDate(ctx, author)
 	minPages, skipMissingISBN := h.resolveEditionFilters(ctx, author)
 	minEditionCount := h.resolveMinEditionCount(ctx, author)
@@ -451,6 +452,7 @@ func (h *AuthorHandler) runCatalogueSync(ctx context.Context, author *models.Aut
 	// look like a hole.
 	var added, matched, failed, skippedLang, skippedJunk, skippedMediaType, skippedNotAccepted, skippedExcluded int
 	var skippedPartBooks, skippedMissingDate, skippedMinPages, skippedMissingISBN, skippedThinCluster int
+	var skippedFractionalPosition int
 	// Names of the first few language-rejected works, reported to the user
 	// alongside the count (#1889): "65 books skipped" is alarming, but it is
 	// the titles and their language codes that tell them whether the profile
@@ -461,7 +463,7 @@ func (h *AuthorHandler) runCatalogueSync(ctx context.Context, author *models.Aut
 	// again for these filters specifically in PR review, vavallee).
 	var skippedPartBooksSample, skippedMissingDateSample []models.AuthorSyncSkippedBook
 	var skippedMinPagesSample, skippedMissingISBNSample []models.AuthorSyncSkippedBook
-	var skippedThinClusterSample []models.AuthorSyncSkippedBook
+	var skippedThinClusterSample, skippedFractionalPositionSample []models.AuthorSyncSkippedBook
 	// clusterEditions maps a normalised title to the highest known edition
 	// count among the works carrying that title, built as the candidates
 	// accumulate below. It backs the MinEditionCount filter in the loop that
@@ -717,6 +719,16 @@ func (h *AuthorHandler) runCatalogueSync(ctx context.Context, author *models.Aut
 					"title", b.Title, "foreignId", b.ForeignID, "clusterEditions", count, "minEditionCount", minEditionCount)
 				continue
 			}
+		}
+
+		// Filter discovery only. A single-work run is an explicit add (#1612).
+		if existing == nil && !singleWork && skipFractionalPositions && onlyFractionalSeriesPositions(&b) {
+			skippedFractionalPosition++
+			if len(skippedFractionalPositionSample) < authorSyncSkippedSampleLimit {
+				skippedFractionalPositionSample = append(skippedFractionalPositionSample, models.AuthorSyncSkippedBook{Title: b.Title})
+			}
+			slog.Debug("skipping work at a fractional series position", "title", b.Title, "foreignId", b.ForeignID)
+			continue
 		}
 
 		// MinPages / SkipMissingISBN both need edition data (page count and
@@ -1160,29 +1172,31 @@ func (h *AuthorHandler) runCatalogueSync(ctx context.Context, author *models.Aut
 	// just ones that dropped something: "nothing was filtered out" is the
 	// answer to "where are my books?" as often as a count is.
 	summary := models.AuthorSyncSummary{
-		CompletedAt:              time.Now().UTC(),
-		Total:                    len(books),
-		Added:                    added,
-		Matched:                  matched,
-		Failed:                   failed,
-		SkippedExcluded:          skippedExcluded,
-		SkippedLanguage:          skippedLang,
-		SkippedJunk:              skippedJunk,
-		SkippedMediaType:         skippedMediaType,
-		SkippedNotAccepted:       skippedNotAccepted,
-		SkippedPartBooks:         skippedPartBooks,
-		SkippedPartBooksSample:   skippedPartBooksSample,
-		SkippedMissingDate:       skippedMissingDate,
-		SkippedMissingDateSample: skippedMissingDateSample,
-		SkippedMinPages:          skippedMinPages,
-		SkippedMinPagesSample:    skippedMinPagesSample,
-		SkippedMissingISBN:       skippedMissingISBN,
-		SkippedMissingISBNSample: skippedMissingISBNSample,
-		SkippedThinCluster:       skippedThinCluster,
-		SkippedThinClusterSample: skippedThinClusterSample,
-		AllowedLanguages:         allowedLangs,
-		UnknownLanguageFail:      unknownFail,
-		SkippedLanguageSample:    skippedLangSample,
+		CompletedAt:                     time.Now().UTC(),
+		Total:                           len(books),
+		Added:                           added,
+		Matched:                         matched,
+		Failed:                          failed,
+		SkippedExcluded:                 skippedExcluded,
+		SkippedLanguage:                 skippedLang,
+		SkippedJunk:                     skippedJunk,
+		SkippedMediaType:                skippedMediaType,
+		SkippedNotAccepted:              skippedNotAccepted,
+		SkippedPartBooks:                skippedPartBooks,
+		SkippedPartBooksSample:          skippedPartBooksSample,
+		SkippedMissingDate:              skippedMissingDate,
+		SkippedMissingDateSample:        skippedMissingDateSample,
+		SkippedMinPages:                 skippedMinPages,
+		SkippedMinPagesSample:           skippedMinPagesSample,
+		SkippedMissingISBN:              skippedMissingISBN,
+		SkippedMissingISBNSample:        skippedMissingISBNSample,
+		SkippedThinCluster:              skippedThinCluster,
+		SkippedThinClusterSample:        skippedThinClusterSample,
+		SkippedFractionalPosition:       skippedFractionalPosition,
+		SkippedFractionalPositionSample: skippedFractionalPositionSample,
+		AllowedLanguages:                allowedLangs,
+		UnknownLanguageFail:             unknownFail,
+		SkippedLanguageSample:           skippedLangSample,
 	}
 	h.syncSummaries.record(author.ID, summary)
 
@@ -1198,6 +1212,7 @@ func (h *AuthorHandler) runCatalogueSync(ctx context.Context, author *models.Aut
 		"skipped_missing_date", skippedMissingDate,
 		"skipped_min_pages", skippedMinPages, "skipped_missing_isbn", skippedMissingISBN,
 		"skipped_thin_cluster", skippedThinCluster,
+		"skipped_fractional_position", skippedFractionalPosition,
 		"total", len(books),
 	}
 	// The metadata filters dropping works is the surprising case and stays at
@@ -1209,7 +1224,7 @@ func (h *AuthorHandler) runCatalogueSync(ctx context.Context, author *models.Aut
 	// filter dropping a work is a setting doing its job, while a create that
 	// lost its write is the run failing at the thing it exists to do.
 	if failed+skippedLang+skippedJunk+skippedMediaType+skippedPartBooks+skippedMissingDate+
-		skippedMinPages+skippedMissingISBN+skippedThinCluster > 0 {
+		skippedMinPages+skippedMissingISBN+skippedThinCluster+skippedFractionalPosition > 0 {
 		slog.Warn("author books synced", logArgs...)
 		return added, quotaErr
 	}

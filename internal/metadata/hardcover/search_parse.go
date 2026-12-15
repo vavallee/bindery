@@ -333,6 +333,7 @@ func searchBool(value any) bool {
 // An entry that is an edition wrapper for bookTitle is skipped, so the book's
 // next real series becomes the primary one (#3317).
 func bookSeriesRefs(bookTitle string, bs []hcBookSeries) []models.SeriesRef {
+	var refs []models.SeriesRef
 	for _, s := range bs {
 		title := strings.TrimSpace(s.Series.Name)
 		if title == "" || s.Series.ID <= 0 {
@@ -341,14 +342,14 @@ func bookSeriesRefs(bookTitle string, bs []hcBookSeries) []models.SeriesRef {
 		if metadata.IsEditionWrapperSeriesRef(models.SeriesRef{Title: title}, bookTitle) {
 			continue
 		}
-		return []models.SeriesRef{{
+		refs = append(refs, models.SeriesRef{
 			ForeignID: seriesIDPrefix + strconv.Itoa(s.Series.ID),
 			Title:     title,
 			Position:  formatSeriesPosition(s.Position),
-			Primary:   true,
-		}}
+			Primary:   len(refs) == 0,
+		})
 	}
-	return nil
+	return refs
 }
 
 func searchSeriesRefs(seriesValue, idValue, positionValue any) []models.SeriesRef {

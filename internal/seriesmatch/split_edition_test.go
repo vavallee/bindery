@@ -76,3 +76,33 @@ func TestSplitEditionBase(t *testing.T) {
 		})
 	}
 }
+
+func TestOnlyFractionalPositions(t *testing.T) {
+	cases := []struct {
+		name      string
+		positions []string
+		want      bool
+	}{
+		{"novella between volumes", []string{"7.5"}, true},
+		{"prequel novella", []string{"0.5"}, true},
+		{"fractional in two series", []string{"7.5", "2.5"}, true},
+		{"fractional with a blank beside it", []string{"7.5", ""}, true},
+		{"fractional with a range beside it", []string{"7.5", "1-3"}, true},
+		{"whole volume", []string{"7"}, false},
+		{"whole written with a decimal", []string{"7.0"}, false},
+		{"whole number in another series wins", []string{"7.5", "1"}, false},
+		{"no positions", nil, false},
+		{"blank position", []string{""}, false},
+		{"unparseable position", []string{"Prequel"}, false},
+		{"range", []string{"1-3"}, false},
+		{"not a number", []string{"NaN"}, false},
+		{"padded", []string{" 7.5 "}, true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := OnlyFractionalPositions(tc.positions); got != tc.want {
+				t.Fatalf("OnlyFractionalPositions(%q) = %v, want %v", tc.positions, got, tc.want)
+			}
+		})
+	}
+}

@@ -2694,7 +2694,7 @@ func TestBookSeriesRefs_EdgeCases(t *testing.T) {
 		t.Errorf("valid entry: %+v", refs)
 	}
 
-	// First valid entry wins (book_series is ordered by position asc).
+	// All valid entries are kept, with the first one marked primary.
 	multi := bookSeriesRefs("", []hcBookSeries{
 		{Position: 1, Series: struct {
 			ID   int    `json:"id"`
@@ -2705,8 +2705,9 @@ func TestBookSeriesRefs_EdgeCases(t *testing.T) {
 			Name string `json:"name"`
 		}{ID: 9, Name: "Secondary"}},
 	})
-	if len(multi) != 1 || multi[0].ForeignID != "hc-series:7" || !multi[0].Primary {
-		t.Errorf("first entry should win: %+v", multi)
+	if len(multi) != 2 || multi[0].ForeignID != "hc-series:7" || !multi[0].Primary ||
+		multi[1].ForeignID != "hc-series:9" || multi[1].Primary {
+		t.Errorf("want both entries, with the first primary: %+v", multi)
 	}
 
 	// Missing id -> drop (cannot link without a stable foreign id).

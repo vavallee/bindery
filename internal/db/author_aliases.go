@@ -378,6 +378,17 @@ func (r *AuthorAliasRepo) Merge(ctx context.Context, sourceID, targetID int64, o
 	if err != nil {
 		return nil, fmt.Errorf("reparent books: %w", err)
 	}
+
+	// An approved author request points at the author it added. Follow the
+	// merge, as foldCollidingAuthors does: left behind, the foreign key would
+	// null it when the source row is deleted, and the request would stop
+	// showing its books' progress and stop marking those books as asked for
+	// by its owner (which keeps a removal request for one of them in front
+	// of an admin).
+	if _, err := tx.ExecContext(ctx,
+		"UPDATE requests SET result_author_id = ? WHERE result_author_id = ?", targetID, sourceID); err != nil {
+		return nil, fmt.Errorf("repoint author requests: %w", err)
+	}
 	if result.BooksReparented, err = booksRes.RowsAffected(); err != nil {
 		return nil, fmt.Errorf("count reparented books: %w", err)
 	}

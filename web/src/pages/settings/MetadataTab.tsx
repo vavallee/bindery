@@ -631,6 +631,7 @@ export default function MetadataTab() {
                         {p.skipMissingDate && <span className="text-[10px] px-2 py-0.5 bg-slate-200 dark:bg-zinc-800 text-fg-muted rounded">{t('settings.metadata.skipMissingDate')}</span>}
                         {p.skipMissingIsbn && <span className="text-[10px] px-2 py-0.5 bg-slate-200 dark:bg-zinc-800 text-fg-muted rounded">{t('settings.metadata.skipMissingIsbn')}</span>}
                         {p.skipPartBooks && <span className="text-[10px] px-2 py-0.5 bg-slate-200 dark:bg-zinc-800 text-fg-muted rounded">{t('settings.metadata.skipPartBooks')}</span>}
+                        {p.skipFractionalSeriesPositions && <span className="text-[10px] px-2 py-0.5 bg-slate-200 dark:bg-zinc-800 text-fg-muted rounded">{t('settings.metadata.skipFractionalSeriesPositions')}</span>}
                       </div>
                     </div>
                     <div className="flex items-center gap-3 flex-shrink-0">
@@ -683,6 +684,7 @@ function MetadataProfileForm({ profile, onClose, onSaved }: { profile?: Metadata
   const [skipMissingDate, setSkipMissingDate] = useState(profile?.skipMissingDate ?? false)
   const [skipMissingIsbn, setSkipMissingIsbn] = useState(profile?.skipMissingIsbn ?? false)
   const [skipPartBooks, setSkipPartBooks] = useState(profile?.skipPartBooks ?? false)
+  const [skipFractionalSeriesPositions, setSkipFractionalSeriesPositions] = useState(profile?.skipFractionalSeriesPositions ?? false)
   const [unknownLanguageBehavior, setUnknownLanguageBehavior] = useState<'pass' | 'fail'>(profile?.unknownLanguageBehavior ?? 'pass')
   // English is the default for a new profile only. An existing profile opens
   // with what it stores, and an empty list means any language: defaulting it
@@ -712,6 +714,7 @@ function MetadataProfileForm({ profile, onClose, onSaved }: { profile?: Metadata
         skipMissingDate,
         skipMissingIsbn,
         skipPartBooks,
+        skipFractionalSeriesPositions,
         // The server fills an empty list with English on create, so a new
         // profile with nothing ticked says "any" outright (#3293). An edit
         // keeps the empty list it always stored.
@@ -803,7 +806,16 @@ function MetadataProfileForm({ profile, onClose, onSaved }: { profile?: Metadata
           <input type="checkbox" checked={skipPartBooks} onChange={e => setSkipPartBooks(e.target.checked)} />
           {t('settings.metadata.formSkipPartBooks')}
         </label>
+        <label className="flex items-center gap-2 cursor-pointer">
+          <input type="checkbox" checked={skipFractionalSeriesPositions} onChange={e => setSkipFractionalSeriesPositions(e.target.checked)} />
+          {t('settings.metadata.formSkipFractionalSeriesPositions')}
+        </label>
       </div>
+      {skipFractionalSeriesPositions && (
+        <p className="text-[11px] text-fg-muted">
+          {t('settings.metadata.formSkipFractionalSeriesPositionsHint')}
+        </p>
+      )}
       {err && <div className="text-xs text-danger">{err}</div>}
       <div className="flex justify-end gap-2">
         <button type="button" onClick={onClose} className="px-3 py-1.5 text-xs text-fg-muted hover:text-slate-900 dark:hover:text-white">

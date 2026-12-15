@@ -784,6 +784,7 @@
       "minPages": "{{count}} skipped for falling below the minimum page count",
       "missingIsbn": "{{count}} skipped for having no ISBN on any edition",
       "thinCluster": "{{count}} skipped because their title reported fewer editions than the minimum",
+      "fractionalPosition": "{{count}} skipped because every series number they have is a fraction, such as 7.5",
       "examples": "For example: {{titles}}",
       "sampleUnknownLanguage": "{{title}} (no language)",
       "anyLanguage": "any",
@@ -915,6 +916,7 @@
       "language_not_allowed": "Rejected by the language filter",
       "part_book": "Rejected as a box set or part-book",
       "missing_release_date": "Rejected because the release date is missing",
+      "fractional_series_position": "Rejected because every series number is a fraction",
       "below_minimum_pages": "Below the minimum page count",
       "missing_isbn": "No edition has an ISBN",
       "catalogue_filter": "Rejected by the catalogue filter"
@@ -2371,6 +2373,7 @@
       "skipMissingDate": "Skip missing date",
       "skipMissingIsbn": "Skip missing ISBN",
       "skipPartBooks": "Skip part books",
+      "skipFractionalSeriesPositions": "Skip novellas (x.5)",
       "deleteConfirm": "Delete this metadata profile?",
       "formName": "Name",
       "formNamePlaceholder": "e.g. English Only",
@@ -2386,6 +2389,8 @@
       "formSkipMissingDate": "Skip missing release date",
       "formSkipMissingIsbn": "Skip missing ISBN",
       "formSkipPartBooks": "Skip part books",
+      "formSkipFractionalSeriesPositions": "Skip books at a fractional series position (novellas, x.5)",
+      "formSkipFractionalSeriesPositionsHint": "Books whose every series number is a fraction, such as 0.5 or 7.5, are not added. A book is skipped only when every series number it has is a fraction, and a blank number is ignored. A book with a whole number in any series is kept. Some full-length prequels are numbered 0.5, so check the series before you turn this on. This works only when the metadata source gives a series number, which Hardcover does more often than OpenLibrary.",
       "saveChanges": "Save changes",
       "createProfile": "Create profile",
       "saveFail": "Failed to save profile",
@@ -3494,6 +3499,7 @@
   "requests": {
     "kindBook": "Book",
     "kindAuthor": "Author",
+    "kindRemoval": "Removal",
     "anyFormat": "Any format",
     "defaultLanguage": "Default",
     "loadMore": "Load more",
@@ -3502,6 +3508,7 @@
       "approved": "Approved, not here yet",
       "available": "Available",
       "declined": "Declined",
+      "removed": "Removed",
       "authorProgress": "{{imported}} of {{total}} books here"
     },
     "confirm": {
@@ -3536,7 +3543,14 @@
       "noMatches": "Nothing in the library matches. Try requesting it.",
       "loadFailed": "Could not load the library",
       "seriesWithPosition": "{{series}} #{{position}}",
-      "notYetAvailable": "Not available yet"
+      "notYetAvailable": "Not available yet",
+      "askRemoval": "Ask to remove",
+      "askRemovalLabel": "Ask to remove {{title}}",
+      "confirmRemoval": "Yes, ask to remove",
+      "confirmRemovalLabel": "Confirm asking to remove {{title}}",
+      "removalSent": "Your request to remove {{title}} was sent to an admin. You can follow it under My requests.",
+      "removed": "{{title}} was removed from the library.",
+      "removalFailed": "Could not send the removal request"
     },
     "admin": {
       "title": "Requests",
@@ -3576,7 +3590,14 @@
       "confirmApprove": "Approve and add",
       "approving": "Adding…",
       "approveFailed": "Could not approve the request",
-      "qualityProfile": "Quality profile"
+      "qualityProfile": "Quality profile",
+      "removalBadge": "Removal",
+      "otherRequesters": "Also requested by {{usernames}}",
+      "removalExplain": "Approving removes this book from the library. The author, the series and other books are not touched.",
+      "removalOthersWarning": "Other people requested this book. Removing it takes it away from them too.",
+      "removalDeleteFiles": "Also delete the book's files from disk",
+      "confirmRemoval": "Approve and remove",
+      "removing": "Removing…"
     }
   },
   "bookStatus": {

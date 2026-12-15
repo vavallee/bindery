@@ -292,6 +292,27 @@ Fixes are batched into a weekly release. Security and data loss fixes can ship a
 
 The code being released runs on the development preview (the `development` branch) for 48 hours before the tag. The maintainer can shorten that for an urgent fix, and says so in the release notes. Nothing in CI enforces the cadence.
 
+## Discord posts
+
+Two posts to `#releases` ask users to try changes. `tools/discordposts` builds both from the changelog, using the same `DISCORD_RELEASE_WEBHOOK` secret as the release announcement, and nothing in them can ping anyone.
+
+| Post | When | Source | Turn off with the repository variable |
+|------|------|--------|----------------------------------------|
+| Fixed, please try it | after the announcement of each `v*` tag | the `### Fixed` entries of that version in `CHANGELOG.md`, with the people each one thanks | `DISCORD_FIXED_POST=off` |
+| Coming next, please help test | Wednesdays (`discord-posts.yml`) | `changelog.d/` on `main`: only fragments that carry the marker below, merged in the week up to the latest Wednesday slot | `DISCORD_PREVIEW_POST=off` |
+
+Both leave out dependency bumps and work on the project itself. The bold title of an entry is what gets posted, so write it to read on its own, and thank people with `Thanks @handle`.
+
+The weekly post is opt in. A fragment is previewed only when it has this line on its own:
+
+```
+<!-- discord-preview -->
+```
+
+Security fixes must never carry it: the post names the change before there is a release, and nothing can tell a security fix from any other by its words. The marker covers every bullet in the fragment, so a fragment that carries it must contain no security bullet anywhere, in any section. Fragments that mention a pull request or issue already named in `CHANGELOG.md` are skipped, and `### Docs` and `### Security` entries are never listed. A scheduled run lists the fragments merged between the previous Wednesday slot and its own, so each is listed exactly once even when GitHub starts the run late. A week whose run was skipped, failed or switched off is not made up later. A manual run that is not a dry run also lists what merged since the latest slot, so the next scheduled run can list it again. The post says nothing when nothing qualifies. The fixed post reads the released `### Fixed` section, so it needs no marker. Re-running the tag workflow posts it again.
+
+To see a message without sending it, run `go run ./tools/discordposts -post preview` (or `-post fixed -version vX.Y.Z`), or run the Discord posts workflow by hand with `dry_run` left ticked.
+
 ## Follow up fixes and untried features
 
 If a pull request is the second or a later fix for the same issue, say why the first one missed it and add the test that would have caught it.
