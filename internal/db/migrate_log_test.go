@@ -140,7 +140,25 @@ func TestOpenLog_FailedMigration(t *testing.T) {
 		t.Fatal("expected the migration to fail")
 	}
 	wantLines(t, got, `level=ERROR msg="database migration failed" version=145 file=145_request_language.sql`,
-		"applied_before_failure=0", "what_to_do=", "error=")
+		"applied_before_failure=0", "duration_ms=", "no other was applied", "error=")
+}
+
+func TestOpenLog_FailedMigrationAfterOthersApplied(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "bindery.db")
+	buildSchemaAt(t, path, 142)
+	// 145 adds requests.language, so having it already makes 145 fail after
+	// 143 and 144 have been applied.
+	execAt(t, path, "ALTER TABLE requests ADD COLUMN language TEXT NOT NULL DEFAULT ''")
+
+	got, err := openLogged(t, path)
+	if err == nil {
+		t.Fatal("expected the migration to fail")
+	}
+	wantLines(t, got, `msg="database migration failed" version=145`, "applied_before_failure=2", "duration_ms=",
+		"the earlier ones stay applied", "will not start", "restore a backup taken before the upgrade")
+	if strings.Contains(got, "no other was applied") {
+		t.Errorf("wrong advice for a run that applied migrations:\n%s", got)
+	}
 }
 
 func TestOpenLog_NewerDatabase(t *testing.T) {

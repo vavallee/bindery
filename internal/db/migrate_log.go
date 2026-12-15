@@ -111,7 +111,7 @@ func applyPending(database *sql.DB, entries []os.DirEntry, report *migrationRepo
 		}
 		stepStart := time.Now()
 		if err := applyMigration(database, m.version, m.name, string(content)); err != nil {
-			report.logFailure(m, done, err)
+			report.logFailure(m, done, stepStart, err)
 			return err
 		}
 		report.to = max(report.to, m.version)
@@ -124,8 +124,9 @@ func applyPending(database *sql.DB, entries []os.DirEntry, report *migrationRepo
 }
 
 // logFailure says which migration failed and what the operator can do. done is
-// how many migrations this run had already applied.
-func (r *migrationReport) logFailure(m pendingMigration, done int, err error) {
+// how many migrations this run had already applied and started when the failed
+// one began.
+func (r *migrationReport) logFailure(m pendingMigration, done int, started time.Time, err error) {
 	var todo string
 	switch {
 	case r.fresh:
@@ -139,7 +140,8 @@ func (r *migrationReport) logFailure(m pendingMigration, done int, err error) {
 			"before the upgrade from backup_dir (docs/DEPLOYMENT.md, Upgrading)"
 	}
 	slog.Error("database migration failed", "version", m.version, "file", m.name,
-		"applied_before_failure", done, "backup_dir", r.backupDir, "what_to_do", todo, "error", err)
+		"applied_before_failure", done, "duration_ms", time.Since(started).Milliseconds(),
+		"backup_dir", r.backupDir, "what_to_do", todo, "error", err)
 }
 
 // explainRefusal rewords the version reconciliation error for the case an

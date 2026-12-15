@@ -37,13 +37,28 @@ func TestBackupLog_RestoreAndDelete(t *testing.T) {
 		t.Fatalf("delete: %d %s", rec.Code, rec.Body)
 	}
 
-	got := logs.String()
-	for _, want := range []string{
-		`msg="backup created"`, `msg="database restore staging started" path=`,
-		`msg="database restore staged"`, "duration_ms=", `msg="backup deleted" path=`, "size=",
+	// Each line is checked on its own: a field on one line must not satisfy
+	// the check for another.
+	line := func(msg string) string {
+		for _, l := range strings.Split(logs.String(), "\n") {
+			if strings.Contains(l, `msg="`+msg+`"`) || strings.Contains(l, "msg="+msg+" ") {
+				return l
+			}
+		}
+		t.Errorf("no %q line in:\n%s", msg, logs.String())
+		return ""
+	}
+	for msg, fields := range map[string][]string{
+		"backup created":                   {"size=", "duration_ms="},
+		"database restore staging started": {"path="},
+		"database restore staged":          {"size=", "duration_ms="},
+		"backup deleted":                   {"path=", "size="},
 	} {
-		if !strings.Contains(got, want) {
-			t.Errorf("log lacks %q:\n%s", want, got)
+		l := line(msg)
+		for _, f := range fields {
+			if !strings.Contains(l, f) {
+				t.Errorf("%q line lacks %q: %s", msg, f, l)
+			}
 		}
 	}
 }

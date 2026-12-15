@@ -54,3 +54,14 @@ func TestRunLog_Failure(t *testing.T) {
 	}
 	wantLines(t, logs.String(), `level=ERROR msg="backup failed" path=`, "error=")
 }
+
+func TestRunLog_PartialFileRemoved(t *testing.T) {
+	s, _ := testSchedule(t, fakeSettings{SettingSchedule: ScheduleDaily})
+	s.freeSpace = func(string) (int64, bool) { return 0, false }
+	seed(t, s, "bindery_20260101_000000__scheduled.db.tmp")
+	logs := captureLog(t)
+
+	s.Run(context.Background())
+
+	wantLines(t, logs.String(), `msg="partial scheduled backup removed" path=`, "__scheduled.db.tmp")
+}
