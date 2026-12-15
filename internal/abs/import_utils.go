@@ -238,10 +238,6 @@ func itemFileIDs(item NormalizedLibraryItem) []string {
 	return ids
 }
 
-func sortNameFromFull(name string) string {
-	return textutil.SortName(name)
-}
-
 func firstNonEmpty(values ...string) string {
 	for _, value := range values {
 		if strings.TrimSpace(value) != "" {

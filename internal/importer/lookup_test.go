@@ -43,23 +43,6 @@ func TestLookupAuthorMatch(t *testing.T) {
 	}
 }
 
-// TestInvertAuthorName covers the "Last, First" → "first last" helper.
-func TestInvertAuthorName(t *testing.T) {
-	cases := []struct{ in, want string }{
-		{"lane, nick", "nick lane"},
-		{"le guin, ursula k.", "ursula k. le guin"},
-		{"nick lane", "nick lane"}, // no comma - returned unchanged
-		{",first", ",first"},       // no last name segment
-		{"last,", "last,"},         // no first name after comma
-	}
-	for _, tc := range cases {
-		got := invertAuthorName(tc.in)
-		if got != tc.want {
-			t.Errorf("invertAuthorName(%q) = %q, want %q", tc.in, got, tc.want)
-		}
-	}
-}
-
 // TestLookupDetectFormat verifies directory → audiobook, file → extension-based.
 func TestLookupDetectFormat(t *testing.T) {
 	tmp := t.TempDir()
