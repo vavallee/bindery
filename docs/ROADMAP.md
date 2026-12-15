@@ -30,6 +30,8 @@ Ideas that came out of a look at what neighbouring projects ship (December 2026)
 
 - **Writing metadata tags and the cover into audio files.** ReadMeABook and Chaptarr do this. Bindery reads audio tags and does not write them today. Rewriting a file that is hardlinked to a seeding torrent changes the seeded copy too, and Audiobookshelf can embed metadata itself. It moves up if there is a way to do it that leaves hardlinked and seeding files untouched. Audio conversion, M4B merging and chapter editing stay out of scope either way.
 
+- **The Dutch national library as a metadata provider.** The Koninklijke Bibliotheek (KB) says the shared Dutch catalogue (GGC, Gemeenschappelijke Geautomatiseerde Catalogus) holds records from many libraries, so KB is not the one rights holder and cannot allow reuse; it points to OCLC. Its terms page is gone and its search service forbids automated clients, so Bindery does not build on it ([#4479](https://github.com/vavallee/bindery/issues/4479)). KB's own linked data at `data.bibliotheken.nl` is CC0, but how much of it can serve book lookups has not been tested. It moves up if several Dutch readers ask for it, at which point the first step is to test that CC0 data against real titles, or if OCLC offers terms an MIT project can accept.
+
 ## Delivered
 
 Condensed; see [CHANGELOG.md](../CHANGELOG.md) for the full history.
