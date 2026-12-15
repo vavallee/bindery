@@ -5,7 +5,7 @@ description: Use when deciding whether to run an out-of-process test suite (real
 
 # Smoke testing Bindery
 
-Bindery has three out-of-process test layers in `tests/` that complement `go test ./internal/...`. Picking the wrong one wastes time; picking none and shipping wastes more.
+Bindery has four out-of-process test layers in `tests/` that complement `go test ./internal/...`. Picking the wrong one wastes time; picking none and shipping wastes more.
 
 ## Decision: which suite?
 
@@ -15,6 +15,7 @@ Bindery has three out-of-process test layers in `tests/` that complement `go tes
 | Race detector | `make test-race` | Before opening a PR that touches concurrency: goroutines, background pools, shared caches. Sharded like CI. | ~45 min |
 | HTTP smoke (real binary) | `make smoke` | Before opening a PR that touches handlers, routing, auth, scheduler wiring, embed, or `cmd/bindery/`. Boots the actual binary on a real port. | ~30–60s; requires `make build` first (the target chains it) |
 | ABS contract | `make abs-contract` | Touching anything under `internal/abs/`, `tests/abscontract/`, or the ABS import flow. Pinned upstream contract — flakes here usually mean upstream drift, not your bug. | Up to 15 min |
+| Database upgrade | `make upgrade-test` | Adding or changing a migration. Upgrades databases created by older releases to this commit; needs the release tags and the module proxy. CI runs it from `.github/workflows/db-upgrade.yml`. | Up to 15 min, needs network |
 | Predeploy | `make predeploy-smoke` | Only against a live instance. Requires `BINDERY_URL` and `BINDERY_API_KEY` env vars. Use after a deploy, not during development. | ~2 min, needs network |
 
 Default: `make test` is sufficient for most diffs. Promote to `make smoke` when you've changed wiring, not just logic.
