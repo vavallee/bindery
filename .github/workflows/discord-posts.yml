@@ -1,0 +1,85 @@
+name: Discord posts
+
+# The weekly "coming next, please help test" post, built from the changelog.d/
+# fragments on main by tools/discordposts. Only fragments that opt in with a
+# `<!-- discord-preview -->` line are listed, and it posts nothing when there
+# are none. The cron line must match slotWeekday, slotHour and slotMinute in
+# tools/discordposts/schedule.go; a test checks it. Turn it off with the repository variable DISCORD_PREVIEW_POST=off.
+#
+# A manual run prints the message and sends nothing unless dry_run is unticked.
+# It can also rebuild the "fixed, please try it" post of a release, which ci.yml
+# sends on a tag (see the notify-discord-fixed job there).
+
+on:
+  schedule:
+    - cron: "23 15 * * 3" # Wednesdays, off the hour to dodge runner contention
+  workflow_dispatch:
+    inputs:
+      post:
+        description: Which post to build
+        type: choice
+        options: [preview, fixed]
+        default: preview
+      version:
+        description: Release tag for the fixed post, e.g. v1.2.3
+        type: string
+        required: false
+      dry_run:
+        description: Print the message and send nothing
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+jobs:
+  post:
+    name: Build and post
+    if: >-
+      github.repository == 'vavallee/bindery' &&
+      (github.event_name != 'schedule' || vars.DISCORD_PREVIEW_POST != 'off')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Harden the runner (block non-allowlisted egress)
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        with:
+          egress-policy: block
+          allowed-endpoints: >
+            github.com:443
+            api.github.com:443
+            objects.githubusercontent.com:443
+            release-assets.githubusercontent.com:443
+            raw.githubusercontent.com:443
+            results-receiver.actions.githubusercontent.com:443
+            proxy.golang.org:443
+            sum.golang.org:443
+            storage.googleapis.com:443
+            go.dev:443
+            golang.org:443
+            dl.google.com:443
+            discord.com:443
+
+      # Always main: the preview post says what it lists is on main.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+          # The preview lists only fragments merged in the week up to the latest slot,
+          # which it reads from the history.
+          fetch-depth: 0
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: "1.26.12"
+          cache: false
+
+      - name: Build and post
+        env:
+          DISCORD_WEBHOOK: ${{ secrets.DISCORD_RELEASE_WEBHOOK }}
+          POST: ${{ inputs.post || 'preview' }}
+          VERSION: ${{ inputs.version }}
+          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
+          # Only a scheduled run stops at its slot; a manual run also lists what merged since.
+          BOUNDED: ${{ github.event_name == 'schedule' }}
+        run: go run ./tools/discordposts -post "$POST" -version "$VERSION" -dry-run="$DRY_RUN" -bounded="$BOUNDED"
