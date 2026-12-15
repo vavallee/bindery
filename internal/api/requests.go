@@ -125,6 +125,7 @@ type RequestHandler struct {
 	settings *db.SettingsRepo
 	meta     requestMetadata
 	adder    requestAdder
+	remover  requestRemover // deletes the book of an approved removal request
 	notif    requestNotifier
 	users    *db.UserRepo
 	// providerLimit is spent by Create for a requester when the guard did not
@@ -281,6 +282,7 @@ func requestCreatedPayload(req models.LibraryRequest, username string) map[strin
 		"author":    notifier.SafeText(req.AuthorName, requestAuthorMaxRunes),
 		"username":  notifier.SafeText(username, requestUsernameMaxRunes),
 		"kind":      req.Kind,
+		"removal":   req.Kind == models.RequestKindBookRemoval,
 		"mediaType": req.MediaType,
 		"requestId": req.ID,
 	}
@@ -374,6 +376,9 @@ type requestResponse struct {
 	// when the book is in the library with every requested format monitored
 	// or owned, so approving adds nothing (#3835).
 	AlreadyInLibrary bool `json:"alreadyInLibrary,omitempty"`
+	// OtherRequesters, on a pending removal request in the admin queue: the
+	// other accounts that asked for the book.
+	OtherRequesters []string `json:"otherRequesters,omitempty"`
 }
 
 type requestListResponse struct {
@@ -418,6 +423,7 @@ func toRequestResponse(req models.LibraryRequest, admin bool) requestResponse {
 		out.CreatedVia = req.CreatedVia
 		out.CreatedBy = req.CreatedByUsername
 		out.AlreadyInLibrary = req.AlreadyInLibrary
+		out.OtherRequesters = req.OtherRequesters
 		out.Notice = req.Notice
 	}
 	return out
@@ -1161,6 +1167,7 @@ func (h *RequestHandler) Queue(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h.flagCoveredPendingBooks(r.Context(), items)
+	h.flagRemovalOtherRequesters(r.Context(), items)
 	out := make([]requestResponse, 0, len(items))
 	for _, it := range items {
 		out = append(out, toRequestResponse(it, true))
@@ -1233,6 +1240,10 @@ type approveBody struct {
 	MediaType             *string       `json:"mediaType"`
 	// Left out keeps the language the request asked for; "" clears it.
 	Language *string `json:"language"`
+	// A removal request only: delete the book's files too. Left out is no.
+	DeleteFiles *bool `json:"deleteFiles"`
+	// selfService marks a removal approving itself. Never read from a body.
+	selfService bool
 }
 
 // Approve adds what a request asked for and marks it approved.
@@ -1330,13 +1341,17 @@ func (h *RequestHandler) runClaimedApproval(ctx context.Context, req *models.Lib
 	defer stopRenew()
 	bookID, authorID, runID, notice, status, msg, err := h.runApproval(ctx, req, body)
 	stopRenew()
+	// What follows records what the approval did, so it runs even when the
+	// client has gone: a cancelled context here left the request in approving
+	// until the claim went stale, with the add or the removal already done.
+	ctx = context.WithoutCancel(ctx)
 	if err != nil || msg != "" {
 		if relErr := h.requests.Release(ctx, req.ID, req.ClaimToken); relErr != nil {
 			slog.Error("requests: release claim after failed approval", "id", req.ID, "error", relErr)
 		}
 		return nil, status, msg, err
 	}
-	if err := h.requests.Complete(ctx, req.ID, req.ClaimToken, bookID, authorID, req.Language); err != nil {
+	if err := h.requests.CompleteApproval(ctx, req.ID, req.ClaimToken, db.RequestOutcome{BookID: bookID, AuthorID: authorID, Language: req.Language, CreatedBook: req.CreatedBook}); err != nil {
 		if errors.Is(err, db.ErrRequestNotPending) {
 			// The claim was lost despite renewal (the database was
 			// unreachable for longer than the TTL). The add has happened;
@@ -1393,6 +1408,13 @@ func (h *RequestHandler) renewClaim(id int64, token string) (stop func()) {
 // runApproval validates a claimed request and runs the add. It returns the
 // created ids, or a status and sentence for a refusal, or an error.
 func (h *RequestHandler) runApproval(ctx context.Context, req *models.LibraryRequest, body approveBody) (bookID, authorID *int64, searchRunID, notice string, status int, msg string, err error) {
+	if req.Kind == models.RequestKindBookRemoval {
+		notice, status, msg, err = h.runRemoval(ctx, req, body)
+		return nil, nil, "", notice, status, msg, err
+	}
+	if body.DeleteFiles != nil {
+		return nil, nil, "", "", http.StatusBadRequest, "Only a removal request takes deleteFiles.", nil
+	}
 	var p requestPayload
 	if jerr := json.Unmarshal([]byte(req.PayloadJSON), &p); jerr != nil ||
 		p.Kind != req.Kind || p.ForeignID != req.ForeignID || !validForeignID(p.ForeignID) ||
@@ -1474,6 +1496,7 @@ func (h *RequestHandler) runApproval(ctx context.Context, req *models.LibraryReq
 			return nil, nil, "", "", status, msg, err
 		}
 		searchRunID = res.SearchRunID
+		req.CreatedBook = res.BookCreated // stored by CompleteApproval; self service removal needs it
 		if language != "" && !res.LanguageApplied && res.Book != nil && models.IsUndeterminedLanguage(res.Book.Language) {
 			notice = languageNotSetNotice(language)
 		}
