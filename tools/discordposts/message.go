@@ -1,0 +1,116 @@
+package main
+
+import (
+	"fmt"
+	"regexp"
+	"strings"
+	"unicode/utf16"
+)
+
+// discordLimit is the longest content Discord accepts in one message.
+const discordLimit = 2000
+
+const repoURL = "https://github.com/vavallee/bindery"
+
+// fixedMessage is the post that follows a release. It returns "" when the
+// release fixed nothing a user would notice.
+func fixedMessage(changelog, version string) (string, error) {
+	section, err := releaseSection(changelog, version)
+	if err != nil {
+		return "", err
+	}
+	var items []string
+	for _, e := range parseEntries(section) {
+		if e.section != "Fixed" || !userFacing(e) {
+			continue
+		}
+		item := bullet(e)
+		if len(e.thanks) > 0 {
+			item += ". Thanks " + strings.Join(e.thanks, ", ")
+		}
+		items = append(items, item)
+	}
+	if len(items) == 0 {
+		return "", nil
+	}
+	head := "**Fixed in " + version + ", please try it**"
+	foot := "If you reported one of these, update and give it a go. " +
+		"Still broken? Reply on the issue or post in #bug-reports.\n" +
+		"<" + repoURL + "/releases/tag/" + version + ">"
+	return assemble(head, items, foot, "in the release notes"), nil
+}
+
+// previewMessage is the weekly post about merged work that has no release. It
+// returns "" when no fragment is user facing.
+func previewMessage(fragments []string) string {
+	var items []string
+	for _, f := range fragments {
+		for _, e := range parseEntries(f) {
+			if userFacing(e) {
+				items = append(items, bullet(e))
+			}
+		}
+	}
+	if len(items) == 0 {
+		return ""
+	}
+	head := "**Coming next, please help test**\n" +
+		"These changes are merged but **not in a release yet**."
+	foot := "To try them now, run `ghcr.io/vavallee/bindery:development`. " +
+		"It is rebuilt from main after merges and can also carry open pull requests under test, " +
+		"so a very new change may take a while to show up.\n" +
+		"Back up first: a newer build can change your database so that the last release will not start on it.\n" +
+		"Something broken? Reply on the issue or post in #bug-reports.\n" +
+		"<" + repoURL + "/tree/main/changelog.d>"
+	return assemble(head, items, foot, "in the changelog fragments linked below")
+}
+
+func bullet(e entry) string {
+	s := "- " + clean(e.title)
+	if len(e.refs) > 0 {
+		s += " (" + strings.Join(e.refs, ", ") + ")"
+	}
+	return s
+}
+
+// assemble joins head, items and foot, dropping whole items from the end until
+// the message fits Discord's limit.
+func assemble(head string, items []string, foot, where string) string {
+	for n := len(items); ; n-- {
+		body := strings.Join(items[:n], "\n")
+		if cut := len(items) - n; cut > 0 {
+			body = strings.TrimPrefix(body+fmt.Sprintf("\nAnd %d more %s.", cut, where), "\n")
+		}
+		msg := head + "\n\n" + body + "\n\n" + foot
+		if n == 0 || length(msg) <= discordLimit {
+			return msg
+		}
+	}
+}
+
+// length counts UTF-16 units, which is never less than the character count.
+func length(s string) int { return len(utf16.Encode([]rune(s))) }
+
+var (
+	linkRe     = regexp.MustCompile(`\[([^\]]*)\]\([^)]*\)`)
+	atRe       = regexp.MustCompile(`(^|[^A-Za-z0-9])@+`)
+	rangeRe    = regexp.MustCompile(`(\d)\s*[\x{2012}-\x{2015}\x{2212}]\s*(\d)`)
+	spacedRe   = regexp.MustCompile(`\s+(?:[\x{2012}-\x{2015}\x{2212}]+|-+)\s+`)
+	flagRe     = regexp.MustCompile("(^|[\\s`(\\[\"'])--+")
+	longDashRe = regexp.MustCompile(`\s*[\x{2012}-\x{2015}\x{2212}]+\s*`)
+	hyphensRe  = regexp.MustCompile(`-{2,}`)
+)
+
+// clean makes changelog text safe to post: no mentions, no masked links, and
+// no em dash, en dash or double hyphen.
+func clean(s string) string {
+	s = linkRe.ReplaceAllString(s, "$1")
+	s = atRe.ReplaceAllString(s, "$1")
+	s = strings.NewReplacer("\u2010", "-", "\u2011", "-").Replace(s)
+	s = rangeRe.ReplaceAllString(s, "$1 to $2")
+	s = spacedRe.ReplaceAllString(s, ", ")
+	s = flagRe.ReplaceAllString(s, "$1")
+	s = longDashRe.ReplaceAllString(s, ", ")
+	s = hyphensRe.ReplaceAllString(s, "-")
+	return strings.Trim(strings.Join(strings.Fields(s), " "), " ,")
+}

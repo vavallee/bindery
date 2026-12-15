@@ -1279,3 +1279,48 @@ jobs:
             echo "::warning::Discord webhook returned HTTP ${HTTP} — check DISCORD_RELEASE_WEBHOOK secret"
             exit 1
           fi
+
+  # ── "Fixed, please try it" ─────────────────────────────────────────────────
+  # Follows the release announcement with what the release fixed and who is
+  # thanked for it. Nothing needs this job, so it cannot hold up or fail a
+  # release. Turn it off with the repository variable DISCORD_FIXED_POST=off.
+  notify-discord-fixed:
+    name: Notify Discord (fixed, please try it)
+    needs: notify-discord
+    if: github.repository == 'vavallee/bindery' && startsWith(github.ref, 'refs/tags/v') && vars.DISCORD_FIXED_POST != 'off'
+    timeout-minutes: 10
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - name: Harden the runner (block non-allowlisted egress)
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        with:
+          egress-policy: block
+          allowed-endpoints: >
+            github.com:443
+            api.github.com:443
+            objects.githubusercontent.com:443
+            release-assets.githubusercontent.com:443
+            raw.githubusercontent.com:443
+            results-receiver.actions.githubusercontent.com:443
+            proxy.golang.org:443
+            sum.golang.org:443
+            storage.googleapis.com:443
+            go.dev:443
+            golang.org:443
+            dl.google.com:443
+            discord.com:443
+            discordapp.com:443
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: "1.26.12"
+          cache: false
+      - name: Post what the release fixed
+        env:
+          DISCORD_WEBHOOK: ${{ secrets.DISCORD_RELEASE_WEBHOOK }}
+          VERSION: ${{ github.ref_name }}
+        run: go run ./tools/discordposts -post fixed -version "$VERSION" -dry-run=false
