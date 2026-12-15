@@ -1888,6 +1888,21 @@ describe('BookDetailPage metadata source (#1707)', () => {
     expect(credit.textContent).toBe('Data from the BnF, Licence Ouverte / Open Licence 2.0, retrieved 2026-10-09')
   })
 
+  // #4479: BNE asks for the source and the retrieval date.
+  it('credits the BNE with the date its record was retrieved', async () => {
+    vi.mocked(api.getBook).mockResolvedValue(
+      makeBook({
+        foreignBookId: 'bne:991000717389708606', metadataProvider: 'bne',
+        createdAt: '2026-12-01T09:00:00Z', lastMetadataRefreshAt: '2026-12-15T18:30:00Z',
+      }),
+    )
+    renderBookDetailPage()
+
+    const credit = await screen.findByTestId('bne-source-credit')
+    expect(credit.textContent).toBe('Origen de los datos: Biblioteca Nacional de España (CC0 1.0), retrieved 2026-12-15')
+    expect(screen.queryByTestId('bnf-source-credit')).toBeNull()
+  })
+
   it('shows no BnF credit on a book from another provider', async () => {
     vi.mocked(api.getBook).mockResolvedValue(
       makeBook({ foreignBookId: 'OL27448W', metadataProvider: 'openlibrary', createdAt: '2026-10-02T09:00:00Z' }),

@@ -1,5 +1,6 @@
 import { useTranslation } from 'react-i18next'
 import Section from '../../components/Section'
+import SourceCredit from '../../components/SourceCredit'
 import ClipboardManualFallback from '../../components/ClipboardManualFallback'
 import { providerDisplayName } from '../../util/metadataSource'
 import { IdentityRow } from './identityRows'
@@ -8,7 +9,7 @@ import { useCopyField } from './useCopyField'
 
 interface Props {
   identityRows: IdentityRow[]
-  bnfRetrieved: string | null | undefined
+  retrieved: string | null | undefined
   idCopy: ReturnType<typeof useCopyField>
   onRebind: () => void
 }
@@ -18,7 +19,7 @@ interface Props {
 // way to tell whether a book needed rebinding. The identifier is the point: it
 // is selectable and copyable, and the link out only appears for providers whose
 // public URL can be built from the stored id.
-export default function MetadataSourceSection({ identityRows, bnfRetrieved, idCopy, onRebind }: Props) {
+export default function MetadataSourceSection({ identityRows, retrieved, idCopy, onRebind }: Props) {
   const { t } = useTranslation()
   return (
     <Section title={t('bookDetail.metadataSource.heading', 'Metadata source')}>
@@ -59,12 +60,8 @@ export default function MetadataSourceSection({ identityRows, bnfRetrieved, idCo
                 {t('common.viewOnSource', { source: row.link.label, defaultValue: 'View on {{source}} ↗' })}
               </a>
             )}
-            {/* BnF's Licence Ouverte asks for the source and the date
-                wherever its data is shown (#3144). */}
-            {row.primary && row.provider === 'bnf' && bnfRetrieved && (
-              <span className="text-xs text-fg-muted basis-full" data-testid="bnf-source-credit">
-                {t('common.bnfSourceCredit', { date: bnfRetrieved, defaultValue: 'Data from the BnF, Licence Ouverte / Open Licence 2.0, retrieved {{date}}' })}
-              </span>
+            {row.primary && (
+              <SourceCredit provider={row.provider} date={retrieved} className="text-xs text-fg-muted basis-full" />
             )}
           </li>
         ))}

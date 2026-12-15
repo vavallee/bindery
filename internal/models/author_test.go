@@ -49,6 +49,7 @@ func TestAuthorProviderFromForeignID(t *testing.T) {
 		{id: "dnb:123456789", want: "dnb"},
 		{id: "nb:author:10000001", want: "nb"},
 		{id: "bnf:author:11885918", want: "bnf"},
+		{id: "bne:author:Zm9vHw", want: "bne"},
 		{id: "BNF:author:11885918", want: "bnf"},
 		{id: "gb:volume", want: "googlebooks"},
 		{id: "calibre:author:1", want: "calibre"},

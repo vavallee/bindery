@@ -130,7 +130,7 @@ function BookDetailPageInner() {
 
   const identityRows = bookIdentityRows(book)
   const sourceLinks = identityRows.flatMap(row => row.link ? [row.link] : [])
-  const bnfRetrieved = metadataRetrievedDate(book)
+  const retrieved = metadataRetrievedDate(book)
 
   const lang = languageName(book.language)
   const publishedDate = formatCalendarDate(book.releaseDate)
@@ -450,7 +450,7 @@ function BookDetailPageInner() {
       {identityRows.length > 0 && (
         <MetadataSourceSection
           identityRows={identityRows}
-          bnfRetrieved={bnfRetrieved}
+          retrieved={retrieved}
           idCopy={idCopy}
           onRebind={() => setShowRebind(true)}
         />

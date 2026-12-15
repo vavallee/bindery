@@ -51,6 +51,8 @@ func addProviderIdentifier(out map[string]string, provider, foreignID string) {
 		val = trimIdentifierPrefix(val, "dnb:")
 	case "bnf":
 		val = trimIdentifierPrefix(val, "bnf:")
+	case "bne":
+		val = trimIdentifierPrefix(val, "bne:")
 	case "hardcover":
 		val = trimIdentifierPrefix(val, "hc:")
 	case "openlibrary":

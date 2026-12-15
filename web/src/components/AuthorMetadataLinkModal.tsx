@@ -19,6 +19,7 @@ function providerLabel(author: Author): string {
   if (provider === 'dnb' || author.foreignAuthorId.startsWith('dnb:')) return 'DNB'
   if (provider === 'nb' || author.foreignAuthorId.startsWith('nb:')) return 'Nasjonalbiblioteket'
   if (provider === 'bnf' || author.foreignAuthorId.startsWith('bnf:')) return 'BnF'
+  if (provider === 'bne' || author.foreignAuthorId.startsWith('bne:')) return 'BNE'
   if (provider) return provider
   return 'Metadata'
 }
