@@ -215,3 +215,13 @@ func TestAuthPolicyFromEnv(t *testing.T) {
 		})
 	}
 }
+
+func TestPreMigrationBackupSwitch(t *testing.T) {
+	cases := map[string]bool{"": true, "on": true, "yes": true, "off": false, "OFF": false, " false ": false, "0": false, "disabled": false}
+	for v, want := range cases {
+		t.Setenv("BINDERY_PRE_MIGRATION_BACKUP", v)
+		if got := Load().PreMigrationBackup; got != want {
+			t.Errorf("BINDERY_PRE_MIGRATION_BACKUP=%q: got %v, want %v", v, got, want)
+		}
+	}
+}

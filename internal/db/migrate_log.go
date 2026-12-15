@@ -1,6 +1,7 @@
 package db
 
 import (
+	"context"
 	"database/sql"
 	"fmt"
 	"log/slog"
@@ -22,11 +23,25 @@ func WithBackupDir(dir string) Option {
 	return func(r *migrationReport) { r.backupDir = dir }
 }
 
+// PreMigrationBackup writes a backup of database, which is at schema version
+// from and about to have pending migrations applied. An error stops the start
+// before any migration runs. It lives in the caller because the backup package
+// imports this one.
+type PreMigrationBackup func(ctx context.Context, database *sql.DB, from, pending int) error
+
+// WithPreMigrationBackup runs fn before the first migration is applied to an
+// existing database. It is not called for a new database or when nothing is
+// pending.
+func WithPreMigrationBackup(fn PreMigrationBackup) Option {
+	return func(r *migrationReport) { r.preBackup = fn }
+}
+
 // migrationReport is what one run of the migrations found and did. dbPath and
 // backupDir are for messages only and are empty for in-memory databases.
 type migrationReport struct {
 	dbPath    string
 	backupDir string
+	preBackup PreMigrationBackup
 
 	fresh    bool // the database was created by this run
 	from, to int  // schema version before and after
@@ -98,9 +113,18 @@ func applyPending(database *sql.DB, entries []os.DirEntry, report *migrationRepo
 	} else {
 		slog.Info("database migrations pending", "path", report.dbPath, "migrations", len(pending),
 			"from_version", report.from, "to_version", target)
-		slog.Warn("no backup is taken automatically before migrating, and an older Bindery will not start "+
-			"on the upgraded database. Manual and scheduled backups are in backup_dir",
-			"backup_dir", report.backupDir)
+		if report.preBackup != nil {
+			if err := report.preBackup(context.Background(), database, report.from, len(pending)); err != nil {
+				slog.Error("database migrations not applied: the backup before them failed", "from_version", report.from,
+					"migrations", len(pending), "error", err)
+				return fmt.Errorf("back up before migrating: %w", err)
+			}
+		} else {
+			slog.Warn("no backup is taken automatically before migrating, and an older Bindery will not start "+
+				"on the upgraded database. Manual and scheduled backups are in backup_dir. "+
+				"The backup before migrating is switched off (BINDERY_PRE_MIGRATION_BACKUP=off)",
+				"backup_dir", report.backupDir)
+		}
 	}
 
 	start := time.Now()
