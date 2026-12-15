@@ -99,6 +99,7 @@ var addedAt = gitAddedAt
 // gitAddedAt returns the commit time of the commit that added path to the
 // checked out history, and false when there is none.
 func gitAddedAt(root, path string) (time.Time, bool, error) {
+	//nolint:gosec // G204: root is the -root flag and path a file name read from changelog.d
 	out, err := exec.Command("git", "-C", root, "log", "--diff-filter=A", "--format=%ct", "--", path).Output()
 	if err != nil {
 		return time.Time{}, false, fmt.Errorf("git log for %s: %w", path, err)
