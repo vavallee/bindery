@@ -20,8 +20,10 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -40,12 +42,13 @@ func run(args []string, webhook string, out io.Writer) error {
 	post := fs.String("post", "", "which post to build: fixed or preview")
 	version := fs.String("version", "", "release tag for -post fixed, e.g. v1.2.3")
 	root := fs.String("root", ".", "repository root")
+	sinceDays := fs.Int("since-days", 7, "for -post preview, only list fragments first committed to main this many days ago or less (0: all)")
 	dryRun := fs.Bool("dry-run", true, "print the message and send nothing")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
 
-	msg, err := build(*root, *post, *version)
+	msg, err := build(*root, *post, *version, *sinceDays)
 	if err != nil {
 		return err
 	}
@@ -68,7 +71,7 @@ func run(args []string, webhook string, out io.Writer) error {
 	return nil
 }
 
-func build(root, post, version string) (string, error) {
+func build(root, post, version string, sinceDays int) (string, error) {
 	switch post {
 	case "fixed":
 		if !versionRe.MatchString(version) {
@@ -80,7 +83,7 @@ func build(root, post, version string) (string, error) {
 		}
 		return fixedMessage(string(changelog), version)
 	case "preview":
-		fragments, err := readFragments(filepath.Join(root, "changelog.d"))
+		fragments, err := readFragments(root, sinceDays, time.Now())
 		if err != nil {
 			return "", err
 		}
@@ -89,8 +92,35 @@ func build(root, post, version string) (string, error) {
 	return "", fmt.Errorf("-post must be fixed or preview, got %q", post)
 }
 
-// readFragments returns the contents of every fragment, in file name order.
-func readFragments(dir string) ([]string, error) {
+// addedAt tells when a file was first committed. A variable so tests can
+// replace git.
+var addedAt = gitAddedAt
+
+// gitAddedAt returns the commit time of the commit that added path to the
+// checked out history, and false when there is none.
+func gitAddedAt(root, path string) (time.Time, bool, error) {
+	out, err := exec.Command("git", "-C", root, "log", "--diff-filter=A", "--format=%ct", "--", path).Output()
+	if err != nil {
+		return time.Time{}, false, fmt.Errorf("git log for %s: %w", path, err)
+	}
+	fields := strings.Fields(string(out))
+	if len(fields) == 0 {
+		return time.Time{}, false, nil
+	}
+	secs, err := strconv.ParseInt(fields[len(fields)-1], 10, 64)
+	if err != nil {
+		return time.Time{}, false, err
+	}
+	return time.Unix(secs, 0), true, nil
+}
+
+// readFragments returns the contents of the fragments, in file name order.
+// With sinceDays above zero it keeps only fragments first committed within
+// that many days of now, so a fragment waiting for a release is listed once
+// and not every week. It needs full history; a lookup that fails is an error,
+// not a reason to list everything.
+func readFragments(root string, sinceDays int, now time.Time) ([]string, error) {
+	dir := filepath.Join(root, "changelog.d")
 	files, err := os.ReadDir(dir)
 	if err != nil {
 		return nil, err
@@ -99,6 +129,15 @@ func readFragments(dir string) ([]string, error) {
 	for _, f := range files {
 		if f.IsDir() || f.Name() == "README.md" || !strings.HasSuffix(f.Name(), ".md") {
 			continue
+		}
+		if sinceDays > 0 {
+			t, ok, err := addedAt(root, filepath.ToSlash(filepath.Join("changelog.d", f.Name())))
+			if err != nil {
+				return nil, err
+			}
+			if !ok || t.Before(now.AddDate(0, 0, -sinceDays)) {
+				continue
+			}
 		}
 		b, err := os.ReadFile(filepath.Join(dir, f.Name()))
 		if err != nil {
@@ -109,12 +148,16 @@ func readFragments(dir string) ([]string, error) {
 	return out, nil
 }
 
+// suppressEmbeds is Discord's SUPPRESS_EMBEDS message flag: no link previews.
+const suppressEmbeds = 4
+
 // payload builds the webhook body. An empty parse list means nothing in the
 // text can ping a user, a role or everyone.
 func payload(msg string) ([]byte, error) {
 	return json.Marshal(map[string]any{
 		"content":          msg,
 		"allowed_mentions": map[string]any{"parse": []string{}},
+		"flags":            suppressEmbeds,
 	})
 }
 

@@ -9,15 +9,18 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 )
 
 func assertNoDashes(t *testing.T, msg string) {
 	t.Helper()
-	for _, bad := range []string{"\u2012", "\u2013", "\u2014", "\u2015", "\u2212", "--"} {
-		if strings.Contains(msg, bad) {
+	prose := regexp.MustCompile("`[^`]*`").ReplaceAllString(msg, "")
+	for _, bad := range []string{"\u2012", "\u2013", "\u2014", "\u2015", "--"} {
+		if strings.Contains(prose, bad) {
 			t.Errorf("message contains %q:\n%s", bad, msg)
 		}
 	}
@@ -36,9 +39,10 @@ func TestFixedPost(t *testing.T) {
 	got := dryRun(t, "-post", "fixed", "-version", "v9.1.0")
 	want := "**Fixed in v9.1.0, please try it**\n\n" +
 		"- Covers load again, even behind a proxy (#11, #12). Thanks alice\n" +
-		"- Pages 3 to 5 import with `force`, see the guide (#13). Thanks bob, carol-d\n" +
-		"- Pinging everyone does nothing $(touch pwned) (#14)\n\n" +
-		"If you reported one of these, update and give it a go. Still broken? Reply on the issue or post in #bug-reports.\n" +
+		"- Pages 3 to 5 import with `--force`, see the guide (#13). Thanks bob, carol-d\n" +
+		"- Pinging everyone does nothing $(touch pwned) (#14)\n" +
+		"- Unspaced a, b and a-b and x minus 5 (#20). Thanks erin\n\n" +
+		"If you reported one of these, update and give it a go. Still broken? Reply on the issue or post in the bug reports forum.\n" +
 		"<https://github.com/vavallee/bindery/releases/tag/v9.1.0>\n"
 	if got != want {
 		t.Errorf("got:\n%s\nwant:\n%s", got, want)
@@ -53,7 +57,7 @@ func TestFixedPostWithoutFixes(t *testing.T) {
 }
 
 func TestPreviewPost(t *testing.T) {
-	got := dryRun(t, "-post", "preview")
+	got := dryRun(t, "-post", "preview", "-since-days", "0")
 	for _, want := range []string{
 		"not in a release yet",
 		"- A passing Test now clears the old error (#100)\n",
@@ -64,7 +68,7 @@ func TestPreviewPost(t *testing.T) {
 			t.Errorf("missing %q in:\n%s", want, got)
 		}
 	}
-	for _, not := range []string{"#997", "#101", "#102", "Go 1.99", "dave", "@"} {
+	for _, not := range []string{"#997", "#101", "#102", "#104", "#105", "Go 1.99", "dave", "@"} {
 		if strings.Contains(got, not) {
 			t.Errorf("unexpected %q in:\n%s", not, got)
 		}
@@ -125,7 +129,7 @@ func TestRepositoryFiles(t *testing.T) {
 		t.Errorf("unexpected post for v1.56.0:\n%s", msg)
 	}
 	assertNoDashes(t, msg)
-	if _, err := build(root, "preview", ""); err != nil {
+	if _, err := build(root, "preview", "", 0); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -142,7 +146,7 @@ func TestSendDisallowsMentions(t *testing.T) {
 	defer srv.Close()
 
 	var out bytes.Buffer
-	if err := run([]string{"-root", "testdata", "-post", "preview", "-dry-run=false"}, srv.URL, &out); err != nil {
+	if err := run([]string{"-root", "testdata", "-post", "preview", "-since-days", "0", "-dry-run=false"}, srv.URL, &out); err != nil {
 		t.Fatal(err)
 	}
 	mentions, _ := body["allowed_mentions"].(map[string]any)
@@ -161,10 +165,10 @@ func TestDryRunAndMissingWebhookSendNothing(t *testing.T) {
 	}))
 	defer srv.Close()
 	var out bytes.Buffer
-	if err := run([]string{"-root", "testdata", "-post", "preview"}, srv.URL, &out); err != nil {
+	if err := run([]string{"-root", "testdata", "-post", "preview", "-since-days", "0"}, srv.URL, &out); err != nil {
 		t.Fatal(err)
 	}
-	if err := run([]string{"-root", "testdata", "-post", "preview", "-dry-run=false"}, "", &out); err != nil {
+	if err := run([]string{"-root", "testdata", "-post", "preview", "-since-days", "0", "-dry-run=false"}, "", &out); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -193,9 +197,105 @@ func TestBadArguments(t *testing.T) {
 		{"-post", "other"},
 		{"-post", "fixed", "-version", "v1; rm"},
 		{"-post", "fixed", "-version", "v0.0.1"},
+		{"-post", "fixed", "-version", "not a version"},
 	} {
 		if err := run(append([]string{"-root", "testdata"}, args...), "", io.Discard); err == nil {
 			t.Errorf("no error for %v", args)
 		}
+	}
+}
+
+func TestPayloadSuppressesEmbedsAndMentions(t *testing.T) {
+	b, err := payload("hi")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got map[string]any
+	if err := json.Unmarshal(b, &got); err != nil {
+		t.Fatal(err)
+	}
+	if got["flags"] != float64(4) {
+		t.Errorf("flags = %v, want 4 (SUPPRESS_EMBEDS)", got["flags"])
+	}
+}
+
+func TestCleanText(t *testing.T) {
+	for in, want := range map[string]string{
+		"a\u2014b":                        "a, b", // unspaced em dash
+		"a \u2014 b":                      "a, b",
+		"a--b":                            "a-b",
+		"use `--x` here":                  "use `--x` here",
+		"use `a--b` and --c":              "use `a--b` and c",
+		"`a\u2014b`":                      "`a-b`",
+		"x \u22125":                       "x minus 5",
+		"[a](http://x/(y)) b":             "a b",
+		"[a](http://x) and [b](http://y)": "a and b",
+		"hi @everyone and a@b.c":          "hi everyone and a@b.c",
+		"pages 3\u20135":                  "pages 3 to 5",
+	} {
+		if got := clean(in); got != want {
+			t.Errorf("clean(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestEntryParsing(t *testing.T) {
+	e := newEntry("Fixed", "**T** (#1, #2). Later (see #3) text. Thanks to @a for `@x/y` and @b.")
+	if strings.Join(e.refs, " ") != "#1 #2" {
+		t.Errorf("refs = %v", e.refs)
+	}
+	if strings.Join(e.thanks, " ") != "a b" {
+		t.Errorf("thanks = %v", e.thanks)
+	}
+}
+
+func TestEmbargo(t *testing.T) {
+	for _, text := range []string{
+		"fixes a security problem", "a vulnerability", "CVE-2030-1", "the CVE", "GHSA-xxxx",
+		"an advisory", "advisories", "an exploit", "reflected XSS", "SQL injection",
+	} {
+		if previewMessage([]string{"### Fixed\n- **Plain title** (#1). " + text + ".\n"}) != "" {
+			t.Errorf("%q was not held back", text)
+		}
+	}
+	if previewMessage([]string{"### Fixed\n- **Plain title** (#1).\n"}) == "" {
+		t.Error("a plain fragment was held back")
+	}
+}
+
+func TestNoiseTitles(t *testing.T) {
+	for _, title := range []string{
+		"Maintainer side fixes with no change to the application",
+		"Web dependency updates", "Built with Go 1.26.12", "Internal tidying with no change in behaviour",
+	} {
+		if userFacing(entry{section: "Fixed", title: title}) {
+			t.Errorf("%q counted as user facing", title)
+		}
+	}
+}
+
+func TestPreviewListsEachFragmentOnce(t *testing.T) {
+	now := time.Date(2030, 1, 15, 12, 0, 0, 0, time.UTC)
+	added := map[string]time.Time{
+		"changelog.d/100-wrapped.md": now.AddDate(0, 0, -3),
+		"changelog.d/103-plain.md":   now.AddDate(0, 0, -10), // listed last week
+		"changelog.d/104-xss.md":     now.AddDate(0, 0, -1),
+	}
+	old := addedAt
+	defer func() { addedAt = old }()
+	addedAt = func(_, path string) (time.Time, bool, error) {
+		at, ok := added[path]
+		return at, ok, nil
+	}
+	got, err := readFragments("testdata", 7, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	all := strings.Join(got, "\n")
+	if !strings.Contains(all, "A passing Test") || strings.Contains(all, "Reuse recent") {
+		t.Errorf("wrong fragments:\n%s", all)
+	}
+	if strings.Contains(all, "A new guide") {
+		t.Errorf("a fragment git does not know was listed:\n%s", all)
 	}
 }

@@ -140,9 +140,35 @@ var noiseTitleRe = regexp.MustCompile(`(?i)` + strings.Join([]string{
 	`^project checks`,
 	`^release policy`,
 	`^ci\b`,
+	`\bmaintainer side\b`,
+	`\bno change to the application\b`,
 	`\btests?\b.*\b(no longer|flaky)\b|\bflaky\b.*\btests?\b`,
 }, "|"))
 
 func userFacing(e entry) bool {
 	return userSections[e.section] && !noiseTitleRe.MatchString(e.title)
+}
+
+// embargoRe matches text about security work. Such an entry is not advertised
+// before its release, whatever heading it sits under.
+var embargoRe = regexp.MustCompile(`(?i)security|vulnerab|\bCVE\b|CVE-\d|GHSA|advisor(y|ies)|exploit|\bXSS\b|injection`)
+
+// dedupe drops an entry whose issue numbers have all been listed already, so
+// an issue fixed in two parts is posted once. Entries with no number stay.
+func dedupe(entries []entry) []entry {
+	seen := map[string]bool{}
+	var out []entry
+	for _, e := range entries {
+		fresh := len(e.refs) == 0
+		for _, r := range e.refs {
+			if !seen[r] {
+				fresh = true
+			}
+			seen[r] = true
+		}
+		if fresh {
+			out = append(out, e)
+		}
+	}
+	return out
 }

@@ -57,13 +57,15 @@ jobs:
             golang.org:443
             dl.google.com:443
             discord.com:443
-            discordapp.com:443
 
       # Always main: the preview post says what it lists is on main.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: main
           persist-credentials: false
+          # The preview lists only fragments added this week, which it reads
+          # from the history.
+          fetch-depth: 0
 
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:

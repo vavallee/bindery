@@ -19,11 +19,14 @@ func fixedMessage(changelog, version string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	var items []string
+	var fixes []entry
 	for _, e := range parseEntries(section) {
-		if e.section != "Fixed" || !userFacing(e) {
-			continue
+		if e.section == "Fixed" && userFacing(e) {
+			fixes = append(fixes, e)
 		}
+	}
+	var items []string
+	for _, e := range dedupe(fixes) {
 		item := bullet(e)
 		if len(e.thanks) > 0 {
 			item += ". Thanks " + strings.Join(e.thanks, ", ")
@@ -35,21 +38,29 @@ func fixedMessage(changelog, version string) (string, error) {
 	}
 	head := "**Fixed in " + version + ", please try it**"
 	foot := "If you reported one of these, update and give it a go. " +
-		"Still broken? Reply on the issue or post in #bug-reports.\n" +
+		"Still broken? Reply on the issue or post in the bug reports forum.\n" +
 		"<" + repoURL + "/releases/tag/" + version + ">"
 	return assemble(head, items, foot, "in the release notes"), nil
 }
 
 // previewMessage is the weekly post about merged work that has no release. It
-// returns "" when no fragment is user facing.
+// returns "" when no fragment is user facing. A fragment that mentions
+// security work is left out whole.
 func previewMessage(fragments []string) string {
-	var items []string
+	var entries []entry
 	for _, f := range fragments {
+		if embargoRe.MatchString(f) {
+			continue
+		}
 		for _, e := range parseEntries(f) {
 			if userFacing(e) {
-				items = append(items, bullet(e))
+				entries = append(entries, e)
 			}
 		}
+	}
+	var items []string
+	for _, e := range dedupe(entries) {
+		items = append(items, bullet(e))
 	}
 	if len(items) == 0 {
 		return ""
@@ -60,7 +71,7 @@ func previewMessage(fragments []string) string {
 		"It is rebuilt from main after merges and can also carry open pull requests under test, " +
 		"so a very new change may take a while to show up.\n" +
 		"Back up first: a newer build can change your database so that the last release will not start on it.\n" +
-		"Something broken? Reply on the issue or post in #bug-reports.\n" +
+		"Something broken? Reply on the issue or post in the bug reports forum.\n" +
 		"<" + repoURL + "/tree/main/changelog.d>"
 	return assemble(head, items, foot, "in the changelog fragments linked below")
 }
@@ -92,25 +103,40 @@ func assemble(head string, items []string, foot, where string) string {
 func length(s string) int { return len(utf16.Encode([]rune(s))) }
 
 var (
-	linkRe     = regexp.MustCompile(`\[([^\]]*)\]\([^)]*\)`)
+	linkRe     = regexp.MustCompile(`\[([^\]]*)\]\((?:[^()]|\([^()]*\))*\)`)
+	spanRe     = regexp.MustCompile("`[^`]*`")
 	atRe       = regexp.MustCompile(`(^|[^A-Za-z0-9])@+`)
-	rangeRe    = regexp.MustCompile(`(\d)\s*[\x{2012}-\x{2015}\x{2212}]\s*(\d)`)
-	spacedRe   = regexp.MustCompile(`\s+(?:[\x{2012}-\x{2015}\x{2212}]+|-+)\s+`)
-	flagRe     = regexp.MustCompile("(^|[\\s`(\\[\"'])--+")
-	longDashRe = regexp.MustCompile(`\s*[\x{2012}-\x{2015}\x{2212}]+\s*`)
+	rangeRe    = regexp.MustCompile(`(\d)\s*[\x{2012}-\x{2015}]\s*(\d)`)
+	spacedRe   = regexp.MustCompile(`\s+(?:[\x{2012}-\x{2015}]+|-+)\s+`)
+	flagRe     = regexp.MustCompile("(^|[\\s(\\[\"'])--+")
+	longDashRe = regexp.MustCompile(`\s*[\x{2012}-\x{2015}]+\s*`)
 	hyphensRe  = regexp.MustCompile(`-{2,}`)
+	dashesRe   = regexp.MustCompile(`[\x{2012}-\x{2015}]`)
 )
 
 // clean makes changelog text safe to post: no mentions, no masked links, and
-// no em dash, en dash or double hyphen.
+// no em dash, en dash or double hyphen. Code spans keep their text, so a flag
+// such as `--force` stays readable, apart from any long dash in them.
 func clean(s string) string {
+	spans := spanRe.FindAllStringIndex(s, -1)
+	var b strings.Builder
+	last := 0
+	for _, sp := range spans {
+		b.WriteString(cleanProse(s[last:sp[0]]))
+		b.WriteString(dashesRe.ReplaceAllString(s[sp[0]:sp[1]], "-"))
+		last = sp[1]
+	}
+	b.WriteString(cleanProse(s[last:]))
+	return strings.Trim(strings.Join(strings.Fields(b.String()), " "), " ,")
+}
+
+func cleanProse(s string) string {
 	s = linkRe.ReplaceAllString(s, "$1")
 	s = atRe.ReplaceAllString(s, "$1")
-	s = strings.NewReplacer("\u2010", "-", "\u2011", "-").Replace(s)
+	s = strings.NewReplacer("\u2010", "-", "\u2011", "-", "\u2212", " minus ").Replace(s)
 	s = rangeRe.ReplaceAllString(s, "$1 to $2")
 	s = spacedRe.ReplaceAllString(s, ", ")
 	s = flagRe.ReplaceAllString(s, "$1")
 	s = longDashRe.ReplaceAllString(s, ", ")
-	s = hyphensRe.ReplaceAllString(s, "-")
-	return strings.Trim(strings.Join(strings.Fields(s), " "), " ,")
+	return hyphensRe.ReplaceAllString(s, "-")
 }

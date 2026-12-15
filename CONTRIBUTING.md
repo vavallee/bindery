@@ -297,9 +297,9 @@ Two posts to `#releases` ask users to try changes. `tools/discordposts` builds b
 | Post | When | Source | Turn off with the repository variable |
 |------|------|--------|----------------------------------------|
 | Fixed, please try it | after the announcement of each `v*` tag | the `### Fixed` entries of that version in `CHANGELOG.md`, with the people each one thanks | `DISCORD_FIXED_POST=off` |
-| Coming next, please help test | Wednesdays (`discord-posts.yml`) | `changelog.d/` on `main` | `DISCORD_PREVIEW_POST=off` |
+| Coming next, please help test | Wednesdays (`discord-posts.yml`) | `changelog.d/` on `main`, fragments first committed in the last 7 days | `DISCORD_PREVIEW_POST=off` |
 
-Both leave out dependency bumps and work on the project itself, and the weekly post also leaves out `### Docs` and `### Security` entries. It posts nothing when nothing is left. The bold title of an entry is what gets posted, so write it to read on its own, and thank people with `Thanks @handle`.
+Both leave out dependency bumps and work on the project itself, and the weekly post also leaves out `### Docs` and `### Security` entries. Any fragment that mentions security, vulnerabilities, CVEs, advisories, exploits, XSS or injection is left out too. A fragment is listed once, in the first run after it merges. The weekly post posts nothing when nothing is left. The bold title of an entry is what gets posted, so write it to read on its own, and thank people with `Thanks @handle`.
 
 To see a message without sending it, run `go run ./tools/discordposts -post preview` (or `-post fixed -version vX.Y.Z`), or run the Discord posts workflow by hand with `dry_run` left ticked.
 
