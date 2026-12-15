@@ -44,18 +44,29 @@ func fixedMessage(changelog, version string) (string, error) {
 }
 
 // previewMessage is the weekly post about merged work that has no release. It
-// returns "" when no fragment is user facing. A fragment that mentions
-// security work is left out whole.
-func previewMessage(fragments []string) string {
+// returns "" when nothing qualifies. Only fragments carrying the opt in marker
+// are listed, and a fragment whose numbers all appear in CHANGELOG.md already
+// shipped, so it is left out.
+func previewMessage(fragments []string, released map[string]bool) string {
 	var entries []entry
 	for _, f := range fragments {
-		if embargoRe.MatchString(f) {
+		if !hasPreviewMarker(f) {
 			continue
 		}
+		var mine []entry
+		shipped := true
 		for _, e := range parseEntries(f) {
-			if userFacing(e) {
-				entries = append(entries, e)
+			if !userFacing(e) {
+				continue
 			}
+			mine = append(mine, e)
+			for _, r := range e.refs {
+				shipped = shipped && released[r]
+			}
+			shipped = shipped && len(e.refs) > 0
+		}
+		if !shipped {
+			entries = append(entries, mine...)
 		}
 	}
 	var items []string

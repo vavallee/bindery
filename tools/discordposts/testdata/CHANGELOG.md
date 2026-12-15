@@ -16,6 +16,7 @@
 - **CI egress allowlist gaps** (#16).
 - **Maintainer side fixes with no change to the application** (#18, #19).
 - **Covers load again, second part** (#11). Thanks @zed.
+- **Covers load again — even behind a proxy** (#11). Thanks @yan.
 - **Unspaced a—b and a--b and x −5** (#20). Thanks @erin.
 
 ### Security

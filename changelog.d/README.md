@@ -22,6 +22,18 @@ Rules:
   bug in scanner.go"). Reference the issue/PR number.
 - One fragment per PR. Don't touch `CHANGELOG.md` in your PR.
 
+## The weekly Discord preview
+
+A fragment is listed in the weekly "coming next, please help test" Discord post only when it has this line on its own:
+
+```markdown
+<!-- discord-preview -->
+### Fixed
+- **Something users can try** (#123). Thanks @reporter.
+```
+
+Add it to changes people can try on the `development` image. **Never add it to a security fix**: the post would name the problem before a release exists. Without the line, nothing is posted. See CONTRIBUTING.md.
+
 ## Preview / assemble
 
 ```bash

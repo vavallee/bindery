@@ -1,8 +1,10 @@
 name: Discord posts
 
 # The weekly "coming next, please help test" post, built from the changelog.d/
-# fragments on main by tools/discordposts. It posts nothing when no fragment is
-# user facing. Turn it off with the repository variable DISCORD_PREVIEW_POST=off.
+# fragments on main by tools/discordposts. Only fragments that opt in with a
+# `<!-- discord-preview -->` line are listed, and it posts nothing when there
+# are none. The cron line must match slotWeekday, slotHour and slotMinute in
+# tools/discordposts/schedule.go; a test checks it. Turn it off with the repository variable DISCORD_PREVIEW_POST=off.
 #
 # A manual run prints the message and sends nothing unless dry_run is unticked.
 # It can also rebuild the "fixed, please try it" post of a release, which ci.yml
@@ -63,8 +65,8 @@ jobs:
         with:
           ref: main
           persist-credentials: false
-          # The preview lists only fragments added this week, which it reads
-          # from the history.
+          # The preview lists only fragments added since the run before last,
+          # which it reads from the history.
           fetch-depth: 0
 
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0

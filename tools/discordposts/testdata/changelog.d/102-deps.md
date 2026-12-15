@@ -1,3 +1,4 @@
+<!-- discord-preview -->
 ### Changed
 - **SQLite driver updated** (#102).
 

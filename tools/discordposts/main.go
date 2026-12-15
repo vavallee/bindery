@@ -42,13 +42,13 @@ func run(args []string, webhook string, out io.Writer) error {
 	post := fs.String("post", "", "which post to build: fixed or preview")
 	version := fs.String("version", "", "release tag for -post fixed, e.g. v1.2.3")
 	root := fs.String("root", ".", "repository root")
-	sinceDays := fs.Int("since-days", 7, "for -post preview, only list fragments first committed to main this many days ago or less (0: all)")
+	all := fs.Bool("all", false, "for -post preview, list fragments of every date, not only this week's")
 	dryRun := fs.Bool("dry-run", true, "print the message and send nothing")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
 
-	msg, err := build(*root, *post, *version, *sinceDays)
+	msg, err := build(*root, *post, *version, *all)
 	if err != nil {
 		return err
 	}
@@ -71,7 +71,7 @@ func run(args []string, webhook string, out io.Writer) error {
 	return nil
 }
 
-func build(root, post, version string, sinceDays int) (string, error) {
+func build(root, post, version string, all bool) (string, error) {
 	switch post {
 	case "fixed":
 		if !versionRe.MatchString(version) {
@@ -83,11 +83,19 @@ func build(root, post, version string, sinceDays int) (string, error) {
 		}
 		return fixedMessage(string(changelog), version)
 	case "preview":
-		fragments, err := readFragments(root, sinceDays, time.Now())
+		since := windowStart(time.Now())
+		if all {
+			since = time.Time{}
+		}
+		fragments, err := readFragments(root, since)
 		if err != nil {
 			return "", err
 		}
-		return previewMessage(fragments), nil
+		changelog, err := os.ReadFile(filepath.Join(root, "CHANGELOG.md"))
+		if err != nil {
+			return "", err
+		}
+		return previewMessage(fragments, releasedRefs(string(changelog))), nil
 	}
 	return "", fmt.Errorf("-post must be fixed or preview, got %q", post)
 }
@@ -97,16 +105,30 @@ func build(root, post, version string, sinceDays int) (string, error) {
 var addedAt = gitAddedAt
 
 // gitAddedAt returns the commit time of the commit that added path to the
-// checked out history, and false when there is none.
+// checked out history, and false when there is none. It refuses a shallow
+// clone, where every file looks added by the one commit that is there, and
+// treats the path literally, so a glob character in a file name matches
+// nothing else.
 func gitAddedAt(root, path string) (time.Time, bool, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
-	//nolint:gosec // G204: root is the -root flag and path a file name read from changelog.d
-	out, err := exec.CommandContext(ctx, "git", "-C", root, "log", "--diff-filter=A", "--format=%ct", "--", path).Output()
+	git := func(args ...string) (string, error) {
+		//nolint:gosec // G204: root is the -root flag and path a file name read from changelog.d
+		out, err := exec.CommandContext(ctx, "git", append([]string{"-C", root, "--literal-pathspecs"}, args...)...).Output()
+		return string(out), err
+	}
+	shallow, err := git("rev-parse", "--is-shallow-repository")
+	if err != nil {
+		return time.Time{}, false, fmt.Errorf("git rev-parse: %w", err)
+	}
+	if strings.TrimSpace(shallow) == "true" {
+		return time.Time{}, false, errors.New("the checkout is shallow, so file dates are unknown; fetch full history")
+	}
+	out, err := git("log", "--follow", "--diff-filter=A", "--format=%ct", "--", path)
 	if err != nil {
 		return time.Time{}, false, fmt.Errorf("git log for %s: %w", path, err)
 	}
-	fields := strings.Fields(string(out))
+	fields := strings.Fields(out)
 	if len(fields) == 0 {
 		return time.Time{}, false, nil
 	}
@@ -118,11 +140,10 @@ func gitAddedAt(root, path string) (time.Time, bool, error) {
 }
 
 // readFragments returns the contents of the fragments, in file name order.
-// With sinceDays above zero it keeps only fragments first committed within
-// that many days of now, so a fragment waiting for a release is listed once
-// and not every week. It needs full history; a lookup that fails is an error,
-// not a reason to list everything.
-func readFragments(root string, sinceDays int, now time.Time) ([]string, error) {
+// A non zero since keeps only fragments first committed after it, so a
+// fragment waiting for a release is listed once and not every week. It needs
+// full history; a failed lookup is an error, not a reason to list everything.
+func readFragments(root string, since time.Time) ([]string, error) {
 	dir := filepath.Join(root, "changelog.d")
 	files, err := os.ReadDir(dir)
 	if err != nil {
@@ -133,12 +154,12 @@ func readFragments(root string, sinceDays int, now time.Time) ([]string, error) 
 		if f.IsDir() || f.Name() == "README.md" || !strings.HasSuffix(f.Name(), ".md") {
 			continue
 		}
-		if sinceDays > 0 {
+		if !since.IsZero() {
 			t, ok, err := addedAt(root, filepath.ToSlash(filepath.Join("changelog.d", f.Name())))
 			if err != nil {
 				return nil, err
 			}
-			if !ok || t.Before(now.AddDate(0, 0, -sinceDays)) {
+			if !ok || !t.After(since) {
 				continue
 			}
 		}

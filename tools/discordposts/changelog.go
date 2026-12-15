@@ -9,6 +9,7 @@ import (
 // entry is one top level bullet of a changelog section or fragment.
 type entry struct {
 	section string   // the "### " heading it sits under, e.g. "Fixed"
+	text    string   // the whole bullet, wrapped lines joined
 	title   string   // the bold lead in, or the first sentence
 	refs    []string // issue and pull request numbers, "#123"
 	thanks  []string // GitHub handles thanked in the entry, without "@"
@@ -86,7 +87,7 @@ func parseEntries(markdown string) []entry {
 }
 
 func newEntry(section, text string) entry {
-	e := entry{section: section}
+	e := entry{section: section, text: text}
 	rest := text
 	if m := boldTitleRe.FindStringSubmatch(text); m != nil {
 		e.title, rest = m[1], text[len(m[0]):]
@@ -127,48 +128,86 @@ var userSections = map[string]bool{
 }
 
 // noiseTitleRe matches the titles this project uses for dependency bumps and
-// for work on the project itself.
+// for work on the project itself. Each pattern is anchored to how those titles
+// start, so a user facing title that merely contains "update", "dependency" or
+// "base image" is kept.
 var noiseTitleRe = regexp.MustCompile(`(?i)` + strings.Join([]string{
-	`\bdependenc(y|ies)\b`,
-	`\bbuilt with go \d`,
-	`\bgo toolchain\b`,
-	`\bbase image`,
-	`\b(library|libraries|driver) updated\b`,
-	`^updated? .*\b(library|libraries|driver)\b`,
+	`^(web |go |frontend |npm )?dependenc(y|ies)( security)? (updates?|bumps?|updated)\b`,
+	`^(bindery is )?built (with|on) go \d`,
+	`^go toolchain (updated|bumped)\b`,
+	`^base image digests? (bumped|updated)\b`,
+	`^[a-z0-9 ]+ (library|driver) updated\b`,
 	"^updated? `",
-	`^internal tidying`,
-	`^project checks`,
-	`^release policy`,
-	`^ci\b`,
-	`\bmaintainer side\b`,
+	`^updated the .*\blibrar(y|ies)\b`,
+	`^ci (tooling|egress)\b`,
+	`^internal tidying\b`,
+	`^project checks\b`,
+	`^release policy\b`,
+	`^maintainer side\b`,
 	`\bno change to the application\b`,
-	`\btests?\b.*\b(no longer|flaky)\b|\bflaky\b.*\btests?\b`,
+	`\bflaky\b`,
+	`\btests no longer time out\b`,
 }, "|"))
 
 func userFacing(e entry) bool {
 	return userSections[e.section] && !noiseTitleRe.MatchString(e.title)
 }
 
-// embargoRe matches text about security work. Such an entry is not advertised
-// before its release, whatever heading it sits under.
-var embargoRe = regexp.MustCompile(`(?i)security|vulnerab|\bCVE\b|CVE-\d|GHSA|advisor(y|ies)|exploit|\bXSS\b|injection`)
+// previewMarker opts a fragment into the weekly preview post. A word list can
+// not tell a security fix from any other, so a fragment is previewed only when
+// its author put this line in it. Security fixes must never carry it.
+const previewMarker = "<!-- discord-preview -->"
 
-// dedupe drops an entry whose issue numbers have all been listed already, so
-// an issue fixed in two parts is posted once. Entries with no number stay.
+func hasPreviewMarker(fragment string) bool {
+	for _, line := range lines(fragment) {
+		if strings.TrimSpace(line) == previewMarker {
+			return true
+		}
+	}
+	return false
+}
+
+func norm(s string) string { return strings.ToLower(clean(s)) }
+
+// dedupe drops an entry that repeats an earlier one: the same text once
+// cleaned, or issue numbers that were all listed already under the same title.
+// An entry that only shares a number with an earlier one under another title
+// is a different change and stays. A kept entry shows just its new numbers;
+// when it has none, it keeps all of them so it still links somewhere.
 func dedupe(entries []entry) []entry {
-	seen := map[string]bool{}
+	seenText := map[string]bool{}
+	seenTitle := map[string]bool{}
+	seenRef := map[string]bool{}
 	var out []entry
 	for _, e := range entries {
-		fresh := len(e.refs) == 0
+		text, title := norm(e.text), norm(e.title)
+		var fresh []string
 		for _, r := range e.refs {
-			if !seen[r] {
-				fresh = true
+			if !seenRef[r] {
+				fresh = append(fresh, r)
 			}
-			seen[r] = true
 		}
-		if fresh {
-			out = append(out, e)
+		allSeen := len(e.refs) > 0 && len(fresh) == 0
+		if seenText[text] || (allSeen && seenTitle[title]) {
+			continue
 		}
+		seenText[text], seenTitle[title] = true, true
+		for _, r := range e.refs {
+			seenRef[r] = true
+		}
+		if len(fresh) > 0 {
+			e.refs = fresh
+		}
+		out = append(out, e)
+	}
+	return out
+}
+
+// releasedRefs returns every issue or pull request number CHANGELOG.md names.
+func releasedRefs(changelog string) map[string]bool {
+	out := map[string]bool{}
+	for _, r := range refRe.FindAllString(changelog, -1) {
+		out[r] = true
 	}
 	return out
 }
