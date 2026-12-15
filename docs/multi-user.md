@@ -271,7 +271,7 @@ curl http://bindery:8787/api/v1/auth/users \
   -H "X-Api-Key: <admin-api-key>"
 ```
 
-Returns: `[{"id": 1, "username": "admin", "role": "admin", "createdAt": "2026-01-01T00:00:00Z"}]`, with `email` and `displayName` present only when the account has them. Passwords and OIDC credentials are never returned.
+Returns: `[{"id": 1, "username": "admin", "role": "admin", "createdAt": "2026-01-01T00:00:00Z", "autoApproveRequests": null, "autoApproveEffective": false}]`, with `email` and `displayName` present only when the account has them. The two auto approve fields are described under [Requester](#requester). Passwords and OIDC credentials are never returned.
 
 ### Updating a user
 
@@ -329,7 +329,7 @@ Everyone sees the **General** tab (appearance, and the Security section, which i
 
 - **Sources** — Indexers, Download Clients
 - **Library** — Quality Profiles, Metadata Profiles, File Naming, Root Folders, Storage
-- **Integrations** — Notifications, Calibre, Audiobookshelf, Grimmory, API Keys
+- **Integrations** — Notifications, Calibre, Audiobookshelf, BookOrbit, Grimmory, API Keys
 - **System** — Schedules, Import / Migrate, Blocklist, Logs, Advanced
 
 Non-admins who open an admin tab are redirected back to General; admin API routes return 403. General shows a non admin only Appearance and Security. The sections that describe or configure the server (file naming, downloads, search, the default library location, storage, the library scan panel and the schedule intervals) live on the admin only File Naming, Storage and Schedules tabs, and the routes behind them, including `GET /system/storage`, `POST /library/scan` and `GET /library/scan/status`, answer 403 to anyone else. The settings API follows the same line: a non admin reading `GET /api/v1/setting` or `GET /api/v1/setting/{key}` gets only the handful of settings a user screen needs (whether Discover recommendations are on, the primary metadata provider, and the add author defaults: default root folder ids, default format and monitoring), and every other key is left out of the list or answers 404 as if it were unset. Filesystem paths, integration URLs and usernames, the telemetry install id and every operator knob stay with admins, as does `GET /grimmory/config`. Requests made with the API key count as admin and see every non secret setting. In the `disabled` and `local-only` auth modes every admitted request counts as admin, so this filter applies only once logins are enforced. Users are managed on the dedicated **Users** page (the people icon in the header), not inside Settings.
