@@ -1129,7 +1129,7 @@ func (i *Importer) resolveAuthor(ctx context.Context, runID int64, ca CalibreAut
 	author := &models.Author{
 		ForeignID: foreignID,
 		Name:      name,
-		SortName:  firstNonEmpty(ca.Sort, sortNameFromFull(name)),
+		SortName:  firstNonEmpty(ca.Sort, textutil.SortName(name)),
 		Monitored: true,
 		// Import-created authors start with a partial catalogue; a later
 		// refresh/relink discovering the full back-catalogue must not
@@ -1297,7 +1297,7 @@ func aliasBindsAuthor(alias models.AuthorAlias, canonical *models.Author) bool {
 	// here because the tier covers near-typos of the same name, and a
 	// co-author's name is not a near-typo of the person they wrote with, which
 	// is the shape this function has to refuse.
-	if kind := textutil.MatchAuthorName(alias.Name, canonical.Name).Kind; kind == textutil.AuthorMatchExact || kind == textutil.AuthorMatchFuzzyAuto {
+	if textutil.MatchAuthorName(alias.Name, canonical.Name).Auto() {
 		return true
 	}
 	return textutil.LatinAliasBinds(canonical.Name, alias.Name)
@@ -1628,13 +1628,6 @@ func firstNonEmpty(a ...string) string {
 		}
 	}
 	return ""
-}
-
-// sortNameFromFull converts "First Last" → "Last, First" as a last-resort
-// sort key when Calibre doesn't supply one. Delegates to textutil.SortName so
-// this file cannot drift from every other sort-name producer (#2363).
-func sortNameFromFull(name string) string {
-	return textutil.SortName(name)
 }
 
 func ptrStringIfNonEmpty(s string) *string {

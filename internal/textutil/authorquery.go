@@ -48,7 +48,7 @@ var (
 // copy: internal/api, internal/abs, openlibrary and hardcover from the first
 // consolidation, then internal/calibre, internal/hardcoverlistsyncer,
 // internal/importer, internal/migrate and googlebooks (#2363). Keep it that
-// way. importer/renamer.go's authorSortName feeds the {SortAuthor} naming
+// way. importer/renamer.go feeds it to the {SortAuthor} naming
 // token, so a change here renames folders on disk, and a divergent copy means
 // the library layout and the UI disagree about the same author.
 //

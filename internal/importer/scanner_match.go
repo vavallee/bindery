@@ -232,6 +232,14 @@ func authorNameTokens(name string) []string {
 }
 
 // authorMatch returns true when parsedAuthor is consistent with bookAuthor.
+//
+// It is not textutil.MatchAuthorName and must not be swapped for it. It asks a
+// filter question ("can this file be ruled out?"), so an empty or initials-only
+// parsed author passes and a surname alone passes, both of which the matcher
+// refuses to merge on. In the other direction the matcher reads expanded
+// initials, transliterations and suffixes ("Heinrich Boell" for "Heinrich
+// Böll"), so using it here would attach files the scan leaves alone today. author_match_characterization_test
+// pins the differences.
 // If parsedAuthor is empty the function returns true (can't disprove).
 //
 // Significant tokens (>=3 bytes) are extracted from parsedAuthor and each must

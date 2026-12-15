@@ -302,50 +302,12 @@ func trustedAuthorAlias(alias models.AuthorAlias, author *models.Author) bool {
 	return authorNamesAutoMatch(alias.Name, author.Name)
 }
 
+// authorNamesAutoMatch is the bar for trusting a name form with nobody asked.
+// It used to also accept any pairing of equal token count where one token was
+// a prefix of the other side's ("John S" for "John Smith", "R" for "Reid"),
+// which the shared matcher deliberately does not.
 func authorNamesAutoMatch(a, b string) bool {
-	match := textutil.MatchAuthorName(a, b)
-	return match.Kind == textutil.AuthorMatchExact ||
-		match.Kind == textutil.AuthorMatchFuzzyAuto ||
-		authorInitialVariantMatch(a, b)
-}
-
-func authorInitialVariantMatch(a, b string) bool {
-	for _, av := range textutil.NormalizeAuthorNameWithVariants(a) {
-		for _, bv := range textutil.NormalizeAuthorNameWithVariants(b) {
-			if normalizedAuthorInitialVariantMatch(av, bv) {
-				return true
-			}
-		}
-	}
-	return false
-}
-
-func normalizedAuthorInitialVariantMatch(a, b string) bool {
-	aTokens := strings.Fields(a)
-	bTokens := strings.Fields(b)
-	if len(aTokens) == 0 || len(aTokens) != len(bTokens) {
-		return false
-	}
-	sawInitial := false
-	for idx := range aTokens {
-		if aTokens[idx] == bTokens[idx] {
-			continue
-		}
-		if singleRune(aTokens[idx]) && strings.HasPrefix(bTokens[idx], aTokens[idx]) {
-			sawInitial = true
-			continue
-		}
-		if singleRune(bTokens[idx]) && strings.HasPrefix(aTokens[idx], bTokens[idx]) {
-			sawInitial = true
-			continue
-		}
-		return false
-	}
-	return sawInitial
-}
-
-func singleRune(s string) bool {
-	return len([]rune(s)) == 1
+	return textutil.MatchAuthorName(a, b).Auto()
 }
 
 func (m *authorMatcher) authorMatchesABSName(ctx context.Context, author *models.Author, name string) (bool, error) {

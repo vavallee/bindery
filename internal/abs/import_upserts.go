@@ -200,7 +200,7 @@ func (i *Importer) resolveAuthor(ctx context.Context, cfg ImportConfig, runID in
 		planned := &models.Author{
 			ForeignID:        absForeignID("author", item.LibraryID, externalID),
 			Name:             name,
-			SortName:         sortNameFromFull(name),
+			SortName:         textutil.SortName(name),
 			Monitored:        true,
 			MetadataProvider: providerAudiobookshelf,
 		}
@@ -211,7 +211,7 @@ func (i *Importer) resolveAuthor(ctx context.Context, cfg ImportConfig, runID in
 	author := &models.Author{
 		ForeignID: absForeignID("author", item.LibraryID, externalID),
 		Name:      name,
-		SortName:  sortNameFromFull(name),
+		SortName:  textutil.SortName(name),
 		Monitored: true,
 		// Import-created authors start with a partial catalogue; a later
 		// refresh/relink discovering the full back-catalogue must not
@@ -332,7 +332,7 @@ func (i *Importer) resolveManualAuthor(ctx context.Context, cfg ImportConfig, ru
 	author := &models.Author{
 		ForeignID: foreignID,
 		Name:      name,
-		SortName:  sortNameFromFull(name),
+		SortName:  textutil.SortName(name),
 		Monitored: true,
 		// Import-created authors start with a partial catalogue (#1348).
 		MonitorNewItems:  models.AuthorMonitorNewItemsNone,
@@ -345,7 +345,7 @@ func (i *Importer) resolveManualAuthor(ctx context.Context, cfg ImportConfig, ru
 				author.Name = name
 			}
 			if author.SortName == "" {
-				author.SortName = sortNameFromFull(author.Name)
+				author.SortName = textutil.SortName(author.Name)
 			}
 			author.ForeignID = foreignID
 			author.Monitored = true
