@@ -2,7 +2,7 @@
 
 Bindery exposes a REST API at `/api/v1/*`. Every Bindery feature is reachable from the API — the React UI uses the same endpoints. There is also a small `/api/queue` surface that mimics the Sonarr/Radarr queue contract for external tooling.
 
-> The handler list below is a representative selection. The router lives in [`cmd/bindery/main.go`](../cmd/bindery/main.go) and registers over 100 endpoints; that file is the source of truth.
+> The handler list below is a representative selection. The router lives in [`cmd/bindery/main.go`](../cmd/bindery/main.go) and the `*_routes.go` files beside it, which register about 300 endpoints; those files are the source of truth.
 
 ## Authentication
 
@@ -1186,9 +1186,9 @@ DELETE /api/v1/history/{id}                       delete one event; 404 for an e
 POST   /api/v1/history/{id}/blocklist             add the release to the blocklist for the event's book; 422 when the event has no release GUID
 POST   /api/v1/history/{id}/reject-import         reject a bookImported event (#3250), see below
 
-GET    /api/v1/blocklist                          list blocked releases
-DELETE /api/v1/blocklist/{id}                     remove an entry
-DELETE /api/v1/blocklist/bulk                     bulk remove
+GET    /api/v1/blocklist                          list blocked releases (admin)
+DELETE /api/v1/blocklist/{id}                     remove an entry (admin)
+DELETE /api/v1/blocklist/bulk                     bulk remove (admin)
 ```
 
 Each blocklist entry has a `scope` (#3563). `book` blocks the release for the
@@ -2679,7 +2679,7 @@ requires a session cookie or the API key and reading apps authenticate with
 HTTP Basic. See [third-party-data.md](third-party-data.md) for why covers are
 served this way.
 
-OPDS authenticates via HTTP Basic with a Bindery username and that account's password, or with the API key in an `X-Api-Key` header or an `?apikey=` query parameter. The key is not accepted as the Basic password. KOReader, Moon+ Reader, Aldiko, and other OPDS-capable apps work out of the box.
+OPDS authenticates via HTTP Basic with a Bindery username and that account's password, or with the API key in an `X-Api-Key` header or an `?apikey=` query parameter. A browser that is already signed in is let in on its `bindery_session` cookie too. The key is not accepted as the Basic password. KOReader, Moon+ Reader, Aldiko, and other OPDS-capable apps work out of the box.
 
 ## Examples
 
