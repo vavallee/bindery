@@ -57,10 +57,13 @@ type addBookResult struct {
 	// Book is the library row the add resolved to, after the monitored and
 	// media type update.
 	Book *models.Book
-	// BookCreated is true when this call inserted the row: the direct insert
-	// created it, or the single work fallback sync ran and the row appeared.
-	// False when an existing title equivalent row was adopted, or when a
-	// concurrent add or sync created it first.
+	// BookCreated is true when this call made the row: the direct insert
+	// created it, or the single work fallback sync ran and the row it found
+	// was created after this call started. False when an existing title
+	// equivalent row was adopted, and when the fallback ran but the row it
+	// found is older than this call (one that took this foreign id meanwhile).
+	// A removal request relies on it (requests.created_book), so when in doubt
+	// it is false.
 	BookCreated bool
 	// Author is the author the book was filed under.
 	Author *models.Author
@@ -221,7 +224,10 @@ func (h *AuthorHandler) addBookCore(ctx context.Context, req addBookParams) (add
 	// addBookResult.BookCreated.
 	bookInserted := false
 	fallbackSynced := false
-	started := time.Now().UTC().Truncate(time.Second)
+	// Not truncated: books.created_at is written by BookRepo.Create with the
+	// full clock reading, so a row another writer made earlier in the same
+	// second is still told apart from one this add made.
+	started := time.Now().UTC()
 
 	// bookCreated flips true once the poll loop confirms the requested
 	// book is in the DB. The orphan-cleanup defer below reads it on
@@ -678,7 +684,7 @@ func (h *AuthorHandler) addBookCore(ctx context.Context, req addBookParams) (add
 	return addBookResult{
 		Book:            book,
 		LanguageApplied: req.Language != "",
-		BookCreated:     bookInserted || fallbackSynced,
+		BookCreated:     isNew,
 		Author:          author,
 		AuthorCreated:   authorWasJustCreated,
 		SearchRunID:     runID,
