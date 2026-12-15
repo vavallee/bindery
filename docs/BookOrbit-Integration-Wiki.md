@@ -65,6 +65,8 @@ Leave BookOrbit's file renaming off for these libraries, or Bindery loses track 
 
 ## Recipe 2: External mode with the Book Dock
 
+> This recipe was written for BookOrbit before 3.9.0, which renamed the Book Dock to the Library Dock and gave each library its own dock. It has not been run again since, so names and settings below may differ on a newer BookOrbit. [#4474](https://github.com/vavallee/bindery/issues/4474) tracks the new lab run.
+
 Here BookOrbit owns the library. Bindery stops after the grab, drops each finished download into the folder BookOrbit's Book Dock watches, and BookOrbit files the book into its library. Bindery's next library scan finds the file where BookOrbit put it and marks the book imported. This is the External mode topology described in [Calibre integration, topology 3](./Calibre-Integration-Wiki.md#topology-3-an-external-tool-owns-the-library), with BookOrbit as the tool.
 
 The lab for this recipe ran on Bindery 1.51.1, before the External mode changes in #3947 and #3948. Those two are covered from the code and the current docs, and were not re-run against BookOrbit.

@@ -1,7 +1,8 @@
 # Narrator and edition identity design
 
-Status: phase 1 is proposed together with this document. Phases 2 and 3 are
-direction, not commitments.
+Status: phase 1 is built (#3663, migration 121, released in v1.47.0). Phases 2
+and 3 are direction, not commitments. The Problem section below describes the
+code as it was before phase 1.
 
 Tracked in [#1358](https://github.com/vavallee/bindery/issues/1358) and, for the
 audiobook scoring side, [#2740](https://github.com/vavallee/bindery/issues/2740).
@@ -11,10 +12,10 @@ The gap review that motivated this is `docs/audits/2026-11-feature-gap-review.md
 
 An audiobook is a performance of a book, and the same book often exists as
 several recordings: unabridged and abridged, a single narrator and a full cast,
-a dramatised adaptation. Readers care which one they get. Bindery cannot tell
-them apart today.
+a dramatised adaptation. Readers care which one they get. Before phase 1
+Bindery could not tell them apart.
 
-What exists, verified against `main`:
+What existed before phase 1, verified against `main` at the time:
 
 - `Book.Narrator` is one free text string (`internal/models/book.go`). ABS import,
   Audnex, Audible and Hardcover write it by joining names with a comma
