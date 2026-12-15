@@ -570,6 +570,7 @@ func TestSettings_MetadataPrimaryProvider(t *testing.T) {
 		{"dnb", true},
 		{"nb", true},
 		{"bnf", true},
+		{"bne", true},
 		{"BNF", false},
 		{"hardcover", true},
 		{"googlebooks", false},

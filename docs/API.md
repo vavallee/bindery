@@ -339,8 +339,8 @@ Records the author was linked to previously are returned with
 (#2688). The field is omitted on every other candidate.
 
 `POST /api/v1/author/bulk-relink` takes
-`{ "ids": [1, 2], "provider": "hardcover" }` (`openlibrary`, `hardcover`, `nb` or
-`bnf`, and only if set up on this install; the `providers` field of the GET lists
+`{ "ids": [1, 2], "provider": "hardcover" }` (`openlibrary`, `hardcover`, `nb`,
+`bnf` or `bne`, and only if set up on this install; the `providers` field of the GET lists
 them) and answers 202, or 409 while another such job runs. It asks only that
 provider, one author at a time. It links an author by itself only when the author
 has no real provider link yet (an Audiobookshelf or Calibre placeholder, not a
@@ -2268,9 +2268,10 @@ that filters nothing. `GET /api/v1/author/{id}` carries
 `usedProfileName`) while the author's stored profile does not exist.
 
 `metadata.primary_provider` accepts `openlibrary` (the default), `dnb`, `nb`
-(Nasjonalbiblioteket), `bnf` (Bibliothèque nationale de France, #3144) and
-`hardcover`. `nb` and `bnf` are queried only while selected: an instance that
-never selects them never contacts either library.
+(Nasjonalbiblioteket), `bnf` (Bibliothèque nationale de France, #3144),
+`bne` (Biblioteca Nacional de España, #4479) and `hardcover`. `nb`, `bnf` and
+`bne` are queried only while selected: an instance that never selects them
+never contacts those libraries.
 
 `metadata.enrichers_disabled` (#1890, #2015, admin only) is a comma separated
 list of sources to turn off, empty by default. It accepts `openlibrary`,
@@ -2278,7 +2279,7 @@ list of sources to turn off, empty by default. It accepts `openlibrary`,
 and `audnex`, the two audiobook sources. Names are trimmed, lowercased and
 deduplicated on write, and a name outside that list is refused with `400`. The
 primary provider is never turned off: naming it is ignored for as long as it is
-primary. `nb` and `bnf` are not accepted, since they are only ever queried as
+primary. `nb`, `bnf` and `bne` are not accepted, since they are only ever queried as
 primary. A disabled source is sent no request. Turning off DNB also drops its
 cover lookup, and turning off Hardcover removes it as an enricher only; the
 separate enhanced Hardcover series setting is unchanged.

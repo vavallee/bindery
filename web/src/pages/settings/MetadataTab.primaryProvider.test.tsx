@@ -130,4 +130,19 @@ describe('Primary metadata provider selector', () => {
     expect(credit.textContent).toMatch(/date each record was retrieved/)
     expect(credit.textContent).toMatch(/does not endorse/)
   })
+
+  // #4479: BNE is opt in and asks to be credited.
+  it('offers BNE, persists it, and credits the BNE when it is chosen', async () => {
+    render(<MetadataTab />)
+    const select = await primaryProviderSelect()
+    expect(screen.queryByTestId('bne-credit')).toBeNull()
+
+    fireEvent.change(select, { target: { value: 'bne' } })
+    await waitFor(() => {
+      expect(api.setSetting).toHaveBeenCalledWith('metadata.primary_provider', 'bne')
+    })
+    const credit = await screen.findByTestId('bne-credit')
+    expect(credit.textContent).toMatch(/Origen de los datos: Biblioteca Nacional de España/)
+    expect(credit.textContent).toMatch(/does not endorse/)
+  })
 })

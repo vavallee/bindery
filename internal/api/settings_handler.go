@@ -92,7 +92,7 @@ const SettingDefaultAudiobookRootFolderID = "library.defaultAudiobookRootFolderI
 
 // SettingMetadataPrimaryProvider is the KV key that selects the primary
 // metadata provider used for author/book search and lookup. Valid values are
-// "openlibrary" (default), "dnb", "nb", "bnf", and "hardcover". Empty or unset falls back to
+// "openlibrary" (default), "dnb", "nb", "bnf", "bne", and "hardcover". Empty or unset falls back to
 // "openlibrary" for backwards compatibility.
 //
 // "hardcover" requires a Hardcover API token (SettingHardcoverAPIToken) —
@@ -133,7 +133,7 @@ const SettingMetadataEnrichersDisabled = "metadata.enrichers_disabled"
 
 // MetadataEnrichers lists the providers that run as enrichers and so may be
 // named in SettingMetadataEnrichersDisabled, in the order the UI presents
-// them. Nasjonalbiblioteket and BnF are not here: they are only ever queried
+// them. Nasjonalbiblioteket, BnF and BNE are not here: they are only ever queried
 // as the primary.
 var MetadataEnrichers = []string{"openlibrary", "hardcover", "googlebooks", "dnb"}
 
@@ -180,7 +180,7 @@ func IsMetadataSourceToggleName(name string) bool {
 // MetadataPrimaryProviders lists the accepted values of
 // SettingMetadataPrimaryProvider, in the order the UI presents them. The first
 // entry is the default used when the setting is empty or unset.
-var MetadataPrimaryProviders = []string{"openlibrary", "dnb", "nb", "bnf", "hardcover"}
+var MetadataPrimaryProviders = []string{"openlibrary", "dnb", "nb", "bnf", "bne", "hardcover"}
 
 // IsMetadataPrimaryProviderValid reports whether value names a provider that
 // may be promoted to primary. The empty string is valid and means "default".

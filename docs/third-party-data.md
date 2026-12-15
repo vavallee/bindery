@@ -193,6 +193,50 @@ does not choose it sends BnF no request at all, not even at startup.
   The page count and ISBN filters judge BnF works on the editions the
   catalogue already returned, so they add no request.
 
+## Biblioteca Nacional de España
+
+Sources: BNE's legal notice and reuse conditions
+(<https://sede.bne.gob.es/en/node/2440>) and its SRU service
+(<https://catalogo.bne.es/view/sru/34BNE_INST?version=1.2&operation=explain>).
+Reviewed 2026-12-15. Only contacted when BNE is the primary provider: an
+install that does not choose it sends BNE no request at all.
+
+- **The catalogue metadata is CC0 1.0.** It may be used commercially or not,
+  without permission.
+- **BNE asks to be credited.** Its conditions say the source of reused
+  documents must be cited, suggest the wording "Origen de los datos: Biblioteca
+  Nacional de España", ask for the date of the last update where the original
+  states one, and forbid altering the meaning of the information or removing
+  its date and reuse condition metadata. Bindery shows that wording:
+  - in Settings, Metadata, where BNE is chosen as the primary provider, and
+  - in a BNE book's Metadata source section and on a BNE author's page, with
+    the date the record was retrieved (the same stored date as for BnF, see
+    above).
+
+  A book's ID is the catalogue's record number (`bne:991000717389708606`), and
+  the Links menu opens that record. Anyone who publishes the data further has
+  to keep the credit and the date with it.
+- **No endorsement.** The conditions forbid suggesting that BNE sponsors or
+  endorses a reuse, and it does not endorse Bindery. Values Bindery derives
+  itself (how editions are grouped into works, which edition names the work,
+  data from other providers) are Bindery's, not BNE's.
+- **No images.** Images on bne.es have separate terms. Bindery fetches no cover
+  or other image from BNE, so BNE books get covers only from the other
+  providers.
+- **Summaries are rare and may be publisher copy.** A record's 520 summary is
+  stored as the book description, the way the other providers' are.
+- **No published rate limit.** BNE publishes none. Its robots.txt asks crawlers
+  for 10 seconds between requests and does not disallow the SRU path; Bindery
+  is not a crawler and paces itself at one request a second, two in flight, for
+  the whole process, honours a `Retry-After`, and holds every BNE request after
+  a refusal. A search or ISBN lookup is one request, adding one book is two,
+  and an author refresh is up to 20 (50 records each). See
+  `internal/metadata/bne/pacer.go`.
+- **Records the package redistributes.** The test fixtures in
+  `internal/metadata/bne/testdata` are real BNE responses, credited in their
+  `SOURCE.md`.
+- **datos.bne.es is not used.**
+
 ## Wikidata, Wikimedia Commons and Wikipedia
 
 Sources: <https://www.wikidata.org/wiki/Wikidata:Licensing>, the Wikimedia

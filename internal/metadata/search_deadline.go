@@ -14,7 +14,7 @@ var (
 	// primarySearchTimeout bounds the primary provider. Its results matter
 	// most, and losing them also blocks binding (SearchOutcome.SafeToBind),
 	// so it is worth waiting longer: BnF often answers in 5 to 9 seconds and
-	// allows itself 20 per request (#4441).
+	// BNE in up to 7, and each allows itself 20 per request (#4441).
 	primarySearchTimeout = 20 * time.Second
 )
 

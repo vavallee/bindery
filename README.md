@@ -230,6 +230,7 @@ All public APIs, no scraping. Audible's catalogue endpoint and Audnex are open b
 | [DNB](https://www.dnb.de/) | None | German descriptions, language, year and publisher; can be the primary |
 | [Nasjonalbiblioteket](https://www.nb.no/) | None | Norwegian catalogues under their original titles, with series; opt in primary only |
 | [BnF](https://catalogue.bnf.fr/) | None | French editions under their French titles; opt in primary only. Data under the Licence Ouverte 2.0 ([credit and terms](docs/third-party-data.md#bibliothèque-nationale-de-france)) |
+| [BNE](https://catalogo.bne.es/) | None | Spanish editions under their Spanish titles; opt in primary only. Data under CC0 1.0 ([credit and terms](docs/third-party-data.md#biblioteca-nacional-de-españa)) |
 | [Audnex](https://api.audnex.us) | None | Audiobook narrator, duration and cover by ASIN |
 | [Audible](https://audible.com) | None | Audiobook ASINs the others miss |
 | [Wikidata](https://www.wikidata.org) | None | Author photos and bios, found by authority ID; off by default |
@@ -294,7 +295,7 @@ Bindery is a single Go binary (chi router) with the React frontend embedded thro
 └────────────────────────────┘
     ▲                    ▲
     │                    │
-OpenLibrary      Hardcover, Google Books, DNB, NB, BnF, Audnex, Audible
+OpenLibrary      Hardcover, Google Books, DNB, NB, BnF, BNE, Audnex, Audible
 (default primary)          (enrichers and alternative primaries)
 ```
 

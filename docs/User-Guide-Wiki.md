@@ -1554,8 +1554,10 @@ like everything else on that tab that names server paths.
   of Norway: Norwegian books under their original titles, only used when chosen
   as primary), **BnF** (Bibliothèque nationale de France: French editions under
   their French titles, translations included, only used when chosen as primary),
-  and **Hardcover**. Switching the primary away from Nasjonalbiblioteket or BnF
-  switches it off entirely, so authors linked to it stop syncing until you
+  **BNE** (Biblioteca Nacional de España: Spanish editions under their Spanish
+  titles, only used when chosen as primary),
+  and **Hardcover**. Switching the primary away from Nasjonalbiblioteket, BnF or
+  BNE switches it off entirely, so authors linked to it stop syncing until you
   relink each one with "Link metadata" on their page.
   A search from Add Book gives the primary provider 20 seconds to answer and
   every other provider 8, so a slow primary can make a search take up to 20
@@ -1575,6 +1577,18 @@ like everything else on that tab that names server paths.
   BnF did not list it. BnF publishes no rate limit, so Bindery sends it at most
   one request a second; refreshing an author with a long catalogue can take
   around fifteen seconds.
+- **BNE** suits a library of Spanish editions. Its catalogue records are CC0
+  1.0 and are credited as "Origen de los datos: Biblioteca Nacional de España",
+  with the retrieval date, on each BNE book and author page. Bindery fetches no
+  covers from BNE, so covers come from the other providers. BNE's records name
+  authors by heading only, with no author identifier, so an author is the name
+  and dates, and their catalogue is a search for that name: the newest 1000
+  records at most, never treated as complete, so catalogue reconciliation does
+  not offer to remove a book because BNE did not list it. BNE has no author
+  photos or biographies and few book summaries, and Bindery does not read its
+  publisher series. BNE publishes no rate limit, so Bindery sends it at most one
+  request a second; refreshing an author with a long catalogue can take a
+  minute or more.
 - **Hardcover** is an enricher by default — it improves search results,
   ratings, and series data, and powers import lists and the Discover wishlist
   row. **Without an API token (Settings → API Keys) Hardcover is silently
@@ -1668,7 +1682,7 @@ known by. That is the thing to check before deciding a book needs re-binding,
 and the id is what to quote in a bug report. Hover or activate **Links** while
 confirming a book in the Add to library dialog or in the book header to open
 trustworthy upstream pages for OpenLibrary, Google Books, Hardcover, DNB,
-Nasjonalbiblioteket and BnF records.
+Nasjonalbiblioteket, BnF and BNE records.
 Calibre and Audiobookshelf ids remain visible only under **Metadata source**
 because they do not map to stable public pages.
 
