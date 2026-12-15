@@ -32,7 +32,7 @@ A fragment is listed in the weekly "coming next, please help test" Discord post 
 - **Something users can try** (#123). Thanks @reporter.
 ```
 
-Add it to changes people can try on the `development` image. **Never add it to a security fix**: the post would name the problem before a release exists. Without the line, nothing is posted. See CONTRIBUTING.md.
+Add it to changes people can try on the `development` image. **Never add it to a security fix**: the post would name the problem before a release exists. The marker covers every bullet in the fragment, so a fragment with the marker must contain no security bullet anywhere, in any section. Without the line, nothing is posted. See CONTRIBUTING.md.
 
 ## Preview / assemble
 

@@ -65,7 +65,7 @@ jobs:
         with:
           ref: main
           persist-credentials: false
-          # The preview lists only fragments added since the run before last,
+          # The preview lists only fragments merged in the week up to the latest slot,
           # which it reads from the history.
           fetch-depth: 0
 
@@ -80,4 +80,6 @@ jobs:
           POST: ${{ inputs.post || 'preview' }}
           VERSION: ${{ inputs.version }}
           DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
-        run: go run ./tools/discordposts -post "$POST" -version "$VERSION" -dry-run="$DRY_RUN"
+          # Only a scheduled run stops at its slot; a manual run also lists what merged since.
+          BOUNDED: ${{ github.event_name == 'schedule' }}
+        run: go run ./tools/discordposts -post "$POST" -version "$VERSION" -dry-run="$DRY_RUN" -bounded="$BOUNDED"

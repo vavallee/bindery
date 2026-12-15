@@ -43,12 +43,13 @@ func run(args []string, webhook string, out io.Writer) error {
 	version := fs.String("version", "", "release tag for -post fixed, e.g. v1.2.3")
 	root := fs.String("root", ".", "repository root")
 	all := fs.Bool("all", false, "for -post preview, list fragments of every date, not only this week's")
+	bounded := fs.Bool("bounded", true, "for -post preview, stop at the latest scheduled slot; false also lists what merged since")
 	dryRun := fs.Bool("dry-run", true, "print the message and send nothing")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
 
-	msg, err := build(*root, *post, *version, *all)
+	msg, err := build(*root, *post, *version, *all, *bounded)
 	if err != nil {
 		return err
 	}
@@ -71,7 +72,7 @@ func run(args []string, webhook string, out io.Writer) error {
 	return nil
 }
 
-func build(root, post, version string, all bool) (string, error) {
+func build(root, post, version string, all, bounded bool) (string, error) {
 	switch post {
 	case "fixed":
 		if !versionRe.MatchString(version) {
@@ -83,11 +84,15 @@ func build(root, post, version string, all bool) (string, error) {
 		}
 		return fixedMessage(string(changelog), version)
 	case "preview":
-		since := windowStart(time.Now())
-		if all {
-			since = time.Time{}
+		var win window
+		switch {
+		case all:
+		case bounded:
+			win = weekWindow(time.Now())
+		default:
+			win = sinceSlot(time.Now())
 		}
-		fragments, err := readFragments(root, since)
+		fragments, err := readFragments(root, win)
 		if err != nil {
 			return "", err
 		}
@@ -140,10 +145,11 @@ func gitAddedAt(root, path string) (time.Time, bool, error) {
 }
 
 // readFragments returns the contents of the fragments, in file name order.
-// A non zero since keeps only fragments first committed after it, so a
-// fragment waiting for a release is listed once and not every week. It needs
+// A window keeps only fragments first committed after its start and, when it
+// has one, no later than its end, so a fragment waiting for a release is
+// listed once and not every week. It needs
 // full history; a failed lookup is an error, not a reason to list everything.
-func readFragments(root string, since time.Time) ([]string, error) {
+func readFragments(root string, win window) ([]string, error) {
 	dir := filepath.Join(root, "changelog.d")
 	files, err := os.ReadDir(dir)
 	if err != nil {
@@ -154,12 +160,12 @@ func readFragments(root string, since time.Time) ([]string, error) {
 		if f.IsDir() || f.Name() == "README.md" || !strings.HasSuffix(f.Name(), ".md") {
 			continue
 		}
-		if !since.IsZero() {
+		if !win.since.IsZero() {
 			t, ok, err := addedAt(root, filepath.ToSlash(filepath.Join("changelog.d", f.Name())))
 			if err != nil {
 				return nil, err
 			}
-			if !ok || !t.After(since) {
+			if !ok || !t.After(win.since) || (!win.until.IsZero() && t.After(win.until)) {
 				continue
 			}
 		}

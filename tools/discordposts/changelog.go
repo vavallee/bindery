@@ -144,9 +144,9 @@ var noiseTitleRe = regexp.MustCompile(`(?i)` + strings.Join([]string{
 	`^project checks\b`,
 	`^release policy\b`,
 	`^maintainer side\b`,
-	`\bno change to the application\b`,
-	`\bflaky\b`,
-	`\btests no longer time out\b`,
+	`\bwith no change to the application$`,
+	`\bflaky\b.*\btests?\b`,
+	`\btests no longer time out on a busy (ci )?runner\b`,
 }, "|"))
 
 func userFacing(e entry) bool {

@@ -133,7 +133,7 @@ func TestRepositoryFiles(t *testing.T) {
 		t.Errorf("unexpected post for v1.56.0:\n%s", msg)
 	}
 	assertNoDashes(t, msg)
-	if _, err := build(root, "preview", "", true); err != nil {
+	if _, err := build(root, "preview", "", true, true); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -311,6 +311,8 @@ func TestNoiseTitles(t *testing.T) {
 	for _, title := range []string{
 		"Maintainer side fixes",
 		"Cleanup with no change to the application",
+		"Requests page tests no longer time out on a busy CI runner",
+		"A flaky Audiobookshelf import test",
 		"Web dependency updates", "Dependency updates", "Dependency security update", "Built with Go 1.26.12",
 		"Bindery is built with Go 1.26.12", "Go toolchain updated to 1.26.6", "Base image digests bumped",
 		"SQLite driver updated", "JOSE library updated", "Updated `glob` and `minimatch`",
@@ -326,6 +328,9 @@ func TestNoiseTitles(t *testing.T) {
 		"Dependency tree view loads",
 		"Base image picker for covers works",
 		"The Test button no longer sends twice",
+		"Flaky Calibre connections no longer drop imports",
+		"Tests no longer time out on slow disks in import preview",
+		"No change to the application name is needed after a rename",
 	} {
 		if !userFacing(entry{section: "Fixed", title: title}) {
 			t.Errorf("%q was dropped as noise", title)
@@ -349,30 +354,52 @@ func TestVersionRe(t *testing.T) {
 	}
 }
 
-func TestWindowStart(t *testing.T) {
+func TestWeekWindow(t *testing.T) {
 	at := func(day, h, m int) time.Time { return time.Date(2030, 1, day, h, m, 0, 0, time.UTC) }
+	dec26 := time.Date(2029, 12, 26, 15, 23, 0, 0, time.UTC)
 	// 2030-01-09 is a Wednesday.
-	for name, c := range map[string]struct{ now, want time.Time }{
-		"on the slot":          {at(9, 15, 23), at(2, 15, 23)},
-		"late run":             {at(9, 19, 0), at(2, 15, 23)},
-		"early run, same day":  {at(9, 10, 0), time.Date(2029, 12, 26, 15, 23, 0, 0, time.UTC)}, // the latest slot is last week's
-		"just before the slot": {at(9, 15, 22), time.Date(2029, 12, 26, 15, 23, 0, 0, time.UTC)},
-		"a Friday":             {at(11, 8, 0), at(2, 15, 23)},
-		"next Tuesday":         {at(15, 23, 59), at(2, 15, 23)},
+	for name, c := range map[string]struct{ now, since, until time.Time }{
+		"on the slot":          {at(9, 15, 23), at(2, 15, 23), at(9, 15, 23)},
+		"late run":             {at(9, 19, 0), at(2, 15, 23), at(9, 15, 23)},
+		"early run, same day":  {at(9, 10, 0), dec26, at(2, 15, 23)}, // the latest slot is last week's
+		"just before the slot": {at(9, 15, 22), dec26, at(2, 15, 23)},
+		"a Friday":             {at(11, 8, 0), at(2, 15, 23), at(9, 15, 23)},
+		"next Tuesday":         {at(15, 23, 59), at(2, 15, 23), at(9, 15, 23)},
 	} {
-		if got := windowStart(c.now); !got.Equal(c.want) {
-			t.Errorf("%s: windowStart(%v) = %v, want %v", name, c.now, got, c.want)
+		w := weekWindow(c.now)
+		if !w.since.Equal(c.since) || !w.until.Equal(c.until) {
+			t.Errorf("%s: weekWindow(%v) = %v to %v, want %v to %v", name, c.now, w.since, w.until, c.since, c.until)
 		}
 	}
-	// A fragment merged a minute after one slot is still inside the window of
-	// the next run, even when that run starts three hours late.
-	merged := at(9, 15, 24)
-	if next := at(16, 18, 30); !merged.After(windowStart(next)) {
-		t.Error("a fragment merged just after a run was lost")
+
+	in := func(w window, t time.Time) bool { return t.After(w.since) && !t.After(w.until) }
+	// Whatever the start delay of each run, a fragment is in exactly one
+	// window: the one of the first slot at or after its merge.
+	for _, merged := range []time.Time{at(9, 15, 24), at(9, 15, 23), at(5, 8, 0), at(16, 15, 23), at(16, 15, 22)} {
+		count := 0
+		for _, delay := range []time.Duration{0, 3 * time.Hour, 20 * time.Hour} {
+			for _, slot := range []time.Time{at(2, 15, 23), at(9, 15, 23), at(16, 15, 23), at(23, 15, 23)} {
+				if in(weekWindow(slot.Add(delay)), merged) {
+					count++
+				}
+			}
+		}
+		if count != 3 { // once per delay scenario
+			t.Errorf("fragment merged %v is in %d windows, want 3 (one per delay)", merged, count)
+		}
 	}
-	// And it is not listed a second time by the run after that.
-	if later := at(23, 15, 30); merged.After(windowStart(later)) {
-		t.Error("a fragment was listed twice")
+	// A fragment merged a minute after a slot waits for the next one, even
+	// when a late run for the first slot starts after the merge.
+	merged := at(9, 15, 24)
+	if in(weekWindow(at(9, 18, 30)), merged) {
+		t.Error("a late run listed a fragment merged after its slot")
+	}
+	if !in(weekWindow(at(16, 18, 30)), merged) {
+		t.Error("the next run lost the fragment")
+	}
+	// A run started by hand has no upper bound.
+	if w := sinceSlot(at(9, 18, 30)); !w.until.IsZero() || !w.since.Equal(at(2, 15, 23)) {
+		t.Errorf("sinceSlot = %+v", w)
 	}
 }
 
@@ -384,6 +411,12 @@ func TestWorkflowCronMatchesSlot(t *testing.T) {
 	want := fmt.Sprintf(`cron: "%d %d * * %d"`, slotMinute, slotHour, int(slotWeekday))
 	if !strings.Contains(string(b), want) {
 		t.Errorf("discord-posts.yml does not schedule %s", want)
+	}
+	// Only a scheduled run is bounded at its slot.
+	for _, line := range []string{`BOUNDED: ${{ github.event_name == 'schedule' }}`, `-bounded="$BOUNDED"`} {
+		if !strings.Contains(string(b), line) {
+			t.Errorf("discord-posts.yml lacks %q", line)
+		}
 	}
 }
 
@@ -443,9 +476,10 @@ func TestGitAddedAt(t *testing.T) {
 func TestPreviewListsEachFragmentOnce(t *testing.T) {
 	now := time.Date(2030, 1, 15, 12, 0, 0, 0, time.UTC)
 	added := map[string]time.Time{
-		"changelog.d/100-wrapped.md": now.AddDate(0, 0, -3),
-		"changelog.d/103-plain.md":   time.Date(2029, 12, 28, 9, 0, 0, 0, time.UTC), // listed last week
-		"changelog.d/104-xss.md":     now.AddDate(0, 0, -1),
+		"changelog.d/100-wrapped.md": now.AddDate(0, 0, -8),
+		"changelog.d/103-plain.md":   time.Date(2029, 12, 28, 9, 0, 0, 0, time.UTC), // listed the week before
+		"changelog.d/104-xss.md":     now.AddDate(0, 0, -3),                         // merged after the latest slot
+		"changelog.d/105-cve.md":     time.Date(2030, 1, 9, 15, 23, 0, 0, time.UTC), // on the slot
 	}
 	old := addedAt
 	defer func() { addedAt = old }()
@@ -453,7 +487,7 @@ func TestPreviewListsEachFragmentOnce(t *testing.T) {
 		at, ok := added[path]
 		return at, ok, nil
 	}
-	got, err := readFragments("testdata", windowStart(now))
+	got, err := readFragments("testdata", weekWindow(now))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -461,7 +495,63 @@ func TestPreviewListsEachFragmentOnce(t *testing.T) {
 	if !strings.Contains(all, "A passing Test") || strings.Contains(all, "Reuse recent") {
 		t.Errorf("wrong fragments:\n%s", all)
 	}
+	if strings.Contains(all, "XSS hole") || !strings.Contains(all, "CVE-2030-1") {
+		t.Errorf("the window is not bounded at the latest slot:\n%s", all)
+	}
 	if strings.Contains(all, "A new guide") {
 		t.Errorf("a fragment git does not know was listed:\n%s", all)
+	}
+}
+
+func TestGitAddedAtIsLiteral(t *testing.T) {
+	repo := t.TempDir()
+	gitRun(t, repo, "init", "-q")
+	commit := func(name, date string) {
+		gitDate = date
+		defer func() { gitDate = "2030-01-05T12:00:00Z" }()
+		if err := os.MkdirAll(filepath.Join(repo, "changelog.d"), 0o750); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(repo, "changelog.d", name), []byte("### Fixed\n- **"+name+"** is a fragment of its own, with words no other file shares: "+strings.Repeat(name+" ", 20)+"\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		gitRun(t, repo, "add", "--", "changelog.d/"+name)
+		gitRun(t, repo, "commit", "-q", "-m", name)
+	}
+	commit("1-old.md", "2030-01-01T12:00:00Z")
+	commit("*-old.md", "2030-01-20T12:00:00Z") // a glob that also matches the older file
+	at, ok, err := gitAddedAt(repo, "changelog.d/*-old.md")
+	if err != nil || !ok {
+		t.Fatalf("ok=%v err=%v", ok, err)
+	}
+	if want := time.Date(2030, 1, 20, 12, 0, 0, 0, time.UTC); !at.Equal(want) {
+		t.Errorf("date = %v, want %v: the name was read as a glob", at, want)
+	}
+}
+
+// The weekly window reaches build: a scheduled run stops at the latest slot,
+// a manual one does not.
+func TestBuildBoundsTheWindow(t *testing.T) {
+	old := addedAt
+	defer func() { addedAt = old }()
+	addedAt = func(_, path string) (time.Time, bool, error) {
+		if path != "changelog.d/103-plain.md" {
+			return time.Time{}, false, nil
+		}
+		return weekWindow(time.Now()).until.Add(time.Nanosecond), true, nil // merged just after the latest slot
+	}
+	bounded, err := build("testdata", "preview", "", false, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	manual, err := build("testdata", "preview", "", false, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if bounded != "" {
+		t.Errorf("a bounded run listed a fragment merged after the slot:\n%s", bounded)
+	}
+	if !strings.Contains(manual, "#103") {
+		t.Errorf("an unbounded run missed it:\n%s", manual)
 	}
 }
