@@ -294,20 +294,64 @@ func trustedAuthorAlias(alias models.AuthorAlias, author *models.Author) bool {
 	}
 	source := strings.TrimSpace(alias.SourceOLID)
 	if strings.EqualFold(source, "abs") {
-		return authorNamesAutoMatch(alias.Name, author.Name)
+		return storedNameTrusted(alias.Name, author.Name)
 	}
 	if source != "" {
 		return true
 	}
-	return authorNamesAutoMatch(alias.Name, author.Name)
+	return storedNameTrusted(alias.Name, author.Name)
 }
 
-// authorNamesAutoMatch is the bar for trusting a name form with nobody asked.
-// It used to also accept any pairing of equal token count where one token was
-// a prefix of the other side's ("John S" for "John Smith", "R" for "Reid"),
-// which the shared matcher deliberately does not.
-func authorNamesAutoMatch(a, b string) bool {
-	return textutil.MatchAuthorName(a, b).Auto()
+// storedNameTrusted decides whether to go on honouring what an earlier import
+// stored: an alias, or a link from an ABS author to a local one. Use it for
+// nothing else. A new pairing is textutil.MatchAuthorName's to judge.
+//
+// It is looser than the shared matcher on purpose: it also reads a one letter
+// word as the start of the other side's word ("R. Salvatore" for "R.A.
+// Salvatore", "Ф. Достоевский" for "Фёдор Достоевский"). Choices a user made
+// in the review queue are stored as aliases with no source and rest on that,
+// so narrowing it silently undoes them (#3796).
+func storedNameTrusted(a, b string) bool {
+	return textutil.MatchAuthorName(a, b).Auto() || authorInitialVariantMatch(a, b)
+}
+
+func authorInitialVariantMatch(a, b string) bool {
+	for _, av := range textutil.NormalizeAuthorNameWithVariants(a) {
+		for _, bv := range textutil.NormalizeAuthorNameWithVariants(b) {
+			if normalizedAuthorInitialVariantMatch(av, bv) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func normalizedAuthorInitialVariantMatch(a, b string) bool {
+	aTokens := strings.Fields(a)
+	bTokens := strings.Fields(b)
+	if len(aTokens) == 0 || len(aTokens) != len(bTokens) {
+		return false
+	}
+	sawInitial := false
+	for idx := range aTokens {
+		if aTokens[idx] == bTokens[idx] {
+			continue
+		}
+		if singleRune(aTokens[idx]) && strings.HasPrefix(bTokens[idx], aTokens[idx]) {
+			sawInitial = true
+			continue
+		}
+		if singleRune(bTokens[idx]) && strings.HasPrefix(aTokens[idx], bTokens[idx]) {
+			sawInitial = true
+			continue
+		}
+		return false
+	}
+	return sawInitial
+}
+
+func singleRune(s string) bool {
+	return len([]rune(s)) == 1
 }
 
 func (m *authorMatcher) authorMatchesABSName(ctx context.Context, author *models.Author, name string) (bool, error) {
@@ -315,14 +359,14 @@ func (m *authorMatcher) authorMatchesABSName(ctx context.Context, author *models
 	if author == nil || name == "" {
 		return false, nil
 	}
-	if authorNamesAutoMatch(name, author.Name) {
+	if storedNameTrusted(name, author.Name) {
 		return true, nil
 	}
 	if m == nil {
 		return false, nil
 	}
 	for _, alias := range m.aliases {
-		if alias.AuthorID != author.ID || !authorNamesAutoMatch(name, alias.Name) {
+		if alias.AuthorID != author.ID || !storedNameTrusted(name, alias.Name) {
 			continue
 		}
 		aliasAuthor, trusted, err := m.trustedAliasAuthor(ctx, alias)
@@ -376,7 +420,7 @@ func (i *Importer) cleanupABSSourcedAliases(ctx context.Context) (int, error) {
 		}
 		aliasName := strings.TrimSpace(alias.Name)
 		authorName := strings.TrimSpace(author.Name)
-		if !authorNamesAutoMatch(aliasName, authorName) || strings.EqualFold(aliasName, authorName) {
+		if !storedNameTrusted(aliasName, authorName) || strings.EqualFold(aliasName, authorName) {
 			if err := i.aliases.Delete(ctx, alias.ID); err != nil {
 				return removed, err
 			}
@@ -406,7 +450,7 @@ func (i *Importer) recordSecondaryAuthors(ctx context.Context, canonicalID int64
 	}
 	for _, author := range extras {
 		name := strings.TrimSpace(author.Name)
-		if name == "" || !authorNamesAutoMatch(name, canonical.Name) {
+		if name == "" || !textutil.MatchAuthorName(name, canonical.Name).Auto() {
 			continue
 		}
 		// Mark ABS-sourced secondary-author aliases with a sentinel SourceOLID so
