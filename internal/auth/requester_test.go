@@ -116,6 +116,9 @@ var requesterDeniedRoutes = []struct{ method, path string }{
 	// Methods the allow list does not grant on allowed paths.
 	{http.MethodPut, "/api/v1/requests"},
 	{http.MethodPost, "/api/v1/requests/library"},
+	{http.MethodGet, "/api/v1/requests/removal"},
+	{http.MethodPut, "/api/v1/requests/removal"},
+	{http.MethodPost, "/api/v1/requests/removal/7"},
 	{http.MethodPatch, "/api/v1/requests/7"},
 	{http.MethodDelete, "/api/v1/images"},
 	{http.MethodOptions, "/api/v1/requests"},

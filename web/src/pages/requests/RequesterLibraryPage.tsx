@@ -20,6 +20,33 @@ export default function RequesterLibraryPage() {
   const [total, setTotal] = useState(0)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
+  // The book whose removal is being confirmed, and what the last one led to.
+  const [confirming, setConfirming] = useState<number | null>(null)
+  const [sending, setSending] = useState(false)
+  const [notice, setNotice] = useState<string | null>(null)
+
+  // Asks for the book to be removed. The server decides whether that waits for
+  // an admin or happens at once; the page only reports which it was.
+  const askToRemove = async (b: RequesterLibraryBook) => {
+    setSending(true)
+    setError(null)
+    setNotice(null)
+    try {
+      const made = await api.requestRemoval(b.id)
+      if (made.status === 'approved') {
+        setItems(prev => prev.filter(x => x.id !== b.id))
+        setTotal(n => Math.max(0, n - 1))
+        setNotice(t('requests.library.removed', { title: b.title }))
+      } else {
+        setNotice(t('requests.library.removalSent', { title: b.title }))
+      }
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : t('requests.library.removalFailed'))
+    } finally {
+      setSending(false)
+      setConfirming(null)
+    }
+  }
 
   const load = useCallback(async (offset: number, term: string) => {
     setLoading(true)
@@ -64,6 +91,7 @@ export default function RequesterLibraryPage() {
       </form>
 
       {error && <p role="alert" className="text-sm text-danger">{error}</p>}
+      {notice && <p role="status" className="text-sm text-success-strong">{notice}</p>}
       {!loading && !error && items.length === 0 && (
         <p className="text-sm text-fg-muted">{search ? t('requests.library.noMatches') : t('requests.library.empty')}</p>
       )}
@@ -88,6 +116,18 @@ export default function RequesterLibraryPage() {
                 ? b.formats.map(f => mediaTypeLabel(t, f)).join(', ')
                 : t('requests.library.notYetAvailable')}
             </div>
+            {confirming === b.id ? (
+              <div className="mt-1 flex gap-2 text-xs">
+                <button type="button" disabled={sending} onClick={() => void askToRemove(b)} aria-label={t('requests.library.confirmRemovalLabel', { title: b.title })} className="font-medium text-danger disabled:opacity-50">
+                  {t('requests.library.confirmRemoval')}
+                </button>
+                <button type="button" disabled={sending} onClick={() => setConfirming(null)} className="text-fg-muted">{t('common.cancel')}</button>
+              </div>
+            ) : (
+              <button type="button" onClick={() => setConfirming(b.id)} aria-label={t('requests.library.askRemovalLabel', { title: b.title })} className="mt-1 text-xs text-fg-muted hover:text-slate-900 dark:hover:text-white">
+                {t('requests.library.askRemoval')}
+              </button>
+            )}
           </li>
         ))}
       </ul>
