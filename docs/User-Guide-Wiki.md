@@ -1718,7 +1718,7 @@ keeps these books out
 default. When it is on, Bindery skips a book only if every series number the
 book has is a fraction. A book with a whole number in any series is kept, for
 example a novella that is 7.5 in the main series and 1 in a separate novellas
-series. A book with no series number is kept too. Some full-length prequels are
+series. A blank series number is ignored, so a book with a fraction in one series and a blank number in another is skipped, and a book with no series number at all is kept. Some full-length prequels are
 numbered 0.5, so check the series before you turn the setting on. The filter can
 only use the series numbers that the metadata source supplies. Hardcover
 supplies them more often than OpenLibrary, so on OpenLibrary fewer novellas are

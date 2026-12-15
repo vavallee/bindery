@@ -230,6 +230,13 @@ func jerichoQuinnCatalog() *metadata.SeriesCatalog {
 
 func TestSeriesFillSkipsFractionalSeriesPositions(t *testing.T) {
 	catalog := jerichoQuinnCatalog()
+	// The catalogue lists the book that has a file at a fractional position,
+	// so only the exemption for books with files keeps it from being skipped.
+	hardTarget := catalog.Books[0]
+	hardTarget.ForeignID, hardTarget.ProviderID, hardTarget.Title, hardTarget.Position = "hc:hard-target", "2005", "Hard Target", "3.5"
+	hardTarget.Book.ForeignID, hardTarget.Book.Title, hardTarget.Book.SortTitle = "hc:hard-target", "Hard Target", "Hard Target"
+	catalog.Books = append(catalog.Books, hardTarget)
+	catalog.BookCount = len(catalog.Books)
 	h, seriesRepo, authorRepo, bookRepo := profileSeriesFixtureWith(t, catalog, newMockBookSearcher(), func(p *models.MetadataProfile) {
 		p.SkipFractionalSeriesPositions = true
 	})

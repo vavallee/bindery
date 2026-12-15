@@ -2389,7 +2389,7 @@
       "formSkipMissingIsbn": "Skip missing ISBN",
       "formSkipPartBooks": "Skip part books",
       "formSkipFractionalSeriesPositions": "Skip books at a fractional series position (novellas, x.5)",
-      "formSkipFractionalSeriesPositionsHint": "Books whose every series number is a fraction, such as 0.5 or 7.5, are not added. A book with a whole number in any series is kept, and so is a book with no series number. Some full-length prequels are numbered 0.5, so check the series before you turn this on. This works only when the metadata source gives a series number, which Hardcover does more often than OpenLibrary.",
+      "formSkipFractionalSeriesPositionsHint": "Books whose every series number is a fraction, such as 0.5 or 7.5, are not added. A book is skipped only when every series number it has is a fraction, and a blank number is ignored. A book with a whole number in any series is kept. Some full-length prequels are numbered 0.5, so check the series before you turn this on. This works only when the metadata source gives a series number, which Hardcover does more often than OpenLibrary.",
       "saveChanges": "Save changes",
       "createProfile": "Create profile",
       "saveFail": "Failed to save profile",
