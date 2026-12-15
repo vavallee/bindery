@@ -339,7 +339,7 @@ func recordCredits(r marcRecord) (authors []person, narrators []string) {
 }
 
 func cleanName(s string) string {
-	s = strings.Join(strings.Fields(strings.ReplaceAll(s, headingSep, " ")), " ")
+	s = strings.Join(strings.Fields(s), " ")
 	return strings.TrimSpace(strings.TrimRight(s, " ,;:."))
 }
 

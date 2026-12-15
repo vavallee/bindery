@@ -1582,8 +1582,10 @@ like everything else on that tab that names server paths.
   with the retrieval date, on each BNE book and author page. Bindery fetches no
   covers from BNE, so covers come from the other providers. BNE's records name
   authors by heading only, with no author identifier, so an author is the name
-  and dates, and their catalogue is a search for that name: the newest 1000
-  records at most, never treated as complete, so catalogue reconciliation does
+  heading alone and their catalogue is a search for that name. Two people
+  catalogued under the same heading are one author, and one person under two
+  spellings of the heading is two. The search reads the newest 1000 records at
+  most and is never treated as complete, so catalogue reconciliation does
   not offer to remove a book because BNE did not list it. BNE has no author
   photos or biographies and few book summaries, and Bindery does not read its
   publisher series. BNE publishes no rate limit, so Bindery sends it at most one

@@ -1082,7 +1082,7 @@ Bindery waited 15 seconds for OpenLibrary (run by the Internet Archive) and got 
 - **VPN or datacenter IP** — the Internet Archive throttles or blocks many shared VPN and hosting IP ranges.
 - **OpenLibrary outage** — the Internet Archive has intermittent downtime.
 
-Bindery's primary metadata provider is OpenLibrary, DNB (the German national library), Nasjonalbiblioteket (the National Library of Norway), the Bibliothèque nationale de France, or Hardcover. If OpenLibrary is unreachable for you long-term, switching the primary provider to Hardcover (`Settings → Metadata Profiles → Library Defaults`, requires a Hardcover API token) is a working English-language alternative; otherwise the fix is to make OpenLibrary reachable.
+Bindery's primary metadata provider is OpenLibrary, DNB (the German national library), Nasjonalbiblioteket (the National Library of Norway), the Bibliothèque nationale de France, the Biblioteca Nacional de España, or Hardcover. If OpenLibrary is unreachable for you long-term, switching the primary provider to Hardcover (`Settings → Metadata Profiles → Library Defaults`, requires a Hardcover API token) is a working English-language alternative; otherwise the fix is to make OpenLibrary reachable.
 
 **Fixes:**
 

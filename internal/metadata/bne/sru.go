@@ -8,11 +8,9 @@ import (
 	"strings"
 )
 
+// The response body is capped at providerhttp.MaxResponseBytes (8 MiB) by the
+// shared request loop; a page of 50 records was about 430 KiB when measured.
 const (
-	// maxResponseBytes caps the body handed to the XML decoder. A page of 50
-	// records was about 430 KiB when measured. A body cut off here fails to
-	// decode and is reported as an error, never read as a short result.
-	maxResponseBytes = 8 << 20
 	// maxXMLDepth bounds element nesting in a response. A real SRU response
 	// nests about eight deep; without a bound a body of nested elements grows
 	// the decoder's element stack to many times its own size.

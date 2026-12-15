@@ -16,24 +16,6 @@ import (
 // Spanish edition when it has one.
 const spanishLanguage = "spa"
 
-// linkPeople rewrites the author headings of one result set so that each
-// person carries one heading (see identities). The input is not modified.
-func linkPeople(eds []edition) []edition {
-	var all []person
-	for _, ed := range eds {
-		all = append(all, ed.authors...)
-	}
-	ids := newIdentities(all)
-	out := slices.Clone(eds)
-	for i := range out {
-		out[i].authors = slices.Clone(out[i].authors)
-		for j, p := range out[i].authors {
-			out[i].authors[j] = ids.resolve(p)
-		}
-	}
-	return out
-}
-
 // groupWorks folds edition records into one book per work, in first
 // appearance order. Two editions of one author belong to one work when they
 // share a title, or when one's title is the other's original title, which is

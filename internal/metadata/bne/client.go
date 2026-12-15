@@ -21,7 +21,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"net/url"
 	"slices"
@@ -106,7 +105,7 @@ func (c *Client) SearchAuthors(ctx context.Context, query string) ([]models.Auth
 	count := map[string]int{}
 	found := map[string]person{}
 	var order []string
-	for _, ed := range linkPeople(parseRecords(page)) {
+	for _, ed := range parseRecords(page) {
 		for _, p := range ed.authors {
 			have := words(p.name)
 			if slices.ContainsFunc(want, func(w string) bool { return !slices.Contains(have, w) }) {
@@ -116,9 +115,11 @@ func (c *Client) SearchAuthors(ctx context.Context, query string) ([]models.Auth
 			if id == "" {
 				continue
 			}
-			if _, ok := found[id]; !ok {
+			if have, ok := found[id]; !ok {
 				found[id] = p
 				order = append(order, id)
+			} else if len(p.dates) > len(have.dates) {
+				found[id] = p // the fullest dates seen, for display
 			}
 			count[id]++
 		}
@@ -158,7 +159,7 @@ func (c *Client) SearchBooks(ctx context.Context, query string) ([]models.Book, 
 	if err != nil {
 		return nil, fmt.Errorf("bne search books: %w", err)
 	}
-	books := groupWorks(linkPeople(parseRecords(page)))
+	books := groupWorks(parseRecords(page))
 	rankBooks(books, query)
 	return books, nil
 }
@@ -220,32 +221,14 @@ func (c *Client) GetAuthorWorksSnapshot(ctx context.Context, authorForeignID str
 }
 
 // editionsBy keeps the editions crediting who as an author and files each
-// under who's own heading, so the books carry the ID that was asked for. A
-// namesake with another birth year is left out, and an ID without dates does
-// not choose between two dated namesakes.
+// under who's own heading, so the books carry the ID that was asked for. The
+// ID is the name alone, so a namesake's books are kept too (see identity.go).
 func editionsBy(eds []edition, who person) []edition {
-	key, year := who.nameKey(), who.birthYear()
-	years := map[string]bool{}
-	for _, ed := range eds {
-		for _, p := range ed.authors {
-			if p.nameKey() == key && p.birthYear() != "" {
-				years[p.birthYear()] = true
-			}
-		}
-	}
+	key := who.nameKey()
 	var out []edition
 	seen := map[string]bool{}
 	for _, ed := range eds {
-		i := slices.IndexFunc(ed.authors, func(p person) bool {
-			if p.nameKey() != key {
-				return false
-			}
-			y := p.birthYear()
-			if year == "" {
-				return y == "" || len(years) == 1
-			}
-			return y == "" || y == year
-		})
+		i := slices.IndexFunc(ed.authors, func(p person) bool { return p.nameKey() == key })
 		if i < 0 || seen[ed.id] {
 			continue
 		}
@@ -303,7 +286,7 @@ func (c *Client) workOf(ctx context.Context, ed edition) *models.Book {
 		return nil
 	}
 	all := append([]edition{ed}, slices.DeleteFunc(parseRecords(page), func(e edition) bool { return e.id == ed.id })...)
-	books := groupWorks(linkPeople(all))
+	books := groupWorks(all)
 	want := idPrefix + ed.id
 	for i := range books {
 		if slices.ContainsFunc(books[i].Editions, func(e models.Edition) bool { return e.ForeignID == want }) {
@@ -338,7 +321,7 @@ func (c *Client) GetBookByISBN(ctx context.Context, isbn string) (*models.Book, 
 	if err != nil {
 		return nil, fmt.Errorf("bne get book by ISBN: %w", err)
 	}
-	books := groupWorks(linkPeople(parseRecords(page)))
+	books := groupWorks(parseRecords(page))
 	if len(books) == 0 {
 		return nil, nil
 	}
@@ -370,7 +353,7 @@ func (c *Client) searchRetrieve(ctx context.Context, cql string, start, maxRecor
 	}
 	defer resp.Body.Close()
 	var out sruResponse
-	if err := decodeXML(io.LimitReader(resp.Body, maxResponseBytes), &out); err != nil {
+	if err := decodeXML(resp.Body, &out); err != nil {
 		return nil, fmt.Errorf("decode SRU response: %w", err)
 	}
 	if len(out.Diagnostics) > 0 {

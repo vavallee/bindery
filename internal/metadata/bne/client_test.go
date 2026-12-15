@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/vavallee/bindery/internal/metadata/providererr"
+	"github.com/vavallee/bindery/internal/metadata/providerhttp"
 )
 
 func fixture(t *testing.T, name string) []byte {
@@ -251,8 +252,9 @@ func TestAuthorWorksStopsAtThePageCap(t *testing.T) {
 	if _, _, err := c.GetAuthorWorksSnapshot(context.Background(), person{name: "A, B"}.foreignID()); err != nil {
 		t.Fatal(err)
 	}
-	if len(f.queries) != maxWorksPages {
-		t.Errorf("requests = %d, want %d", len(f.queries), maxWorksPages)
+	// A literal, so changing the cap is a decision this test notices.
+	if len(f.queries) != 20 {
+		t.Errorf("requests = %d, want 20", len(f.queries))
 	}
 }
 
@@ -288,7 +290,7 @@ func TestForeignIDsAreValidated(t *testing.T) {
 			t.Errorf("GetBook(%q) accepted", id)
 		}
 	}
-	for _, id := range []string{"", "bne:author:", "bne:author:!!", "bne:author:" + strings.Repeat("A", 200), "bne:author:Zm9v", "bnf:author:11885918"} {
+	for _, id := range []string{"", "bne:author:", "bne:author:!!", "bne:author:" + strings.Repeat("A", 200), "bnf:author:11885918"} {
 		if _, err := c.GetAuthor(ctx, id); err == nil {
 			t.Errorf("GetAuthor(%q) accepted", id)
 		}
@@ -299,14 +301,43 @@ func TestForeignIDsAreValidated(t *testing.T) {
 }
 
 func TestAuthorIDFitsTheAPILimit(t *testing.T) {
-	long := person{name: strings.Repeat("n", 60) + ", F", dates: strings.Repeat("1", 40)}
+	long := person{name: strings.Repeat("n", 90) + ", F"}
 	id := long.foreignID()
+	if id != "" {
+		t.Errorf("a heading of %d bytes got the ID %q", len(long.name), id)
+	}
+	edge := person{name: strings.Repeat("n", maxHeadingBytes-3) + ", F"}
+	id = edge.foreignID()
 	got, err := personFromForeignID(id)
-	if len(id) > 128 || err != nil || got.name != long.name || got.dates != "" {
+	if len(id) > 128 || err != nil || got.name != edge.name {
 		t.Errorf("id of %d characters, decoded %+v, %v", len(id), got, err)
 	}
-	if id := (person{name: strings.Repeat("n", 100)}).foreignID(); id != "" {
-		t.Errorf("an unencodable name got the ID %q", id)
+}
+
+// One person is catalogued as "1964-" in one record and "1964-2020" in
+// another, or with no dates at all. Add Book finds an author by exact foreign
+// ID, so each of these giving its own ID would make a second author row.
+func TestAuthorIDDoesNotDependOnTheDates(t *testing.T) {
+	want := person{name: "Ruiz Zafón, Carlos"}.foreignID()
+	for _, dates := range []string{"", "1964-", "1964-2020", "1964-2020."} {
+		if got := (person{name: "Ruiz Zafón, Carlos", dates: dates}).foreignID(); got != want {
+			t.Errorf("dates %q gave %s, want %s", dates, got, want)
+		}
+	}
+	// The same through the client: records with and without dates, one author.
+	c, _ := newFake(t, always(fixture(t, "search_sombra.xml")))
+	authors, err := c.SearchAuthors(context.Background(), "ruiz zafon")
+	if err != nil || len(authors) != 1 || authors[0].ForeignID != want {
+		t.Fatalf("authors = %+v, %v", authors, err)
+	}
+	books, err := c.SearchBooks(context.Background(), "sombra del viento")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, b := range books {
+		if b.Author != nil && b.Author.ForeignID != want {
+			t.Errorf("%q credits %s", b.Title, b.Author.ForeignID)
+		}
 	}
 }
 
@@ -333,7 +364,7 @@ func TestHostileBodiesAreRefused(t *testing.T) {
 	if _, err := c.SearchBooks(ctx, "x"); !errors.Is(err, errTooDeep) {
 		t.Errorf("deep err = %v", err)
 	}
-	huge := "<searchRetrieveResponse><version>" + strings.Repeat("x", maxResponseBytes+1) + "</version></searchRetrieveResponse>"
+	huge := "<searchRetrieveResponse><version>" + strings.Repeat("x", providerhttp.MaxResponseBytes+1) + "</version></searchRetrieveResponse>"
 	c, _ = newFake(t, always([]byte(huge)))
 	if books, err := c.SearchBooks(ctx, "x"); err == nil {
 		t.Errorf("oversized body read as %d books", len(books))

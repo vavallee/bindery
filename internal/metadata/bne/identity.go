@@ -13,19 +13,20 @@ import (
 )
 
 // BNE's records carry no authority identifier for their names ($0 is absent
-// or unrelated), so a person is identified by the catalogue heading itself:
-// the name ("García Márquez, Gabriel") and, when there are any, the dates
-// ("1927-2014"). The foreign ID is "bne:author:" plus that pair in unpadded
-// base64url, so it survives URLs and can be turned back into a name query.
-const (
-	// maxHeadingBytes keeps an author ID within the 128 characters the API
-	// accepts for a foreign ID. A longer heading loses its dates; a longer
-	// name gets no ID.
-	maxHeadingBytes = 84
-	headingSep      = "\x1f"
-)
+// or unrelated), so a person is identified by the name heading as catalogued
+// ("García Márquez, Gabriel"). The foreign ID is "bne:author:" plus the
+// heading in unpadded base64url, so it survives URLs and turns back into a
+// name query.
+//
+// The dates are deliberately not part of the ID. Older records omit them or
+// the year of death, so one person's heading is "1964-" in one record and
+// "1964-2020" in another, and an ID built from them would differ from search to
+// search: Add Book looks an author up by exact foreign ID, so the same person
+// would become two rows. The limits of a name only ID: two people with the same
+// heading are one author, and a differently spelled heading is another.
+const maxHeadingBytes = 84 // keeps an author ID within the API's 128 characters
 
-// person is one name heading.
+// person is one name heading, with the dates as a display aid only.
 type person struct {
 	name  string // catalogue form, "Surname, Forename"
 	dates string // "1927-2014", "" when the record has none
@@ -33,14 +34,10 @@ type person struct {
 
 // foreignID is "" when the name is too long to encode.
 func (p person) foreignID() string {
-	s := p.name + headingSep + p.dates
-	if len(s) > maxHeadingBytes {
-		s = p.name + headingSep
-	}
-	if p.name == "" || len(s) > maxHeadingBytes {
+	if p.name == "" || len(p.name) > maxHeadingBytes {
 		return ""
 	}
-	return authorPrefix + base64.RawURLEncoding.EncodeToString([]byte(s))
+	return authorPrefix + base64.RawURLEncoding.EncodeToString([]byte(p.name))
 }
 
 func personFromForeignID(foreignID string) (person, error) {
@@ -50,14 +47,10 @@ func personFromForeignID(foreignID string) (person, error) {
 		return person{}, bad
 	}
 	raw, err := base64.RawURLEncoding.DecodeString(enc)
-	if err != nil || !utf8.Valid(raw) {
+	if err != nil || !utf8.Valid(raw) || strings.TrimSpace(string(raw)) == "" {
 		return person{}, bad
 	}
-	name, dates, ok := strings.Cut(string(raw), headingSep)
-	if !ok || strings.TrimSpace(name) == "" {
-		return person{}, bad
-	}
-	return person{name: name, dates: dates}, nil
+	return person{name: string(raw)}, nil
 }
 
 // displayName turns "García Márquez, Gabriel" into "Gabriel García Márquez".
@@ -83,70 +76,10 @@ func (p person) toAuthor() *models.Author {
 	}
 }
 
-// nameKey folds case, accents and punctuation out of a name, so "Garcia
-// Marquez, Gabriel" and "García Márquez, Gabriel" are one.
+// nameKey folds case, accents and punctuation out of a name, so a search for
+// "garcia marquez" finds "García Márquez, Gabriel".
 func (p person) nameKey() string {
 	return strings.Join(strings.FieldsFunc(textutil.FoldForSearch(p.name), func(r rune) bool {
 		return !unicode.IsLetter(r) && !unicode.IsNumber(r)
 	}), " ")
-}
-
-// birthYear is the first four digit run of the dates, "" when there is none.
-func (p person) birthYear() string {
-	run := 0
-	for i, r := range p.dates {
-		if r < '0' || r > '9' {
-			run = 0
-			continue
-		}
-		if run++; run == 4 {
-			return p.dates[i-3 : i+1]
-		}
-	}
-	return ""
-}
-
-// identities settles which headings in a result set are the same person:
-// older records often omit the dates, or the year of death. Headings share a
-// person when the name and birth year match; an undated heading joins the
-// dated one when exactly one birth year goes with that name. The value kept is
-// the heading with the longest dates.
-type identities struct {
-	byName map[string]map[string]person // name key, then birth year
-}
-
-func newIdentities(people []person) identities {
-	ids := identities{byName: map[string]map[string]person{}}
-	for _, p := range people {
-		key, year := p.nameKey(), p.birthYear()
-		years := ids.byName[key]
-		if years == nil {
-			years = map[string]person{}
-			ids.byName[key] = years
-		}
-		if have, ok := years[year]; !ok || len(p.dates) > len(have.dates) {
-			years[year] = p
-		}
-	}
-	return ids
-}
-
-func (ids identities) resolve(p person) person {
-	years := ids.byName[p.nameKey()]
-	year := p.birthYear()
-	if year == "" {
-		var dated []person
-		for y, candidate := range years {
-			if y != "" {
-				dated = append(dated, candidate)
-			}
-		}
-		if len(dated) == 1 {
-			return dated[0]
-		}
-	}
-	if have, ok := years[year]; ok {
-		return have
-	}
-	return p
 }

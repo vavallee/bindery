@@ -104,26 +104,25 @@ func TestOriginalTitleOnlyOfATranslation(t *testing.T) {
 	}
 }
 
-func TestNamesakesStayApart(t *testing.T) {
-	older := person{name: "Martín, Juan", dates: "1900-1960"}
-	younger := person{name: "Martin, Juan", dates: "1970-"}
+// The ID is the name alone, so a namesake's records are kept with the author
+// and an author's own undated records are too.
+func TestEditionsByNameOnly(t *testing.T) {
 	eds := []edition{
-		{id: "1", title: "A", authors: []person{older}},
-		{id: "2", title: "B", authors: []person{younger}},
-		{id: "3", title: "C", authors: []person{{name: "Martín, Juan"}}},
+		{id: "1", title: "A", authors: []person{{name: "Martín, Juan", dates: "1900-1960"}}},
+		{id: "2", title: "B", authors: []person{{name: "Martin, Juan", dates: "1970-"}}},
+		{id: "3", title: "C", authors: []person{{name: "Otro, Pedro"}, {name: "Martín, Juan"}}},
+		{id: "4", title: "D", authors: []person{{name: "Otro, Pedro"}}},
 	}
-	ids := func(out []edition) string {
-		var s []string
-		for _, ed := range out {
-			s = append(s, ed.id)
+	who := person{name: "Martín, Juan"}
+	var ids []string
+	for _, ed := range editionsBy(eds, who) {
+		ids = append(ids, ed.id)
+		if ed.authors[0] != who {
+			t.Errorf("edition %s is filed under %+v", ed.id, ed.authors[0])
 		}
-		return strings.Join(s, ",")
 	}
-	if got := ids(editionsBy(eds, older)); got != "1,3" {
-		t.Errorf("dated author keeps %s, want 1,3", got)
-	}
-	if got := ids(editionsBy(eds, person{name: "Martín, Juan"})); got != "3" {
-		t.Errorf("undated author keeps %s, want 3 only", got)
+	if got := strings.Join(ids, ","); got != "1,2,3" {
+		t.Errorf("kept %s, want 1,2,3", got)
 	}
 }
 
