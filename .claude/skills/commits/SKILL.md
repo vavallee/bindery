@@ -14,7 +14,7 @@ description: Use when picking a branch name, staging files, or writing a commit 
 | Codex / agent branches | `codex/<slug>` |
 | Release / deploy | bot-owned — never push manually |
 
-Branch from `main`, not `development` (no `development` branch in this repo). Keep one branch focused on one change. If you find yourself fixing two unrelated things, that's two branches.
+Branch from `main`, not `development`. `development` exists, but it is the dev preview branch that `.github/workflows/dev-preview.yml` rebuilds and force pushes (`main` plus every open PR labelled `dev-preview`), so never branch from it or push to it. Keep one branch focused on one change. If you find yourself fixing two unrelated things, that's two branches.
 
 ## Commit messages — Conventional Commits
 
@@ -24,7 +24,7 @@ Branch from `main`, not `development` (no `development` branch in this repo). Ke
 <optional body — explain *why*, not *what*. Wrap at ~72 cols.>
 ```
 
-**Types** observed in history: `feat`, `fix`, `chore`, `docs`, `test`, `perf`. The repo doesn't use `refactor`, `style`, or `ci` as types — `ci` is a *scope*.
+**Types** observed in history: `feat`, `fix`, `chore`, `docs`, `test`, `perf`, `ci`, `refactor`. `ci` is also used as a *scope* (`fix(ci): ...`). The repo doesn't use `style` as a type.
 
 **Scopes** (use one of these when it fits; invent sparingly):
 
@@ -36,7 +36,7 @@ Branch from `main`, not `development` (no `development` branch in this repo). Ke
 
 **Issue link** in the subject: append `(#NN)` — e.g. `fix(indexer): strip possessive author prefix from title before relevance matching (#446)`.
 
-**Reserved:** `chore(deploy): promote bindery to vX.Y.Z [skip ci]` is bot-only. Never include `[skip ci]` in human or agent commits — it bypasses CI and CI is the gate.
+**Reserved:** `chore(deploy): promote bindery to X.Y.Z [skip ci]` is bot-only. Never include `[skip ci]` in human or agent commits — it bypasses CI and CI is the gate.
 
 **Subject examples from real history:**
 
@@ -53,10 +53,10 @@ Before staging the commit, walk the diff and update the matching docs in the *sa
 | If your diff touches… | Update… |
 |-----------------------|---------|
 | Env vars, config, startup flags, upgrade path | `docs/DEPLOYMENT.md` |
-| Auth modes / OIDC / proxy auth | `docs/auth-multiuser.md`, `docs/auth-oidc.md`, `docs/auth-proxy.md`, `docs/troubleshooting-auth.md` as applicable |
+| Auth modes / OIDC / proxy auth | `docs/multi-user.md`, `docs/auth-oidc.md`, `docs/auth-proxy.md`, `docs/troubleshooting-auth.md` as applicable |
 | ABS import flow | `docs/abs_import.md` (+ `docs/ABS-Import-Wiki.md` for user-facing changes) |
 | Hardcover / series feature | `docs/Hardcover-Series-Wiki.md` |
-| Upgrade-from-v1 path | `docs/upgrade-v2.md` |
+| Upgrade to v1.0 (multi-user migration) path | `docs/upgrade-v1.md` |
 | Multi-user behaviour | `docs/multi-user.md` |
 | Feature surface advertised at top level | `README.md` |
 | Helm chart values, env, image config | `charts/bindery/values.yaml` |

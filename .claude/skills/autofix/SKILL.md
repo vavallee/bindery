@@ -57,13 +57,13 @@ Then re-run the test from step 2 and confirm it passes.
 
 ## 5. The gate
 
-These are the CI jobs that must be green — `lint` and `validate (Go)` are required to merge (plus `Security Summary`, which you can't influence). Run them from the repo root, exactly:
+These are the CI jobs that must be green — `lint` and `validate (Go)` are required to merge (plus `Security Summary`, which you can't influence, and `codecov/patch`, which wants the changed lines covered by tests). Run them from the repo root, exactly:
 
 ```bash
 gofmt -l .                                    # must print nothing (golangci-lint enables the gofmt formatter)
 go vet ./...
 golangci-lint run --timeout=5m ./...          # CI pins v2.11.4
-go test -coverprofile=coverage.out -covermode=atomic ./cmd/... ./internal/...
+go test -coverprofile=coverage.out -covermode=atomic ./cmd/... ./internal/... ./tools/... ./tests/integration/... ./tests/security/...
 ```
 
 Only if you touched `web/`:
@@ -76,7 +76,7 @@ npm run build --prefix web
 npm test --prefix web
 ```
 
-`make check` is **not** the gate. It runs `go test -race`, which is a different (slower, flakier) job than `validate (Go)`, and it omits `govulncheck`, which the `lint` job runs. Use the commands above.
+`make check` is **not** the gate. On top of the commands above it runs `govulncheck`, which needs the network, and `make test-race`, the six race shards, a different (much slower) job than `validate (Go)`. Use the commands above.
 
 You cannot run `govulncheck` — the only way this run breaks it is a dependency change, which step 3 already forbids.
 
