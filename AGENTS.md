@@ -9,7 +9,7 @@ A single-binary book download manager (Readarr replacement) — Go 1.26 backend 
 ## Repo map
 
 ```
-cmd/bindery/         entry point, healthcheck / migrate / reconcile-series subcommands
+cmd/bindery/         entry point, healthcheck / migrate / reconcile-series / db-check / db-repair subcommands
 cmd/telemetry-server/ anonymous install-count ping service (own Dockerfile)
 cmd/discord-stats/   one-shot CronJob that renames Discord stat channels
 internal/api/        chi HTTP handlers — one file per resource, *_test.go alongside
@@ -94,7 +94,7 @@ Test patterns (`db.OpenMemory`, `httptest`, `vitest` + `@testing-library/react`)
 3. **Implement** — keep diffs narrow. CONTRIBUTING.md §"Pull request flow" is explicit: this project prefers tightening the diff over surrounding cleanup.
 4. **Test** as you go. The **`testing`** skill covers patterns and the pre-PR matrix; **`smoke-testing`** covers when to escalate to out-of-process suites.
 5. **Update docs** as part of the *commit*: `docs/` and `README.md` are maintained at every commit (full matrix in the **`commits`** skill). `CHANGELOG.md` is release-time only — leave it alone (see **`tag-release`**).
-6. **Add a changelog fragment** under `changelog.d/` for any user-visible change — one file per PR, format in [changelog.d/README.md](changelog.d/README.md), preview with `make changelog`.
+6. **Add a changelog fragment** under `changelog.d/`, one file per PR, format in [changelog.d/README.md](changelog.d/README.md), preview with `make changelog`.
 7. **Commit and open the PR** — see **`commits`** for the message format and branch naming, **`prs`** for the PR body skeleton, issue templates, and PR mechanics (draft → ready → squash-on-merge).
 
 ## Out of scope for agents

@@ -24,6 +24,6 @@ Closes #
 
 - [ ] `make check` (or the individual `go test ./cmd/... ./internal/...` and `cd web && npm run build` steps)
 
-<!-- Only lint, validate (Go), and Security Summary are required to merge.
+<!-- Only lint, validate (Go), Security Summary and codecov/patch are required to merge.
      Other security scans are advisory; a red Container Scan is often a base-image
      CVE unrelated to your change. Mention it and a maintainer will confirm. -->
