@@ -26,7 +26,7 @@ the difference was accidental and undocumented.
 | 3 | `db.authorSortKey` / `db.bookSortKey` | lower | stripped | folded | no | separator | separator | `authors.sort_key`, `authors.name_sort_key`, `books.sort_key` |
 | 4 | `textutil.FoldForSlug` | lower | stripped for Latin/Greek only | folded | no | kept | kept | foreign IDs |
 | 5 | `newznab.TransliterateQuery` | as-is | kept | kept | no | kept | kept | no (outgoing query) |
-| 6 | `textutil.FoldForSearch` | **case-folded** | stripped for Latin/Greek only | folded | **yes** | deleted | `" and "` | `books.search_key`, `authors.search_key`, `author_aliases.search_key`, `unmatched_units.search_key` |
+| 6 | `textutil.FoldForSearch` | **case-folded** | stripped for Latin/Greek only | folded | **yes** | deleted | `" and "` | `books.search_key`, `authors.search_key`, `author_aliases.search_key`, `series.search_key`, `unmatched_units.search_key` |
 
 Alphabet 1 expands German umlauts (ö→oe) because that is what German NZB
 indexers write in release names. Alphabet 2 strips them (ö→o) because author
@@ -58,7 +58,7 @@ must not be compared to a release string with `==` or `Contains` without
 
 **Alphabets 3, 4 and 6 are lossy and must never decide identity.** 6 in
 particular is a *recall* key: two distinct works may share a `search_key`, which
-only means both are offered to someone who typed either spelling. The `unmatched_units` key is rebuilt whenever a scan re-upserts the row, so unlike the other three it is not part of the `FoldForSearchRev` backfill.
+only means both are offered to someone who typed either spelling. The `unmatched_units` key is rebuilt whenever a scan re-upserts the row, so unlike the other four it is not part of the `FoldForSearchRev` backfill.
 
 Alphabet 1a is alphabet 1 with one deliberate disagreement: an ampersand expands to `" and "` here and is a separator in 1. Dedup asks whether two records are the same book, and providers send both spellings, so the two must reach one key. Alphabet 1 feeds `indexer.ContainsPhrase`, whose keyword side drops "and" as a stop word while the haystack side does not, so expanding there loses the hit. `TestDedupAndTitleMatchAlphabetsDifferOnAmpersand` pins the difference.
 
@@ -126,11 +126,13 @@ We store it in a column. The alternatives were considered and rejected:
 but neither could the query it replaces — this is a scan that got shorter, not a
 scan that got added.
 
-One search path deliberately does not store a key. The header search folds
-series titles in Go over the id and title pairs rather than in SQL, because the
-series table has no `search_key` column and series counts are small next to
-books, so a migration plus a backfill for one typeahead costs more than the
-scan. It ranks through the same tiers.
+One search path deliberately does not read a stored key. The header search folds
+series titles in Go over the id and title pairs rather than in SQL. When it was
+written the series table had no `search_key` column and series counts are small
+next to books, so a migration plus a backfill for one typeahead cost more than
+the scan. Migration 114 has since added `series.search_key` so the Books search
+box can match a book by its series name (#3462); the header search still folds
+in Go. It ranks through the same tiers.
 
 ### NFKC, then full case folding
 
