@@ -3,7 +3,7 @@ package models
 import "time"
 
 // Request kinds. RequestKindBookRemoval asks for a book that is in the library
-// to be taken out of it (migration 146); the other two ask for an add.
+// to be taken out of it (migration 147); the other two ask for an add.
 const (
 	RequestKindBook        = "book"
 	RequestKindAuthor      = "author"
@@ -64,7 +64,7 @@ type LibraryRequest struct {
 	ResultAuthorID *int64
 	// CreatedBook is true on an approved book request whose approval inserted
 	// the book row ResultBookID points at, rather than finding the book
-	// already in the library (migration 146). Reopening clears it.
+	// already in the library (migration 147). Reopening clears it.
 	CreatedBook bool
 	CreatedAt   time.Time
 	UpdatedAt   time.Time

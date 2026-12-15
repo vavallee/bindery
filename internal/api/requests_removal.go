@@ -270,7 +270,7 @@ func (h *RequestHandler) selfServiceRemoval(ctx context.Context, req models.Libr
 //   - the owner's own approved book request brought this very book row into
 //     the library (db.RequestRepo.OwnerRequestCreatedBook). A request that
 //     widened or resolved against a book someone else added, a request from
-//     before migration 146, and a request for an earlier copy of a book that
+//     before migration 147, and a request for an earlier copy of a book that
 //     was deleted and added again all send the removal to an admin;
 //   - no other account asked for the book (see
 //     db.RequestRepo.OtherRequestersForRemovals), so one person cannot take

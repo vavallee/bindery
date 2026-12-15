@@ -2536,7 +2536,7 @@ itself:
 
 | Setting | Meaning |
 |---------|---------|
-| `requests.removal_self_service` | Requesters can remove books they requested without approval. A removal request is approved on create when the caller's own approved `book` request brought that book row into the library (its approval inserted the row, which the request records), no other account asked for it (`otherRequesters` would be empty), and under tenancy the caller may change the book. Anything else waits for an admin, including a request that only added a format to an existing book, one approved after the book was already there, a book deleted and added again, and every request approved before migration 146 |
+| `requests.removal_self_service` | Requesters can remove books they requested without approval. A removal request is approved on create when the caller's own approved `book` request brought that book row into the library (its approval inserted the row, which the request records), no other account asked for it (`otherRequesters` would be empty), and under tenancy the caller may change the book. Anything else waits for an admin, including a request that only added a format to an existing book, one approved after the book was already there, a book deleted and added again, and every request approved before migration 147 |
 | `requests.removal_self_service_delete_files` | A removal that approved itself also deletes the files. Off, the files stay. It has no effect on an admin's approval, or with the first setting off |
 
 A removal that approved itself counts against the same daily allowance as auto

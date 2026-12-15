@@ -10,9 +10,9 @@ import (
 	"github.com/vavallee/bindery/internal/models"
 )
 
-// restorePre146Requests puts back the requests table as 145 left it: kind is
+// restorePre147Requests puts back the requests table as 145 left it: kind is
 // book or author only.
-func restorePre146Requests(t *testing.T, database *sql.DB) {
+func restorePre147Requests(t *testing.T, database *sql.DB) {
 	t.Helper()
 	for _, stmt := range []string{
 		`DROP TABLE request_auto_approvals`,
@@ -46,22 +46,22 @@ func restorePre146Requests(t *testing.T, database *sql.DB) {
 	}
 }
 
-func rerunMigration146(t *testing.T, database *sql.DB) {
+func rerunMigration147(t *testing.T, database *sql.DB) {
 	t.Helper()
-	v := migrationVersionForTest(t, "146_request_removal_kind.sql")
+	v := migrationVersionForTest(t, "147_request_removal_kind.sql")
 	if _, err := database.Exec(`DELETE FROM schema_migrations WHERE version = ?`, v); err != nil {
 		t.Fatal(err)
 	}
 	if err := migrate(database); err != nil {
-		t.Fatalf("rerun migration 146: %v", err)
+		t.Fatalf("rerun migration 147: %v", err)
 	}
 }
 
-// TestMigrate146WidensRequestKindAndKeepsRows: the rebuild that lets a request
+// TestMigrate147WidensRequestKindAndKeepsRows: the rebuild that lets a request
 // be a book removal must carry every existing request across unchanged, keep
 // the status index and the id high water mark, and still refuse a kind nobody
 // defined.
-func TestMigrate146WidensRequestKindAndKeepsRows(t *testing.T) {
+func TestMigrate147WidensRequestKindAndKeepsRows(t *testing.T) {
 	database, err := OpenMemory()
 	if err != nil {
 		t.Fatal(err)
@@ -70,29 +70,29 @@ func TestMigrate146WidensRequestKindAndKeepsRows(t *testing.T) {
 	ctx := context.Background()
 
 	users := NewUserRepo(database)
-	owner, err := users.Create(ctx, "m146-owner", "x")
+	owner, err := users.Create(ctx, "m147-owner", "x")
 	if err != nil {
 		t.Fatal(err)
 	}
-	admin, err := users.Create(ctx, "m146-admin", "x")
+	admin, err := users.Create(ctx, "m147-admin", "x")
 	if err != nil {
 		t.Fatal(err)
 	}
-	author := mkAuthor(t, NewAuthorRepo(database), ctx, "OL-M146-A")
+	author := mkAuthor(t, NewAuthorRepo(database), ctx, "OL-M147-A")
 	book := &models.Book{
-		ForeignID: "OL-M146-1", AuthorID: author.ID, Title: "b", SortTitle: "b",
+		ForeignID: "OL-M147-1", AuthorID: author.ID, Title: "b", SortTitle: "b",
 		Status: models.BookStatusWanted, Genres: []string{}, MetadataProvider: "openlibrary", Monitored: true,
 	}
 	if err := NewBookRepo(database).Create(ctx, book); err != nil {
 		t.Fatal(err)
 	}
 
-	restorePre146Requests(t, database)
+	restorePre147Requests(t, database)
 	if _, err := database.ExecContext(ctx, `
 		INSERT INTO requests (id, owner_user_id, kind, foreign_id, media_type, title, author_name, payload_json,
 		    status, decline_reason, decided_by, result_book_id, result_author_id, created_at, updated_at, decided_at,
 		    created_via, created_by_user_id, language)
-		VALUES (41, ?, 'book', 'OL-M146-1', 'audiobook', 'Title', 'Author', '{"kind":"book"}',
+		VALUES (41, ?, 'book', 'OL-M147-1', 'audiobook', 'Title', 'Author', '{"kind":"book"}',
 		    'approved', '', ?, ?, ?, '2026-01-02 03:04:05', '2026-01-02 03:04:06', '2026-01-02 03:04:07',
 		    'admin', ?, 'fre')`, owner.ID, admin.ID, book.ID, author.ID, admin.ID); err != nil {
 		t.Fatal(err)
@@ -101,14 +101,14 @@ func TestMigrate146WidensRequestKindAndKeepsRows(t *testing.T) {
 	mustExec(t, database, `INSERT INTO requests (id, owner_user_id, kind, foreign_id) VALUES (57, ?, 'author', 'OL-GONE')`, owner.ID)
 	mustExec(t, database, `DELETE FROM requests WHERE id = 57`)
 
-	rerunMigration146(t, database)
+	rerunMigration147(t, database)
 
 	repo := NewRequestRepo(database)
 	got, err := repo.GetByID(ctx, 41)
 	if err != nil || got == nil {
 		t.Fatalf("row lost by the rebuild: %+v, %v", got, err)
 	}
-	if got.OwnerUserID != owner.ID || got.Kind != models.RequestKindBook || got.ForeignID != "OL-M146-1" ||
+	if got.OwnerUserID != owner.ID || got.Kind != models.RequestKindBook || got.ForeignID != "OL-M147-1" ||
 		got.MediaType != "audiobook" || got.Title != "Title" || got.AuthorName != "Author" ||
 		got.PayloadJSON != `{"kind":"book"}` || got.Status != models.RequestStatusApproved ||
 		got.DecidedBy == nil || *got.DecidedBy != admin.ID || got.ResultBookID == nil || *got.ResultBookID != book.ID ||
@@ -142,7 +142,7 @@ func TestMigrate146WidensRequestKindAndKeepsRows(t *testing.T) {
 		t.Errorf("automatic approval log = %d rows, %v; want none", n, err)
 	}
 
-	removal := &models.LibraryRequest{OwnerUserID: owner.ID, Kind: models.RequestKindBookRemoval, ForeignID: "OL-M146-1", Title: "Title"}
+	removal := &models.LibraryRequest{OwnerUserID: owner.ID, Kind: models.RequestKindBookRemoval, ForeignID: "OL-M147-1", Title: "Title"}
 	if err := repo.Create(ctx, removal, 0); err != nil {
 		t.Fatalf("a removal request for a book the owner also requested: %v", err)
 	}
@@ -155,10 +155,10 @@ func TestMigrate146WidensRequestKindAndKeepsRows(t *testing.T) {
 	}
 }
 
-// TestMigrate146SurvivesDanglingRequestRows: rows left dangling while foreign
+// TestMigrate147SurvivesDanglingRequestRows: rows left dangling while foreign
 // keys were off would fail the copy into a table that enforces them and stop
 // Bindery from starting. The copy applies each key's own delete rule instead.
-func TestMigrate146SurvivesDanglingRequestRows(t *testing.T) {
+func TestMigrate147SurvivesDanglingRequestRows(t *testing.T) {
 	database, err := OpenMemory()
 	if err != nil {
 		t.Fatal(err)
@@ -166,11 +166,11 @@ func TestMigrate146SurvivesDanglingRequestRows(t *testing.T) {
 	defer database.Close()
 	ctx := context.Background()
 
-	owner, err := NewUserRepo(database).Create(ctx, "m146-kept", "x")
+	owner, err := NewUserRepo(database).Create(ctx, "m147-kept", "x")
 	if err != nil {
 		t.Fatal(err)
 	}
-	restorePre146Requests(t, database)
+	restorePre147Requests(t, database)
 	mustExec(t, database, `PRAGMA foreign_keys = OFF`)
 	if _, err := database.ExecContext(ctx, `
 		INSERT INTO requests (id, owner_user_id, kind, foreign_id, status, decided_by, result_book_id, result_author_id, created_via, created_by_user_id)
@@ -184,7 +184,7 @@ func TestMigrate146SurvivesDanglingRequestRows(t *testing.T) {
 	mustExec(t, database, `INSERT INTO requests (id, owner_user_id, kind, foreign_id, status, decided_at)
 		VALUES (63, ?, 'author', 'OL-AUTO', 'approved', ?)`, owner.ID, time.Now().UTC())
 
-	rerunMigration146(t, database)
+	rerunMigration147(t, database)
 
 	var logged int
 	if err := database.QueryRow(`SELECT COUNT(*) FROM request_auto_approvals WHERE owner_user_id = ?`, owner.ID).Scan(&logged); err != nil || logged != 1 {

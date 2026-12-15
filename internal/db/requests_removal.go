@@ -6,7 +6,7 @@ import (
 	"strings"
 )
 
-// Removal requests (migration 146). A removal row is a request of kind
+// Removal requests (migration 147). A removal row is a request of kind
 // 'book_removal' whose foreign_id is the foreign id of a book in the library.
 
 // OwnerRequestCreatedBook reports whether this very book row was brought into
@@ -19,7 +19,7 @@ import (
 // nulls result_book_id on delete), so a stale approval proves nothing about
 // the copy an admin added since. A request that only widened the format of a
 // book already in the library, or resolved against one, has created_book 0,
-// as does every request approved before migration 146. An author request
+// as does every request approved before migration 147. An author request
 // never counts: it asked for a catalogue, not for this book.
 func (r *RequestRepo) OwnerRequestCreatedBook(ctx context.Context, ownerID, bookID int64) (bool, error) {
 	var n int
