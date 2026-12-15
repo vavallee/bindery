@@ -54,7 +54,7 @@ an arbitrary release is unreliable. The escape hatches:
   the drop fails or is blocked, or its Queue row is removed.
   The folder browser starts at your root folders, the download directories and
   any **import source folders** an admin lists under Settings, File Naming, Import
-  (`import.source_folders`, one absolute path per line). A source folder is a
+  source folders (`import.source_folders`, one absolute path per line). A source folder is a
   place to import from, for example an old library: it is not a root folder, no
   author is filed there and it is never scanned as a library. Bindery never
   writes new files into it, but with the import mode set to move, imported files
@@ -111,10 +111,10 @@ retyping. Pressing Enter with nothing highlighted opens that dialog too, even
 when the list has library hits; use the arrow keys to pick a hit instead. The
 library search itself never queries indexers; only that one row does.
 
-**Where the pages live.** The top bar carries five entries. **Library** holds
+**Where the pages live.** The top bar carries six entries. **Library** holds
 Authors, Books and Series; **Activity** holds Wanted, Queue and History (plus
-Requests for an admin); **Import**, **Calendar** and **Discover** are pages of
-their own. Opening a group lands on its first page and a row of tabs above the
+Requests for an admin); **Dashboard**, **Import**, **Calendar** and **Discover**
+are pages of their own. Opening a group lands on its first page and a row of tabs above the
 content switches between the rest, so every page keeps the address it always
 had (`/activity` itself goes to Wanted). For an admin, Import carries the
 number of books waiting on a decision, and Activity and its Queue tab carry
@@ -309,6 +309,7 @@ monitored.
 | **Series checking** (Settings → Schedules, off by default) | New books of a shortlisted series, wanted + monitored ([guide](Hardcover-Series-Wiki.md#monitoring-a-series)) |
 | **Import lists** (Settings → Import / Migrate, Hardcover reading lists) | Every list item, re-synced on the Hardcover list sync interval (Settings → Schedules, 24h by default). Whether the items are also marked wanted is the per-list **Download books from this list** checkbox: on (the default) creates them monitored and queues downloads; off catalogues them unmonitored, so you can browse a Want to Read shelf in Bindery and fetch books one at a time. Authors created by a list never pull their back-catalogue in — only the listed books are added. **Sync now** starts the sync in the background and the row reports its progress, so a large shelf isn't cut short by a request timeout |
 | **Library imports** (Calibre, Readarr, ABS, Goodreads CSV, author list) | Your existing catalogue — see the next section |
+| **A request** from a requester account, approved by an admin on Activity → Requests | The requested book or author, added the way Add Book or Add Author would. A book request can name a language (**Default** asks for none); the admin can change or clear it when approving, and the new book gets that language locked before any search runs. A book already in the library is never changed ([multi-user.md](multi-user.md#requester)) |
 
 **Add Author** and **Add Book** open the same dialog. Type an author name, a
 title, an ISBN or an ASIN and press Enter. If a book has a page on Hardcover
@@ -625,8 +626,8 @@ on its own, so check this notice after upgrading.
 prefer narrators and an edition type for audiobooks (#1358). Both are off
 unless you set them, and a profile that sets neither ranks and grabs exactly as
 before. Preferred narrators are one name per line, best first; a release ranks
-higher when its title says "read by" or "narrated by" one of them, written the
-same way. The audiobook edition setting is Prefer unabridged, which ranks
+higher when its title says "read by", "narrated by" or "performed by" one of
+them, or names one as "NAME (narrator)", written the same way. The audiobook edition setting is Prefer unabridged, which ranks
 releases that say unabridged above ones that do not say and ones that say
 abridged below, or Reject abridged, which refuses a release that says abridged.
 A release whose title does not say is never rejected, because a missing word is
@@ -1731,7 +1732,7 @@ running waits for that one instead of starting another. If the refresh
 already running was a scheduled, bulk or Refresh all one, which read the
 cached copy, the page waits for it to finish and then runs its own refresh.
 
-A refresh also corrects the release date of books you already have. When the provider's record for a book carries a different release date than yours, the book takes the provider's, and a book with no description takes the provider's. The release year feeds the `{Year}` naming token and the year used when searching, so a corrected date can change the folder or file name the next time that book is imported or reorganised. It never empties a field and never touches a field you edited (those are locked). It never replaces a description you already have, and a provider date that only gives the year does not replace a more precise date in the same year. It also leaves alone a field you settled on the Audiobookshelf conflicts page, a date the primary provider did not supply itself (one filled in from a secondary provider), and books you excluded. The book must come from the same provider that answers: a book from another provider, for example an OpenLibrary book while Hardcover is the primary, is skipped, and so is a book that was matched by title or by another work's id rather than by its own id. Language, genres and titles are not updated by a refresh. To make a refresh stop changing a date, edit it so it locks.
+A refresh also corrects the release date of books you already have. When the provider's record for a book carries a different release date than yours, the book takes the provider's, and a book with no description takes the provider's. The release year feeds the `{Year}` naming token and the year used when searching, so a corrected date can change the folder or file name the next time that book is imported or reorganised. It never empties a field and never touches a field you edited (those are locked). It never replaces a description you already have, and a provider date that only gives the year does not replace a more precise date in the same year. It also leaves alone a field you settled on the Audiobookshelf conflicts page, a date the primary provider did not supply itself (one filled in from a secondary provider), and books you excluded. The book must come from the same provider that answers: a book from another provider, for example an OpenLibrary book while Hardcover is the primary, is skipped, and so is a book that was matched by title or by another work's id rather than by its own id. A refresh also fills genres the book lacks, and a language for a book that has no file yet (a book with a file takes its language from the file); it never replaces a language or genres that are already there. Titles are not updated by a refresh. To make a refresh stop changing a date, edit it so it locks.
 
 When a provider fails outright, Bindery keeps the copy it fetched in the last
 24 hours rather than replacing it. How well a refresh can spot a catalogue
@@ -1885,8 +1886,8 @@ series positions by number, so "1" and "1.0" agree. An unknown year, language
 **Keep: has files**. If the rows also have no disagreement, and something
 positively ties each empty row to that one (a shared ISBN or ASIN, the same
 series position, or a title that is the same apart from punctuation, a leading
-article or an edition marker), the group offers **Exclude the empty rows in
-this group**, which shows you the rows it will exclude and asks you to confirm
+article or an edition marker), the group offers **Exclude the N empty row(s)
+in this group**, which shows you the rows it will exclude and asks you to confirm
 before it does anything. A title that only contains the other one, such as
 "Mistborn" and "Mistborn: The Hero of Ages", is not enough on its own. It is
 never offered when the rows disagree, or when more than one row has files,
@@ -2030,7 +2031,10 @@ not reading (Bindery has no reader). From top to bottom:
 - **Health** (admins only): anything that needs your attention, worst first.
   Each entry says Error or Warning, what is wrong, how to fix it, and has an
   **Open** link to the right place: an indexer that keeps failing or refused
-  its API key, a download client in error, failed downloads in the queue, a
+  its API key (a passing **Test** of the saved indexer in Settings → Indexers
+  clears a failing entry, as long as the test search answers too; testing
+  edited values you have not saved clears nothing, and a rate limit hold still
+  runs its course), a download client in error, failed downloads in the queue, a
   root folder that is missing or nearly full, a failed scheduled backup, or a
   background job that has stopped finishing. When everything is fine it is a
   single line, "All N checks passing". It is checked when the page opens;
