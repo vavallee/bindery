@@ -3,7 +3,8 @@ import { useTranslation } from 'react-i18next'
 import { api } from '../../api/client'
 import type { LibraryRequest, ManagedUser, RequestStatus } from '../../api/client'
 import ApproveRequestForm from './ApproveRequestForm'
-import { mediaTypeLabel, REQUESTS_CHANGED_EVENT, requestStatusClass, requestStatusLabel } from './requestLabels'
+import ApproveRemovalForm from './ApproveRemovalForm'
+import { mediaTypeLabel, REQUESTS_CHANGED_EVENT, requestStatusClass, requestStatusLabel, requestSubject } from './requestLabels'
 import { primaryFill } from '../../components/buttons'
 import { displayLanguageName } from '../../util/language'
 import { userLabel } from '../../util/userNames'
@@ -124,9 +125,8 @@ export default function RequestsPage() {
                 <div className="min-w-0">
                   <div className="font-medium [overflow-wrap:anywhere]">{r.title}</div>
                   <div className="text-xs text-fg-muted mt-0.5">
-                    {r.kind === 'author' ? t('requests.kindAuthor') : r.authorName || t('requests.kindBook')}
-                    {' · '}
-                    {mediaTypeLabel(t, r.mediaType)}
+                    {requestSubject(t, r)}
+                    {r.kind !== 'book_removal' && <>{' · '}{mediaTypeLabel(t, r.mediaType)}</>}
                     {r.language && <>{' · '}{displayLanguageName(r.language, i18n?.resolvedLanguage)}</>}
                     {' · '}
                     {t('requests.admin.requestedBy', { username: requester(r.username ?? ''), date: new Date(r.createdAt).toLocaleDateString() })}
@@ -136,8 +136,16 @@ export default function RequestsPage() {
                   {r.status === 'declined' && r.declineReason && (
                     <p className="text-xs mt-1">{t('requests.mine.reason', { reason: r.declineReason })}</p>
                   )}
+                  {r.status === 'pending' && (r.otherRequesters?.length ?? 0) > 0 && (
+                    <p className="text-xs mt-1 text-warning-strong">
+                      {t('requests.admin.otherRequesters', { usernames: (r.otherRequesters ?? []).map(requester).join(', ') })}
+                    </p>
+                  )}
                 </div>
                 <div className="flex items-center gap-2 flex-shrink-0">
+                  {r.kind === 'book_removal' && (
+                    <span className="px-2 py-0.5 rounded-full text-xs font-medium bg-danger-subtle text-danger-strong">{t('requests.admin.removalBadge')}</span>
+                  )}
                   {r.status === 'pending' && r.alreadyInLibrary && (
                     <span className="px-2 py-0.5 rounded-full text-xs font-medium bg-success-subtle text-success-strong">{t('requests.admin.alreadyInLibrary')}</span>
                   )}
@@ -155,7 +163,10 @@ export default function RequestsPage() {
                 </div>
               </div>
 
-              {approving === r.id && (
+              {approving === r.id && r.kind === 'book_removal' && (
+                <ApproveRemovalForm request={r} onApproved={decided} onCancel={() => setApproving(null)} />
+              )}
+              {approving === r.id && r.kind !== 'book_removal' && (
                 <ApproveRequestForm request={r} onApproved={decided} onCancel={() => setApproving(null)} />
               )}
 

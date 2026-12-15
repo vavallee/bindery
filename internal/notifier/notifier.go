@@ -128,8 +128,11 @@ func normalizeEventPayload(eventType string, payload map[string]interface{}) map
 		// text before it gets here (see requestCreatedPayload in
 		// internal/api), since titles come from an editable provider.
 		title = "Book Requested"
-		if kind, _ := payload["kind"].(string); kind == "author" {
+		switch kind, _ := payload["kind"].(string); kind {
+		case "author":
 			title = "Author Requested"
+		case "book_removal":
+			title = "Book Removal Requested"
 		}
 		body = item
 		if author != "" && author != item {

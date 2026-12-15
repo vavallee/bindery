@@ -1,6 +1,8 @@
 import { request } from './core'
 
-export type RequestKind = 'book' | 'author'
+// book and author ask for an add; book_removal asks for a library book to be
+// taken out.
+export type RequestKind = 'book' | 'author' | 'book_removal'
 export type RequestStatus = 'pending' | 'approved' | 'declined'
 
 // One request as the API returns it. username, the result ids and the
@@ -35,6 +37,9 @@ export interface LibraryRequest {
   // every requested format, so approving adds nothing.
   notice?: string
   alreadyInLibrary?: boolean
+  // Admin queue only, on a pending removal request: the other accounts that
+  // asked for the book.
+  otherRequesters?: string[]
 }
 
 export interface LibraryRequestList {
@@ -77,6 +82,8 @@ export interface ApproveRequestChoices {
   searchOnAdd?: boolean
   mediaType?: string
   language?: string
+  // A removal request only: delete the book's files as well as its record.
+  deleteFiles?: boolean
 }
 
 function pageQuery(params: Record<string, string | number | undefined>): string {
@@ -91,6 +98,10 @@ function pageQuery(params: Record<string, string | number | undefined>): string 
 export const requestsApi = {
   createRequest: (kind: RequestKind, foreignId: string, mediaType = '', language = '') =>
     request<LibraryRequest>('/requests', { method: 'POST', body: JSON.stringify({ kind, foreignId, mediaType, language: language || undefined }) }),
+  // Asks for a library book to be removed. The answer is pending, or approved
+  // when the removal went through at once.
+  requestRemoval: (bookId: number) =>
+    request<LibraryRequest>('/requests/removal', { method: 'POST', body: JSON.stringify({ bookId }) }),
   listMyRequests: (params: { limit?: number; offset?: number } = {}) =>
     request<LibraryRequestList>(`/requests${pageQuery(params)}`),
   withdrawRequest: (id: number) => request<void>(`/requests/${id}`, { method: 'DELETE' }),

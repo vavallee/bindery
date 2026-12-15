@@ -183,6 +183,16 @@ var settingDescriptors = []SettingDescriptor{
 		State:       SettingStateActive,
 	},
 	{
+		Key: SettingRequestsRemovalSelfService, Type: SettingTypeBool, Default: "false",
+		Description: "Requesters can remove books they requested without approval. A removal request then approves itself when the account asking has an approved request for that same book and no other account asked for it. Every other removal request still waits for an admin. requests.max_pending_per_user caps how many approve themselves each day, counted together with auto approved adds.",
+		State:       SettingStateActive,
+	},
+	{
+		Key: SettingRequestsRemovalSelfServiceDeleteFiles, Type: SettingTypeBool, Default: "false",
+		Description: "Also delete the book's files when a removal request approves itself under requests.removal_self_service. Off, only the library record is removed and the files stay on disk. An admin approving a removal chooses each time and is not affected.",
+		State:       SettingStateActive,
+	},
+	{
 		Key: SettingDefaultLibraryRootFolderID, Type: SettingTypeInt, Default: "", Min: "1",
 		Description: "root_folder.id used as the library path for authors with no root folder of their own. Empty falls back to BINDERY_LIBRARY_DIR.",
 		State:       SettingStateActive,
