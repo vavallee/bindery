@@ -286,8 +286,8 @@ func annotateCantOpen(dbPath string, err error) error {
 //     paginated list queries produce stay off disk.
 //   - cache_size(-16000) is 16 MB, negative meaning KiB rather than pages.
 //     The default is 2 MB, which is small for the JOINs the book and author
-//     list endpoints run. SetMaxOpenConns(1) means this is 16 MB in total, not
-//     per pooled connection, so it stays modest enough for a Raspberry Pi.
+//     list endpoints run. The writer has one connection, so this is 16 MB in
+//     total; the read pool adds 16 MB more (read_pool.go). Fine on a Pi.
 //
 // None of the three carries integrity semantics. That is deliberate: widening
 // an integrity check beyond what a change actually touched is the shape of

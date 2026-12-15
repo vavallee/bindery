@@ -152,6 +152,8 @@ func main() {
 		os.Exit(1)
 	}
 	defer database.Close()
+	readPool := openReadPool(cfg.DBPath) // polled reads off the writer (#2147)
+	defer closeReadPool(readPool)
 
 	// Repos
 	// Persistent log store — extend the slog pipeline to also write to SQLite.
@@ -760,7 +762,8 @@ func main() {
 		WithStoragePaths(cfg.DownloadDir, cfg.AudiobookDownloadDir).
 		WithDownloadPathRemap(cfg.DownloadPathRemap).
 		WithIndexers(indexerRepo).
-		WithSearchResults(searchResults)
+		WithSearchResults(searchResults).
+		WithReadPool(readPool)
 	// Manual/bulk import may read from the download dirs as well as the library
 	// roots — a Readarr/qBittorrent migrant's backlog sits in the download dir,
 	// not the library (#1373). These are trusted, configured source dirs the
@@ -952,6 +955,7 @@ func main() {
 		proxyProvision: cfg.ProxyAutoProvision,
 		proxyCIDRs:     trustedCIDRs,
 		revocations:    sessionRevocations,
+		readUsers:      readOnlyUsers(readPool),
 
 		localAuthEnabled: cfg.LocalAuthEnabled,
 	}
@@ -1630,6 +1634,8 @@ type dbAuthProvider struct {
 	localAuthEnabled bool
 	// revocations is the logout denylist shared with the AuthHandler.
 	revocations *db.SessionRevocations
+	// readUsers serves the per request user lookups from the read pool (#2147).
+	readUsers *db.UserRepo
 }
 
 func (p *dbAuthProvider) Mode() auth.Mode {
@@ -1670,7 +1676,7 @@ func (p *dbAuthProvider) SessionSecrets() [][]byte {
 }
 
 func (p *dbAuthProvider) SetupRequired() bool {
-	n, err := p.users.Count(context.Background())
+	n, err := p.userReads().Count(context.Background())
 	return err == nil && n == 0
 }
 
@@ -1683,7 +1689,7 @@ func (p *dbAuthProvider) TrustedProxyCIDRs() []*net.IPNet { return p.proxyCIDRs 
 // lookup on a tiny table, and it must stay live rather than cached at startup
 // because the first admin is created during first-run setup.
 func (p *dbAuthProvider) OperatorUserID(ctx context.Context) int64 {
-	id, err := p.users.FirstAdminID(ctx)
+	id, err := p.userReads().FirstAdminID(ctx)
 	if err != nil {
 		slog.Warn("auth: failed to resolve operator user id", "error", err)
 		return 0
@@ -1692,7 +1698,7 @@ func (p *dbAuthProvider) OperatorUserID(ctx context.Context) int64 {
 }
 
 func (p *dbAuthProvider) UserRole(ctx context.Context, userID int64) string {
-	u, err := p.users.GetByID(ctx, userID)
+	u, err := p.userReads().GetByID(ctx, userID)
 	if err != nil || u == nil {
 		return ""
 	}
@@ -1710,7 +1716,7 @@ func (p *dbAuthProvider) UserRole(ctx context.Context, userID int64) string {
 // 047 migration carry epoch >= 1). The middleware now treats a non-nil error
 // as a server-side failure (5xx) instead of a forced logout.
 func (p *dbAuthProvider) UserSessionEpoch(ctx context.Context, userID int64) (int64, error) {
-	return p.users.GetSessionEpoch(ctx, userID)
+	return p.userReads().GetSessionEpoch(ctx, userID)
 }
 
 // SessionRevoked reports whether the token was signed out via /auth/logout.
