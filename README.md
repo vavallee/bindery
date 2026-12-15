@@ -92,7 +92,7 @@ The container image is built for amd64 and arm64. Release binaries cover Linux (
 bindery migrate readarr /path/to/readarr.db
 ```
 
-Your authors, indexers, download clients and blocklist come across in one step. Authors are looked up again against Bindery's metadata providers, since Readarr's own backend is gone. Your files stay where they are: point a library scan at them and Bindery matches what it can and lists the rest on the Import page for you to adopt. Prefer the UI? **Settings, Import**. Full guide: [Migrating from Readarr](docs/Migrating-From-Readarr-Wiki.md).
+Your authors, indexers, download clients and blocklist come across in one step. Authors are looked up again against Bindery's metadata providers, since Readarr's own backend is gone. Your files stay where they are: point a library scan at them and Bindery matches what it can and lists the rest on the Import page for you to adopt. Prefer the UI? **Settings, Import / Migrate**. Full guide: [Migrating from Readarr](docs/Migrating-From-Readarr-Wiki.md).
 
 ## How Bindery fits
 
@@ -185,8 +185,8 @@ Being upfront saves everyone time. These are tracked, and the [roadmap](docs/ROA
 
 - Local accounts (argon2id), one instance API key that acts as the administrator, OIDC with any provider (setup guides for Google, GitHub through Dex, Authelia, Authentik and Keycloak), and forward auth from Authelia, Authentik or oauth2-proxy.
 - Multi user: admins manage indexers, clients and users. Accounts share one library by default; `BINDERY_ENFORCE_TENANCY` gives each user their own authors, books and downloads. See [docs/multi-user.md](docs/multi-user.md) for what stays shared.
-- Requests: a requester account browses read only and asks for books or authors. Admins approve from a queue and the added books belong to the person who asked. Accounts can auto approve with a daily quota, pending requests are capped (25 by default), and request front ends can file on a user's behalf.
-- Webhook notifications for grabs, imports, failures, new books found, new requests and health changes, ready for Apprise, ntfy, Home Assistant, Discord or Slack.
+- Requests: a requester account browses read only and asks for books or authors. A book request can name a language. Admins approve from a queue and the added books belong to the person who asked. Accounts can auto approve with a daily quota, pending requests are capped (25 by default), and request front ends can file on a user's behalf.
+- Webhook notifications for grabs, imports, format upgrades, failures, new books found, new requests and health changes, ready for Apprise, ntfy, Home Assistant, Discord or Slack. They are sent in the background and retried, with a delivery log in **Settings, Notifications**.
 - Backups on demand or daily or weekly with rotation, restore from the UI, a database integrity check, and `bindery db-check` and `bindery db-repair` for an instance that will not start.
 - History records where each import came from: the release, indexer, download client and the exact files placed.
 - A log viewer with a runtime debug switch, log download for bug reports, and an *arr compatible queue at `/api/queue` for tools like Harpoon.
@@ -237,7 +237,7 @@ All public APIs, no scraping. Audible's catalogue endpoint and Audnex are open b
 
 Contains information from [RanobeDB](https://ranobedb.org), which is made available here under the [Open Database License (ODbL)](https://opendatacommons.org/licenses/odbl/1-0/). (Only when the opt in RanobeDB setting is on: it can give a light novel its official English title.)
 
-Each enricher can be switched off in **Settings, Metadata**. Covers are fetched and cached by the server, so your browser never contacts third party image hosts, and a book no provider has a cover for takes one from its own file.
+Each enricher can be switched off in **Settings, Metadata Profiles**. Covers are fetched and cached by the server, so your browser never contacts third party image hosts, and a book no provider has a cover for takes one from its own file.
 
 ## Configuration
 
