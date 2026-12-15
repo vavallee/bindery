@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/vavallee/bindery/internal/db"
 )
@@ -194,10 +195,13 @@ func TestPreMigration_RetentionKeepsThreeAndTouchesOnlyItsOwn(t *testing.T) {
 		"bindery_20200103_000001__premigration_from_102_to_103.db",
 		"bindery_20200104_000001__premigration_from_103_to_104.db",
 	}
-	for _, n := range append(append([]string{}, others...), old...) {
+	for _, n := range others {
 		if err := os.WriteFile(filepath.Join(bdir, n), []byte("x"), 0o600); err != nil {
 			t.Fatal(err)
 		}
+	}
+	for _, n := range old {
+		preFile(t, bdir, n)
 	}
 	snap, err := NewStore(d, p, dir).CreatePreMigration(t.Context(), 146, 147)
 	if err != nil {
@@ -239,7 +243,7 @@ func preFile(t *testing.T, bdir, name string) {
 	if err := os.MkdirAll(bdir, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(bdir, name), []byte("x"), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(bdir, name), []byte(sqliteHeader+"rest"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -341,5 +345,156 @@ func TestPreMigration_NamesTheUnwritableFolder(t *testing.T) {
 	_, err := st.CreatePreMigration(t.Context(), 5, 6)
 	if err == nil || !strings.Contains(err.Error(), "is not writable") || !strings.Contains(err.Error(), "BINDERY_PRE_MIGRATION_BACKUP=off") {
 		t.Fatalf("error %v", err)
+	}
+}
+
+func setAge(t *testing.T, bdir, name string, age time.Duration) {
+	t.Helper()
+	when := time.Now().Add(-age)
+	if err := os.Chtimes(filepath.Join(bdir, name), when, when); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// 1: only a file from the same attempt, written in the last day, covers.
+func TestPreMigration_OnlyARecentFileCovers(t *testing.T) {
+	for _, tc := range []struct {
+		age  time.Duration
+		skip bool
+	}{{time.Hour, true}, {23 * time.Hour, true}, {25 * time.Hour, false}, {30 * 24 * time.Hour, false}} {
+		st, bdir := storeAt(t)
+		name := "bindery_20261215_100000__premigration_from_146_to_147.db"
+		preFile(t, bdir, name)
+		setAge(t, bdir, name, tc.age)
+		snap, err := st.CreatePreMigration(t.Context(), 146, 147)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if snap.Skipped != tc.skip {
+			t.Errorf("file %v old: skipped=%v, want %v", tc.age, snap.Skipped, tc.skip)
+		}
+	}
+}
+
+// 2 and 3: a file that is not a database, or whose numbers are not versions,
+// covers nothing, and is not counted among the backups kept.
+func TestPreMigration_InvalidFilesDoNotCover(t *testing.T) {
+	cases := map[string][]byte{
+		"empty":      {},
+		"truncated":  []byte("SQLite form"),
+		"not sqlite": []byte("this is definitely not a database file"),
+	}
+	for label, content := range cases {
+		st, bdir := storeAt(t)
+		name := "bindery_20261215_100000__premigration_from_100_to_105.db"
+		if err := os.MkdirAll(bdir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(bdir, name), content, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		snap, err := st.CreatePreMigration(t.Context(), 104, 105)
+		if err != nil || snap.Skipped {
+			t.Fatalf("%s: snap=%+v err=%v, want a new backup", label, snap, err)
+		}
+		if _, err := os.Stat(filepath.Join(bdir, name)); err != nil {
+			t.Errorf("%s: the invalid file was deleted", label)
+		}
+	}
+}
+
+func TestPreMigration_InvalidFilesAreNotCountedAsKept(t *testing.T) {
+	st, bdir := storeAt(t)
+	for i, n := range []string{
+		"bindery_20200101_000001__premigration_from_100_to_101.db",
+		"bindery_20200102_000001__premigration_from_101_to_102.db",
+	} {
+		preFile(t, bdir, n)
+		_ = i
+	}
+	junk := "bindery_20200103_000001__premigration_from_102_to_103.db"
+	if err := os.WriteFile(filepath.Join(bdir, junk), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.CreatePreMigration(t.Context(), 146, 147); err != nil {
+		t.Fatal(err)
+	}
+	// Two valid old files and the new one are all three kept: the empty file
+	// does not take a place.
+	if _, err := os.Stat(filepath.Join(bdir, "bindery_20200101_000001__premigration_from_100_to_101.db")); err != nil {
+		t.Error("an invalid file took a kept slot and evicted a real backup")
+	}
+}
+
+func TestPreMigration_HugeVersionNumbersAreIgnored(t *testing.T) {
+	st, bdir := storeAt(t)
+	preFile(t, bdir, "bindery_20261215_100000__premigration_from_1_to_99999999999999999999999.db")
+	if got := st.listPreMigration(); len(got) != 0 {
+		t.Fatalf("listed %+v", got)
+	}
+	snap, err := st.CreatePreMigration(t.Context(), 146, 99999)
+	if err != nil || snap.Skipped {
+		t.Fatalf("snap=%+v err=%v", snap, err)
+	}
+}
+
+// 5: the file kept is chosen by schema version, not by date. The newest dated
+// file has the lowest version and goes; the oldest dated one has a higher
+// version and stays.
+func TestPreMigration_RankedBySchemaVersionNotDate(t *testing.T) {
+	st, bdir := storeAt(t)
+	lowButNewest := "bindery_20990101_000000__premigration_from_100_to_101.db"
+	highButOldest := "bindery_20200101_000000__premigration_from_103_to_104.db"
+	for _, n := range []string{
+		lowButNewest,
+		"bindery_20210101_000000__premigration_from_101_to_102.db",
+		"bindery_20220101_000000__premigration_from_102_to_103.db",
+		highButOldest,
+	} {
+		preFile(t, bdir, n)
+	}
+	if _, err := st.CreatePreMigration(t.Context(), 146, 147); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(bdir, highButOldest)); err != nil {
+		t.Error("the higher version file was removed because it is older")
+	}
+	if _, err := os.Stat(filepath.Join(bdir, lowButNewest)); err == nil {
+		t.Error("the lowest version file survived because it is newer")
+	}
+}
+
+// 6: a folder that cannot be written does not stop a start that needs no write.
+func TestPreMigration_UnwritableFolderIsFineWhenCovered(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root can write anywhere")
+	}
+	st, bdir := storeAt(t)
+	preFile(t, bdir, "bindery_20261215_100000__premigration_from_146_to_149.db")
+	if err := os.Chmod(bdir, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(bdir, 0o700) })
+	snap, err := st.CreatePreMigration(t.Context(), 148, 149)
+	if err != nil || !snap.Skipped {
+		t.Fatalf("snap=%+v err=%v, want skipped without error", snap, err)
+	}
+}
+
+// 7: a probe file left by a crash is removed, and nothing else with a dot.
+func TestPreMigration_RemovesStaleProbe(t *testing.T) {
+	st, bdir := storeAt(t)
+	probe := probePrefix + "12345"
+	keep := ".some-other-dotfile"
+	preFile(t, bdir, probe)
+	preFile(t, bdir, keep)
+	if _, err := st.CreatePreMigration(t.Context(), 5, 6); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(bdir, probe)); err == nil {
+		t.Error("stale probe left")
+	}
+	if _, err := os.Stat(filepath.Join(bdir, keep)); err != nil {
+		t.Error("an unrelated file was removed")
 	}
 }
