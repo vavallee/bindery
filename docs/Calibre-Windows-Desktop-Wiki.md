@@ -110,7 +110,7 @@ In the plugin's **Customize** dialog:
 | Bind host | `0.0.0.0` (the default) | Listens on every interface, which is what lets the Bindery host reach it. `127.0.0.1` would only accept connections from the PC itself |
 | API key | Click **Generate** | Copy it now; Bindery needs the same key |
 
-Leave **Pull mode** unticked. The plugin refuses to serve its API on a non loopback bind host with an empty key, so leaving the key blank on `0.0.0.0` does not open anything; it just stops the plugin working.
+Leave **Pull mode** unticked. The plugin refuses to serve its API on a non loopback bind host with an empty key, so leaving the key blank on `0.0.0.0` does not open anything; it just stops the plugin working. From plugin 0.8.4 a key shorter than 16 characters is refused the same way on a bind host that is not loopback; a generated key is 64.
 
 ### 3. Let the Bindery host through the firewall
 
@@ -157,7 +157,7 @@ Click **Test connection** under the Calibre settings. It checks three things in 
 |---|---|---|
 | `plugin client: health: ...` followed by `connection refused`, `i/o timeout` or `Client.Timeout exceeded` | Bindery could not reach the plugin | Check that Calibre is open, the firewall rule from step 3 covers the active profile, the Plugin URL has the right address and port, and that neither the PC nor Bindery sits behind a VPN that drops LAN traffic ([Running Bindery behind a VPN](DEPLOYMENT.md#running-bindery-behind-a-vpn-network_mode-service)) |
 | `plugin client: authentication failed, check api_key in Settings then Calibre` | The plugin answered but rejected the key | Copy the key from the plugin's Customize dialog into Bindery again |
-| `the plugin answered but is not serving the API: ...` | The plugin refused to start its API, usually because the key is empty on a `0.0.0.0` bind | Generate a key in the plugin and restart Calibre |
+| `the plugin answered but is not serving the API: ...` | The plugin refused to start its API, usually because the key is empty on a `0.0.0.0` bind or, from plugin 0.8.4, shorter than 16 characters | Generate a key in the plugin and restart Calibre |
 | `plugin reachable, but the Calibre container cannot see "..."` | Calibre cannot open the library root your remap produces | Check the right side of the remap is the share address from step 1, not a drive letter, and that it opens in Explorer on the PC |
 | `... but not the book at "..."` | The root works but a real book path does not | The remap covers the root but not where your books are. Check the remap pair, and add a pair for any other root folder your books are stored under |
 | `... can see the book at "..." but cannot read it` | The file is there but Calibre cannot open it | Check the share permissions for the Windows account Calibre runs as |
@@ -228,7 +228,7 @@ Checked in this order (`internal/api/opds_auth.go`). The first match wins.
 Two limits matter for readers.
 
 - **The feed does not carry the API key.** No link Bindery writes into a feed carries the API key or any other credential, including the download link (`internal/opds/builder.go`). Some links do have a query string, such as the search template and proxied cover images, but none holds a key. A `?apikey=` on the catalogue address authenticates that one request only. The links the reader follows next do not have it, so the key is no way to make a reader that does not send a login work.
-- **Basic needs a password on the account.** An account created automatically on someone's first proxy or OIDC sign in has an empty password (`GetOrCreateByUsername` and the OIDC provisioning in `internal/db/auth.go`), so Basic can never match it. An account an admin created with a password does work, which is why `docs/auth-oidc.md` has you create accounts before turning local sign in off. Give the reader an account that has a password, or use the API key. Turning off local sign in with `BINDERY_LOCAL_AUTH_ENABLED=false` stops the login form but does not itself stop OPDS Basic for accounts that do have a password.
+- **Basic needs a password on the account.** An account created automatically on someone's first proxy or OIDC sign in has an empty password (`ResolveOrProvisionUser` in `cmd/bindery/main.go` for a proxy sign in, `GetOrCreateByOIDC` in `internal/db/auth.go` for OIDC), so Basic can never match it. An account an admin created with a password does work, which is why `docs/auth-oidc.md` has you create accounts before turning local sign in off. Give the reader an account that has a password, or use the API key. Turning off local sign in with `BINDERY_LOCAL_AUTH_ENABLED=false` stops the login form but does not itself stop OPDS Basic for accounts that do have a password.
 
 ### Workarounds that exist today
 
