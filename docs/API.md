@@ -2533,8 +2533,10 @@ none on disk, deleted, none on disk to delete, or how many paths could not be
 deleted and are still on disk (outside every library root, still tracked by
 another book, or a failed delete; the log has each one). A tracked path that
 was already gone from disk counts as neither left nor deleted. If the book's
-tracked files cannot be read from the database, nothing is deleted, the answer
-is `500` and the request stays pending. Once the delete has started it runs to
+tracked files cannot be read from the database, what happens depends on
+`deleteFiles`. With `true`, nothing is deleted, the answer is `500` and the
+request stays pending. Without it the record is removed as usual and `notice`
+says the file records could not be read, so any files are still on disk. Once the delete has started it runs to
 the end even if the client disconnects, and the request is then marked
 approved.
 

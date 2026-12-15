@@ -182,3 +182,78 @@ func TestRemovalApprove_NoticeForABookWithNothingOnDisk(t *testing.T) {
 		t.Errorf("a book whose file was already gone: %d %q; want no claim that files were deleted", rec.Code, notice)
 	}
 }
+
+// One book_files row with a created_at that cannot be parsed makes the file
+// list unreadable for good. Removing the record alone never needed the list,
+// so it still works, by the delete route and by an approved removal. Only a
+// delete that was asked to take the files refuses.
+func TestDeleteBookCore_UnreadableFileRowBlocksOnlyAFileDelete(t *testing.T) {
+	f := newRemovalFixture(t)
+	spoil := func(b *models.Book) string {
+		t.Helper()
+		path := f.withFile(t, b)
+		res, err := f.database.Exec(`UPDATE book_files SET created_at = 'not a time' WHERE book_id = ?`, b.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if n, _ := res.RowsAffected(); n != 1 {
+			t.Fatalf("spoiled %d book_files rows, want 1", n)
+		}
+		if _, err := f.books.ListFiles(context.Background(), b.ID); err == nil {
+			t.Fatal("the file list is still readable; the test proves nothing")
+		}
+		return path
+	}
+	rows := func(b *models.Book) (n int) {
+		t.Helper()
+		if err := f.database.QueryRow(`SELECT COUNT(*) FROM books WHERE id = ?`, b.ID).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	core := NewBookHandler(f.books, nil, nil, nil)
+
+	plain := f.book(t, "OL-REM-U1", 0)
+	plainPath := spoil(plain)
+	res, err := core.deleteBookCore(context.Background(), plain.ID, false)
+	if err != nil || rows(plain) != 0 || !fileExists(plainPath) {
+		t.Errorf("record only delete: err %v, rows %d, file on disk %v; want the record gone and the file left", err, rows(plain), fileExists(plainPath))
+	}
+	if !res.FilesUnknown {
+		t.Error("FilesUnknown = false although the file list could not be read")
+	}
+
+	withFiles := f.book(t, "OL-REM-U2", 0)
+	withFilesPath := spoil(withFiles)
+	if _, err := core.deleteBookCore(context.Background(), withFiles.ID, true); err == nil || rows(withFiles) != 1 || !fileExists(withFilesPath) {
+		t.Errorf("delete with files: err %v, rows %d, file on disk %v; want an error and nothing deleted", err, rows(withFiles), fileExists(withFilesPath))
+	}
+
+	asked := f.book(t, "OL-REM-U3", 0)
+	askedPath := spoil(asked)
+	rec := f.approve(f.admin, f.removeBook(t, f.requester, asked).ID, `{}`)
+	if rec.Code != http.StatusOK || rows(asked) != 0 || !fileExists(askedPath) {
+		t.Fatalf("approved removal: %d %s, rows %d; want the record removed", rec.Code, rec.Body.String(), rows(asked))
+	}
+	if notice := decodeRequest(t, rec).Notice; strings.Contains(notice, "no files") || !strings.Contains(notice, "still on disk") {
+		t.Errorf("notice = %q; want it to say the files are still on disk", notice)
+	}
+}
+
+// The approve body is checked before the request is claimed, whatever the
+// request's kind, so a bad mediaType or language is 400 on a removal too and
+// leaves it pending with the book in place.
+func TestRemovalApprove_BadBodyIsRefusedBeforeTheClaim(t *testing.T) {
+	f := newRemovalFixture(t)
+	b := f.book(t, "OL-REM-V1", 0)
+	id := f.removeBook(t, f.requester, b).ID
+	for _, body := range []string{`{"mediaType":"vinyl"}`, `{"language":"not a language"}`, `{"deleteFiles":true,"mediaType":"vinyl"}`} {
+		if rec := f.approve(f.admin, id, body); rec.Code != http.StatusBadRequest {
+			t.Errorf("approve %s: %d %s, want 400", body, rec.Code, rec.Body.String())
+		}
+		got, err := f.requests.GetByID(context.Background(), id)
+		if err != nil || got == nil || got.Status != models.RequestStatusPending || !f.inLibrary(t, b) {
+			t.Errorf("after %s: %+v, %v, in library %v; want pending and untouched", body, got, err, f.inLibrary(t, b))
+		}
+	}
+}

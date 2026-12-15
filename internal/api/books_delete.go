@@ -25,6 +25,9 @@ type bookDeleteResult struct {
 	// FilesLeft counts paths on disk that stayed because deleteFiles was not
 	// set.
 	FilesLeft int
+	// FilesUnknown: deleteFiles was not set and the tracked paths could not
+	// be read, so the counts are all zero and say nothing about the disk.
+	FilesUnknown bool
 }
 
 // trackedBookPath is one path deleteBookCore acts on.
@@ -82,15 +85,23 @@ func (h *BookHandler) trackedPaths(ctx context.Context, id int64) ([]trackedBook
 // walking outside the library. The result says how many paths that was, so a
 // caller that tells a person "the files were deleted" can tell the truth.
 //
-// The tracked paths are read before anything is touched, and when they cannot
-// be read nothing is deleted and the error is returned. Going on would drop
-// the row, take the book_files rows with it and leave files on disk that
-// nothing points at, under a result that says the book had none.
+// The tracked paths are read before anything is touched. With deleteFiles,
+// when they cannot be read nothing is deleted and the error is returned:
+// going on would drop the row, take the book_files rows with it and leave
+// files on disk that nothing points at, although the caller asked for them to
+// go. Without deleteFiles the paths are only wanted for the counts, so a read
+// error is logged, FilesUnknown is set and the record is deleted as it always
+// was: a book whose book_files rows cannot be read (one bad created_at is
+// enough) must still be removable.
 func (h *BookHandler) deleteBookCore(ctx context.Context, id int64, deleteFiles bool) (bookDeleteResult, error) {
 	var result bookDeleteResult
 	paths, err := h.trackedPaths(ctx, id)
 	if err != nil {
-		return result, fmt.Errorf("read the files of book %d before deleting it: %w", id, err)
+		if deleteFiles {
+			return result, fmt.Errorf("read the files of book %d before deleting it: %w", id, err)
+		}
+		slog.Warn("book delete: could not read the book's tracked files; deleting the record only", "id", id, "error", err)
+		result.FilesUnknown = true
 	}
 	for _, p := range paths {
 		_, statErr := os.Lstat(p.path)

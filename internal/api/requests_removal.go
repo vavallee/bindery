@@ -62,6 +62,7 @@ const (
 	removalInvalidMessage = "This request's stored details are not valid. Decline it and ask for it again."
 	removalGoneNotice     = "This book had already left the library, so nothing was removed and the request is resolved."
 	removalKeptFiles      = "The book was removed from the library. Its files were left on disk."
+	removalFilesUnknown   = "The book was removed from the library. Its file records could not be read, so any files it had are still on disk."
 	removalHadNoFiles     = "The book was removed from the library. It had no files on disk."
 	removalDeletedFiles   = "The book was removed from the library and its files were deleted."
 	removalNoFiles        = "The book was removed from the library. It had no files on disk to delete."
@@ -79,6 +80,8 @@ const (
 // "deleted" nor "left".
 func removalNotice(deleteFiles bool, res bookDeleteResult) string {
 	switch {
+	case res.FilesUnknown:
+		return removalFilesUnknown
 	case !deleteFiles && res.FilesLeft > 0:
 		return removalKeptFiles
 	case !deleteFiles:

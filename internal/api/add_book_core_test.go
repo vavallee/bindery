@@ -502,10 +502,10 @@ func (p *olderRowProvider) GetAuthorWorksByName(context.Context, string) ([]mode
 	return nil, nil
 }
 
-// The fallback sync ran and a row turned up, but the row is older than the
-// add: this add did not make it. BookCreated must say so, because an approved
-// request stores it and self service removal deletes on its word.
-func TestAddBookCore_FallbackRowOlderThanTheAddIsNotCreated(t *testing.T) {
+// fallbackFindsRowCreatedAt runs an add whose single work fallback finds a row
+// some other writer made at createdAt, and returns what the add reports.
+func fallbackFindsRowCreatedAt(t *testing.T, createdAt time.Time) addBookResult {
+	t.Helper()
 	provider := &olderRowProvider{stubMetaProvider: addBookBackCatalogueStub(true)}
 	f := newCoreFixture(t, provider)
 	author := seedWells(t, f.authors)
@@ -520,7 +520,7 @@ func TestAddBookCore_FallbackRowOlderThanTheAddIsNotCreated(t *testing.T) {
 				t.Error(err)
 				return
 			}
-			if _, err := f.database.Exec(`UPDATE books SET created_at = ? WHERE id = ?`, time.Now().UTC().Add(-time.Hour), b.ID); err != nil {
+			if _, err := f.database.Exec(`UPDATE books SET created_at = ? WHERE id = ?`, createdAt, b.ID); err != nil {
 				t.Error(err)
 			}
 		})
@@ -534,7 +534,27 @@ func TestAddBookCore_FallbackRowOlderThanTheAddIsNotCreated(t *testing.T) {
 	if res.Book == nil || res.Book.ForeignID != "OL27482W" {
 		t.Fatalf("resolved book = %+v, want the row that was already there", res.Book)
 	}
-	if res.BookCreated {
+	return res
+}
+
+// The fallback sync ran and a row turned up, but the row is older than the
+// add: this add did not make it. BookCreated must say so, because an approved
+// request stores it and self service removal deletes on its word.
+func TestAddBookCore_FallbackRowOlderThanTheAddIsNotCreated(t *testing.T) {
+	if res := fallbackFindsRowCreatedAt(t, time.Now().UTC().Add(-time.Hour)); res.BookCreated {
 		t.Error("BookCreated = true for a row older than the add")
+	}
+}
+
+// Older by a millisecond is still older. The start of the add used to be
+// rounded down to the second, so a row made earlier in the same second passed
+// for one the add made.
+func TestAddBookCore_FallbackRowFromEarlierInTheSameSecondIsNotCreated(t *testing.T) {
+	// Stay clear of the second boundary so "the same second" holds.
+	if time.Now().Nanosecond() < int(50*time.Millisecond) {
+		time.Sleep(50 * time.Millisecond)
+	}
+	if res := fallbackFindsRowCreatedAt(t, time.Now().UTC().Add(-time.Millisecond)); res.BookCreated {
+		t.Error("BookCreated = true for a row made a millisecond before the add started")
 	}
 }

@@ -224,7 +224,10 @@ func (h *AuthorHandler) addBookCore(ctx context.Context, req addBookParams) (add
 	// addBookResult.BookCreated.
 	bookInserted := false
 	fallbackSynced := false
-	started := time.Now().UTC().Truncate(time.Second)
+	// Not truncated: books.created_at is written by BookRepo.Create with the
+	// full clock reading, so a row another writer made earlier in the same
+	// second is still told apart from one this add made.
+	started := time.Now().UTC()
 
 	// bookCreated flips true once the poll loop confirms the requested
 	// book is in the DB. The orphan-cleanup defer below reads it on
