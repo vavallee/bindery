@@ -182,8 +182,10 @@ idempotently at startup, named `NNN_short_description.sql`.
   alone is wrong whenever another branch has already claimed a number and has not
   merged yet, and announcing a number reserves nothing. Only a pushed file is
   visible to anyone else.
-- **The gap at `010` is intentional**; numbering follows the filename prefix, not
-  slice position. Don't fill the gap.
+- **Gaps in the sequence are intentional** (`086`, `096` and `134`, for example);
+  numbering follows the filename prefix, not slice position. Don't fill a gap.
+  `010_noop.sql` is a deliberate no-op that keeps version 10 valid for databases
+  written by the old positional runner, so leave it alone.
 - Two files sharing a number are rejected at boot (the duplicate-version guard),
   so if your branch and `main` both added `0NN`, **renumber yours** to the next
   free slot when you rebase.
@@ -311,7 +313,7 @@ Follows [Conventional Commits](https://www.conventionalcommits.org/) loosely. Re
 - `feat(release): cross-platform binaries via GoReleaser`
 - `feat: metadata language filter (#14)`
 - `fix: author delete can sweep files (#15)`
-- `chore(deploy): update bindery image to sha-xxxxxxx [skip ci]`
+- `chore(deploy): promote bindery to 1.56.0 [skip ci]`
 - `docs: add roadmap (multi-user, SSO, external DB)`
 
 The `[skip ci]` trailer is reserved for bot deploy-commits — human commits should always go through CI.
