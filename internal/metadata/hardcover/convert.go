@@ -40,9 +40,10 @@ func (c *Client) toBook(b hcBook) models.Book {
 	if slug == "" {
 		slug = fmt.Sprintf("%d", b.ID)
 	}
+	allSeriesRefs := bookSeriesRefs(b.Title, b.BookSeries)
 	seriesRefs := b.SeriesRefs
-	if len(seriesRefs) == 0 {
-		seriesRefs = bookSeriesRefs(b.Title, b.BookSeries)
+	if len(seriesRefs) == 0 && len(allSeriesRefs) > 0 {
+		seriesRefs = []models.SeriesRef{allSeriesRefs[0]}
 	}
 	// Hardcover files some editions (omnibus, boxed set, coloring book, single
 	// issues) as a series of one. Dropping the ref here keeps every consumer
@@ -65,6 +66,7 @@ func (c *Client) toBook(b hcBook) models.Book {
 		Genres:           []string{},
 		ProviderISBNs:    b.ISBNs,
 		SeriesRefs:       seriesRefs,
+		AllSeriesRefs:    allSeriesRefs,
 		Language:         hardcoverLanguageName(b.Language),
 		IsCompilation:    b.Compilation,
 	}

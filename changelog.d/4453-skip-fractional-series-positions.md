@@ -1,0 +1,2 @@
+### Added
+- **Skip novellas at a fractional series position** (#4453). A new metadata profile setting, off by default, keeps books whose every series number is a fraction (such as 0.5 or 7.5) out of author refreshes, **Fill gaps** and **add all**, and **Reconcile catalogue** offers existing ones for removal. A book with a whole number in any series, or with no series number, is kept, and a book with files is never touched. Some full-length prequels are numbered 0.5, so check the series before you turn it on.

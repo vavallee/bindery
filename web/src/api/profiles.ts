@@ -26,6 +26,7 @@ export interface MetadataProfile {
   skipMissingDate: boolean
   skipMissingIsbn: boolean
   skipPartBooks: boolean
+  skipFractionalSeriesPositions: boolean
   allowedLanguages: string
   unknownLanguageBehavior: 'pass' | 'fail'
 }

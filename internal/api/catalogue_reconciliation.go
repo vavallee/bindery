@@ -27,6 +27,7 @@ const (
 	reconcileReasonLanguage        = "language_not_allowed"
 	reconcileReasonPartBook        = "part_book"
 	reconcileReasonMissingDate     = "missing_release_date"
+	reconcileReasonFractional      = "fractional_series_position"
 	reconcileReasonPages           = "below_minimum_pages"
 	reconcileReasonISBN            = "missing_isbn"
 	reconcileReasonCatalogueFilter = "catalogue_filter"
@@ -209,6 +210,7 @@ type reconciliationProfile struct {
 	unknownFail     bool
 	skipPartBooks   bool
 	skipMissingDate bool
+	skipFractional  bool
 	minPages        int
 	skipMissingISBN bool
 }
@@ -228,6 +230,7 @@ func (h *AuthorHandler) reconciliationProfile(ctx context.Context, author *model
 		unknownFail:     profile.UnknownLanguageBehavior == models.UnknownLanguageFail,
 		skipPartBooks:   profile.SkipPartBooks,
 		skipMissingDate: profile.SkipMissingDate,
+		skipFractional:  profile.SkipFractionalSeriesPositions,
 		minPages:        profile.MinPages,
 		skipMissingISBN: profile.SkipMissingISBN,
 	}, nil
@@ -477,6 +480,9 @@ func reconciliationRejectReason(work models.Book, normalizedAuthor string, profi
 	}
 	if profile.skipMissingDate && work.ReleaseDate == nil {
 		return reconcileReasonMissingDate, ""
+	}
+	if profile.skipFractional && onlyFractionalSeriesPositions(&work) {
+		return reconcileReasonFractional, ""
 	}
 	if profile.minPages > 0 || profile.skipMissingISBN {
 		if !evidence.known {

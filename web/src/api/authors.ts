@@ -127,6 +127,8 @@ export interface AuthorSyncSummary {
   // passes (unknown, not zero), matching skippedMinPages' semantics.
   skippedThinCluster?: number
   skippedThinClusterSample?: AuthorSyncSkippedBook[]
+  skippedFractionalPosition?: number
+  skippedFractionalPositionSample?: AuthorSyncSkippedBook[]
 }
 
 export interface AuthorSyncSkippedBook {
@@ -180,6 +182,7 @@ export type CatalogueReconciliationReason =
   | 'language_not_allowed'
   | 'part_book'
   | 'missing_release_date'
+  | 'fractional_series_position'
   | 'below_minimum_pages'
   | 'missing_isbn'
   | 'catalogue_filter'

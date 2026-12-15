@@ -8,17 +8,19 @@ import (
 	"github.com/vavallee/bindery/internal/db"
 	"github.com/vavallee/bindery/internal/metadata"
 	"github.com/vavallee/bindery/internal/models"
+	"github.com/vavallee/bindery/internal/seriesmatch"
 )
 
 // Reasons a metadata profile filter rejects a book. They travel in API
 // responses, so they are stable identifiers rather than prose.
 const (
-	profileFilterPartBook        = "partBook"
-	profileFilterMissingDate     = "missingDate"
-	profileFilterLanguage        = "language"
-	profileFilterMinEditionCount = "minEditionCount"
-	profileFilterMinPages        = "minPages"
-	profileFilterMissingISBN     = "missingIsbn"
+	profileFilterPartBook           = "partBook"
+	profileFilterMissingDate        = "missingDate"
+	profileFilterLanguage           = "language"
+	profileFilterMinEditionCount    = "minEditionCount"
+	profileFilterMinPages           = "minPages"
+	profileFilterMissingISBN        = "missingIsbn"
+	profileFilterFractionalPosition = "fractionalPosition"
 )
 
 // effectiveMetadataProfile returns the metadata profile that governs an
@@ -39,18 +41,10 @@ func effectiveMetadataProfile(ctx context.Context, profiles *db.MetadataProfileR
 }
 
 // storedBookProfileFilter reports which metadata profile filter rejects b,
-// judged only from what a stored book row already carries: its title and its
-// release date. "" means it passes. Series fill uses it so a fill does not put
-// a stored row the profile rejects back on Wanted (#2208).
-//
-// These are the two filters the author sync applies without a provider round
-// trip. The others need data a stored row does not hold reliably: language is
-// decided from provider edition evidence that is not stored, and MinPages,
-// SkipMissingISBN and MinEditionCount need a fresh edition lookup. Judging
-// those from the row would skip books the sync correctly kept. Reconcile
-// catalogue (catalogue_reconciliation.go) is the place that applies every
-// filter to stored rows, with the provider lookups that needs.
-func storedBookProfileFilter(p *models.MetadataProfile, b *models.Book) string {
+// using its title, release date, and any supplied series positions. "" means it
+// passes. Series fill uses it to avoid putting a rejected book back on Wanted
+// (#2208). Reconcile catalogue also evaluates filters that need provider data.
+func storedBookProfileFilter(p *models.MetadataProfile, b *models.Book, positions []string) string {
 	if p == nil || b == nil {
 		return ""
 	}
@@ -60,7 +54,25 @@ func storedBookProfileFilter(p *models.MetadataProfile, b *models.Book) string {
 	if p.SkipMissingDate && b.ReleaseDate == nil {
 		return profileFilterMissingDate
 	}
+	if p.SkipFractionalSeriesPositions && seriesmatch.OnlyFractionalPositions(positions) {
+		return profileFilterFractionalPosition
+	}
 	return ""
+}
+
+func onlyFractionalSeriesPositions(b *models.Book) bool {
+	return seriesmatch.OnlyFractionalPositions(bookSeriesPositions(b))
+}
+
+func bookSeriesPositions(b *models.Book) []string {
+	positions := make([]string, 0, len(b.SeriesRefs)+len(b.AllSeriesRefs))
+	for _, ref := range b.SeriesRefs {
+		positions = append(positions, ref.Position)
+	}
+	for _, ref := range b.AllSeriesRefs {
+		positions = append(positions, ref.Position)
+	}
+	return positions
 }
 
 // catalogBookProfileFilter reports which metadata profile filter rejects a
@@ -69,6 +81,7 @@ func storedBookProfileFilter(p *models.MetadataProfile, b *models.Book) string {
 // discovery loop in fetchAuthorBooks (#2208):
 //
 //   - SkipPartBooks and SkipMissingDate from the title and release date.
+//   - SkipFractionalSeriesPositions from known series positions.
 //   - MinEditionCount against the work's own edition count; zero is unknown
 //     and passes.
 //   - The language allow list, against the provider's language. A language the
@@ -82,7 +95,11 @@ func catalogBookProfileFilter(ctx context.Context, meta *metadata.Aggregator, p 
 	if p == nil || b == nil {
 		return ""
 	}
-	if reason := storedBookProfileFilter(p, b); reason != "" {
+	var positions []string
+	if p.SkipFractionalSeriesPositions {
+		positions = bookSeriesPositions(b)
+	}
+	if reason := storedBookProfileFilter(p, b, positions); reason != "" {
 		return reason
 	}
 	if p.MinEditionCount > 0 && b.EditionCount > 0 && b.EditionCount < p.MinEditionCount {

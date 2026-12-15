@@ -19,13 +19,14 @@ type MetadataProfile struct {
 	// title cluster during author sync (see #2235). Zero disables the filter.
 	// Works with no known edition count pass, matching MinPages' "unknown is
 	// not zero" semantics.
-	MinEditionCount         int       `json:"minEditionCount"`
-	SkipMissingDate         bool      `json:"skipMissingDate"`
-	SkipMissingISBN         bool      `json:"skipMissingIsbn"`
-	SkipPartBooks           bool      `json:"skipPartBooks"`
-	AllowedLanguages        string    `json:"allowedLanguages"`
-	UnknownLanguageBehavior string    `json:"unknownLanguageBehavior"`
-	CreatedAt               time.Time `json:"createdAt"`
+	MinEditionCount               int       `json:"minEditionCount"`
+	SkipMissingDate               bool      `json:"skipMissingDate"`
+	SkipMissingISBN               bool      `json:"skipMissingIsbn"`
+	SkipPartBooks                 bool      `json:"skipPartBooks"`
+	SkipFractionalSeriesPositions bool      `json:"skipFractionalSeriesPositions"`
+	AllowedLanguages              string    `json:"allowedLanguages"`
+	UnknownLanguageBehavior       string    `json:"unknownLanguageBehavior"`
+	CreatedAt                     time.Time `json:"createdAt"`
 	// OwnerUserID is the per-user ownership column added in migration 025.
 	// Zero means "no recorded owner" (legacy pre-backfill rows); auth's
 	// CheckOwnership treats that as visible to every authenticated caller.

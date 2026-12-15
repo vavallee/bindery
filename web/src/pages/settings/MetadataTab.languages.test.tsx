@@ -28,7 +28,7 @@ vi.mock('../../api/client', async importOriginal => {
 function profile(allowedLanguages: string): MetadataProfile {
   return {
     id: 1, name: 'Standard', minPopularity: 0, minPages: 0, minEditionCount: 0,
-    skipMissingDate: false, skipMissingIsbn: false, skipPartBooks: false,
+    skipMissingDate: false, skipMissingIsbn: false, skipPartBooks: false, skipFractionalSeriesPositions: false,
     allowedLanguages, unknownLanguageBehavior: 'pass',
   }
 }
