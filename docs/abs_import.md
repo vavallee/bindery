@@ -135,7 +135,7 @@ Resolution order:
 6. fuzzy match on the evidence weight from `textutil.MatchAuthorName`, taken only when the best candidate clears the automatic threshold with a clear margin over the next one
 7. create a new shared author
 
-Steps 3 to 6 run in `findAuthorByName`. When one of them finds several authors it cannot choose between, the item goes to the review queue as an ambiguous author instead of creating a new one.
+Steps 3 to 6 run in `findAuthorByName`. When one of them finds a match it cannot settle (several candidates, or one too weak to trust), the item goes to the review queue as an ambiguous author. The exception is an audiobook with an ASIN, which carries on and can create a new author.
 
 Imported/shared defaults:
 
