@@ -149,6 +149,7 @@ func (s *Schedule) record(field *string, err error) {
 // a run that keeps failing never eats into the backups already there.
 func (s *Schedule) Run(ctx context.Context) {
 	if !s.running.TryLock() {
+		slog.Debug("scheduled backup skipped", "reason", "one is already running")
 		return
 	}
 	defer s.running.Unlock()
@@ -159,6 +160,7 @@ func (s *Schedule) Run(ctx context.Context) {
 		return
 	}
 	if every == 0 {
+		slog.Debug("scheduled backup skipped", "reason", "scheduled backups are off")
 		s.record(&s.failure, nil)
 		s.record(&s.pruneFailure, nil)
 		return
@@ -183,6 +185,7 @@ func (s *Schedule) run(ctx context.Context, every time.Duration) error {
 	}
 	now := s.now().UTC()
 	if !due(names, now, every) {
+		slog.Debug("scheduled backup skipped", "reason", "not due yet")
 		return nil
 	}
 
@@ -261,11 +264,16 @@ func (s *Schedule) rotate(fresh string, now time.Time, keep int) error {
 	})
 	var errs []error
 	for i := 0; i < len(names)-(keep-1); i++ {
-		if err := os.Remove(filepath.Join(s.store.Dir(), names[i])); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		path := filepath.Join(s.store.Dir(), names[i])
+		var size int64
+		if info, err := os.Stat(path); err == nil {
+			size = info.Size()
+		}
+		if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			errs = append(errs, fmt.Errorf("remove old backup: %w", err))
 			continue
 		}
-		slog.Info("old scheduled backup removed", "file", names[i])
+		slog.Info("old scheduled backup removed", "file", names[i], "path", path, "size", size)
 	}
 	return errors.Join(errs...)
 }
@@ -278,7 +286,9 @@ func (s *Schedule) removeStaleTemp() {
 		return
 	}
 	for _, m := range matches {
-		_ = os.Remove(m)
+		if err := os.Remove(m); err == nil {
+			slog.Info("partial scheduled backup removed", "path", m)
+		}
 	}
 }
 

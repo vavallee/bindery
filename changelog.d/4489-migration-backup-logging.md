@@ -1,0 +1,2 @@
+### Changed
+- **The log now says what an update did to your database** (#4489). A start with schema migrations to apply logs how many, the versions involved and each step, and warns that no backup is taken automatically first. A failed migration says what to do, starting an older Bindery on a newer database explains how to get going again, and backups and restores log their file, size and duration.

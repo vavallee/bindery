@@ -146,7 +146,7 @@ func main() {
 	checkPUIDPGID()
 
 	// Database
-	database, err := db.Open(cfg.DBPath)
+	database, err := db.Open(cfg.DBPath, db.WithBackupDir(backup.NewStore(nil, cfg.DBPath, cfg.DataDir).Dir()))
 	if err != nil {
 		slog.Error("failed to open database", "error", err)
 		os.Exit(1)

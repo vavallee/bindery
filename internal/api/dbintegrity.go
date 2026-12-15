@@ -480,7 +480,7 @@ func (h *DBIntegrityHandler) Cleanup(w http.ResponseWriter, r *http.Request) {
 	snap, err := h.backup(ctx)
 	if err != nil {
 		scanFailed(w, r, ctx, err, "cleanup", nil)
-		slog.Error("database drift cleanup not started: the backup failed", "user_id", uid)
+		slog.Error("database drift cleanup not started: the backup failed", "user_id", uid, "error", err)
 		return
 	}
 	slog.Info("audit: database drift cleanup started",
