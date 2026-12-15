@@ -97,8 +97,15 @@ CREATE INDEX idx_requests_status_created ON requests (status, created_at);
 -- (and pruned by age), so each automatic approval counts once whatever
 -- happens to its request afterwards.
 --
--- Today's automatic approvals are copied in, so the upgrade does not hand
--- every account a fresh allowance for the day.
+-- Every approved request with no deciding admin is copied in, whatever its
+-- age, so the upgrade does not hand every account a fresh allowance for the
+-- day. Only the rows from the current UTC day are ever counted, and the first
+-- approval after the upgrade prunes the ones older than 48 hours, so the old
+-- rows cost nothing. A NULL decided_by is all the old rows have to go on: an
+-- admin approval made through the API key, or an auth mode with no user id,
+-- looks the same and is copied too. That matches how the allowance counted
+-- before, and it ends with the day. From here on only approvals that took
+-- the automatic claim are logged.
 CREATE TABLE request_auto_approvals (
     id            INTEGER  PRIMARY KEY,
     owner_user_id INTEGER  NOT NULL REFERENCES users(id) ON DELETE CASCADE,

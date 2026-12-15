@@ -2518,8 +2518,10 @@ one optional field:
 
 Left out or `false`, the book's record is removed and its files stay on disk.
 `true` deletes the files too, as `DELETE /api/v1/book/{id}?deleteFiles=true`
-does. The other approve fields are ignored for a removal, and `deleteFiles` on
-a book or author request is `400`. The author, the series and every other book
+does. The other approve fields are ignored for a removal, except that an
+invalid `mediaType` or `language` is still `400`: the body is validated before
+the request is claimed, whatever its kind. `deleteFiles` on a book or author
+request is `400`. The author, the series and every other book
 are left alone. The book removed is the row the request named, and only while
 it still carries the foreign id it had when the request was made. If that row
 is gone, nothing is deleted, the request is resolved, and `notice` says the
@@ -2527,9 +2529,14 @@ book had already left the library. If the row is still there under a different
 foreign id (Fix Match or a rebind changed it), the answer is `409` with a
 sentence saying so, nothing is deleted and the request stays pending for a
 decline. `notice` otherwise says what happened to the files: left on disk,
-deleted, none to delete, or how many paths could not be deleted and are still
-on disk (outside every library root, still tracked by another book, or a
-failed delete; the log has each one).
+none on disk, deleted, none on disk to delete, or how many paths could not be
+deleted and are still on disk (outside every library root, still tracked by
+another book, or a failed delete; the log has each one). A tracked path that
+was already gone from disk counts as neither left nor deleted. If the book's
+tracked files cannot be read from the database, nothing is deleted, the answer
+is `500` and the request stays pending. Once the delete has started it runs to
+the end even if the client disconnects, and the request is then marked
+approved.
 
 Two settings, both admin only and both off by default, let a removal approve
 itself:
@@ -2542,7 +2549,9 @@ itself:
 A removal that approved itself counts against the same daily allowance as auto
 approved adds (`requests.max_pending_per_user` per account per UTC day); past
 it, removals wait for an admin. Each automatic approval counts once and stays
-counted if its request is later reopened or withdrawn. It records no deciding admin and sends no
+counted if its request is later reopened or withdrawn. An admin's approval
+never counts, including one made with the API key or under an auth mode that
+has no user id. A removal that approved itself records no deciding admin and sends no
 `requestCreated` notification. A removal request that waits sends
 `requestCreated` with `"kind": "book_removal"` and `"removal": true`.
 

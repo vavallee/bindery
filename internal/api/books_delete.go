@@ -2,28 +2,65 @@ package api
 
 import (
 	"context"
+	"errors"
+	"fmt"
+	"io/fs"
 	"log/slog"
+	"os"
 )
 
-// bookDeleteResult says what deleteBookCore did to the book's files. Both
-// counts are zero when files were not asked to be deleted, or the book had
-// none.
+// bookDeleteResult says what deleteBookCore did to the book's tracked paths.
+// Every tracked path lands in exactly one count.
 type bookDeleteResult struct {
-	// FilesRemoved counts tracked paths the delete went through for.
+	// FilesRemoved counts paths that were on disk and the delete went
+	// through for.
 	FilesRemoved int
-	// FilesKept counts tracked paths still on disk although deleteFiles was
-	// set: outside every library root, still tracked by another book, or the
+	// FilesKept counts paths still on disk although deleteFiles was set:
+	// outside every library root, still tracked by another book, or the
 	// removal failed. Each one is in the log.
 	FilesKept int
+	// FilesMissing counts paths that were already gone from disk, so there
+	// was nothing to delete or to leave.
+	FilesMissing int
+	// FilesLeft counts paths on disk that stayed because deleteFiles was not
+	// set.
+	FilesLeft int
 }
 
-// note records the outcome of one path's removal.
-func (r *bookDeleteResult) note(skipped bool, err error) {
-	if skipped || err != nil {
-		r.FilesKept++
-		return
+// trackedBookPath is one path deleteBookCore acts on.
+type trackedBookPath struct {
+	path   string
+	legacy bool // from the pre book_files columns
+}
+
+// trackedPaths lists the paths a book's files are tracked under: its
+// book_files rows, or for a book imported before that table the legacy path
+// columns. This book has no book_files rows in that case, so
+// safeRemoveBookPath's ownership guard (exclude this id) skips any legacy
+// path another book still tracks: a stale legacy column left by a mis-detached
+// reassign must not take out the file the target now needs (#1368).
+func (h *BookHandler) trackedPaths(ctx context.Context, id int64) ([]trackedBookPath, error) {
+	files, err := h.books.ListFiles(ctx, id)
+	if err != nil {
+		return nil, err
 	}
-	r.FilesRemoved++
+	paths := make([]trackedBookPath, 0, len(files))
+	for _, f := range files {
+		paths = append(paths, trackedBookPath{path: f.Path})
+	}
+	if len(files) > 0 {
+		return paths, nil
+	}
+	book, err := h.books.GetByID(ctx, id)
+	if err != nil || book == nil {
+		return nil, err
+	}
+	for _, p := range []string{book.EbookFilePath, book.AudiobookFilePath, book.FilePath} {
+		if p != "" {
+			paths = append(paths, trackedBookPath{path: p, legacy: true})
+		}
+	}
+	return paths, nil
 }
 
 // deleteBookCore removes one book record, and with deleteFiles its files too.
@@ -44,42 +81,47 @@ func (r *bookDeleteResult) note(skipped bool, err error) {
 // is going away regardless, and a loud refusal is better than silently
 // walking outside the library. The result says how many paths that was, so a
 // caller that tells a person "the files were deleted" can tell the truth.
+//
+// The tracked paths are read before anything is touched, and when they cannot
+// be read nothing is deleted and the error is returned. Going on would drop
+// the row, take the book_files rows with it and leave files on disk that
+// nothing points at, under a result that says the book had none.
 func (h *BookHandler) deleteBookCore(ctx context.Context, id int64, deleteFiles bool) (bookDeleteResult, error) {
 	var result bookDeleteResult
-	if deleteFiles {
-		files, _ := h.books.ListFiles(ctx, id)
-		for _, f := range files {
-			skipped, err := safeRemoveBookPath(ctx, h.roots, h.books, id, f.Path, "", "id", id)
-			if err != nil {
-				slog.Warn("book delete: failed to remove file", "id", id, "path", f.Path, "error", err)
+	paths, err := h.trackedPaths(ctx, id)
+	if err != nil {
+		return result, fmt.Errorf("read the files of book %d before deleting it: %w", id, err)
+	}
+	for _, p := range paths {
+		_, statErr := os.Lstat(p.path)
+		missing := errors.Is(statErr, fs.ErrNotExist)
+		if !deleteFiles {
+			if missing {
+				result.FilesMissing++
+			} else {
+				result.FilesLeft++
 			}
-			result.note(skipped, err)
+			continue
 		}
-		// Fallback for books imported before the book_files migration. This book
-		// has no book_files rows, so safeRemoveBookPath's ownership guard (exclude
-		// this id) skips any legacy path another book still tracks — a stale
-		// legacy column left by a mis-detached reassign must not take out the file
-		// the target now needs (#1368).
-		if len(files) == 0 {
-			if book, _ := h.books.GetByID(ctx, id); book != nil {
-				for _, p := range []string{book.EbookFilePath, book.AudiobookFilePath, book.FilePath} {
-					if p == "" {
-						continue
-					}
-					skipped, err := safeRemoveBookPath(ctx, h.roots, h.books, id, p, "", "id", id)
-					if err != nil {
-						slog.Warn("book delete: failed to remove legacy file", "id", id, "path", p, "error", err)
-					}
-					result.note(skipped, err)
-				}
-			}
+		// Run for a missing path too: it also sweeps what sits beside it.
+		skipped, err := safeRemoveBookPath(ctx, h.roots, h.books, id, p.path, "", "id", id)
+		if err != nil {
+			slog.Warn("book delete: failed to remove file", "id", id, "path", p.path, "legacy", p.legacy, "error", err)
 		}
+		switch {
+		case missing:
+			result.FilesMissing++
+		case skipped || err != nil:
+			result.FilesKept++
+		default:
+			result.FilesRemoved++
+		}
+	}
+	if deleteFiles && h.downloads != nil {
 		// Clean up any pending/completed download records for this book so the
 		// queue does not show stale entries after a full book deletion.
-		if h.downloads != nil {
-			if err := h.downloads.DeleteByBook(ctx, id); err != nil {
-				slog.Warn("book delete: failed to clean download records", "id", id, "error", err)
-			}
+		if err := h.downloads.DeleteByBook(ctx, id); err != nil {
+			slog.Warn("book delete: failed to clean download records", "id", id, "error", err)
 		}
 	}
 	return result, h.books.Delete(ctx, id)

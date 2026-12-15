@@ -298,20 +298,20 @@ func (r *RequestRepo) CountPending(ctx context.Context) (int, error) {
 // Release act only while the row still holds that token, so an approval whose
 // claim was retaken cannot complete or release another approval's claim.
 func (r *RequestRepo) Claim(ctx context.Context, id, adminID int64) (*models.LibraryRequest, error) {
-	return r.claimPending(ctx, id, adminID, "", nil)
+	return r.claimPending(ctx, id, adminID, "", "", nil)
 }
 
 // ClaimAutoApprove claims a pending request for an automatic approval by
 // ownerID, but only while the owner is under their daily auto-approve quota.
-// The quota counts the owner's automatic approvals — the rows with decided_by
-// NULL — approved at or after since, plus those still being approved
-// (status 'approving', decided_at not yet stamped), so a burst of claims
+// The quota counts the owner's automatic approvals logged at or after since,
+// plus those still being approved under a claim this function gave out, so a
+// burst of claims
 // cannot all pass before the first one completes. It is enforced in the same
 // statement as the claim, the way pendingBelowCap guards Create, so a burst of
 // creates cannot all pass a separate count. Returns ErrRequestAutoApproveQuota when the quota
 // is reached, leaving the request pending for a human.
 func (r *RequestRepo) ClaimAutoApprove(ctx context.Context, id, ownerID int64, since time.Time, quota int) (*models.LibraryRequest, error) {
-	req, err := r.claimPending(ctx, id, 0,
+	req, err := r.claimPending(ctx, id, 0, autoClaimPrefix,
 		`owner_user_id = ? AND (`+autoApprovalsSince+`) < ?`,
 		[]any{ownerID, ownerID, id, ownerID, since, quota})
 	if errors.Is(err, ErrRequestNotPending) {
@@ -324,9 +324,16 @@ func (r *RequestRepo) ClaimAutoApprove(ctx context.Context, id, ownerID int64, s
 	return req, err
 }
 
+// autoClaimPrefix starts the claim token of a claim ClaimAutoApprove gave out.
+// It is how the rest of the repo knows an approval is automatic. decided_by
+// cannot say: it is NULL for an automatic approval and also for an admin who
+// approves through the API key or an auth mode with no user id, and counting
+// those spent the requester's daily allowance on the admin's approvals.
+const autoClaimPrefix = "auto-"
+
 // autoApprovalsSince is an owner's automatic approval tally as a scalar
-// expression: approvals still running (status 'approving' with no deciding
-// admin, leaving out one request id) plus the ones logged in
+// expression: approvals still running (status 'approving' under an automatic
+// claim, leaving out one request id) plus the ones logged in
 // request_auto_approvals at or after a time. Args: owner, request id to leave
 // out (0 for none), owner, since.
 //
@@ -335,12 +342,11 @@ func (r *RequestRepo) ClaimAutoApprove(ctx context.Context, id, ownerID int64, s
 // a pending request is withdrawn; counting rows let an add and remove cycle
 // over the same book run all day on one allowance.
 const autoApprovalsSince = `(SELECT COUNT(*) FROM requests
-		WHERE owner_user_id = ? AND id <> ? AND decided_by IS NULL AND status = 'approving')
+		WHERE owner_user_id = ? AND id <> ? AND status = 'approving' AND claim_token LIKE 'auto-%')
 	+ (SELECT COUNT(*) FROM request_auto_approvals WHERE owner_user_id = ? AND approved_at >= ?)`
 
 // countAutoApprovedSince counts ownerID's requests that approved themselves at
-// or after since. decided_by is NULL only on the automatic path (an admin's
-// Claim stamps their id), so this is the auto-approve tally.
+// or after since.
 func (r *RequestRepo) countAutoApprovedSince(ctx context.Context, ownerID int64, since time.Time) (int, error) {
 	var n int
 	err := r.db.QueryRowContext(ctx, "SELECT "+autoApprovalsSince, ownerID, 0, ownerID, since).Scan(&n)
@@ -353,13 +359,14 @@ func (r *RequestRepo) countAutoApprovedSince(ctx context.Context, ownerID int64,
 // claimPending runs the compare-and-swap claim. When extraWhere is set it is
 // appended to the WHERE clause with extraArgs bound after the fixed ones; it is
 // only ever a package constant predicate.
-func (r *RequestRepo) claimPending(ctx context.Context, id, adminID int64, extraWhere string, extraArgs []any) (*models.LibraryRequest, error) {
+func (r *RequestRepo) claimPending(ctx context.Context, id, adminID int64, tokenPrefix, extraWhere string, extraArgs []any) (*models.LibraryRequest, error) {
 	now := time.Now().UTC()
 	stale := now.Add(-r.claimTTL).UnixMilli()
 	token, err := claimToken()
 	if err != nil {
 		return nil, err
 	}
+	token = tokenPrefix + token
 	query := `
 		UPDATE requests SET status = 'approving', claimed_at = ?, claim_token = ?, decided_by = ?, updated_at = ?
 		WHERE id = ? AND (status = 'pending' OR (status = 'approving' AND COALESCE(claimed_at, 0) < ?))`
@@ -431,9 +438,11 @@ type RequestOutcome struct {
 const autoApprovalLogKeep = 48 * time.Hour
 
 // CompleteApproval marks a request this approval still holds approved with
-// what the approval did. An approval with no deciding admin is also written
-// to request_auto_approvals, in the same transaction, so it counts against
-// the owner's daily allowance for good (see autoApprovalsSince).
+// what the approval did. An approval claimed by ClaimAutoApprove (its token
+// says so, see autoClaimPrefix) is also written to request_auto_approvals, in
+// the same transaction, so it counts against the owner's daily allowance for
+// good (see autoApprovalsSince). An admin's approval never is, whether or not
+// the admin has a user id.
 func (r *RequestRepo) CompleteApproval(ctx context.Context, id int64, token string, out RequestOutcome) error {
 	now := time.Now().UTC()
 	tx, err := r.db.BeginTx(ctx, nil)
@@ -452,10 +461,12 @@ func (r *RequestRepo) CompleteApproval(ctx context.Context, id int64, token stri
 	if n, _ := res.RowsAffected(); n != 1 {
 		return ErrRequestNotPending
 	}
-	if _, err := tx.ExecContext(ctx, `
-		INSERT INTO request_auto_approvals (owner_user_id, approved_at)
-		SELECT owner_user_id, ? FROM requests WHERE id = ? AND decided_by IS NULL`, now, id); err != nil {
-		return fmt.Errorf("log automatic approval: %w", err)
+	if strings.HasPrefix(token, autoClaimPrefix) {
+		if _, err := tx.ExecContext(ctx, `
+			INSERT INTO request_auto_approvals (owner_user_id, approved_at)
+			SELECT owner_user_id, ? FROM requests WHERE id = ?`, now, id); err != nil {
+			return fmt.Errorf("log automatic approval: %w", err)
+		}
 	}
 	if _, err := tx.ExecContext(ctx,
 		"DELETE FROM request_auto_approvals WHERE approved_at < ?", now.Add(-autoApprovalLogKeep)); err != nil {

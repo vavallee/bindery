@@ -68,3 +68,43 @@ func TestRequestRepo_AutoApproveAllowanceSurvivesReopenAndWithdraw(t *testing.T)
 		t.Errorf("automatic approval after an admin approved one: %v, want it allowed", err)
 	}
 }
+
+// An admin approving through the API key, or an auth mode that gives no user
+// id, is stored with decided_by NULL like an automatic approval. It is still
+// an admin's approval and must not use up the requester's daily allowance,
+// finished or still running.
+func TestRequestRepo_AdminApprovalWithoutUserIDKeepsTheAllowance(t *testing.T) {
+	_, repo, users := newRequestsFixture(t)
+	ctx := context.Background()
+	owner := mustUser(t, users, "allowance-owner")
+	since := time.Now().UTC().Add(-time.Hour)
+	const quota = 1
+
+	byKey := mustRequest(t, repo, owner.ID, models.RequestKindBook, "OL-ALLOW-1")
+	claimed, err := repo.Claim(ctx, byKey.ID, 0) // no user id: the API key
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.Complete(ctx, byKey.ID, claimed.ClaimToken, nil, nil, ""); err != nil {
+		t.Fatal(err)
+	}
+	running := mustRequest(t, repo, owner.ID, models.RequestKindBook, "OL-ALLOW-2")
+	if _, err := repo.Claim(ctx, running.ID, 0); err != nil { // claimed, not finished
+		t.Fatal(err)
+	}
+
+	auto := mustRequest(t, repo, owner.ID, models.RequestKindBook, "OL-ALLOW-3")
+	claimed, err = repo.ClaimAutoApprove(ctx, auto.ID, owner.ID, since, quota)
+	if err != nil {
+		t.Fatalf("automatic approval after admin approvals with no user id: %v, want the allowance untouched", err)
+	}
+	if err := repo.Complete(ctx, auto.ID, claimed.ClaimToken, nil, nil, ""); err != nil {
+		t.Fatal(err)
+	}
+
+	// The automatic one did use it.
+	next := mustRequest(t, repo, owner.ID, models.RequestKindBook, "OL-ALLOW-4")
+	if _, err := repo.ClaimAutoApprove(ctx, next.ID, owner.ID, since, quota); !errors.Is(err, ErrRequestAutoApproveQuota) {
+		t.Errorf("second automatic approval: %v, want the quota error", err)
+	}
+}

@@ -1341,6 +1341,10 @@ func (h *RequestHandler) runClaimedApproval(ctx context.Context, req *models.Lib
 	defer stopRenew()
 	bookID, authorID, runID, notice, status, msg, err := h.runApproval(ctx, req, body)
 	stopRenew()
+	// What follows records what the approval did, so it runs even when the
+	// client has gone: a cancelled context here left the request in approving
+	// until the claim went stale, with the add or the removal already done.
+	ctx = context.WithoutCancel(ctx)
 	if err != nil || msg != "" {
 		if relErr := h.requests.Release(ctx, req.ID, req.ClaimToken); relErr != nil {
 			slog.Error("requests: release claim after failed approval", "id", req.ID, "error", relErr)

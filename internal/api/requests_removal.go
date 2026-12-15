@@ -62,8 +62,9 @@ const (
 	removalInvalidMessage = "This request's stored details are not valid. Decline it and ask for it again."
 	removalGoneNotice     = "This book had already left the library, so nothing was removed and the request is resolved."
 	removalKeptFiles      = "The book was removed from the library. Its files were left on disk."
+	removalHadNoFiles     = "The book was removed from the library. It had no files on disk."
 	removalDeletedFiles   = "The book was removed from the library and its files were deleted."
-	removalNoFiles        = "The book was removed from the library. It had no files to delete."
+	removalNoFiles        = "The book was removed from the library. It had no files on disk to delete."
 	// removalChangedMessage refuses an approval whose book row is still there
 	// under a different provider id (Fix Match, a rebind or a provider
 	// mapping changed it). The row may or may not be the book the requester
@@ -74,14 +75,17 @@ const (
 // removalNotice is the sentence an approver is told after a removal, from
 // what the delete really did. Files that could not be deleted are counted,
 // never passed over: the record is gone either way, and someone has to know
-// the files are not.
+// the files are not. A path that was already gone from disk is neither
+// "deleted" nor "left".
 func removalNotice(deleteFiles bool, res bookDeleteResult) string {
 	switch {
-	case !deleteFiles:
+	case !deleteFiles && res.FilesLeft > 0:
 		return removalKeptFiles
+	case !deleteFiles:
+		return removalHadNoFiles
 	case res.FilesKept > 0:
 		return fmt.Sprintf("The book was removed from the library, but %d of its %d file paths could not be deleted and are still on disk. The log says why for each.",
-			res.FilesKept, res.FilesKept+res.FilesRemoved)
+			res.FilesKept, res.FilesKept+res.FilesRemoved+res.FilesMissing)
 	case res.FilesRemoved == 0:
 		return removalNoFiles
 	default:
@@ -342,7 +346,10 @@ func (h *RequestHandler) runRemoval(ctx context.Context, req *models.LibraryRequ
 		}
 		deleteFiles = h.settingOn(ctx, SettingRequestsRemovalSelfServiceDeleteFiles)
 	}
-	res, err := h.remover.deleteBookCore(ctx, book.ID, deleteFiles)
+	// Once started the delete runs to the end, client or no client: stopping
+	// between the files and the row leaves a book in the library whose files
+	// are gone.
+	res, err := h.remover.deleteBookCore(context.WithoutCancel(ctx), book.ID, deleteFiles)
 	if err != nil {
 		return "", 0, "", fmt.Errorf("remove book %d for request %d: %w", book.ID, req.ID, err)
 	}

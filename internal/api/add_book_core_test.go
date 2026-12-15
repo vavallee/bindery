@@ -8,6 +8,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -480,5 +481,60 @@ func TestCreateAuthorCore_SearchOnAddWithSkipIsRefused(t *testing.T) {
 	}
 	if n := provider.worksCalls.Load(); n != 0 {
 		t.Errorf("author works calls = %d, want 0", n)
+	}
+}
+
+// olderRowProvider is a provider whose works call, which only the single work
+// fallback makes here, coincides with an existing library row taking the
+// requested foreign id (a Fix Match or a rebind landing at that moment).
+type olderRowProvider struct {
+	*stubMetaProvider
+	appear func()
+}
+
+func (p *olderRowProvider) GetAuthorWorks(context.Context, string) ([]models.Book, error) {
+	p.appear()
+	return nil, nil
+}
+
+func (p *olderRowProvider) GetAuthorWorksByName(context.Context, string) ([]models.Book, error) {
+	p.appear()
+	return nil, nil
+}
+
+// The fallback sync ran and a row turned up, but the row is older than the
+// add: this add did not make it. BookCreated must say so, because an approved
+// request stores it and self service removal deletes on its word.
+func TestAddBookCore_FallbackRowOlderThanTheAddIsNotCreated(t *testing.T) {
+	provider := &olderRowProvider{stubMetaProvider: addBookBackCatalogueStub(true)}
+	f := newCoreFixture(t, provider)
+	author := seedWells(t, f.authors)
+	var once sync.Once
+	provider.appear = func() {
+		once.Do(func() {
+			b := &models.Book{
+				ForeignID: "OL27482W", AuthorID: author.ID, Title: "The War of the Worlds", SortTitle: "the war of the worlds",
+				Status: models.BookStatusWanted, Genres: []string{}, MetadataProvider: "openlibrary",
+			}
+			if err := f.books.Create(context.Background(), b); err != nil {
+				t.Error(err)
+				return
+			}
+			if _, err := f.database.Exec(`UPDATE books SET created_at = ? WHERE id = ?`, time.Now().UTC().Add(-time.Hour), b.ID); err != nil {
+				t.Error(err)
+			}
+		})
+	}
+
+	res, err := f.h.addBookCore(context.Background(), wellsAddBookParams)
+	if err != nil {
+		t.Fatalf("addBookCore: %v", err)
+	}
+	f.drain(t)
+	if res.Book == nil || res.Book.ForeignID != "OL27482W" {
+		t.Fatalf("resolved book = %+v, want the row that was already there", res.Book)
+	}
+	if res.BookCreated {
+		t.Error("BookCreated = true for a row older than the add")
 	}
 }
