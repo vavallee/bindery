@@ -837,6 +837,28 @@ This has no bearing on backups. Bindery can take them on a schedule (see [Schedu
 
 ## Upgrading
 
+### Upgrading to v1.56.0
+
+Take a backup first (see [Backup before upgrade](#backup-before-upgrade)). The release adds two schema migrations, both applied once at startup:
+
+- **Migration 144** creates the `import_item_progress` table, which a BookOrbit import uses to resume.
+- **Migration 145** adds `requests.language` (default empty), the language a book request can name.
+
+Two import routes changed. `POST /api/v1/migrate/goodreads/preview` and `POST /api/v1/migrate/csv` now answer 202 at once and run in the background. Read the result with `GET` on the same path. A script that read the result from the `POST` needs updating.
+
+**Rolling back.** v1.55.0 does not start on the upgraded database. To go back, stop Bindery, restore the backup you took before upgrading and start v1.55.0. Anything saved after the upgrade is lost with it.
+
+### Upgrading to v1.55.0
+
+Take a backup first. The release adds two schema migrations, both applied once at startup:
+
+- **Migration 142** adds `downloads.handed_off_at`, a nullable column that records when a download was handed to an external tool.
+- **Migration 143** creates the `notification_deliveries` table behind the webhook delivery log.
+
+Webhooks are now sent in the background and retried. A target can get an event late, out of order after a failure, or twice if Bindery stops in the middle of a send.
+
+**Rolling back.** v1.54.1 refuses to start on the upgraded database, with an error that starts `schema_migrations contains version`. The database is not damaged. To go back, stop Bindery, restore the backup you took before upgrading and start v1.54.1.
+
 ### Upgrading to v1.52.0
 
 Take a backup first (see [Backup before upgrade](#backup-before-upgrade)). The release adds three schema migrations, all applied once at startup:

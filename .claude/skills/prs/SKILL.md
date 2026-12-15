@@ -24,6 +24,8 @@ Base template: `.github/pull_request_template.md`. For non-trivial PRs expand it
 
 ## Checklist
 
+- [ ] Every commit signed off (`git commit -s`)
+- [ ] Changelog fragment added under `changelog.d/`
 - [ ] Tests added or updated
 - [ ] Doc-update gate cleared (see `commits` skill — `docs/`, `README.md`, godoc, Helm values)
 - [ ] Wiki pages updated if user-facing behaviour changed
@@ -42,11 +44,13 @@ Base template: `.github/pull_request_template.md`. For non-trivial PRs expand it
 
 `CHANGELOG.md` is **not** in the PR checklist — it's authored at release time only. See the `tag-release` skill.
 
+The PR adds a `changelog.d/` fragment instead (format in `changelog.d/README.md`).
+
 ## PR mechanics
 
 - **Open as Draft** while iterating. Mark Ready for Review only after the diff is final and all checklist items are checked.
 - **Self-review the diff** in the PR UI before requesting review — you'll catch things `git diff` won't (missed renames, debug prints, accidental file additions).
-- **Don't `git merge main` into a feature branch.** Rebase: `git fetch origin && git rebase origin/main`. Keeps history linear and the diff readable.
+- **Don't `git merge main` into your own feature branch before review.** Rebase: `git fetch origin && git rebase origin/main`. Keeps history linear and the diff readable. Once review has started, or on a branch that belongs to someone else (a contributor PR you are helping with or taking over), merge `main` in instead and never rebase or force-push it: CONTRIBUTING.md says maintainers only merge main into a contributor's branch. `main` requires branches to be up to date before merging, so expect to do this more than once.
 - **Resolve review comments.** Either fix them, or reply with reasoning. Don't silently resolve threads.
 - **Squash at merge** for single-purpose PRs (the default expectation here). Keep history (rebase merge) only when commits are individually atomic, each compiles, and each adds reviewable value.
 - **Tag link discipline:** Use `Closes #NN` in the PR body to auto-close the issue on merge. Use `Refs #NN` for related-but-not-closing.
