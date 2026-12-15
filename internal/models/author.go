@@ -319,6 +319,8 @@ func AuthorProviderFromForeignID(foreignID string) string {
 		return "nb"
 	case strings.HasPrefix(foreignID, "bnf:"):
 		return "bnf"
+	case strings.HasPrefix(foreignID, "bne:"):
+		return "bne"
 	case strings.HasPrefix(foreignID, "calibre:"):
 		return "calibre"
 	case strings.HasPrefix(foreignID, "abs:"):

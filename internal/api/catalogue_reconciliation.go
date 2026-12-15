@@ -279,7 +279,7 @@ func (h *AuthorHandler) buildCatalogueReconciliation(ctx context.Context, author
 			if provider == "dnb" {
 				return
 			}
-			// NB and BnF works come from the author catalogue with every
+			// NB, BnF and BNE works come from the author catalogue with every
 			// edition already attached, and their per-work editions lookup
 			// is a full GetBook, so the work's own editions are the
 			// evidence. None attached is not evidence of no ISBN or too few
@@ -288,7 +288,7 @@ func (h *AuthorHandler) buildCatalogueReconciliation(ctx context.Context, author
 			// is always partial while its 2026 record migration runs, so its
 			// works stay indeterminate here rather than costing a BnF
 			// request each.
-			if provider == "nb" || provider == "bnf" {
+			if provider == "nb" || provider == "bnf" || provider == "bne" {
 				if snapshot.Complete && len(work.Editions) > 0 {
 					mu.Lock()
 					editions[work.ForeignID] = editionEvidence{editions: work.Editions, known: true}

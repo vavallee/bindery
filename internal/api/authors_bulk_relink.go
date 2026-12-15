@@ -54,10 +54,10 @@ const (
 // bulkRelinkProviders are the providers an author can be moved to. DNB is not
 // one: the ids its author search returns are book record numbers, which its
 // GetAuthor refuses.
-var bulkRelinkProviders = []string{"openlibrary", "hardcover", "nb", "bnf"}
+var bulkRelinkProviders = []string{"openlibrary", "hardcover", "nb", "bnf", "bne"}
 
-// bulkRelinkAutoProviders may be linked without a person confirming. The NB
-// and BnF searches read one page and do not say when namesakes were left out,
+// bulkRelinkAutoProviders may be linked without a person confirming. The NB,
+// BnF and BNE searches read one page and do not say when namesakes were left out,
 // so "exactly one" cannot be trusted there.
 var bulkRelinkAutoProviders = []string{"openlibrary", "hardcover"}
 

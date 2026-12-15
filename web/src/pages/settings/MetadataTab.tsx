@@ -95,6 +95,7 @@ export default function MetadataTab() {
       case 'dnb': return t('settings.currentValue.provider.dnb', 'DNB (Deutsche Nationalbibliothek)')
       case 'nb': return t('settings.currentValue.provider.nb', 'Nasjonalbiblioteket')
       case 'bnf': return t('settings.currentValue.provider.bnf', 'BnF (Bibliothèque nationale de France)')
+      case 'bne': return t('settings.currentValue.provider.bne', 'BNE (Biblioteca Nacional de España)')
       case 'hardcover': return t('settings.currentValue.provider.hardcover', 'Hardcover')
       default: return t('settings.currentValue.provider.openlibrary', 'OpenLibrary')
     }
@@ -209,7 +210,7 @@ export default function MetadataTab() {
           </label>
           <FieldValue for={`${fid}-5`} value={settings['metadata.primary_provider'] ? providerLabel(settings['metadata.primary_provider']) : ''} defaultValue={providerLabel('openlibrary')} />
           <p className="text-xs text-fg-muted mb-2">
-            {t('settings.general.metadataProviderHint', 'Selects the source used for author and book search, and decides what an author\'s catalogue looks like. DNB (Deutsche Nationalbibliothek) is recommended for German, Austrian, and Swiss catalogues — it covers German-language publications since 1913 where OpenLibrary coverage is thin. Nasjonalbiblioteket (the National Library of Norway) is recommended for Norwegian catalogues — it holds every Norwegian publication by legal deposit, under its original Norwegian title where OpenLibrary often has only the English translation. BnF (Bibliothèque nationale de France) is recommended for French-language libraries: legal deposit puts nearly every book published in France in its catalogue, under the French edition title, translator included, where OpenLibrary often has only the original English title. Contains data from the Bibliothèque nationale de France under the Licence Ouverte / Open Licence 2.0, with the date each record was retrieved shown on its book and author pages; BnF does not endorse Bindery. Hardcover is a curated catalogue: fewer translation editions, omnibus bundles, and non-book entries than OpenLibrary, at the cost of a thinner long tail. OpenLibrary remains the default. Whichever you pick, the other providers are still used as enrichers, except Nasjonalbiblioteket and BnF, which are only queried when chosen as the primary.')}
+            {t('settings.general.metadataProviderHint', 'Selects the source used for author and book search, and decides what an author\'s catalogue looks like. DNB (Deutsche Nationalbibliothek) is recommended for German, Austrian, and Swiss catalogues — it covers German-language publications since 1913 where OpenLibrary coverage is thin. Nasjonalbiblioteket (the National Library of Norway) is recommended for Norwegian catalogues — it holds every Norwegian publication by legal deposit, under its original Norwegian title where OpenLibrary often has only the English translation. BnF (Bibliothèque nationale de France) is recommended for French-language libraries: legal deposit puts nearly every book published in France in its catalogue, under the French edition title, translator included, where OpenLibrary often has only the original English title. Contains data from the Bibliothèque nationale de France under the Licence Ouverte / Open Licence 2.0, with the date each record was retrieved shown on its book and author pages; BnF does not endorse Bindery. BNE (Biblioteca Nacional de España) is recommended for Spanish-language libraries: legal deposit puts nearly every book published in Spain in its catalogue, under the Spanish edition title. Its records are CC0 1.0, credited on book and author pages (Origen de los datos: Biblioteca Nacional de España); BNE does not endorse Bindery. Hardcover is a curated catalogue: fewer translation editions, omnibus bundles, and non-book entries than OpenLibrary, at the cost of a thinner long tail. OpenLibrary remains the default. Whichever you pick, the other providers are still used as enrichers, except Nasjonalbiblioteket, BnF and BNE, which are only queried when chosen as the primary.')}
           </p>
           <select id={`${fid}-5`} aria-describedby={fieldValueId(`${fid}-5`)}
             value={settings['metadata.primary_provider'] ?? 'openlibrary'}
@@ -224,6 +225,7 @@ export default function MetadataTab() {
             <option value="dnb">{t('settings.general.metadataProviderDnb', 'DNB — Deutsche Nationalbibliothek (German/DACH)')}</option>
             <option value="nb">{t('settings.general.metadataProviderNb', 'Nasjonalbiblioteket — National Library of Norway (Norwegian)')}</option>
             <option value="bnf">{t('settings.general.metadataProviderBnf', 'BnF, Bibliothèque nationale de France (French)')}</option>
+            <option value="bne">{t('settings.general.metadataProviderBne', 'BNE, Biblioteca Nacional de España (Spanish)')}</option>
             <option value="hardcover" disabled={!hardcoverTokenConfigured}>
               {hardcoverTokenConfigured
                 ? t('settings.general.metadataProviderHardcover', 'Hardcover (curated catalogue)')
@@ -235,6 +237,11 @@ export default function MetadataTab() {
           {settings['metadata.primary_provider'] === 'bnf' && (
             <p className="text-xs text-fg-muted mt-2" data-testid="bnf-credit">
               {t('settings.general.metadataProviderBnfCredit', 'Contains data from the Bibliothèque nationale de France (BnF) under the Licence Ouverte / Open Licence 2.0, with the date each record was retrieved shown on its book and author pages. BnF does not endorse Bindery. Only BnF\'s catalogue records are used: no cover images are fetched, and BnF is contacted only while it is the primary provider.')}
+            </p>
+          )}
+          {settings['metadata.primary_provider'] === 'bne' && (
+            <p className="text-xs text-fg-muted mt-2" data-testid="bne-credit">
+              {t('settings.general.metadataProviderBneCredit', 'Origen de los datos: Biblioteca Nacional de España. The catalogue records are under CC0 1.0, and the date each record was retrieved is shown on its book and author pages. BNE does not endorse Bindery. No cover images are fetched, and BNE is contacted only while it is the primary provider.')}
             </p>
           )}
           {/* The save rebuilds the metadata providers on the spot (#1771), so

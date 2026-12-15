@@ -349,6 +349,22 @@ describe('AuthorDetailPage', () => {
     expect(credit.textContent).toContain('2026-10-10')
   })
 
+  // #4479: BNE asks for the source and the retrieval date.
+  it('credits the BNE with the date of the last metadata refresh for a BNE author', async () => {
+    renderAuthorDetailPage([], 'grid', {
+      foreignAuthorId: 'bne:author:R2FyY8OtYSBNw6FycXVleiwgR2FicmllbA',
+      authorName: 'Gabriel García Márquez',
+      sortName: 'García Márquez, Gabriel',
+      metadataProvider: 'bne',
+      createdAt: '2026-12-01T08:00:00Z',
+      lastMetadataRefreshAt: '2026-12-15T07:00:00Z',
+    })
+
+    const credit = await screen.findByTestId('bne-source-credit')
+    expect(credit.textContent).toBe('Origen de los datos: Biblioteca Nacional de España (CC0 1.0), retrieved 2026-12-15')
+    expect(screen.queryByTestId('bnf-source-credit')).toBeNull()
+  })
+
   it('shows no BnF credit for an author from another provider', async () => {
     renderAuthorDetailPage([], 'grid', { createdAt: '2026-10-01T08:00:00Z' })
     await screen.findByRole('heading', { level: 2 })

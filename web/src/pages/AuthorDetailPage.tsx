@@ -37,6 +37,7 @@ import FilterBar from '../components/FilterBar'
 import { FilterGroup } from '../components/FilterPopover'
 import BookStatusLegend from '../components/BookStatusLegend'
 import { BELOW_SM, useMediaQuery } from '../components/useMediaQuery'
+import SourceCredit from '../components/SourceCredit'
 
 type MediaFilter = '' | 'ebook' | 'audiobook'
 // 'excluded' folds in what used to be a separate "Show excluded" checkbox. It
@@ -1139,16 +1140,7 @@ export default function AuthorDetailPage() {
                 </a>
               ) : null
             })()}
-            {/* BnF's Licence Ouverte asks for the source and the date
-                wherever its data is shown (#3144). */}
-            {(() => {
-              const date = authorProviderKey(author) === 'bnf' ? metadataRetrievedDate(author) : null
-              return date ? (
-                <span data-testid="bnf-source-credit">
-                  {t('common.bnfSourceCredit', { date, defaultValue: 'Data from the BnF, Licence Ouverte / Open Licence 2.0, retrieved {{date}}' })}
-                </span>
-              ) : null
-            })()}
+            <SourceCredit provider={authorProviderKey(author)} date={metadataRetrievedDate(author)} />
             {/* A photo or bio an author enricher filled in carries the credit
                 its licence asks for: a Commons photo names its photographer
                 and licence, Wikipedia text its source and licence (#3287). */}

@@ -10,6 +10,7 @@ import (
 	"github.com/vavallee/bindery/internal/db"
 	"github.com/vavallee/bindery/internal/metadata"
 	"github.com/vavallee/bindery/internal/metadata/audnex"
+	"github.com/vavallee/bindery/internal/metadata/bne"
 	"github.com/vavallee/bindery/internal/metadata/bnf"
 	"github.com/vavallee/bindery/internal/metadata/googlebooks"
 	"github.com/vavallee/bindery/internal/metadata/nb"
@@ -23,7 +24,7 @@ import (
 // The clients are built once and reused by every rebuild, never recreated:
 // Hardcover keeps its daily quota and rejected token holds inside the
 // client, OpenLibrary, DNB, NB and Google Books each hold a refusal gate,
-// and BnF's pacer is process wide. A rebuild that made new clients would
+// and the BnF and BNE pacers are process wide. A rebuild that made new clients would
 // reset those holds, or let a second client run beside a held one. The cache
 // keys also identify providers by address (metadata.providerSetKey), which
 // is only stable because the instances are.
@@ -37,6 +38,7 @@ type metadataProviders struct {
 	hardcover   metadata.Provider
 	nb          metadata.Provider
 	bnf         metadata.Provider
+	bne         metadata.Provider
 	googleBooks *googlebooks.Client
 	// wikidata is the opt in author enricher (#3287). Building it sends
 	// nothing; it is only asked once SettingMetadataAuthorWikidata is on.
@@ -56,12 +58,13 @@ func newMetadataProviders(settings *db.SettingsRepo, openLibrary, dnbClient, har
 		openLibrary: openLibrary,
 		dnb:         dnbClient,
 		hardcover:   hardcover,
-		// NB and BnF are opt in primaries and never enrichers: an install
+		// NB, BnF and BNE are opt in primaries and never enrichers: an install
 		// that did not choose one sends it no traffic, because neither
 		// publishes rate limits for a fleet of independent installs. Building
 		// the client sends nothing; only wiring it as primary does.
 		nb:          nb.New(),
 		bnf:         bnf.New(),
+		bne:         bne.New(),
 		googleBooks: googlebooks.New(""),
 		wikidata:    wikidata.New(),
 		ranobedb:    ranobedb.New(),
@@ -135,6 +138,7 @@ func (m *metadataProviders) build(ctx context.Context) metadataProviderSet {
 //     OpenLibrary has the English translation.
 //   - "bnf" is the same for French editions, translations included: the
 //     French title an indexer names a release after (#3144).
+//   - "bne" is the same for Spanish editions (#4479).
 //   - "hardcover" trades breadth for a cleaner, editorially curated
 //     catalogue: no translation editions masquerading as separate works, no
 //     omnibus bundles, no non-book merchandise rows (#2040).
@@ -195,6 +199,10 @@ func (m *metadataProviders) primaryFor(name string) metadata.Provider {
 		// BnF publishes no rate limits; the client paces itself at one
 		// request a second (internal/metadata/bnf).
 		return m.bnf
+	case "bne":
+		// BNE publishes no rate limit; the client paces itself at one request
+		// a second (internal/metadata/bne).
+		return m.bne
 	case "hardcover":
 		return m.hardcover
 	default:
