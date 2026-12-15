@@ -50,6 +50,9 @@ type QueueHandler struct {
 	// searchResults is what a non-admin grab is held to (see
 	// SearchResultRegistry). Nil refuses every non-admin grab.
 	searchResults *SearchResultRegistry
+	// reads serves the polled list endpoints from the read only pool, nil
+	// meaning the repos above (see WithReadPool).
+	reads *queueReads
 }
 
 func NewQueueHandler(downloads *db.DownloadRepo, clients *db.DownloadClientRepo, books *db.BookRepo, history *db.HistoryRepo) *QueueHandler {
@@ -153,12 +156,12 @@ func (h *QueueHandler) enrichedQueueItems(ctx context.Context) ([]enrichedQueueI
 	importedSince := time.Now().Add(-queueImportedVisibleFor)
 	if auth.EnforceTenancy() && auth.UserRoleFromContext(ctx) != "admin" {
 		if uid := auth.UserIDFromContext(ctx); uid != 0 {
-			downloads, err = h.downloads.ListActiveByUser(ctx, uid, importedSince)
+			downloads, err = h.listReads().downloads.ListActiveByUser(ctx, uid, importedSince)
 		} else {
-			downloads, err = h.downloads.ListActive(ctx, importedSince)
+			downloads, err = h.listReads().downloads.ListActive(ctx, importedSince)
 		}
 	} else {
-		downloads, err = h.downloads.ListActive(ctx, importedSince)
+		downloads, err = h.listReads().downloads.ListActive(ctx, importedSince)
 	}
 	if err != nil {
 		return nil, nil, err
@@ -194,7 +197,7 @@ func (h *QueueHandler) enrichedQueueItems(ctx context.Context) ([]enrichedQueueI
 	// network-bound and the slow-path is isolated to GetLiveStatuses.
 	clients := make([]*models.DownloadClient, len(clientIDs))
 	for i, cid := range clientIDs {
-		client, err := h.clients.GetByID(ctx, cid)
+		client, err := h.listReads().clients.GetByID(ctx, cid)
 		if err != nil || client == nil {
 			continue
 		}
@@ -381,7 +384,7 @@ func (h *QueueHandler) List(w http.ResponseWriter, r *http.Request) {
 	// Attach a linkable book + author projection so the UI can deep-link each
 	// row to /book/:id and /author/:id. Best-effort: this endpoint is hot
 	// (polled every 5s) and a book lookup failure must not blank the queue.
-	if refs, err := loadBookRefs(r.Context(), h.books, bookIDs); err != nil {
+	if refs, err := loadBookRefs(r.Context(), h.listReads().books, bookIDs); err != nil {
 		slog.Warn("queue: failed to load book refs", "error", err)
 	} else {
 		for i := range items {
@@ -415,7 +418,7 @@ func (h *QueueHandler) FailedCount(w http.ResponseWriter, r *http.Request) {
 	if auth.EnforceTenancy() && auth.UserRoleFromContext(ctx) != "admin" {
 		uid = auth.UserIDFromContext(ctx)
 	}
-	n, err := h.downloads.CountByStatuses(ctx, uid, failedStates...)
+	n, err := h.listReads().downloads.CountByStatuses(ctx, uid, failedStates...)
 	if err != nil {
 		writeServerError(w, r, err)
 		return
