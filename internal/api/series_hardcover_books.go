@@ -510,8 +510,7 @@ func trustedAuthorNameMatch(author *models.Author, name string) bool {
 	if author == nil {
 		return false
 	}
-	match := textutil.MatchAuthorName(author.Name, name)
-	return match.Kind == textutil.AuthorMatchExact || match.Kind == textutil.AuthorMatchFuzzyAuto
+	return textutil.MatchAuthorName(author.Name, name).Auto()
 }
 
 func hardcoverAuthorFallbackID(name string) string {

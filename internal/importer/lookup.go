@@ -858,21 +858,19 @@ func countAudioFiles(files []string) int {
 }
 
 // lookupAuthorMatch returns true when parsed and catalogue author names refer
-// to the same person. It handles comma-inverted forms ("Lane, Nick" vs
-// "Nick Lane") and falls back to textutil.MatchAuthorName.
+// to the same person, by textutil.MatchAuthorName. That covers comma-inverted
+// forms ("Lane, Nick" against "Nick Lane") and transliterated diacritics
+// ("Boell, Heinrich" against "Heinrich Böll").
 //
-// The fallback used to be a bare Jaro-Winkler >= 0.80 on the two raw strings,
-// which is far looser than anything else in the tree and loose in the
-// direction that hurts: "Jane Doe" against "Jane Smith" scores 0.8250, so a
-// download by one author corroborated a catalogue book by another. Any band
-// MatchAuthorName is willing to name — including ambiguous — is accepted here,
-// because this is corroboration between one file and one candidate book rather
-// than a choice between authors, and the title tier has already done the
+// Any band MatchAuthorName is willing to name, including ambiguous, is accepted
+// here, because this is corroboration between one file and one candidate book
+// rather than a choice between authors, and the title tier has already done the
 // choosing. That keeps the parsed-filename shapes binding: "N. Lane" and
-// "Nck Lane" both still reach "Nick Lane", and "Tolkien" now reaches
-// "J.R.R. Tolkien", which the 0.80 score never did.
+// "Nck Lane" both reach "Nick Lane", and "Tolkien" reaches "J.R.R. Tolkien".
+// (A bare Jaro-Winkler >= 0.80 on the raw strings once stood here and matched
+// "Jane Doe" to "Jane Smith".)
 func lookupAuthorMatch(parsed, catalogue string) bool {
-	return lookupAuthorKind(parsed, catalogue) != textutil.AuthorMatchNone
+	return textutil.MatchAuthorName(parsed, catalogue).Kind != textutil.AuthorMatchNone
 }
 
 // confidentAuthorMatch is lookupAuthorMatch without the ambiguous band. The
@@ -880,39 +878,5 @@ func lookupAuthorMatch(parsed, catalogue string) bool {
 // their own which author a file belongs to, and textutil.MatchAuthorName's
 // contract is that an ambiguous pairing never auto matches.
 func confidentAuthorMatch(parsed, catalogue string) bool {
-	switch lookupAuthorKind(parsed, catalogue) {
-	case textutil.AuthorMatchExact, textutil.AuthorMatchFuzzyAuto:
-		return true
-	}
-	return false
-}
-
-// lookupAuthorKind classifies parsed against catalogue for lookupAuthorMatch
-// and confidentAuthorMatch. The comma inversions count as exact.
-func lookupAuthorKind(parsed, catalogue string) textutil.AuthorMatchKind {
-	pNorm := strings.ToLower(strings.TrimSpace(parsed))
-	cNorm := strings.ToLower(strings.TrimSpace(catalogue))
-	if pNorm == "" || cNorm == "" {
-		return textutil.AuthorMatchNone
-	}
-	if pNorm == cNorm || invertAuthorName(pNorm) == cNorm || invertAuthorName(cNorm) == pNorm {
-		return textutil.AuthorMatchExact
-	}
-	// MatchAuthorName also catches the pairs a raw Jaro-Winkler score is far
-	// too low to reach: transliterated diacritics in particular, where
-	// "Boell, Heinrich" against "Heinrich Böll" scores 0.441 because every
-	// character after the shared prefix differs. See internal/textutil/fold.go.
-	return textutil.MatchAuthorName(parsed, catalogue).Kind
-}
-
-// invertAuthorName converts "Last, First" to "first last".
-func invertAuthorName(name string) string {
-	if i := strings.Index(name, ","); i > 0 {
-		last := strings.TrimSpace(name[:i])
-		first := strings.TrimSpace(name[i+1:])
-		if first != "" {
-			return first + " " + last
-		}
-	}
-	return name
+	return textutil.MatchAuthorName(parsed, catalogue).Auto()
 }

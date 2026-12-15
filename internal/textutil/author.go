@@ -563,6 +563,14 @@ func (r AuthorMatchResult) ConfirmedByTitle() bool {
 	return false
 }
 
+// Auto reports whether the two names are safe to treat as one person with
+// nobody asked: an exact or an auto match, never an ambiguous one. It is the
+// bar for a caller deciding on the name alone. See ConfirmedByTitle for a
+// caller that has also matched the title.
+func (r AuthorMatchResult) Auto() bool {
+	return r.Kind == AuthorMatchExact || r.Kind == AuthorMatchFuzzyAuto
+}
+
 // MatchAuthorName compares two raw author names (no prior normalization
 // required) and reports the strongest class of match.
 //
