@@ -1,0 +1,2 @@
+### Fixed
+- **Books that share a title and differ only by a number in the subtitle** (#4500). OpenLibrary lists Drew Hayes' four Super Powereds novels under one title, with "Year 2" and so on as the subtitle, and an author refresh merged them into one book. They are now separate books, each with its subtitle in the title. If an earlier refresh already merged them, delete that book and refresh the author. Thanks @andrewjeffree.
