@@ -92,3 +92,38 @@ func TestImporter_UserResolvedAuthorHoldsOnNextImport(t *testing.T) {
 		}
 	}
 }
+
+// A review choice does not take a name that another author already holds for
+// another reason. The approved book still goes to the chosen author.
+func TestImporter_ReviewChoiceLeavesAnotherAuthorsAlias(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	importer, authors, _, _, _, _, _, _, _, _ := newABSImporterFixture(t)
+	king := &models.Author{ForeignID: "OL-KING", Name: "Stephen King", SortName: "King, Stephen", MetadataProvider: "openlibrary"}
+	hill := &models.Author{ForeignID: "OL-HILL", Name: "Joe Hill", SortName: "Hill, Joe", MetadataProvider: "openlibrary"}
+	for _, author := range []*models.Author{king, hill} {
+		if err := authors.Create(ctx, author); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := importer.aliases.Create(ctx, &models.AuthorAlias{AuthorID: hill.ID, Name: "Richard Bachman", SourceOLID: "OL-OLD"}); err != nil {
+		t.Fatal(err)
+	}
+
+	item := sampleABSItem()
+	item.Authors = []NormalizedAuthor{{ID: "author-abs-1", Name: "Richard Bachman"}}
+	item.ResolvedAuthorForeignID, item.ResolvedAuthorName = king.ForeignID, king.Name
+	cfg := ImportConfig{SourceID: DefaultSourceID, BaseURL: "https://abs.example.com", APIKey: "secret", LibraryID: "lib-books", Label: "Shelf", Enabled: true}
+	if _, err := importer.ImportReview(ctx, cfg, item); err != nil {
+		t.Fatal(err)
+	}
+
+	books, err := importer.books.ListByAuthor(ctx, king.ID)
+	if err != nil || len(books) != 1 {
+		t.Errorf("books by the chosen author = %d, %v; want 1", len(books), err)
+	}
+	aliases, err := importer.aliases.List(ctx)
+	if err != nil || len(aliases) != 1 || aliases[0].AuthorID != hill.ID || aliases[0].SourceOLID != "OL-OLD" {
+		t.Errorf("aliases = %+v, %v; want the other author's alias unchanged", aliases, err)
+	}
+}
