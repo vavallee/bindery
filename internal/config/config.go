@@ -14,9 +14,11 @@ import (
 
 // Config holds the application configuration loaded from environment variables.
 type Config struct {
-	Port                 string
-	DBPath               string
-	DataDir              string
+	Port    string
+	DBPath  string
+	DataDir string
+	// PreMigrationBackup is false when BINDERY_PRE_MIGRATION_BACKUP is off.
+	PreMigrationBackup   bool
 	LogLevel             string
 	APIKey               string
 	DownloadDir          string
@@ -112,6 +114,7 @@ func Load() *Config {
 		Port:                     envOr("BINDERY_PORT", "8787"),
 		DBPath:                   envOr("BINDERY_DB_PATH", defaultDBPath(runtime.GOOS, os.UserConfigDir)),
 		DataDir:                  envOr("BINDERY_DATA_DIR", defaultDataDir(runtime.GOOS, os.UserConfigDir)),
+		PreMigrationBackup:       !envOff("BINDERY_PRE_MIGRATION_BACKUP"),
 		LogLevel:                 envOr("BINDERY_LOG_LEVEL", "info"),
 		APIKey:                   envOr("BINDERY_API_KEY", ""),
 		DownloadDir:              envOr("BINDERY_DOWNLOAD_DIR", defaultDownloadDir(runtime.GOOS)),
@@ -253,6 +256,16 @@ func envIntAllowZero(key string, fallback int) int {
 		}
 	}
 	return fallback
+}
+
+// envOff reports whether key is set to off, false, 0, no or disabled. Anything
+// else, including unset, is on.
+func envOff(key string) bool {
+	switch strings.ToLower(strings.TrimSpace(os.Getenv(key))) {
+	case "off", "false", "0", "no", "disabled":
+		return true
+	}
+	return false
 }
 
 func envBool(key string, fallback bool) bool {

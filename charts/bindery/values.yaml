@@ -129,6 +129,9 @@ env:
   # POSIX ACL or the container umask decides (a library shared with another
   # service through an ACL, #4175). With no ACL and umask 022 that is 0755.
   # BINDERY_DIR_MODE: "0755"
+  # Bindery backs up the database before applying migrations to an existing one
+  # (#4489) and stops if it cannot. Set to "off" to start without that backup.
+  # BINDERY_PRE_MIGRATION_BACKUP: "off"
 
 resources:
   requests:
