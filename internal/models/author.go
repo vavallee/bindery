@@ -408,6 +408,11 @@ type AuthorStats struct {
 	WantedBooks    int `json:"wantedBookCount"`
 }
 
+// AuthorAliasSourceReview is the SourceOLID of an alias a person chose in the
+// Audiobookshelf review queue. It holds even when the two names are nothing
+// alike, as with a pen name.
+const AuthorAliasSourceReview = "abs-review"
+
 // AuthorAlias is an alternate name that resolves to a canonical Author.
 // Populated by the merge flow so duplicates like "RR Haywood" and
 // "R.R. Haywood" collapse into a single row without losing the original

@@ -690,9 +690,7 @@ func (r *ABSReviewItemRepo) ResolveAuthorForPrimary(ctx context.Context, sourceI
 		case err != nil:
 			return updated, fmt.Errorf("lookup canonical author %q: %w", foreignID, err)
 		case canonicalID > 0:
-			if _, err := r.db.ExecContext(ctx, `
-				INSERT OR IGNORE INTO author_aliases (author_id, name, search_key, created_at)
-				VALUES (?, ?, ?, ?)`, canonicalID, primaryAuthor, textutil.FoldForSearch(primaryAuthor), now); err != nil {
+			if _, err := saveReviewChoice(ctx, r.db, canonicalID, primaryAuthor); err != nil {
 				return updated, fmt.Errorf("record alias %q for author %d: %w", primaryAuthor, canonicalID, err)
 			}
 		}

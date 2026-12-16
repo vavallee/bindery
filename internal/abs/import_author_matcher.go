@@ -308,9 +308,10 @@ func trustedAuthorAlias(alias models.AuthorAlias, author *models.Author) bool {
 //
 // It is looser than the shared matcher on purpose: it also reads a one letter
 // word as the start of the other side's word ("R. Salvatore" for "R.A.
-// Salvatore", "Ф. Достоевский" for "Фёдор Достоевский"). Choices a user made
-// in the review queue are stored as aliases with no source and rest on that,
-// so narrowing it silently undoes them (#3796).
+// Salvatore", "Ф. Достоевский" for "Фёдор Достоевский"). Older choices a user
+// made in the review queue can still be aliases with no source and rest on
+// that, so narrowing it silently undoes them (#3796). Newer ones are marked
+// models.AuthorAliasSourceReview and do not depend on the names.
 func storedNameTrusted(a, b string) bool {
 	return textutil.MatchAuthorName(a, b).Auto() || authorInitialVariantMatch(a, b)
 }
@@ -480,6 +481,20 @@ func (i *Importer) recordAuthorVariantAlias(ctx context.Context, canonicalID int
 		return
 	}
 	matcher.addAlias(*alias)
+}
+
+// recordReviewChoice stores the ABS name a reviewer linked to an author, so
+// later imports keep the link whatever the two names look like.
+func (i *Importer) recordReviewChoice(ctx context.Context, authorID int64, name string, matcher *authorMatcher) {
+	if i.aliases == nil {
+		return
+	}
+	saved, err := i.aliases.SaveReviewChoice(ctx, authorID, name)
+	if err != nil || !saved {
+		slog.Warn("abs import: review choice not stored as an alias", "name", name, "authorID", authorID, "error", err)
+		return
+	}
+	matcher.addAlias(models.AuthorAlias{AuthorID: authorID, Name: name, SourceOLID: models.AuthorAliasSourceReview})
 }
 
 // resetUpstreamAuthorCache clears the per-run upstream author lookup memo. Call

@@ -1,0 +1,2 @@
+### Fixed
+- **Pen names linked in the Audiobookshelf review queue** (#4463). When you resolve a review item onto an author with a different name, such as `Richard Bachman` onto `Stephen King`, later imports now keep that link instead of creating a second author. A later choice for the same name replaces the earlier one. Upgrading also restores links made before this release, but does not merge second authors that were already created. Thanks @ifaizk5 for the fix.

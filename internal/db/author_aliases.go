@@ -248,6 +248,47 @@ func (r *AuthorAliasRepo) createTx(ctx context.Context, exec dbExecutor, a *mode
 	return fmt.Errorf("read existing alias %q: insert was ignored but no row matches", name)
 }
 
+// SaveReviewChoice records that a person linked name to the author in the
+// review queue. The latest choice wins: it takes over earlier choices for the
+// same name. It reports false, and changes nothing, when another author holds
+// the name for any other reason.
+func (r *AuthorAliasRepo) SaveReviewChoice(ctx context.Context, authorID int64, name string) (bool, error) {
+	return saveReviewChoice(ctx, r.db, authorID, name)
+}
+
+func saveReviewChoice(ctx context.Context, exec dbExecutor, authorID int64, name string) (bool, error) {
+	name = strings.TrimSpace(name)
+	existing, err := findAliasesByIdentity(ctx, exec, name)
+	if err != nil {
+		return false, fmt.Errorf("save review choice %q: %w", name, err)
+	}
+	for _, alias := range existing {
+		if alias.AuthorID != authorID && alias.SourceOLID != models.AuthorAliasSourceReview {
+			return false, nil
+		}
+	}
+	for _, alias := range existing {
+		if alias.AuthorID == authorID {
+			continue
+		}
+		if _, err := exec.ExecContext(ctx,
+			"UPDATE author_aliases SET author_id = ? WHERE id = ?", authorID, alias.ID); err != nil {
+			return false, fmt.Errorf("move review choice %q: %w", alias.Name, err)
+		}
+	}
+	// A real provider id is trusted already and is still needed for lookups by
+	// that id, so it stays.
+	if _, err := exec.ExecContext(ctx, `
+		INSERT INTO author_aliases (author_id, name, search_key, source_ol_id, created_at)
+		VALUES (?, ?, ?, ?, ?)
+		ON CONFLICT(name) DO UPDATE SET source_ol_id = excluded.source_ol_id
+		WHERE author_id = excluded.author_id AND COALESCE(source_ol_id, '') IN ('', 'abs')`,
+		authorID, name, textutil.FoldForSearch(name), models.AuthorAliasSourceReview, time.Now().UTC()); err != nil {
+		return false, fmt.Errorf("save review choice %q: %w", name, err)
+	}
+	return true, nil
+}
+
 // bindExistingAlias decides what an already-present alias means for a Create.
 // It reports whether a was bound to one of the existing rows (making the
 // Create a no-op), and errors when any of them points at a different author.

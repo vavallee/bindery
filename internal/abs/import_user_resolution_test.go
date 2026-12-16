@@ -7,16 +7,16 @@ import (
 	"github.com/vavallee/bindery/internal/models"
 )
 
-// An author the user picked in the review queue for a shortened ABS name must
-// still be that author on a later import: in the same library, from another
+// An author the user picked in the review queue for a shortened ABS name or a
+// pen name (#4463) must still be that author on a later import: in the same library, from another
 // library under another ABS author id (no stored link there, only the alias),
-// and after the resolved review row was dismissed (#3796). The rows are the
-// ones earlier versions wrote: an alias with no source and a provenance link.
+// and after the resolved review row was dismissed (#3796).
 func TestImporter_UserResolvedAuthorHoldsOnNextImport(t *testing.T) {
 	t.Parallel()
 	pairs := []struct{ absName, canonical string }{
 		{"Ф. Достоевский", "Фёдор Достоевский"},
 		{"R. Salvatore", "R.A. Salvatore"},
+		{"Richard Bachman", "Stephen King"},
 	}
 	for _, when := range []struct {
 		name, libraryID, absAuthorID, matchedBy string
