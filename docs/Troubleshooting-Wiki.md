@@ -1213,6 +1213,18 @@ Both read the full edition list. Older versions fetched only the first 50 editio
 
 The skip counts are also in the log (`Settings → Logs`): the `author books synced` line carries `added`, `matched`, `failed`, `total` and one counter per filter, including `skipped_language`, `skipped_junk`, `skipped_media_type`, `skipped_part_books`, `skipped_missing_date`, `skipped_min_pages`, `skipped_missing_isbn` and `skipped_fractional_position`. It is logged at WARN when a filter or a failed write dropped something, and at Info when the only skips were ones you configured on purpose (`skipped_excluded`, `skipped_not_accepted`). Per-book detail (which title, which language) is at DEBUG.
 
+## Numbered books of one title show up as a single book
+
+OpenLibrary lists some sets under one title and keeps the number in the subtitle: the four Super Powereds novels are all titled "Super Powereds", with "Year 2", "Year 3" and "Year 4" as subtitles. Older versions ignored the subtitle, so an author refresh merged the set into one book (#4500). Bindery now adds the subtitle to the title when at least two records under one title carry different numbers, so they arrive as "Super Powereds: Year 2" and so on. A subtitle that does not number the book ("A Novel", "Unabridged") is still ignored, and those records still merge into one book.
+
+Two things to know:
+
+- **A record with no number becomes its own book.** When one record of the set has no numbered subtitle on the work or on its editions, or OpenLibrary fails to return its editions (logged at WARN as `could not read the editions of a record that may be a numbered volume`), it keeps the plain title. Bindery does not guess which volume it is: it is created as a separate "Super Powereds" book beside the numbered ones. The same goes for a book already in your library under the plain title with no OpenLibrary link, such as one from an Audiobookshelf or Calibre import. If it turns out to be a copy of one of the numbered books, exclude it: unlike a delete, that survives the next refresh.
+- **A library merged by an older version is not split by upgrading.** The merged book remembers every OpenLibrary record it absorbed, so a refresh keeps resolving all of them to it. To split it:
+  1. Check that the author is monitored and that **Monitor new items** is not *Don't add them*. A refresh adds no books to an author that is unmonitored or set that way, so with either one the delete below leaves you with no book at all until you change it and refresh again.
+  2. Delete the merged book. Its files stay on disk unless you choose to delete them too.
+  3. Refresh the author. The books come back, one per number.
+
 ## Ebooks lost their file extension after Rename files
 
 A template without a dot before `{ext}`, such as `{Title}{ext}`, renames
