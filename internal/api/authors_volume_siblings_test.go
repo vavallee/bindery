@@ -335,3 +335,22 @@ func TestRefreshAuthorBooks_VolumeSetLeavesOtherSubtitlesAlone(t *testing.T) {
 		})
 	}
 }
+
+// TestRefreshAuthorBooks_ExcludedNumberedVolumeKeepsThePlainRecordOut is the
+// other direction of the exclusion rule. The plain record may be the very
+// volume the user excluded, so an excluded "Saga: Volume 1" keeps a plain
+// "Saga" out as it always did, while "Saga: Volume 2" is still created.
+func TestRefreshAuthorBooks_ExcludedNumberedVolumeKeepsThePlainRecordOut(t *testing.T) {
+	f := newVolumeSyncFixture(t, true)
+	b := f.addRow(t, "abs:1", "Saga: Volume 1")
+	if err := f.books.SetExcluded(f.ctx, b.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	f.stub.works = []models.Book{volumeWork("OL70W", "Saga"), volumeWork("OL72W", "Saga: Volume 2")}
+	f.h.RefreshAuthorBooks(f.author, false, models.MediaTypeEbook)
+
+	want := []string{"Saga: Volume 2"}
+	if got := f.titles(t); !slices.Equal(got, want) {
+		t.Errorf("books = %q, want %q", got, want)
+	}
+}

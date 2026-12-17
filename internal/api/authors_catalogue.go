@@ -1044,7 +1044,19 @@ func (h *AuthorHandler) runCatalogueSync(ctx context.Context, author *models.Aut
 		// work whose local row carries a different one — a calibre: stub, a
 		// re-ided provider work — would otherwise be created afresh as a
 		// title the exclusion was meant to cover (#1815).
-		if _, excluded := excludedKeys.LookupWork(b.Title, volumeSets); excluded {
+		//
+		// Inside a numbered set the rule is not symmetric. An excluded plain
+		// "Super Powereds" does not cover "Super Powereds: Year 2": those are
+		// books the user never excluded (LookupWork). An excluded "Saga:
+		// Volume 1" does cover a plain "Saga": that record may be the very
+		// volume the user excluded, and creating it would bring back, wanted,
+		// a book they said never to bring back (plain Lookup, as before
+		// #4500).
+		_, excluded := excludedKeys.LookupWork(b.Title, volumeSets)
+		if _, sub := indexer.SplitSubtitle(b.Title); !excluded && sub == "" {
+			_, excluded = excludedKeys.Lookup(b.Title)
+		}
+		if excluded {
 			skippedExcluded++
 			slog.Debug("skipping newly-discovered work: an excluded book under this author has the same title",
 				"title", b.Title, "foreignId", b.ForeignID, "author", author.Name)

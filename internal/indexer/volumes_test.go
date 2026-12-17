@@ -108,3 +108,32 @@ func TestTitleIndex_LookupWork(t *testing.T) {
 		t.Errorf("plain title against itself = %q, %v", v, ok)
 	}
 }
+
+func TestVolumeSets_Separates(t *testing.T) {
+	sets := NewVolumeSets()
+	for _, title := range []string{"Super Powereds: Year 2", "Super Powereds: Year 3", "Saga: Volume 1"} {
+		sets.Add(title)
+	}
+	for _, tt := range []struct {
+		a, b string
+		want bool
+	}{
+		{"Super Powereds", "Super Powereds: Year 2", true},
+		{"Super Powereds: Year 2", "Super Powereds", true},
+		{"Super Powereds", "Super Powereds: Year 9", true},
+		{"Super Powereds", "Super Powereds: The Complete Edition", false},
+		{"Super Powereds: A Novel", "Super Powereds", false},
+		{"Super Powereds", "Super Powereds", false},
+		{"Super Powereds: Year 2", "Super Powereds: Year 3", false}, // CompareTitles already says different
+		{"Saga", "Saga: Volume 1", false},                           // one numbered title is not a set
+		{"Dune", "Dune: A Novel", false},
+	} {
+		if got := sets.Separates(tt.a, tt.b); got != tt.want {
+			t.Errorf("Separates(%q, %q) = %v, want %v", tt.a, tt.b, got, tt.want)
+		}
+	}
+	var none *VolumeSets
+	if none.Separates("Super Powereds", "Super Powereds: Year 2") {
+		t.Error("a nil VolumeSets separates a pair")
+	}
+}
