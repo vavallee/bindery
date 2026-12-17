@@ -409,8 +409,14 @@ type AuthorStats struct {
 }
 
 // AuthorAliasSourceReview is the SourceOLID of an alias a person chose in the
-// Audiobookshelf review queue. It holds even when the two names are nothing
-// alike, as with a pen name.
+// Audiobookshelf review queue.
+//
+// No reader has a rule for this value. The Audiobookshelf importer
+// (trustedAuthorAlias) honours any source other than "abs" and the Calibre
+// importer (aliasBindsAuthor) any source at all, so an alias carrying it binds
+// even when the two names are nothing alike, as with a pen name. What the
+// value itself decides is in db.AuthorAliasRepo.SaveReviewChoice: a later
+// choice for the same name replaces an alias that carries it.
 const AuthorAliasSourceReview = "abs-review"
 
 // AuthorAlias is an alternate name that resolves to a canonical Author.
