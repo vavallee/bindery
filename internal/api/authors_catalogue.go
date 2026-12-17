@@ -319,6 +319,21 @@ func (h *AuthorHandler) runCatalogueSync(ctx context.Context, author *models.Aut
 	for i := range existingBooks {
 		seenTitles.Add(existingBooks[i].Title, &existingBooks[i])
 	}
+	// Titles that are a numbered set ("Super Powereds: Year 2" and ": Year 3"),
+	// read from the library and from this fetch together. Inside one, the
+	// one-sided subtitle match above is switched off in both directions: a
+	// plain "Super Powereds" is not known to be any particular volume, and
+	// binding it to one, or the volumes to it, is how four novels became one
+	// book (#4500). The price is a second row when the plain record really is
+	// a duplicate of one volume; that is visible and the user can delete it,
+	// which a merged set is not.
+	volumeSets := indexer.NewVolumeSets()
+	for i := range allBooks {
+		volumeSets.Add(allBooks[i].Title)
+	}
+	for i := range books {
+		volumeSets.Add(books[i].Title)
+	}
 
 	// Discovery policy (#1815). A refresh may always UPDATE the books the
 	// library already has — covers, ratings, genres, series links, the reason
@@ -880,7 +895,7 @@ func (h *AuthorHandler) runCatalogueSync(ctx context.Context, author *models.Aut
 		// credits say the row's work is another author's and the incoming one
 		// is this author's (metadata.CreditsShowAnotherAuthorsWork), the work
 		// goes on to the create path as the separate book it is.
-		titled, seen := seenTitles.Lookup(b.Title)
+		titled, seen := seenTitles.LookupWork(b.Title, volumeSets)
 		if seen && titled != nil && anotherAuthorsWork(titled, b) {
 			slog.Debug("not binding a work to a same-titled row credited to another author",
 				"title", b.Title, "foreignId", b.ForeignID, "bookId", titled.ID, "bookForeignId", titled.ForeignID)
@@ -1018,7 +1033,7 @@ func (h *AuthorHandler) runCatalogueSync(ctx context.Context, author *models.Aut
 		// work whose local row carries a different one — a calibre: stub, a
 		// re-ided provider work — would otherwise be created afresh as a
 		// title the exclusion was meant to cover (#1815).
-		if _, excluded := excludedKeys.Lookup(b.Title); excluded {
+		if _, excluded := excludedKeys.LookupWork(b.Title, volumeSets); excluded {
 			skippedExcluded++
 			slog.Debug("skipping newly-discovered work: an excluded book under this author has the same title",
 				"title", b.Title, "foreignId", b.ForeignID, "author", author.Name)

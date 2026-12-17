@@ -1,8 +1,12 @@
 package openlibrary
 
 import (
+	"bytes"
 	"context"
+	"log/slog"
+	"net/http"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -32,6 +36,19 @@ func TestGetAuthorWorks_VolumeSubtitles(t *testing.T) {
 			},
 			editions: []editionEntry{{Title: "Super Powereds"}},
 			want:     []string{"Super Powereds", "Super Powereds"},
+		},
+		{
+			// The plain title is what reaches the catalogue sync here, which
+			// keeps it apart from the numbered ones:
+			// TestFetchAuthorBooks_BareRecordBesideNumberedVolumes in internal/api.
+			name: "bare record without a number beside two numbered ones",
+			works: []authorWorkEntry{
+				{Key: "/works/OL2W", Title: "Super Powereds", Subtitle: "Year 2"},
+				{Key: "/works/OL1W", Title: "Super Powereds"},
+				{Key: "/works/OL3W", Title: "Super Powereds", Subtitle: "Year 3"},
+			},
+			editions: []editionEntry{{Title: "Super Powereds"}},
+			want:     []string{"Super Powereds: Year 2", "Super Powereds", "Super Powereds: Year 3"},
 		},
 		{
 			name: "duplicate records with ordinary subtitles",
@@ -79,5 +96,69 @@ func TestGetAuthorWorks_VolumeSubtitles(t *testing.T) {
 				t.Errorf("titles = %q, want %q", got, tt.want)
 			}
 		})
+	}
+}
+
+// Every record without a subtitle is looked up, not only a lone one.
+func TestGetAuthorWorks_VolumeSubtitles_SeveralBareRecords(t *testing.T) {
+	works := []authorWorkEntry{
+		{Key: "/works/OL1W", Title: "Super Powereds"},
+		{Key: "/works/OL2W", Title: "Super Powereds"},
+		{Key: "/works/OL3W", Title: "Super Powereds", Subtitle: "Year 3"},
+	}
+	c := newClientWithPaths(t, map[string]interface{}{
+		"/authors/OL9A/works.json":  jsonStr(authorWorksResponse{Size: len(works), Entries: works}),
+		"/search.json":              jsonStr(searchRespForAuthor{}),
+		"/works/OL1W/editions.json": jsonStr(editionsResponse{Entries: []editionEntry{{Subtitle: "Year 1"}}}),
+		"/works/OL2W/editions.json": jsonStr(editionsResponse{Entries: []editionEntry{{Title: "Super Powereds"}, {Subtitle: "Year 2"}}}),
+	})
+
+	books, err := c.GetAuthorWorks(context.Background(), "OL9A")
+	if err != nil {
+		t.Fatalf("GetAuthorWorks: %v", err)
+	}
+	got := make([]string, len(books))
+	for i, b := range books {
+		got[i] = b.Title
+	}
+	want := []string{"Super Powereds: Year 1", "Super Powereds: Year 2", "Super Powereds: Year 3"}
+	if !slices.Equal(got, want) {
+		t.Errorf("titles = %q, want %q", got, want)
+	}
+}
+
+// A failed editions read leaves the record on the plain title and says so at
+// a level an operator sees.
+func TestGetAuthorWorks_VolumeSubtitles_EditionsErrorIsLogged(t *testing.T) {
+	var logs bytes.Buffer
+	prev := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: slog.LevelWarn})))
+	t.Cleanup(func() { slog.SetDefault(prev) })
+
+	works := []authorWorkEntry{
+		{Key: "/works/OL1W", Title: "Super Powereds"},
+		{Key: "/works/OL2W", Title: "Super Powereds", Subtitle: "Year 2"},
+		{Key: "/works/OL3W", Title: "Super Powereds", Subtitle: "Year 3"},
+	}
+	c := newClientWithStatus(t, map[string]interface{}{
+		"/authors/OL9A/works.json":  jsonStr(authorWorksResponse{Size: len(works), Entries: works}),
+		"/search.json":              jsonStr(searchRespForAuthor{}),
+		"/works/OL1W/editions.json": "{}",
+	}, map[string]int{"/works/OL1W/editions.json": http.StatusInternalServerError})
+
+	books, err := c.GetAuthorWorks(context.Background(), "OL9A")
+	if err != nil {
+		t.Fatalf("GetAuthorWorks: %v", err)
+	}
+	got := make([]string, len(books))
+	for i, b := range books {
+		got[i] = b.Title
+	}
+	want := []string{"Super Powereds", "Super Powereds: Year 2", "Super Powereds: Year 3"}
+	if !slices.Equal(got, want) {
+		t.Errorf("titles = %q, want %q", got, want)
+	}
+	if out := logs.String(); !strings.Contains(out, "level=WARN") || !strings.Contains(out, "work=OL1W") {
+		t.Errorf("the failed editions read was not logged at WARN with the work id; log:\n%s", out)
 	}
 }
