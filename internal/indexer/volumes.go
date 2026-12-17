@@ -5,9 +5,17 @@ import (
 	"strings"
 )
 
-// volumeSubtitleRe matches a subtitle that only numbers the book: "Year 2",
-// "Volume 3", "Vol. 4", "4".
-var volumeSubtitleRe = regexp.MustCompile(`^(?:\p{L}+\.? )?\d{1,3}$`)
+// volumeSubtitleRe matches a subtitle that only numbers the book: a number of
+// up to three digits, alone or after one of a short list of volume words,
+// with an optional dot ("Year 2", "Volume 3", "Vol. 4", "4").
+//
+// The list is closed on purpose. Any word plus a number also matches
+// "Edition 7", "Version 2", "Grade 5" and "Agent 47", which number an edition
+// or are simply the title, and treating those as volumes turns two editions
+// of one book into two books. A volume word missing from the list ("Teil 2",
+// "Band 3", "Tome 2") only leaves the old behaviour in place: the records
+// merge by title as they always did.
+var volumeSubtitleRe = regexp.MustCompile(`(?i)^(?:(?:year|book|volume|vol|part|episode|season|issue|number|no)\.? )?\d{1,3}$`)
 
 // IsVolumeSubtitle reports whether a subtitle does nothing but number the
 // book within a set that shares one title, as in "Super Powereds: Year 2".
@@ -21,10 +29,12 @@ func IsVolumeSubtitle(subtitle string) bool {
 //
 // It exists because the one-sided subtitle rule (TitlesNeedCorroboration
 // accepted as the same work, which is what TitleIndex.Lookup does) is wrong
-// inside such a set. A plain "Super Powereds" beside those two is not one of
-// them with its subtitle dropped by the source: nothing says which, and
-// binding it to either merges two books. Outside a set the rule is unchanged,
-// so "Dune" and "Dune: A Novel" are still one work.
+// for the numbered titles of such a set. A plain "Super Powereds" beside
+// those two is not one of them with its subtitle dropped by the source:
+// nothing says which, and binding it to either merges two books. Every other
+// pair keeps the rule, inside a set too, so "Dune" and "Dune: A Novel" are
+// still one work, and so are "The Stand" and "The Stand: The Complete and
+// Uncut Edition" when "The Stand: Volume 1" and ": Volume 2" exist.
 //
 // The zero value is not usable; call NewVolumeSets. A nil *VolumeSets
 // contains nothing.
@@ -65,13 +75,42 @@ func (s *VolumeSets) Contains(title string) bool {
 }
 
 // LookupWork is Lookup for a caller that knows which titles are numbered
-// sets. A title inside a set matches only a title with the same canonical
-// key, so the plain title and a numbered sibling never stand for each other
-// in either direction; every other title gets Lookup unchanged.
+// sets. Inside a set one match is refused: a one-sided subtitle whose
+// subtitled side is a volume subtitle, in either direction. So the plain
+// "Super Powereds" and "Super Powereds: Year 2" never stand for each other,
+// while an equal canonical key still matches, and so does a one-sided
+// subtitle that describes the book ("The Stand" against "The Stand: The
+// Complete and Uncut Edition"). A title outside every set gets Lookup
+// unchanged.
 func (ix *TitleIndex[T]) LookupWork(title string, sets *VolumeSets) (T, bool) {
 	if !sets.Contains(title) {
 		return ix.Lookup(title)
 	}
-	v, ok := ix.exact[CanonicalDedupKey(title)]
-	return v, ok
+	var zero T
+	key := CanonicalDedupKey(title)
+	if v, ok := ix.exact[key]; ok {
+		return v, true
+	}
+	main := MainTitleKey(title)
+	if main != key {
+		// The incoming title carries a subtitle. Two different subtitles are
+		// two works (CompareTitles), so the only candidate is a stored row
+		// that dropped it, and a volume subtitle is never one a row dropped.
+		if _, sub := SplitSubtitle(title); IsVolumeSubtitle(sub) {
+			return zero, false
+		}
+		v, ok := ix.exact[main]
+		return v, ok
+	}
+	// The incoming title is the plain one: it matches a stored row whose
+	// subtitle describes the book, never one whose subtitle numbers it.
+	for _, e := range ix.byMain[main] {
+		if _, sub := SplitSubtitle(e.title); IsVolumeSubtitle(sub) {
+			continue
+		}
+		if CompareTitles(title, e.title) != TitlesDifferent {
+			return e.value, true
+		}
+	}
+	return zero, false
 }

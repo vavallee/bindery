@@ -266,3 +266,72 @@ func TestRefreshAuthorBooks_RepairingAMergedVolumeSet(t *testing.T) {
 		}
 	})
 }
+
+// TestRefreshAuthorBooks_VolumeSetLeavesOtherSubtitlesAlone: a numbered set
+// under a title only separates the numbered titles from the plain one. A
+// subtitle that describes the book ("A Novel", "The Complete and Uncut
+// Edition") is still the plain title's own book, a subtitle that numbers an
+// edition is not a volume, and a book made by hand is still left alone.
+func TestRefreshAuthorBooks_VolumeSetLeavesOtherSubtitlesAlone(t *testing.T) {
+	tests := []struct {
+		name     string
+		existing [][2]string // foreign id, title
+		works    []models.Book
+		want     []string
+	}{
+		{
+			name:     "descriptive subtitle in the library, plain record and volumes incoming",
+			existing: [][2]string{{"abs:stand", "The Stand: The Complete and Uncut Edition"}},
+			works: []models.Book{
+				volumeWork("OL40W", "The Stand"),
+				volumeWork("OL41W", "The Stand: Volume 1"),
+				volumeWork("OL42W", "The Stand: Volume 2"),
+			},
+			want: []string{"The Stand: The Complete and Uncut Edition", "The Stand: Volume 1", "The Stand: Volume 2"},
+		},
+		{
+			name:     "plain title in the library, descriptive subtitle and volumes incoming",
+			existing: [][2]string{{"abs:1q84", "1Q84"}},
+			works: []models.Book{
+				volumeWork("OL50W", "1Q84: A Novel"),
+				volumeWork("OL51W", "1Q84: Volume 1"),
+				volumeWork("OL52W", "1Q84: Volume 2"),
+			},
+			want: []string{"1Q84", "1Q84: Volume 1", "1Q84: Volume 2"},
+		},
+		{
+			name:     "numbered editions are not volumes",
+			existing: [][2]string{{"abs:calc", "Calculus"}},
+			works:    []models.Book{volumeWork("OL60W", "Calculus: Edition 7"), volumeWork("OL61W", "Calculus: Edition 8")},
+			want:     []string{"Calculus"},
+		},
+		{
+			name:     "a book made by hand keeps numbered works out, as before",
+			existing: [][2]string{{"manual:1", "Super Powereds"}},
+			works:    []models.Book{volumeWork("OL2W", "Super Powereds: Year 2"), volumeWork("OL3W", "Super Powereds: Year 3")},
+			want:     []string{"Super Powereds"},
+		},
+		{
+			// The set exists in the library alone: the fetch has no numbered
+			// title, so only the stored rows can say that "Saga" is one.
+			name:     "set formed by library rows only",
+			existing: [][2]string{{"abs:s1", "Saga: Volume 1"}, {"abs:s2", "Saga: Volume 2"}},
+			works:    []models.Book{volumeWork("OL70W", "Saga")},
+			want:     []string{"Saga", "Saga: Volume 1", "Saga: Volume 2"},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := newVolumeSyncFixture(t, true)
+			for _, row := range tt.existing {
+				f.addRow(t, row[0], row[1])
+			}
+			f.stub.works = tt.works
+			f.h.RefreshAuthorBooks(f.author, false, models.MediaTypeEbook)
+
+			if got := f.titles(t); !slices.Equal(got, tt.want) {
+				t.Errorf("books = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}

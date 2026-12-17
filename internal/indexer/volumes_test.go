@@ -4,9 +4,15 @@ import "testing"
 
 func TestIsVolumeSubtitle(t *testing.T) {
 	for sub, want := range map[string]bool{
-		"Year 2": true, "Volume 3": true, "Vol. 4": true, "4": true, " book 12 ": true,
+		"Year 2": true, "Volume 3": true, "volume 1": true, "Vol. 4": true, "4": true, " book 12 ": true,
+		"Part 2": true, "Episode 3": true, "Season 1": true, "Issue 12": true, "Number 4": true, "No. 2": true, "VOL 9": true,
 		"": false, "A Novel": false, "Unabridged": false, "Year Two": false,
 		"1984": false, "The 2nd Year": false, "Book 1 of 3": false,
+		// A word plus a number that does not number a volume.
+		"Edition 7": false, "Version 2": false, "Grade 5": false, "Level 3": false,
+		"Agent 47": false, "Chapter 1": false,
+		// Volume words not on the list fall back to the old merge by title.
+		"Teil 1": false, "Band 3": false, "Tome 2": false, "T. 2": false,
 	} {
 		if got := IsVolumeSubtitle(sub); got != want {
 			t.Errorf("IsVolumeSubtitle(%q) = %v, want %v", sub, got, want)
@@ -68,6 +74,28 @@ func TestTitleIndex_LookupWork(t *testing.T) {
 	}
 	if v, ok := ix.LookupWork("Dune", nil); !ok || v != "dune" {
 		t.Errorf("with no sets = %q, %v, want a match", v, ok)
+	}
+
+	// A subtitle that describes the book is still the plain title's own book
+	// inside a set, in both directions.
+	sets.Add("The Stand: Volume 1")
+	sets.Add("The Stand: Volume 2")
+	stand := NewTitleIndex[string]()
+	stand.Add("The Stand: Volume 1", "v1")
+	stand.Add("The Stand: The Complete and Uncut Edition", "uncut")
+	if v, ok := stand.LookupWork("The Stand", sets); !ok || v != "uncut" {
+		t.Errorf("plain title against a descriptive subtitle inside a set = %q, %v, want uncut", v, ok)
+	}
+	if v, ok := stand.LookupWork("The Stand: Volume 2", sets); ok {
+		t.Errorf("a numbered title matched %q", v)
+	}
+	stand = NewTitleIndex[string]()
+	stand.Add("The Stand", "plain")
+	if v, ok := stand.LookupWork("The Stand: A Novel", sets); !ok || v != "plain" {
+		t.Errorf("descriptive subtitle against the plain row inside a set = %q, %v, want plain", v, ok)
+	}
+	if v, ok := stand.LookupWork("The Stand: Volume 2", sets); ok {
+		t.Errorf("a numbered title matched the plain row %q", v)
 	}
 
 	// The other direction: the plain title is stored, a numbered one comes in.

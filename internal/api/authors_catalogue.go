@@ -321,12 +321,14 @@ func (h *AuthorHandler) runCatalogueSync(ctx context.Context, author *models.Aut
 	}
 	// Titles that are a numbered set ("Super Powereds: Year 2" and ": Year 3"),
 	// read from the library and from this fetch together. Inside one, the
-	// one-sided subtitle match above is switched off in both directions: a
-	// plain "Super Powereds" is not known to be any particular volume, and
-	// binding it to one, or the volumes to it, is how four novels became one
-	// book (#4500). The price is a second row when the plain record really is
-	// a duplicate of one volume; that is visible and the user can delete it,
-	// which a merged set is not.
+	// one-sided subtitle match above is refused between the plain title and a
+	// numbered one, in both directions: a plain "Super Powereds" is not known
+	// to be any particular volume, and binding it to one, or the volumes to
+	// it, is how four novels became one book (#4500). A subtitle that
+	// describes the book still matches the plain title
+	// (TitleIndex.LookupWork). The price is a second row when the plain
+	// record really is a duplicate of one volume; that is visible and the
+	// user can exclude it, which a merged set is not.
 	volumeSets := indexer.NewVolumeSets()
 	for i := range allBooks {
 		volumeSets.Add(allBooks[i].Title)
@@ -896,6 +898,15 @@ func (h *AuthorHandler) runCatalogueSync(ctx context.Context, author *models.Aut
 		// is this author's (metadata.CreditsShowAnotherAuthorsWork), the work
 		// goes on to the create path as the separate book it is.
 		titled, seen := seenTitles.LookupWork(b.Title, volumeSets)
+		if !seen {
+			// A book made by hand keeps the plain rule (#3840): the user made
+			// it so that no provider work would be attached to it or created
+			// beside it, and a refresh after an upgrade must not start adding
+			// "Super Powereds: Year 2" next to a hand made "Super Powereds".
+			if plain, ok := seenTitles.Lookup(b.Title); ok && plain != nil && models.IsManualForeignID(plain.ForeignID) {
+				titled, seen = plain, true
+			}
+		}
 		if seen && titled != nil && anotherAuthorsWork(titled, b) {
 			slog.Debug("not binding a work to a same-titled row credited to another author",
 				"title", b.Title, "foreignId", b.ForeignID, "bookId", titled.ID, "bookForeignId", titled.ForeignID)
