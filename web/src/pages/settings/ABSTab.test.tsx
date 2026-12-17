@@ -508,6 +508,26 @@ describe('ABSTab coverage', () => {
     expect(mocked.resolveAbsReviewAuthor).toHaveBeenCalledTimes(2)
   })
 
+  it('says when a resolved author name stays an alias of another author', async () => {
+    mocked.absReviewItems.mockResolvedValue(page([reviewItem(1)]))
+    mocked.searchAuthors.mockResolvedValue([{ id: 1, foreignAuthorId: 'OL1A', authorName: 'Stephen King' }])
+    mocked.resolveAbsReviewAuthor
+      .mockResolvedValueOnce({ updated: 1, aliasConflict: { name: 'Richard Bachman', authorId: 7, authorName: 'Joe Hill' } })
+      .mockResolvedValueOnce({ updated: 1 })
+    render(<ABSTab />)
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Author' }))
+    fireEvent.click(await screen.findByRole('button', { name: /Stephen King/ }))
+    const notice = await screen.findByRole('status')
+    expect(notice).toHaveTextContent('settings.abs.review.aliasConflict {"name":"Richard Bachman","author":"Joe Hill"')
+
+    // A later resolve without a conflict clears it.
+    fireEvent.click(screen.getByRole('button', { name: 'Author' }))
+    fireEvent.click(await screen.findByRole('button', { name: /Stephen King/ }))
+    await waitFor(() => expect(mocked.resolveAbsReviewAuthor).toHaveBeenCalledTimes(2))
+    await waitFor(() => expect(screen.queryByRole('status')).not.toBeInTheDocument())
+  })
+
   it('skips the search when the query is blank', async () => {
     mocked.absReviewItems.mockResolvedValue(page([reviewItem(1, { primaryAuthor: '', title: '' })]))
     render(<ABSTab />)

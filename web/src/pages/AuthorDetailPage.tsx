@@ -124,6 +124,13 @@ export default function AuthorDetailPage() {
   const navigate = useNavigate()
   const location = useLocation()
   const { t } = useTranslation()
+  // An alias's source is a provider id, except for the mark the Audiobookshelf
+  // review queue leaves, which reads better spelled out.
+  const aliasSourceTitle = (source?: string) => {
+    if (!source) return undefined
+    if (source === 'abs-review') return t('authorDetail.aliasSourceReview', 'Chosen in the Audiobookshelf review queue')
+    return t('authorDetail.aliasSource', { source, defaultValue: 'From {{source}}' })
+  }
   const { confirm, confirmDialog } = useConfirmDialog()
   const authorId = Number(id)
   const narrow = useMediaQuery(BELOW_SM)
@@ -1293,7 +1300,7 @@ export default function AuthorDetailPage() {
                   <span
                     key={a.id}
                     className="group/alias inline-flex items-center gap-1 px-2 py-0.5 rounded bg-slate-200 dark:bg-zinc-800 text-slate-700 dark:text-zinc-300"
-                    title={a.sourceOlId ? t('authorDetail.aliasSource', { source: a.sourceOlId, defaultValue: 'From {{source}}' }) : undefined}
+                    title={aliasSourceTitle(a.sourceOlId)}
                   >
                     <span>{a.name}</span>
                     <button

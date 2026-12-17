@@ -163,6 +163,14 @@ export interface ABSRollbackResult {
   finishedAt: string
 }
 
+// What resolving a review item's author did. aliasConflict is set when the
+// name was not remembered for later imports because another author holds it as
+// an alias; the item itself is resolved all the same.
+export interface ABSResolveAuthorResult {
+  updated: number
+  aliasConflict?: { name: string; authorId: number; authorName: string }
+}
+
 export interface ABSReviewItem {
   id: number
   sourceId: string
@@ -230,7 +238,7 @@ export const absApi = {
   },
   approveAbsReviewItem: (id: number) => request<ABSReviewItem>(`/abs/review/${id}/approve`, { method: 'POST' }),
   resolveAbsReviewAuthor: (id: number, data: { foreignAuthorId: string; authorName: string; applyTo?: 'same_author' }) =>
-    request<{ updated: number }>(`/abs/review/${id}/resolve-author`, { method: 'POST', body: JSON.stringify(data) }),
+    request<ABSResolveAuthorResult>(`/abs/review/${id}/resolve-author`, { method: 'POST', body: JSON.stringify(data) }),
   resolveAbsReviewBook: (id: number, data: { foreignBookId: string; title: string; editedTitle?: string }) =>
     request<ABSReviewItem>(`/abs/review/${id}/resolve-book`, { method: 'POST', body: JSON.stringify(data) }),
   dismissAbsReviewItem: (id: number) => request<ABSReviewItem>(`/abs/review/${id}/dismiss`, { method: 'POST' }),
