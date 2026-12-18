@@ -1446,6 +1446,8 @@ POST   /api/v1/backup                             snapshot the SQLite database (
 GET    /api/v1/backup                             list stored backups (admin)
 DELETE /api/v1/backup/{filename}                  delete one backup (admin)
 POST   /api/v1/backup/{filename}/restore          stage a backup for the next restart (admin, X-Confirm-Restore: true)
+GET    /api/v1/backup/pending-restore             the staged restore, if any: source, stagedAt, expiresAt, schemaVersion, problem (admin)
+DELETE /api/v1/backup/pending-restore             cancel the staged restore (admin; 404 when none)
                                                   scheduled backups are set with the `backup.schedule` (off, daily, weekly) and `backup.keep` settings
 GET    /api/v1/system/status                      version, commit, build date, newest published release, image cache size (`imageCacheBytes`) and its ceiling (`imageCacheMaxBytes`, both in bytes as counted on disk; the cache is full when they are close), Hardcover feature state; `googleBooksKeyConfigured` and `calibrePluginKeyConfigured` (never the keys); `hardcoverPausedUntil` while the daily quota holds, `hardcoverTokenRejected` while Hardcover has refused the saved token; `features` lists optional API behaviour an integration can detect (`requestsForUser`)
 GET    /api/v1/system/health                      the Dashboard's health list: only the failing checks, with fix text and a link, plus passing and total counts (admin, see below)
@@ -2817,7 +2819,12 @@ Bindery runs SQLite in WAL mode, so writing the running database out from under
 its own write-ahead log would replay stale pages over the restored ones.
 The file is copied to `<database>.restore-pending` and swapped in on the **next
 start**, so restart Bindery to finish the restore. A backup that is not a sound
-SQLite database is rejected with `400` and nothing is staged.
+SQLite database, or has no `schema_migrations`, is rejected with `400`, and one
+made by a newer Bindery than the one running with `409` naming both schema
+versions. Nothing is staged in those cases. The database being replaced is kept
+as `<database>.pre-restore`. A staged restore is discarded if Bindery starts more
+than 7 days later; `GET /api/v1/backup/pending-restore` reports it and `DELETE` on
+the same path cancels it. See the restore notes in `docs/DEPLOYMENT.md`.
 
 **Fire a test webhook:**
 
