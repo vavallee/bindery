@@ -42,6 +42,9 @@ const RestorePendingSuffix = ".restore-pending"
 // file forever.
 const RestoreFailedSuffix = ".restore-failed"
 
+// PreRestoreSuffix names the copy of the live database a restore replaced.
+const PreRestoreSuffix = ".pre-restore"
+
 // sqliteHeaderMagic is the first 16 bytes of every SQLite database file.
 var sqliteHeaderMagic = []byte("SQLite format 3\x00")
 
@@ -119,19 +122,25 @@ func CheckSQLiteFile(ctx context.Context, path string) error {
 // Open calls it before it opens the pool; that ordering is the whole point,
 // so any other caller must do the same.
 //
-// A staged file that does not survive CheckSQLiteFile is moved aside to
-// <dbPath>+RestoreFailedSuffix and startup continues on the untouched live
-// database. Refusing to start would be the wrong call: a bad staged file
-// would then brick the instance, and the live database is by definition still
-// fine, since nothing has written to it.
+// A staged file is refused, moved aside to <dbPath>+RestoreFailedSuffix, and
+// startup continues on the untouched live database when it does not survive
+// CheckRestorable (not a sound SQLite file, not a Bindery database, or written
+// by a newer Bindery than this build),. Refusing to start would be the wrong call: a bad
+// staged file would then brick the instance, and the live database is by
+// definition still fine, since nothing has written to it.
 //
-// The sidecars go before the rename, not after. A crash in between leaves the
-// old main file with no WAL (losing at most the uncheckpointed tail, which
-// the restore was about to discard anyway) and the staged file still present,
-// so the next start finishes the job. Renaming first and crashing before the
-// sidecar removal would leave the restored file next to a WAL belonging to
-// the database it replaced, which is the corruption this whole path exists to
-// avoid.
+// The database being replaced is kept as <dbPath>+PreRestoreSuffix, with its
+// WAL beside it as <dbPath>+PreRestoreSuffix+"-wal" (the name SQLite looks
+// for), so an admin who restored the wrong file can rename it back. Only the
+// most recent one is kept.
+//
+// Every step is safe to repeat after a crash. The previous pre-restore copy is
+// deleted only while a live database still exists to take its place; the live
+// WAL and SHM are moved or removed before the staged file is renamed in, so a
+// WAL belonging to the database being replaced is never left beside the
+// restored one, which is the corruption this whole path exists to avoid. A
+// crash between setting the live database aside and renaming the staged file
+// leaves no live database and a pending file, and the next start finishes.
 func ApplyPendingRestore(dbPath string) error {
 	pending := PendingRestorePath(dbPath)
 	info, err := os.Stat(pending)
@@ -148,23 +157,13 @@ func ApplyPendingRestore(dbPath string) error {
 	// context.Background() rather than a caller-supplied context: this runs
 	// before Open returns, so there is nothing to cancel it from, and a
 	// half-applied restore is worse than a slow one.
-	if checkErr := CheckSQLiteFile(context.Background(), pending); checkErr != nil {
-		failed := dbPath + RestoreFailedSuffix
-		_ = os.Remove(failed)
-		if renameErr := os.Rename(pending, failed); renameErr != nil {
-			slog.Error("pending database restore failed its check and could not be moved aside",
-				"pending", pending, "error", checkErr, "rename_error", renameErr)
-			return nil
-		}
-		slog.Error("pending database restore failed its check; live database left untouched",
-			"pending", pending, "moved_to", failed, "error", checkErr)
+	if _, checkErr := CheckRestorable(context.Background(), pending); checkErr != nil {
+		refusePending(dbPath, pending, checkErr)
 		return nil
 	}
 
-	for _, suffix := range []string{"-wal", "-shm"} {
-		if err := os.Remove(dbPath + suffix); err != nil && !errors.Is(err, os.ErrNotExist) {
-			return fmt.Errorf("remove %q before restore: %w", dbPath+suffix, err)
-		}
+	if err := setLiveAside(dbPath); err != nil {
+		return err
 	}
 	if err := os.Rename(pending, dbPath); err != nil {
 		return fmt.Errorf("swap pending restore %q into %q: %w", pending, dbPath, err)
@@ -175,6 +174,46 @@ func ApplyPendingRestore(dbPath string) error {
 	if err := os.Chmod(dbPath, 0o600); err != nil {
 		slog.Warn("chmod restored database file", "path", dbPath, "error", err)
 	}
-	slog.Warn("applied pending database restore", "path", dbPath, "bytes", info.Size())
+	slog.Warn("applied pending database restore", "path", dbPath, "bytes", info.Size(),
+		"replaced_database_kept_as", dbPath+PreRestoreSuffix)
+	return nil
+}
+
+// refusePending moves a staged file to the failed name and logs why.
+func refusePending(dbPath, pending string, cause error) {
+	failed := dbPath + RestoreFailedSuffix
+	_ = os.Remove(failed)
+	if renameErr := os.Rename(pending, failed); renameErr != nil {
+		slog.Error("pending database restore was refused and could not be moved aside",
+			"pending", pending, "error", cause, "rename_error", renameErr)
+		return
+	}
+	slog.Error("pending database restore refused; live database left untouched",
+		"pending", pending, "moved_to", failed, "error", cause)
+}
+
+// setLiveAside renames the live database and its WAL to the pre-restore names,
+// replacing the previous pair, and removes the SHM (an index of the WAL that
+// SQLite rebuilds).
+func setLiveAside(dbPath string) error {
+	pre := dbPath + PreRestoreSuffix
+	if _, err := os.Stat(dbPath); err == nil {
+		for _, p := range []string{pre, pre + "-wal", pre + "-shm"} {
+			if err := os.Remove(p); err != nil && !errors.Is(err, os.ErrNotExist) {
+				return fmt.Errorf("remove the previous copy %q: %w", p, err)
+			}
+		}
+		if err := os.Rename(dbPath, pre); err != nil {
+			return fmt.Errorf("keep %q as %q before the restore: %w", dbPath, pre, err)
+		}
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("stat %q: %w", dbPath, err)
+	}
+	if err := os.Rename(dbPath+"-wal", pre+"-wal"); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("keep %q as %q before the restore: %w", dbPath+"-wal", pre+"-wal", err)
+	}
+	if err := os.Remove(dbPath + "-shm"); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("remove %q before restore: %w", dbPath+"-shm", err)
+	}
 	return nil
 }
