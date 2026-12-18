@@ -187,7 +187,7 @@ func (s *Scanner) scanLibrary(ctx context.Context) {
 				// of a shared folder as the whole folder. The scan keeps
 				// treating its audio as tracked, and a delete or a rename of
 				// that book leaves the folder's other files alone.
-				slog.Warn("library scan: a book is registered to a folder that holds several audiobooks; its other files are not tracked. Delete and re-adopt it, or fix it from Unmatched files",
+				slog.Warn("library scan: a book is registered to a folder that holds several audiobooks; its other files are not tracked, and deleting it with its files can remove them. Use Forget this file on the book and adopt each book again",
 					"path", cleanP, "audioFiles", len(files))
 			}
 			if detectDownloadFormat([]string{cleanP}) == models.MediaTypeAudiobook {

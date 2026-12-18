@@ -1241,22 +1241,15 @@ Two things this does not do:
 
 If you reshape your library regularly, **Rename files** on the book or author page is the supported way to do it: it moves the file *and* repoints the same tracking row at the new location, so there is never a second row to clean up.
 
-## Deleting a book with its files left other files on disk, or a book is registered to a shared folder
+## A book is registered to a folder shared with other books
 
-Older versions could register a whole folder as one audiobook's path when that folder was shared: an author folder (a loose `Author/Title.m4b` adopted from Unmatched files) or a series folder of single file audiobooks (`Author/Series/One.m4b`, `Two.m4b`). Deleting that book with its files then removed every untracked file in the folder, and Rename files moved the folder with the other books in it.
+Older versions could register a whole folder as one audiobook's path when that folder was shared: an author folder (a loose `Author/Title.m4b` adopted from Unmatched files) or a series folder of single file audiobooks (`Author/Series/One.m4b`, `Two.m4b`). Rename files then moved the folder with the other books in it.
 
-Current versions register each of those books by its file. A row an older version wrote is handled when you act on it:
+Current versions register each of those books by its file, and a scan no longer records a shared series folder for the first book in it.
 
-- **Delete with files** deletes the book and leaves its registered folder, and every file in it, on disk when the folder may be shared. When Bindery is unsure it keeps the files, because a kept file can be adopted back and a deleted one cannot. The folder is kept when:
-  - it is, or contains, a library root;
-  - it holds two or more `.m4b` or `.m4a` files, unless their names are the labelled parts of one title (`Road - Part 1.m4b`, `Road - Part 2.m4b`), since each such file is a whole book;
-  - its audio files carry different album tags, or one album that is the name of the author folder or of the folder above it (a series or author tag);
-  - with no shared album tag, its audio files have names that are different books (`One.mp3`, `Two.mp3`);
-  - it holds loose audio and also a subfolder with another book, or holds two or more subfolders with books (a series folder of book folders), or sits directly under a library root with another book's tracked file or an ebook below it.
+Rows an older version already wrote are not repaired by themselves, because a row cannot say which files in the folder belong to its book. To spot one, open the book and look at the **Files** list: an audiobook path that is an author or series folder, not the book's own folder. The library scan also logs `a book is registered to a folder that holds several audiobooks` with the path.
 
-  An ordinary book folder is removed whole: tracks, named chapters that share one album tag, `CD1` and `CD2` or `Part 1` folders, and an `Extras` folder holding only PDFs or text files. Two cases are kept although they are one book: a book tagged per part (`Road, Part 1 of 3`, `Disc 2`), and untagged chapter files with different names (`Prologue.mp3`, `Epilogue.mp3`). One case is deleted although it is not one book: single file mp3 books that share a series album tag in a folder not named after the series or author. The log says `book delete: the book is deleted but its registered folder and every file in it stay on disk`, with the path. Bindery has no delete action for those files. After the next scan they are listed under **Import → In your library**, where you can adopt each into its book; to remove them, delete them in the folder on the host.
-- **Library scan** logs `a book is registered to a folder that holds several audiobooks` with the path for each such row. To spot them yourself, open the book and look at the **Files** list: an audiobook path that is an author or series folder, not a book's own folder, is one.
-- **To fix a row**, use **Forget this file** on the book, then run a library scan. The files appear under **Import → In your library** (one row per book) and adopt each into its book. Bindery does not repair these rows by itself, because a row cannot say which of the files in the folder belong to its book.
+**Do not delete such a book with "delete files".** The delete removes every file in the registered folder that no other book tracks, which can include the author's other books. Deleting a book whose old row is a shared folder is not guarded yet. To fix a row, use **Forget this file** on the book, run a library scan, and adopt each book from **Import → In your library**; delete the book afterwards if you still want it gone.
 
 ## "path is outside the configured library roots" or "Bindery cannot read this file"
 

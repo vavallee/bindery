@@ -499,26 +499,7 @@ func safeRemoveBookPath(ctx context.Context, roots *LibraryRoots, owner bookFile
 	if ownedByOther(p) {
 		return true, nil
 	}
-	if sharedFolderGuard(ctx, roots, p, ownedByOther, logFields) {
-		return true, nil
-	}
 	return false, removeBookPathScoped(p, format, ownedByOther)
-}
-
-// sharedFolderGuard reports, and logs, that p is a directory the delete must
-// leave alone (see sharedFolderReason). A path that is not a directory is never
-// guarded here.
-func sharedFolderGuard(ctx context.Context, roots *LibraryRoots, p string, ownedByOther func(string) bool, logFields []any) bool {
-	if info, err := os.Stat(p); err != nil || !info.IsDir() {
-		return false
-	}
-	reason := sharedFolderReason(ctx, roots, p, ownedByOther)
-	if reason == "" {
-		return false
-	}
-	fields := append([]any{"path", p, "operation", "book_file_delete", "reason", reason}, logFields...)
-	slog.Warn("book delete: the book is deleted but its registered folder and every file in it stay on disk, because the folder is shared with other books and nothing says which files are this book's; they appear under Import, In your library after a scan, or delete them by hand on the host", fields...)
-	return true
 }
 
 // safeRemoveBookPathExact is the single-row variant of safeRemoveBookPath.
@@ -554,9 +535,6 @@ func safeRemoveBookPathExact(ctx context.Context, roots *LibraryRoots, owner boo
 		return false, statErr
 	}
 	if info.IsDir() {
-		if sharedFolderGuard(ctx, roots, p, ownedByOther, logFields) {
-			return true, nil
-		}
 		return false, removeBookDirScoped(p, format, ownedByOther)
 	}
 	if err := os.Remove(p); err != nil && !os.IsNotExist(err) { // #nosec G304 G703 -- p is gated by the configured library roots above
