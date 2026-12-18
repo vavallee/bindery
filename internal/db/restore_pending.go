@@ -18,9 +18,15 @@ const RestorePendingMetaSuffix = ".restore-pending.meta"
 
 func pendingMetaPath(dbPath string) string { return dbPath + RestorePendingMetaSuffix }
 
+// pendingMeta ties the note to the file it describes by the file's size and
+// modification time, so a note left behind by an earlier staging (the file was
+// removed by hand, a crash came before the note was) is ignored when a
+// different file is staged later.
 type pendingMeta struct {
-	Source   string    `json:"source"`
-	StagedAt time.Time `json:"stagedAt"`
+	Source      string    `json:"source"`
+	StagedAt    time.Time `json:"stagedAt"`
+	Size        int64     `json:"size"`
+	ModUnixNano int64     `json:"modUnixNano"`
 }
 
 // PendingRestore describes a staged restore.
@@ -43,10 +49,15 @@ type PendingRestore struct {
 }
 
 // WritePendingRestoreMeta records where the file staged at PendingRestorePath
-// came from. Call it before the staged file is renamed into place, so a note
-// never lags behind the file it describes.
+// came from. Call it after the staged file is renamed into place: it binds the
+// note to that file's size and modification time. A crash between the rename and
+// the note leaves a file with no note, which does not expire, the safe way round.
 func WritePendingRestoreMeta(dbPath, source string, stagedAt time.Time) error {
-	raw, err := json.Marshal(pendingMeta{Source: source, StagedAt: stagedAt.UTC()})
+	info, err := os.Stat(PendingRestorePath(dbPath))
+	if err != nil {
+		return fmt.Errorf("write pending restore note: %w", err)
+	}
+	raw, err := json.Marshal(pendingMeta{Source: source, StagedAt: stagedAt.UTC(), Size: info.Size(), ModUnixNano: info.ModTime().UnixNano()})
 	if err != nil {
 		return err
 	}
@@ -61,13 +72,16 @@ func WritePendingRestoreMeta(dbPath, source string, stagedAt time.Time) error {
 	return nil
 }
 
-func readPendingMeta(dbPath string) (pendingMeta, bool) {
+// readPendingMeta returns the note for the staged file described by info, or
+// false when there is none or it describes a different file.
+func readPendingMeta(dbPath string, info os.FileInfo) (pendingMeta, bool) {
 	raw, err := os.ReadFile(pendingMetaPath(dbPath)) // #nosec G304 -- derived from the database path
 	if err != nil {
 		return pendingMeta{}, false
 	}
 	var m pendingMeta
-	if json.Unmarshal(raw, &m) != nil || m.StagedAt.IsZero() {
+	if json.Unmarshal(raw, &m) != nil || m.StagedAt.IsZero() ||
+		m.Size != info.Size() || m.ModUnixNano != info.ModTime().UnixNano() {
 		return pendingMeta{}, false
 	}
 	return m, true
@@ -85,7 +99,7 @@ func StatPendingRestore(dbPath string) (*PendingRestore, error) {
 		return nil, err
 	}
 	p := &PendingRestore{StagedAt: info.ModTime(), SizeBytes: info.Size()}
-	if m, ok := readPendingMeta(dbPath); ok {
+	if m, ok := readPendingMeta(dbPath, info); ok {
 		p.Source, p.StagedAt, p.ExpiresAt = m.Source, m.StagedAt, m.StagedAt.Add(MaxPendingRestoreAge)
 	}
 	known, err := KnownSchemaVersion()

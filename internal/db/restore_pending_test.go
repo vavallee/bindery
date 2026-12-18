@@ -125,3 +125,48 @@ func TestStatPendingRestore_SaysWhyTheNextStartWillRefuse(t *testing.T) {
 		t.Errorf("status = %+v, %v, want a problem naming schema 9999", st, err)
 	}
 }
+
+// A note left by an earlier staging (the file was removed by hand, a crash came
+// between the swap and the note's removal) must not expire a file the operator
+// stages by hand afterwards.
+func TestApplyPendingRestore_StaleNoteDoesNotExpireAHandStagedFile(t *testing.T) {
+	dir := t.TempDir()
+	dbPath := filepath.Join(dir, "bindery.db")
+	migratedDB(t, dbPath, "live")
+	first := filepath.Join(dir, "bindery_20261201_000000.db")
+	migratedDB(t, first, "api-staged")
+	stageWithMeta(t, dbPath, first, time.Now().Add(-8*24*time.Hour))
+	if err := os.Remove(PendingRestorePath(dbPath)); err != nil { // removed by hand
+		t.Fatal(err)
+	}
+	second := filepath.Join(dir, "rollback.db")
+	migratedDB(t, second, "hand-staged")
+	stage(t, dbPath, second)
+
+	if err := ApplyPendingRestore(dbPath); err != nil {
+		t.Fatal(err)
+	}
+	if got := markerOf(t, dbPath); got != "hand-staged" {
+		t.Errorf("live marker = %q, want hand-staged", got)
+	}
+	if _, err := os.Stat(pendingMetaPath(dbPath)); err == nil {
+		t.Error("the stale note survived")
+	}
+}
+
+func TestApplyPendingRestore_NoteWithoutAStagedFileIsRemoved(t *testing.T) {
+	dir := t.TempDir()
+	dbPath := filepath.Join(dir, "bindery.db")
+	if err := WritePendingRestoreMeta(dbPath, "x.db", time.Now()); err == nil {
+		t.Log("note written without a staged file")
+	}
+	if err := os.WriteFile(pendingMetaPath(dbPath), []byte(`{"source":"x.db","stagedAt":"2020-01-01T00:00:00Z"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := ApplyPendingRestore(dbPath); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(pendingMetaPath(dbPath)); err == nil {
+		t.Error("a note with no staged file outlived the start")
+	}
+}

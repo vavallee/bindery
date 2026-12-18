@@ -43,7 +43,7 @@ const RestorePendingSuffix = ".restore-pending"
 // file forever.
 const RestoreFailedSuffix = ".restore-failed"
 
-// PreRestoreSuffix names the copy of the live database a restore replaced.
+// PreRestoreSuffix names the copy of the live database a restore replaced; the one before it has ".1" added.
 const PreRestoreSuffix = ".pre-restore"
 
 // MaxPendingRestoreAge is how long a restore staged through the API stays
@@ -139,8 +139,8 @@ func CheckSQLiteFile(ctx context.Context, path string) error {
 //
 // The database being replaced is kept as <dbPath>+PreRestoreSuffix, with its
 // WAL beside it as <dbPath>+PreRestoreSuffix+"-wal" (the name SQLite looks
-// for), so an admin who restored the wrong file can rename it back. Only the
-// most recent one is kept.
+// for), so an admin who restored the wrong file can rename it back. The one
+// before it is kept as <dbPath>+PreRestoreSuffix+".1"; older ones are deleted.
 //
 // Every step is safe to repeat after a crash. The previous pre-restore copy is
 // deleted only while a live database still exists to take its place; the live
@@ -154,6 +154,7 @@ func ApplyPendingRestore(dbPath string) error {
 	info, err := os.Stat(pending)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
+			_ = os.Remove(pendingMetaPath(dbPath)) // a note with no file describes nothing
 			return nil
 		}
 		return fmt.Errorf("stat pending restore %q: %w", pending, err)
@@ -162,7 +163,11 @@ func ApplyPendingRestore(dbPath string) error {
 		return fmt.Errorf("pending restore %q is a directory", pending)
 	}
 
-	if meta, ok := readPendingMeta(dbPath); ok && time.Since(meta.StagedAt) > MaxPendingRestoreAge {
+	meta, hasMeta := readPendingMeta(dbPath, info)
+	if !hasMeta {
+		_ = os.Remove(pendingMetaPath(dbPath)) // absent, or left by a different file
+	}
+	if hasMeta && time.Since(meta.StagedAt) > MaxPendingRestoreAge {
 		refusePending(dbPath, pending, fmt.Errorf("staged %s ago from %q, more than the %s limit",
 			time.Since(meta.StagedAt).Round(time.Hour), meta.Source, MaxPendingRestoreAge))
 		return nil
@@ -189,6 +194,13 @@ func ApplyPendingRestore(dbPath string) error {
 	if err := os.Chmod(dbPath, 0o600); err != nil {
 		slog.Warn("chmod restored database file", "path", dbPath, "error", err)
 	}
+	// A file moved in by hand keeps the modification time of the backup it was.
+	// Stamp it as written now, so nothing that compares the database's age with a
+	// backup's (the pre migration backup's covering test) takes it for unchanged.
+	now := time.Now()
+	if err := os.Chtimes(dbPath, now, now); err != nil {
+		slog.Warn("set modification time of restored database file", "path", dbPath, "error", err)
+	}
 	slog.Warn("applied pending database restore", "path", dbPath, "bytes", info.Size(),
 		"replaced_database_kept_as", dbPath+PreRestoreSuffix)
 	return nil
@@ -208,16 +220,32 @@ func refusePending(dbPath, pending string, cause error) {
 		"pending", pending, "moved_to", failed, "error", cause)
 }
 
-// setLiveAside renames the live database and its WAL to the pre-restore names,
-// replacing the previous pair, and removes the SHM (an index of the WAL that
-// SQLite rebuilds).
+// setLiveAside renames the live database and its WAL to the pre-restore names
+// and removes the SHM (an index of the WAL that SQLite rebuilds). Two
+// generations are kept, newest first: the pair already at the pre-restore names
+// moves to <db>.pre-restore.1, replacing what was there, so restoring a wrong
+// file twice does not delete the original.
+//
+// The rotation runs only when a pair exists at the pre-restore names, so a
+// repeat after a crash between the rotation and the rename of the live file
+// finds nothing to rotate and cannot delete the older generation.
 func setLiveAside(dbPath string) error {
 	pre := dbPath + PreRestoreSuffix
+	older := pre + ".1"
 	if _, err := os.Stat(dbPath); err == nil {
-		for _, p := range []string{pre, pre + "-wal", pre + "-shm"} {
-			if err := os.Remove(p); err != nil && !errors.Is(err, os.ErrNotExist) {
-				return fmt.Errorf("remove the previous copy %q: %w", p, err)
+		if _, perr := os.Stat(pre); perr == nil {
+			for _, sfx := range []string{"", "-wal", "-shm"} {
+				if err := os.Remove(older + sfx); err != nil && !errors.Is(err, os.ErrNotExist) {
+					return fmt.Errorf("remove the older copy %q: %w", older+sfx, err)
+				}
 			}
+			if err := os.Rename(pre, older); err != nil {
+				return fmt.Errorf("keep %q as %q: %w", pre, older, err)
+			}
+			if err := os.Rename(pre+"-wal", older+"-wal"); err != nil && !errors.Is(err, os.ErrNotExist) {
+				return fmt.Errorf("keep %q as %q: %w", pre+"-wal", older+"-wal", err)
+			}
+			_ = os.Remove(pre + "-shm")
 		}
 		if err := os.Rename(dbPath, pre); err != nil {
 			return fmt.Errorf("keep %q as %q before the restore: %w", dbPath, pre, err)

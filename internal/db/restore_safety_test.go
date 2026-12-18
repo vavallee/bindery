@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 )
 
 // migratedDB opens a fresh, fully migrated database at path with one settings
@@ -225,5 +226,68 @@ func TestApplyPendingRestore_FinishesAfterACrashMidSwap(t *testing.T) {
 	}
 	if _, err := os.Stat(dbPath + "-wal"); err == nil {
 		t.Error("a stray WAL was left beside the restored database")
+	}
+}
+
+// A restored file moved in by hand keeps its old modification time; after the
+// swap the live database must look written now, or the pre migration backup
+// takes an old file for one that is unchanged since its own backup.
+func TestApplyPendingRestore_RestoredDatabaseGetsTheCurrentModificationTime(t *testing.T) {
+	dir := t.TempDir()
+	dbPath := filepath.Join(dir, "bindery.db")
+	migratedDB(t, dbPath, "live")
+	good := filepath.Join(dir, "good.db")
+	migratedDB(t, good, "backup")
+	stage(t, dbPath, good)
+	old := time.Now().Add(-48 * time.Hour)
+	if err := os.Chtimes(PendingRestorePath(dbPath), old, old); err != nil {
+		t.Fatal(err)
+	}
+	if err := ApplyPendingRestore(dbPath); err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Stat(dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if time.Since(info.ModTime()) > time.Minute {
+		t.Errorf("restored database modification time is %s old, want about now", time.Since(info.ModTime()))
+	}
+}
+
+// Restoring a wrong file A and then a wrong file B must not delete the
+// original: two generations are kept, newest first.
+func TestApplyPendingRestore_KeepsTwoGenerations(t *testing.T) {
+	dir := t.TempDir()
+	dbPath := filepath.Join(dir, "bindery.db")
+	migratedDB(t, dbPath, "original")
+	a := filepath.Join(dir, "a.db")
+	migratedDB(t, a, "wrong-a")
+	b := filepath.Join(dir, "b.db")
+	migratedDB(t, b, "wrong-b")
+	stage(t, dbPath, a)
+	if err := ApplyPendingRestore(dbPath); err != nil {
+		t.Fatal(err)
+	}
+	stage(t, dbPath, b)
+	if err := ApplyPendingRestore(dbPath); err != nil {
+		t.Fatal(err)
+	}
+	if got := markerOf(t, dbPath); got != "wrong-b" {
+		t.Errorf("live = %q", got)
+	}
+	if got := markerOf(t, dbPath+PreRestoreSuffix); got != "wrong-a" {
+		t.Errorf("newest kept copy = %q, want wrong-a", got)
+	}
+	if got := markerOf(t, dbPath+PreRestoreSuffix+".1"); got != "original" {
+		t.Errorf("older kept copy = %q, want original", got)
+	}
+	// A third restore drops the oldest generation.
+	stage(t, dbPath, a)
+	if err := ApplyPendingRestore(dbPath); err != nil {
+		t.Fatal(err)
+	}
+	if got := markerOf(t, dbPath+PreRestoreSuffix+".1"); got != "wrong-a" {
+		t.Errorf("older kept copy after a third restore = %q, want wrong-a", got)
 	}
 }

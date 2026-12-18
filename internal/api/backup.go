@@ -264,17 +264,18 @@ func (h *BackupHandler) Restore(w http.ResponseWriter, r *http.Request) {
 		writeServerError(w, r, err)
 		return
 	}
-	// The note goes in before the file: the file's presence is what a start
-	// acts on, and a note without a file is ignored.
-	if err := db.WritePendingRestoreMeta(h.dbPath, filename, time.Now()); err != nil {
-		_ = os.Remove(tmpPath)
-		failed("restore staging note failed", err)
-		writeServerError(w, r, err)
-		return
-	}
 	if err := os.Rename(tmpPath, pendingPath); err != nil {
 		_ = os.Remove(tmpPath)
 		failed("restore staging rename failed", err)
+		writeServerError(w, r, err)
+		return
+	}
+	// The note goes in after the file and is tied to it by size and time. If it
+	// cannot be written the file is withdrawn, so a staged restore never lacks
+	// its expiry.
+	if err := db.WritePendingRestoreMeta(h.dbPath, filename, time.Now()); err != nil {
+		_, _ = db.CancelPendingRestore(h.dbPath)
+		failed("restore staging note failed", err)
 		writeServerError(w, r, err)
 		return
 	}
