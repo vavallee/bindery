@@ -1231,12 +1231,29 @@ func (s *Scanner) tryImportInternal(ctx context.Context, dl *models.Download, do
 		// sees not-imported and re-grabs". The os.Rename leans on POSIX
 		// atomic-rename for the durability invariant: either the user
 		// sees the final file with its DB row, or neither.
-		stagedPath, commit, rollback, stageErr := StagedImport(importCtx, mode, srcFile, destPath)
-		if stageErr != nil {
-			slog.Error("failed to stage import", "src", srcFile, "mode", mode, "error", stageErr)
-			failed++
-			lastFileErr = stageErr
-			continue
+		// A file already at its destination (a Fix match onto a book that
+		// renders to the file's own path, or a hardlink of it) needs no
+		// placement. Staging it onto itself would, in move mode, make it a
+		// "moved source" that cleanup then deletes, and in hardlink mode leave
+		// a stage file behind. Record the row and keep the file.
+		inPlace := s.sameFilePath(srcFile, destPath)
+		var stagedPath string
+		var commit func() error
+		var rollback func()
+		if inPlace {
+			slog.Info("import source is already at its destination, recording it without moving", "path", destPath)
+			stagedPath = destPath
+			commit = func() error { return nil }
+			rollback = func() {}
+		} else {
+			var stageErr error
+			stagedPath, commit, rollback, stageErr = StagedImport(importCtx, mode, srcFile, destPath)
+			if stageErr != nil {
+				slog.Error("failed to stage import", "src", srcFile, "mode", mode, "error", stageErr)
+				failed++
+				lastFileErr = stageErr
+				continue
+			}
 		}
 		// Record each imported file individually in book_files so multi-file
 		// downloads (epub + mobi + pdf) are all tracked rather than overwriting.
@@ -1274,9 +1291,21 @@ func (s *Scanner) tryImportInternal(ctx context.Context, dl *models.Download, do
 			lastFileErr = err
 			continue
 		}
+		// Never report a file imported that is not at its destination.
+		if _, statErr := os.Lstat(destPath); statErr != nil {
+			slog.Error("destination missing after commit, rolling back book_files row", "bookID", book.ID, "dst", destPath, "error", statErr)
+			if _, removeErr := s.books.RemoveBookFile(ctx, destPath); removeErr != nil {
+				slog.Warn("failed to roll back book_files row after a missing destination, ScanLibrary will reconcile", "bookID", book.ID, "path", destPath, "error", removeErr)
+			}
+			failed++
+			lastFileErr = fmt.Errorf("imported file is missing at %s after the commit: %w", destPath, statErr)
+			continue
+		}
 		s.refreshAfterCommit(ctx, book.ID, destPath)
 		imported++
-		importedSrcFiles = append(importedSrcFiles, srcFile)
+		if !inPlace {
+			importedSrcFiles = append(importedSrcFiles, srcFile)
+		}
 		importedDestPaths = append(importedDestPaths, destPath)
 		sidecarDir = filepath.Dir(destPath)
 		// NOTE: StateImported is intentionally NOT set here (issue #705 finding 1).
@@ -1418,7 +1447,7 @@ func (s *Scanner) tryImportInternal(ctx context.Context, dl *models.Download, do
 		// which fails on non-empty directories and therefore can never destroy
 		// a shared root or sibling data.
 		if configuredMode == "move" {
-			s.cleanupMovedSources(downloadPath, importedSrcFiles)
+			s.cleanupMovedSourcesSparing(downloadPath, importedSrcFiles, importedDestPaths)
 			// A usenet job's own folder is not a shared save root and
 			// nothing seeds from it, so the release extras the book came
 			// with (.nfo, cover scans, par2) go too, under the guards in
