@@ -215,11 +215,27 @@ func (h *BackupHandler) Restore(w http.ResponseWriter, r *http.Request) {
 	// connect to the restore. db.ApplyPendingRestore re-checks at startup: this
 	// file sits on disk in between and the check there is what keeps a bad
 	// file away from the live database.
-	if err := db.CheckSQLiteFile(r.Context(), srcPath); err != nil {
-		slog.Warn("restore refused: backup failed its integrity check", "file", filename, "error", err)
-		writeJSON(w, http.StatusBadRequest, map[string]string{
-			"error": "backup file is not a valid SQLite database, refusing to restore it",
-		})
+	if _, err := db.CheckRestorable(r.Context(), srcPath); err != nil {
+		var newer *db.NewerSchemaError
+		switch {
+		case errors.As(err, &newer):
+			slog.Warn("restore refused: backup is from a newer Bindery", "file", filename, "found", newer.Found, "known", newer.Known)
+			writeJSON(w, http.StatusConflict, map[string]string{
+				"error": fmt.Sprintf("this backup was made by a newer Bindery: its schema version is %d and this Bindery only knows up to %d. "+
+					"Restoring it would leave this instance unable to start. Start the newer version, or choose a backup made by this version or older",
+					newer.Found, newer.Known),
+			})
+		case errors.Is(err, db.ErrNotBinderyDatabase):
+			slog.Warn("restore refused: backup has no schema_migrations", "file", filename)
+			writeJSON(w, http.StatusBadRequest, map[string]string{
+				"error": "this file is a SQLite database but has no schema_migrations table, so it is not a Bindery backup, refusing to restore it",
+			})
+		default:
+			slog.Warn("restore refused: backup failed its integrity check", "file", filename, "error", err)
+			writeJSON(w, http.StatusBadRequest, map[string]string{
+				"error": "backup file is not a valid SQLite database, refusing to restore it",
+			})
+		}
 		return
 	}
 
@@ -248,6 +264,14 @@ func (h *BackupHandler) Restore(w http.ResponseWriter, r *http.Request) {
 		writeServerError(w, r, err)
 		return
 	}
+	// The note goes in before the file: the file's presence is what a start
+	// acts on, and a note without a file is ignored.
+	if err := db.WritePendingRestoreMeta(h.dbPath, filename, time.Now()); err != nil {
+		_ = os.Remove(tmpPath)
+		failed("restore staging note failed", err)
+		writeServerError(w, r, err)
+		return
+	}
 	if err := os.Rename(tmpPath, pendingPath); err != nil {
 		_ = os.Remove(tmpPath)
 		failed("restore staging rename failed", err)
@@ -262,8 +286,53 @@ func (h *BackupHandler) Restore(w http.ResponseWriter, r *http.Request) {
 	slog.Warn("database restore staged", "file", filename, "path", srcPath, "pending", pendingPath,
 		"size", size, "duration_ms", time.Since(start).Milliseconds())
 	writeJSON(w, http.StatusOK, map[string]string{
-		"message": "restore staged: restart the server to swap this backup in",
+		"message": "restore staged: restart the server to swap this backup in. A restart more than 7 days from now discards it. Cancel it with DELETE /api/v1/system/backup/pending-restore",
 	})
+}
+
+// PendingRestore reports the restore waiting for the next start: which backup,
+// when it was staged, when it stops being applied, and whether the next start
+// would refuse it. Admin only, like the rest of the backup routes.
+func (h *BackupHandler) PendingRestore(w http.ResponseWriter, r *http.Request) {
+	p, err := db.StatPendingRestore(h.dbPath)
+	if err != nil {
+		writeServerError(w, r, err)
+		return
+	}
+	if p == nil {
+		writeJSON(w, http.StatusOK, map[string]any{"pending": false})
+		return
+	}
+	out := map[string]any{
+		"pending":            true,
+		"source":             p.Source,
+		"stagedAt":           p.StagedAt.UTC(),
+		"sizeBytes":          p.SizeBytes,
+		"schemaVersion":      p.SchemaVersion,
+		"knownSchemaVersion": p.KnownSchemaVersion,
+		"problem":            p.Problem,
+	}
+	if !p.ExpiresAt.IsZero() {
+		out["expiresAt"] = p.ExpiresAt.UTC()
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// CancelPendingRestore removes a staged restore so the next start keeps the
+// live database. The backup it was staged from is not touched.
+func (h *BackupHandler) CancelPendingRestore(w http.ResponseWriter, r *http.Request) {
+	ok, err := db.CancelPendingRestore(h.dbPath)
+	if err != nil {
+		slog.Error("cancel pending restore failed", "error", err)
+		writeServerError(w, r, err)
+		return
+	}
+	if !ok {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "no restore is waiting"})
+		return
+	}
+	slog.Warn("pending database restore cancelled", "pending", db.PendingRestorePath(h.dbPath))
+	w.WriteHeader(http.StatusNoContent)
 }
 
 // Delete removes a backup file.
