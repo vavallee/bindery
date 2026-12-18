@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 )
 
 // RestorePendingSuffix names the staging file a backup restore writes beside
@@ -44,6 +45,12 @@ const RestoreFailedSuffix = ".restore-failed"
 
 // PreRestoreSuffix names the copy of the live database a restore replaced.
 const PreRestoreSuffix = ".pre-restore"
+
+// MaxPendingRestoreAge is how long a restore staged through the API stays
+// valid. A restart later than that is more likely a container update or a node
+// drain than the restart the admin was told to do, and applying the file would
+// drop everything written since.
+const MaxPendingRestoreAge = 7 * 24 * time.Hour
 
 // sqliteHeaderMagic is the first 16 bytes of every SQLite database file.
 var sqliteHeaderMagic = []byte("SQLite format 3\x00")
@@ -125,7 +132,8 @@ func CheckSQLiteFile(ctx context.Context, path string) error {
 // A staged file is refused, moved aside to <dbPath>+RestoreFailedSuffix, and
 // startup continues on the untouched live database when it does not survive
 // CheckRestorable (not a sound SQLite file, not a Bindery database, or written
-// by a newer Bindery than this build),. Refusing to start would be the wrong call: a bad
+// by a newer Bindery than this build), or when the API staged it more than
+// MaxPendingRestoreAge ago. Refusing to start would be the wrong call: a bad
 // staged file would then brick the instance, and the live database is by
 // definition still fine, since nothing has written to it.
 //
@@ -154,6 +162,12 @@ func ApplyPendingRestore(dbPath string) error {
 		return fmt.Errorf("pending restore %q is a directory", pending)
 	}
 
+	if meta, ok := readPendingMeta(dbPath); ok && time.Since(meta.StagedAt) > MaxPendingRestoreAge {
+		refusePending(dbPath, pending, fmt.Errorf("staged %s ago from %q, more than the %s limit",
+			time.Since(meta.StagedAt).Round(time.Hour), meta.Source, MaxPendingRestoreAge))
+		return nil
+	}
+
 	// context.Background() rather than a caller-supplied context: this runs
 	// before Open returns, so there is nothing to cancel it from, and a
 	// half-applied restore is worse than a slow one.
@@ -168,6 +182,7 @@ func ApplyPendingRestore(dbPath string) error {
 	if err := os.Rename(pending, dbPath); err != nil {
 		return fmt.Errorf("swap pending restore %q into %q: %w", pending, dbPath, err)
 	}
+	_ = os.Remove(pendingMetaPath(dbPath))
 	// The database holds bcrypt hashes, session secrets and the API key.
 	// The staged copy was written 0600 too, but re-assert it so a file that
 	// arrived by some other route cannot widen the live mode.
@@ -182,6 +197,7 @@ func ApplyPendingRestore(dbPath string) error {
 // refusePending moves a staged file to the failed name and logs why.
 func refusePending(dbPath, pending string, cause error) {
 	failed := dbPath + RestoreFailedSuffix
+	_ = os.Remove(pendingMetaPath(dbPath))
 	_ = os.Remove(failed)
 	if renameErr := os.Rename(pending, failed); renameErr != nil {
 		slog.Error("pending database restore was refused and could not be moved aside",
