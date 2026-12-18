@@ -65,13 +65,17 @@ func (s *Store) usable(f preMigrationFile) bool {
 // applied to a database at schema version from whose newest pending migration is
 // to. It goes through the same write as every other backup.
 //
-// No file is written when one already covers this run: a start after a partial
-// apply (some migrations applied, a later one failed) sees a higher from, but
-// the file taken before the first attempt, within the last 24 hours, already
-// reaches the same to. An older file does not count: after a rollback a retry
-// needs a rollback point of its own. Without
-// that, every restart would write another copy and, the number kept being
-// fixed, push the rollback point out. The Snapshot then has Skipped set.
+// Before anything else the live database gets a quick_check: a damaged file is
+// refused with advice to restore a backup, and no migration runs on it.
+//
+// No file is written when one already covers this run: a restart that wrote
+// nothing since (the first migration failed and was rolled back, so the
+// database file is as it was) finds the file taken within the last 24 hours and
+// reuses it. A database written after the backup, by a partial apply, by an
+// older build after a rollback or by anything else, is not covered and gets a
+// copy of its own; the oldest copy for these migrations is kept regardless of
+// rank, so those copies cannot push the original rollback point out. The
+// Snapshot then has Skipped set when nothing was written.
 //
 // Afterwards all but the newest PreMigrationKeep of its own kind are removed,
 // ranked by the schema version they came from and not by file name, so a clock
@@ -109,7 +113,7 @@ func (s *Store) CreatePreMigration(ctx context.Context, from, to int) (Snapshot,
 	}
 	slog.Info("backup before migrating written", "path", snap.Path, "size", snap.Size,
 		"duration_ms", snap.Duration.Milliseconds(), "from_version", from)
-	s.prunePreMigration(snap.Name)
+	s.prunePreMigration(preMigrationFile{name: snap.Name, from: from, to: to})
 	return snap, nil
 }
 
@@ -234,15 +238,46 @@ func (s *Store) listPreMigration() []preMigrationFile {
 }
 
 // covering finds a backup taken at or before from, made for a run that reached
-// to, written within coverWindow and valid, so this attempt's rollback point
-// already exists.
+// to, written within coverWindow and sound, whose rollback point is still the
+// state of the live database: nothing wrote to the database file or its WAL
+// after the backup was written.
+//
+// The last condition is what makes the skip sound. A retry after a rollback
+// (the backup restored, the older build run, new rows written, then the upgrade
+// again) matches the name, version and age of the first backup, but the live
+// files were written after it, so it is not covering and a new one is taken.
+// Any write moves a file's modification time past the backup's, so the test
+// errs toward writing another copy: a clock that stepped back, or a restore
+// that keeps the backup's own timestamps, are the cases it could miss. A
+// database it cannot stat (in memory, a file: URI) never counts as unchanged.
 func (s *Store) covering(from, to int) (preMigrationFile, bool) {
+	live, ok := s.liveModTime()
+	if !ok {
+		return preMigrationFile{}, false
+	}
 	for _, f := range s.listPreMigration() {
-		if f.from <= from && f.to >= to && time.Since(f.modTime) <= coverWindow && s.usable(f) {
+		if f.from <= from && f.to >= to && time.Since(f.modTime) <= coverWindow &&
+			!live.After(f.modTime) && s.usable(f) {
 			return f, true
 		}
 	}
 	return preMigrationFile{}, false
+}
+
+// liveModTime is the newest modification time of the database file and its WAL.
+func (s *Store) liveModTime() (time.Time, bool) {
+	if !db.IsReopenablePath(s.dbPath) {
+		return time.Time{}, false
+	}
+	info, err := os.Stat(s.dbPath)
+	if err != nil {
+		return time.Time{}, false
+	}
+	newest := info.ModTime()
+	if w, err := os.Stat(s.dbPath + "-wal"); err == nil && w.ModTime().After(newest) {
+		newest = w.ModTime()
+	}
+	return newest, true
 }
 
 // removePreMigrationTemp drops the partial files and write probes a crash left behind.
@@ -262,15 +297,34 @@ func (s *Store) removePreMigrationTemp() {
 // prunePreMigration removes the pre migration backups past the newest
 // PreMigrationKeep by schema version. fresh is never removed, and a file that is
 // not a database is neither counted nor removed.
-func (s *Store) prunePreMigration(fresh string) {
+//
+// The oldest backup made for the same newest migration as fresh is kept as well,
+// whatever its rank. Restarts after a partial apply each write a copy of a
+// database that already carries some of the migrations, and a copy from a
+// higher schema version outranks the first one; without this, a crash loop of
+// three restarts would delete the only copy of the schema from before the
+// upgrade, which is the one an older build can use.
+func (s *Store) prunePreMigration(fresh preMigrationFile) {
 	files := s.listPreMigration()
-	files = slices.DeleteFunc(files, func(f preMigrationFile) bool { return f.name == fresh || !s.usable(f) })
-	for i := 0; i < len(files)-(PreMigrationKeep-1); i++ {
-		if err := os.Remove(filepath.Join(s.Dir(), files[i].name)); err != nil && !errors.Is(err, fs.ErrNotExist) {
-			slog.Warn("old backup made before migrating was not removed", "file", files[i].name, "error", err)
+	files = slices.DeleteFunc(files, func(f preMigrationFile) bool { return f.name == fresh.name || !s.usable(f) })
+	pinned := ""
+	for _, f := range files { // ascending by from, so the first match is the oldest
+		if f.to == fresh.to {
+			pinned = f.name
+			break
+		}
+	}
+	slots := PreMigrationKeep - 1
+	if pinned != "" {
+		slots--
+	}
+	candidates := slices.DeleteFunc(slices.Clone(files), func(f preMigrationFile) bool { return f.name == pinned })
+	for i := 0; i < len(candidates)-slots; i++ {
+		if err := os.Remove(filepath.Join(s.Dir(), candidates[i].name)); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			slog.Warn("old backup made before migrating was not removed", "file", candidates[i].name, "error", err)
 			continue
 		}
-		slog.Info("old backup made before migrating removed", "file", files[i].name)
+		slog.Info("old backup made before migrating removed", "file", candidates[i].name)
 	}
 }
 

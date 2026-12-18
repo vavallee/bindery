@@ -298,8 +298,9 @@ func TestPreMigration_PruneNeverRemovesTheFileJustWritten(t *testing.T) {
 	}
 }
 
-// D2: a partial apply followed by restarts must not write more copies or push
-// the original rollback point out.
+// D2: restarts that wrote nothing to the database (the first migration failed
+// and rolled back) must not write more copies or push the original rollback
+// point out. Restarts after writes are in premigration_integrity_test.go.
 func TestPreMigration_RestartsAfterPartialApplyKeepTheFirstBackup(t *testing.T) {
 	st, bdir := storeAt(t)
 	preFile(t, bdir, "bindery_20261215_100000__premigration_from_146_to_149.db")
@@ -381,6 +382,15 @@ func TestPreMigration_OnlyARecentFileCovers(t *testing.T) {
 		name := "bindery_20261215_100000__premigration_from_146_to_147.db"
 		preFile(t, bdir, name)
 		setAge(t, bdir, name, tc.age)
+		// The live database was last written before the backup, whatever its age.
+		old := time.Now().Add(-60 * 24 * time.Hour)
+		for _, p := range []string{st.dbPath, st.dbPath + "-wal"} {
+			if _, err := os.Stat(p); err == nil {
+				if err := os.Chtimes(p, old, old); err != nil {
+					t.Fatal(err)
+				}
+			}
+		}
 		snap, err := st.CreatePreMigration(t.Context(), 146, 147)
 		if err != nil {
 			t.Fatal(err)
