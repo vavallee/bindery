@@ -32,7 +32,7 @@ export default function PendingRestoreNotice() {
   const fmt = (iso?: string) => (iso ? new Date(iso).toLocaleString(i18n.language) : '')
 
   return (
-    <div role="alert" data-testid="pending-restore" className="p-3 border border-amber-400 dark:border-amber-600 rounded-lg bg-amber-50 dark:bg-amber-950 text-sm space-y-1">
+    <div role="alert" data-testid="pending-restore" className="p-3 border border-warning-border rounded-lg bg-warning-subtle text-sm space-y-1">
       <p className="font-medium text-slate-800 dark:text-zinc-200">{t('settings.logs.pendingRestore.title')}</p>
       <p className="text-slate-700 dark:text-zinc-300">
         {pending.source
