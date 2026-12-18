@@ -1241,6 +1241,16 @@ Two things this does not do:
 
 If you reshape your library regularly, **Rename files** on the book or author page is the supported way to do it: it moves the file *and* repoints the same tracking row at the new location, so there is never a second row to clean up.
 
+## Deleting a book with its files left other files on disk, or a book is registered to a shared folder
+
+Older versions could register a whole folder as one audiobook's path when that folder was shared: an author folder (a loose `Author/Title.m4b` adopted from Unmatched files) or a series folder of single file audiobooks (`Author/Series/One.m4b`, `Two.m4b`). Deleting that book with its files then removed every untracked file in the folder, and Rename files moved the folder with the other books in it.
+
+Current versions register each of those books by its file. A row an older version wrote is handled when you act on it:
+
+- **Delete with files** leaves the registered folder and everything in it on disk when the folder is, or contains, a library root, holds the audio of several books, or is an author folder with other books below it. The book row is deleted and the log says `book delete: left the registered folder and its files on disk because it is shared with other books`, with the path. Remove the files that belonged to the book by hand.
+- **Library scan** logs `a book is registered to a folder that holds several audiobooks` with the path for each such row. To spot them yourself, open the book and look at the **Files** list: an audiobook path that is an author or series folder, not a book's own folder, is one.
+- **To fix a row**, use **Forget this file** on the book, then run a library scan. The files appear under **Import → In your library** (one row per book) and adopt each into its book. Bindery does not repair these rows by itself, because a row cannot say which of the files in the folder belong to its book.
+
 ## "path is outside the configured library roots" or "Bindery cannot read this file"
 
 These come from the Import page and the **Reassign file to another book** window, and they mean different things.
