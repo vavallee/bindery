@@ -122,7 +122,8 @@ func TestPreMigration_OriginalRollbackPointSurvivesRestartsAfterPartialApply(t *
 		if _, err := st.db.Exec(`INSERT INTO settings (key, value) VALUES (?, 'x')`, "partial."+strconv.Itoa(i)); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := st.CreatePreMigration(t.Context(), 147+i%2, 149); err != nil {
+		// A different from each time, so each copy has its own file name.
+		if _, err := st.CreatePreMigration(t.Context(), 147+i, 149); err != nil {
 			t.Fatal(err)
 		}
 	}

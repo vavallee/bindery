@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/vavallee/bindery/internal/db"
 )
@@ -96,5 +97,59 @@ func damagePage(t *testing.T, dbPath string) {
 	}
 	if _, err := f.WriteAt(junk, (st.Size()/4096/2)*4096); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// A covering backup would let the run skip writing a copy, and with it the only
+// read of the whole file: the check on the live database has to refuse before
+// that. Without checkLive a damaged file with a covering backup migrates.
+func TestPreMigration_DamagedDatabaseIsRefusedEvenWhenABackupCovers(t *testing.T) {
+	dir := t.TempDir()
+	dbPath := filepath.Join(dir, "b.db")
+	d, err := db.Open(dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tx, _ := d.Begin()
+	for i := 0; i < 30000; i++ {
+		if _, err := tx.Exec(`INSERT INTO settings (key, value) VALUES (?, ?)`, "k."+strconv.Itoa(i), "value-value-value-"+strconv.Itoa(i)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	d.Close()
+	from, to := rewind(t, dbPath), 999
+	d, err = db.Open(dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	st := NewStore(d, dbPath, dir)
+	if _, err := st.CreatePreMigration(t.Context(), from, to); err != nil {
+		t.Fatal(err)
+	}
+	d.Close()
+	damagePage(t, dbPath)
+	// Age the damaged files so the backup still looks like the newer one.
+	old := time.Now().Add(-time.Hour)
+	for _, p := range []string{dbPath, dbPath + "-wal"} {
+		if _, err := os.Stat(p); err == nil {
+			if err := os.Chtimes(p, old, old); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	d2, err := sql.Open("sqlite", db.SQLiteFileURI(dbPath, "mode=ro"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d2.Close()
+	snap, err := NewStore(d2, dbPath, dir).CreatePreMigration(t.Context(), from, to)
+	if err == nil {
+		t.Fatalf("snap=%+v: a damaged database with a covering backup was let through", snap)
+	}
+	if !strings.Contains(err.Error(), "damaged") {
+		t.Errorf("error %q does not say the database may be damaged", err)
 	}
 }
