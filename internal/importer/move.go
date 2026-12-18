@@ -155,8 +155,49 @@ var (
 // staged file onto its destination. It is a seam so tests can make one file's
 // promotion fail (a plain I/O failure, not an ownership conflict) without
 // planting an obstacle at the destination, which the ebook collision suffix
-// (#3560) now steers around. Production always uses os.Rename.
-var commitStagedRename = os.Rename
+// (#3560) now steers around. Production always uses promoteNoReplace.
+var commitStagedRename = promoteNoReplace
+
+// commitLink is the hard link promoteNoReplace tries first. A seam so tests
+// can simulate a filesystem without hardlink support.
+var commitLink = os.Link
+
+// promoteNoReplace moves staged to dst without ever replacing what is at dst.
+// os.Rename replaces silently, so a file that appeared at dst after the
+// caller's existence check (or a caller that never checked, as Fix match once
+// did) was destroyed.
+//
+// It hard links staged to dst, which the kernel refuses with EEXIST when dst
+// exists, then removes the staged name. Where the filesystem cannot hard link
+// (FAT, some network mounts), it copies staged to dst with O_CREATE|O_EXCL,
+// which refuses an existing dst the same way, then removes staged. renameat2
+// with RENAME_NOREPLACE would be one syscall, but it is Linux only and not
+// offered by every filesystem, so it would need the same fallback.
+//
+// A refusal returns an error matching fs.ErrExist and leaves both files as
+// they were.
+func promoteNoReplace(staged, dst string) error {
+	err := commitLink(staged, dst)
+	if err == nil {
+		if rmErr := os.Remove(staged); rmErr != nil {
+			slog.Warn("promoted a staged file but could not remove its staging name", "staged", staged, "error", rmErr)
+		}
+		return nil
+	}
+	if errors.Is(err, fs.ErrExist) {
+		return fmt.Errorf("destination already exists, not replacing it: %w", err)
+	}
+	if cerr := copyFileExclusiveCtx(context.Background(), staged, dst); cerr != nil {
+		if errors.Is(cerr, fs.ErrExist) {
+			return fmt.Errorf("destination already exists, not replacing it: %w", cerr)
+		}
+		return fmt.Errorf("link failed (%v), then exclusive copy: %w", err, cerr)
+	}
+	if rmErr := os.Remove(staged); rmErr != nil {
+		slog.Warn("promoted a staged file but could not remove its staging name", "staged", staged, "error", rmErr)
+	}
+	return nil
+}
 
 // MoveFileCtx moves src to dst, creating dst's parent directory. It tries a
 // rename first (same filesystem, instant); otherwise it copies, verifies the

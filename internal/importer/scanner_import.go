@@ -1184,7 +1184,7 @@ func (s *Scanner) tryImportInternal(ctx context.Context, dl *models.Download, do
 			importedDestPaths = append(importedDestPaths, destPath)
 			continue
 		}
-		destPath, destErr = s.uniqueEbookDestination(ctx, book, destPath)
+		destPath, destErr = s.uniqueEbookDestination(ctx, book, srcFile, destPath)
 		if destErr != nil {
 			slog.Error("failed to find unused book destination", "src", srcFile, "error", destErr)
 			lastFileErr = destErr
