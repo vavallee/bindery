@@ -244,8 +244,22 @@ func preFile(t *testing.T, bdir, name string) {
 	if err := os.MkdirAll(bdir, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(bdir, name), []byte(sqliteHeader+"rest"), 0o600); err != nil {
+	// A real database holding schema_migrations, which is what a usable
+	// rollback point has to be.
+	d, err := sql.Open("sqlite", filepath.Join(bdir, name))
+	if err != nil {
 		t.Fatal(err)
+	}
+	defer d.Close()
+	for _, q := range []string{
+		`CREATE TABLE schema_migrations (version INTEGER PRIMARY KEY, applied_at DATETIME)`,
+		`INSERT INTO schema_migrations (version) VALUES (1)`,
+		`CREATE TABLE padding (a BLOB)`,
+		`INSERT INTO padding VALUES (randomblob(8000))`,
+	} {
+		if _, err := d.Exec(q); err != nil {
+			t.Fatal(err)
+		}
 	}
 }
 

@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"io"
 	"io/fs"
 	"log/slog"
 	"os"
@@ -52,20 +51,13 @@ type preMigrationFile struct {
 	modTime  time.Time
 }
 
-// usable reports whether the file looks like a database: not empty and starting
-// with the SQLite header. An empty or truncated file is left alone, but it
-// covers nothing and is not counted among the backups kept.
+// usable reports whether the file can serve as a rollback point: large enough
+// to be a database, a sound header, quick_check ok and a readable
+// schema_migrations. A file that fails is left alone, but it covers nothing and
+// is not counted among the backups kept.
 func (s *Store) usable(f preMigrationFile) bool {
-	h, err := os.Open(filepath.Join(s.Dir(), f.name))
-	if err != nil {
-		return false
-	}
-	defer h.Close()
-	buf := make([]byte, len(sqliteHeader))
-	if _, err := io.ReadFull(h, buf); err != nil {
-		return false
-	}
-	return string(buf) == sqliteHeader
+	_, err := db.CheckBackupFile(context.Background(), filepath.Join(s.Dir(), f.name))
+	return err == nil
 }
 
 // CreatePreMigration writes the backup taken before pending migrations are
