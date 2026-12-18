@@ -19,9 +19,10 @@ func hookOpen(t *testing.T, dbPath, dataDir string) (*sql.DB, error) {
 	return db.Open(dbPath, db.WithPreMigrationBackup(PreMigrationHook(dbPath, dataDir)))
 }
 
-// rewind makes a fully migrated database look one release behind: migration
-// 147 is idempotent once its two tables are dropped, so it is pending again. It
-// returns the schema version the database is left at.
+// rewind makes a fully migrated database look like one from before migration
+// 147, which is idempotent once its two tables are dropped, so it and every
+// later migration are pending again. It returns the schema version the database
+// is left at.
 func rewind(t *testing.T, dbPath string) int {
 	t.Helper()
 	d, err := db.Open(dbPath)
@@ -29,7 +30,7 @@ func rewind(t *testing.T, dbPath string) int {
 		t.Fatal(err)
 	}
 	defer d.Close()
-	for _, q := range []string{`DROP TABLE request_auto_approvals`, `DELETE FROM schema_migrations WHERE version = 147`,
+	for _, q := range []string{`DROP TABLE request_auto_approvals`, `DELETE FROM schema_migrations WHERE version >= 147`,
 		`INSERT INTO settings (key, value) VALUES ('marker', 'kept') ON CONFLICT(key) DO UPDATE SET value = 'kept'`} {
 		if _, err := d.Exec(q); err != nil {
 			t.Fatalf("%s: %v", q, err)
