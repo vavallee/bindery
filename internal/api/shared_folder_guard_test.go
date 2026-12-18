@@ -55,12 +55,22 @@ func TestDeleteBook_RegisteredFolderLayouts(t *testing.T) {
 		{"numbered tracks", "Jane/Road", []file{{"01.mp3", ""}, {"02.mp3", ""}, {"03.mp3", ""}}, false},
 		{"Title - Part N", "Jane/Road", []file{{"The Road - Part 1.mp3", ""}, {"The Road - Part 2.mp3", ""}}, false},
 		{"unnumbered duplicate", "Jane/Road", []file{{"The Road.mp3", ""}, {"The Road (2).mp3", ""}}, false},
-		{"first level book folder with extras", "Road", []file{{"Road.m4b", ""}, {"Extras/booklet.pdf", ""}, {"Bonus/intro.mp3", ""}}, false},
+		{"first level book folder with an extras folder", "Road", []file{{"Road.m4b", ""}, {"Extras/booklet.pdf", ""}}, false},
+		{"podcast, one album, one folder", "Pod/Feed", []file{{"2024-01-01 Intro.mp3", "Feed"}, {"2024-02-01 Next.mp3", "Feed"}, {"Finale.mp3", "Feed"}}, false},
+		{"named chapters mp3 with one album", "Jane/Road", []file{{"Prologue.mp3", "The Road"}, {"The Road.mp3", "The Road"}}, false},
+		{"m4b parts of one book", "Jane/Road", []file{{"Road - Part 1.m4b", "The Road"}, {"Road - Part 2.m4b", "The Road"}}, false},
+		{"title folder with CD1 and CD2", "Road", []file{{"CD1/01.mp3", "The Road"}, {"CD2/01.mp3", "The Road"}}, false},
 		{"first level disc folders", "Road", []file{{"CD1/01.mp3", ""}, {"CD2/01.mp3", ""}}, false},
 		{"deep disc folders", "Jane/Road", []file{{"CD1/01.mp3", ""}, {"CD2/01.mp3", ""}}, false},
 		{"author folder of three tagged single file books", "Jane", []file{{"One.m4b", "One"}, {"Two.m4b", "Two"}, {"Three.m4b", "Three"}}, true},
 		{"author folder of three untagged single file books", "Jane", []file{{"One.m4b", ""}, {"Two.m4b", ""}, {"Three.m4b", ""}}, true},
 		{"numbered series, one album per file", "Jane/Saga", []file{{"Saga 1.m4b", "Saga One"}, {"Saga 2.m4b", "Saga Two"}}, true},
+		{"series of m4b books, one series album", "Jane/Expanse", []file{{"Leviathan Wakes.m4b", "The Expanse"}, {"Caliban's War.m4b", "The Expanse"}, {"Abaddon.m4b", "The Expanse"}}, true},
+		{"author folder, album is the author", "Jane", []file{{"A.m4b", "Jane"}, {"B.m4b", "Jane"}}, true},
+		{"series album directly under the root", "Expanse", []file{{"A.m4b", "Expanse"}, {"B.m4b", "Expanse"}}, true},
+		{"mp3 books whose album is the author folder", "Jane/Saga", []file{{"One.mp3", "Jane"}, {"Two.mp3", "Jane"}}, true},
+		{"loose file beside an untagged book folder", "Jane", []file{{"One.m4b", ""}, {"Book1/01.mp3", ""}}, true},
+		{"book folder with loose audio and a bonus audio folder", "Road", []file{{"Road.m4b", ""}, {"Bonus/intro.mp3", ""}}, true},
 		{"series folder holding two book folders", "Jane/Series", []file{{"T1/01.mp3", ""}, {"T2/01.mp3", ""}}, true},
 		{"author folder with a lone file and other books below", "Jane", []file{{"One.m4b", ""}, {"Provenance/01.mp3", ""}, {"Translation State/Translation State.epub", ""}}, true},
 	}
@@ -131,5 +141,28 @@ func TestSharedFolderReason_LibraryRoots(t *testing.T) {
 	}
 	if r := sharedFolderReason(ctx, roots, filepath.Join(root, "Other"), nil); r != "" {
 		t.Errorf("an unrelated folder was refused: %s", r)
+	}
+}
+
+// One bulk delete reads a folder's tags once, and a cancelled request reads none.
+func TestVerdictFor_CachesPerBulkDeleteAndHonoursContext(t *testing.T) {
+	dir := t.TempDir()
+	a := writeTagged(t, filepath.Join(dir, "a.mp3"), "One")
+	b := writeTagged(t, filepath.Join(dir, "b.mp3"), "One")
+	ctx := withFolderVerdicts(context.Background())
+	if same, _, _ := verdictFor(ctx, dir, []string{a, b}); !same {
+		t.Fatal("first read should find one album")
+	}
+	writeTagged(t, b, "Two")
+	if same, differ, _ := verdictFor(ctx, dir, []string{a, b}); !same || differ {
+		t.Errorf("the second read in one bulk delete should come from the cache")
+	}
+	if _, differ, _ := verdictFor(context.Background(), dir, []string{a, b}); !differ {
+		t.Errorf("without the cache the changed tags should be read")
+	}
+	cancelled, cancel := context.WithCancel(context.Background())
+	cancel()
+	if same, differ, _ := verdictFor(cancelled, dir, []string{a, b}); same || differ {
+		t.Errorf("a cancelled request should read no tags")
 	}
 }

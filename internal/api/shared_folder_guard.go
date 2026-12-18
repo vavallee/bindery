@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 
 	"github.com/vavallee/bindery/internal/importer"
 )
@@ -74,61 +75,89 @@ func sharedFolderReason(ctx context.Context, roots *LibraryRoots, dir string, ow
 		}
 	}
 	if len(audio) > 1 {
-		same, differ := importer.AudioAlbumVerdict(audio)
-		switch {
-		case differ:
-			return "it holds the audio of several books (their album tags differ)"
-		case same:
-			// One album on every file: the files are one book's chapters,
-			// whatever they are called.
-		case !importer.AudioFilesAreOneBook(audio):
-			return "it holds the audio of several books"
+		if reason := severalBooksInAudio(ctx, dir, audio, firstLevel); reason != "" {
+			return reason
 		}
 	}
-	// Subfolders that hold a book of their own. A disc folder is a part of this
-	// book, and a folder with only a PDF or text file is an extras folder.
+	// Subfolders that hold a book of their own. A disc or part folder is a part
+	// of this book, and a folder with only a PDF or text file is an extras
+	// folder.
 	var bookDirs []string
 	ownedBelow, ebookBelow := false, false
-	var below []string
 	for _, e := range entries {
 		if !e.IsDir() || importer.IsDiscFolderName(e.Name()) {
 			continue
 		}
 		sub := filepath.Join(dir, e.Name())
-		unowned, owned, ebook, subAudio := scanSubfolder(sub, ownedByOther)
+		unowned, owned, ebook := scanSubfolder(sub, ownedByOther)
 		ownedBelow = ownedBelow || owned
 		if unowned {
 			bookDirs = append(bookDirs, sub)
 			ebookBelow = ebookBelow || ebook
-			below = append(below, subAudio...)
 		}
 	}
 	if len(bookDirs) > 1 && !ownedBelow {
 		return "it holds several book folders"
 	}
-	if firstLevel {
-		// Directly under a root the standard layout puts the author, so another
-		// book below it, tracked, an ebook, or audio of another album, makes it
-		// an author folder.
-		if ownedBelow {
-			return "it is an author folder holding other books"
+	if len(bookDirs) > 0 && len(audio) > 0 {
+		// Audio loose in the folder and a book in a subfolder: a book folder
+		// does not hold both, an author or series folder does. This is the
+		// shape adopting a loose Author/Title.m4b used to register.
+		return "it holds loose audio and a book in a subfolder"
+	}
+	if firstLevel && len(bookDirs) > 0 && (ownedBelow || ebookBelow) {
+		// Directly under a root the standard layout puts the author.
+		return "it is an author folder holding other books"
+	}
+	return ""
+}
+
+// severalBooksInAudio decides whether two or more audio files directly in dir
+// are several books. When unsure it says yes, because a wrong yes strands
+// files the user can adopt and a wrong no deletes another book's files.
+//
+//   - Two or more single file containers (.m4b, .m4a) are several books,
+//     whatever their tags say, because each is a whole book. The exception is
+//     names that are the labelled parts of one title ("Road - Part 1.m4b").
+//   - One album equal to the name of the author level folder (directly under a
+//     root) or of the folder above is an author or series tag, not a book
+//     title, and means several books.
+//   - Different album tags are several books.
+//   - One album on every file, otherwise, is one book's chapters,
+//     whatever they are called. Residual gap: single file mp3 books that share
+//     a series album and live in a folder named otherwise.
+//   - Without a shared album the names decide: stems that differ are several
+//     books.
+func severalBooksInAudio(ctx context.Context, dir string, audio []string, firstLevel bool) string {
+	containers := 0
+	for _, p := range audio {
+		if importer.IsSingleFileContainer(p) {
+			containers++
 		}
-		if len(bookDirs) > 0 && ebookBelow {
-			return "it is an author folder holding other books"
+	}
+	if containers > 1 && !importer.SingleFileContainersAreParts(audio) {
+		return "it holds several single file audiobooks"
+	}
+	same, differ, album := verdictFor(ctx, dir, audio)
+	switch {
+	case differ:
+		return "it holds the audio of several books (their album tags differ)"
+	case same:
+		if firstLevel && album == importer.NormalizeAlbum(filepath.Base(dir)) ||
+			album == importer.NormalizeAlbum(filepath.Base(filepath.Dir(dir))) {
+			return "its files carry the album of an author or series folder"
 		}
-		if len(bookDirs) > 0 && len(audio) > 0 {
-			if _, differ := importer.AudioAlbumVerdict(append(append([]string{}, audio[:1]...), below...)); differ {
-				return "it is an author folder holding other books"
-			}
-		}
+		return ""
+	case !importer.AudioFilesAreOneBook(audio):
+		return "it holds the audio of several books"
 	}
 	return ""
 }
 
 // scanSubfolder walks dir, skipping disc folders, and reports whether it holds
 // a book file nobody else owns (unowned), one another book tracks (owned),
-// whether an unowned ebook container is among them, and the unowned audio.
-func scanSubfolder(dir string, ownedByOther func(string) bool) (unowned, owned, ebook bool, audio []string) {
+// and whether an unowned ebook container is among them.
+func scanSubfolder(dir string, ownedByOther func(string) bool) (unowned, owned, ebook bool) {
 	_ = filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return nil
@@ -141,9 +170,7 @@ func scanSubfolder(dir string, ownedByOther func(string) bool) (unowned, owned, 
 			return nil
 		}
 		unowned = true
-		if importer.IsAudioTagFile(d.Name()) {
-			audio = append(audio, p)
-		} else {
+		if !importer.IsAudioTagFile(d.Name()) {
 			ebook = true
 		}
 		return nil
@@ -156,4 +183,44 @@ func scanSubfolder(dir string, ownedByOther func(string) bool) (unowned, owned, 
 // sense that matters here: the delete only reaches what nobody else owns.
 func isOwned(ownedByOther func(string) bool, p string) bool {
 	return ownedByOther != nil && ownedByOther(p)
+}
+
+// folderVerdicts caches the album verdict of folders for the length of one bulk
+// delete, so removing 300 books of one author does not read the same tags 300
+// times. Only the tag reading is cached, never the decision, which depends on
+// rows the bulk delete is removing.
+type folderVerdicts struct {
+	mu sync.Mutex
+	m  map[string]albumVerdict
+}
+
+type albumVerdict struct {
+	same, differ bool
+	album        string
+}
+
+type folderVerdictsKey struct{}
+
+// withFolderVerdicts returns ctx carrying a verdict cache.
+func withFolderVerdicts(ctx context.Context) context.Context {
+	return context.WithValue(ctx, folderVerdictsKey{}, &folderVerdicts{m: make(map[string]albumVerdict)})
+}
+
+func verdictFor(ctx context.Context, dir string, audio []string) (same, differ bool, album string) {
+	c, _ := ctx.Value(folderVerdictsKey{}).(*folderVerdicts)
+	if c != nil {
+		c.mu.Lock()
+		v, ok := c.m[dir]
+		c.mu.Unlock()
+		if ok {
+			return v.same, v.differ, v.album
+		}
+	}
+	same, differ, album = importer.AudioAlbumVerdict(ctx, audio)
+	if c != nil && ctx.Err() == nil {
+		c.mu.Lock()
+		c.m[dir] = albumVerdict{same, differ, album}
+		c.mu.Unlock()
+	}
+	return
 }

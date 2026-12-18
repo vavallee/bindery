@@ -612,8 +612,9 @@ func (h *AuthorHandler) Delete(w http.ResponseWriter, r *http.Request) {
 	// a surviving book of another author — deleting an author must not delete a
 	// file some other book still owns (#1368).
 	owner := cascadedEbookOwner{bookFileOwner: h.books, ebooks: ownEbooks}
+	sweepCtx := withFolderVerdicts(r.Context())
 	for _, p := range pathsToRemove {
-		if _, err := safeRemoveBookPath(r.Context(), h.roots, owner, 0, p, "", "author_id", id); err != nil {
+		if _, err := safeRemoveBookPath(sweepCtx, h.roots, owner, 0, p, "", "author_id", id); err != nil {
 			slog.Warn("delete author: failed to remove file", "author_id", id, "path", p, "error", err)
 		}
 	}
