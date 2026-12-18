@@ -1192,6 +1192,13 @@ to the records. Things worth knowing before you judge the results:
   mount the library writable or keep Calibre running; for a network mount
   there is no workaround on the Bindery side, and Calibre itself does not
   recommend keeping a library on one.
+  On macOS, a library on an SMB or AFP share is always read this way,
+  without trying the normal open first, because that attempt would end the
+  Bindery process (#4515). For a library Calibre keeps in write-ahead-log
+  mode this means Bindery sees it as of the last checkpoint; a library in
+  the default rollback-journal mode is read as it is on disk. Bindery takes
+  no lock for this read, so avoid running an import while Calibre is in the
+  middle of writing to that library.
 - The scan only matches files whose **author already exists** in Bindery, by
   normalised name — `B. Sanderson/` on disk won't match a "Brandon Sanderson"
   author row.
