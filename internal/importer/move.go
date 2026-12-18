@@ -13,16 +13,22 @@ import (
 	"github.com/vavallee/bindery/internal/dirperm"
 )
 
-// moveDirCtx is the implementation behind MoveDirCtx. On the slow
-// (cross-filesystem) path the recursive copy honours ctx; if ctx is cancelled
-// the partial destination is removed but the source is left intact — never
-// remove the still-seeding source after a cancelled or failed copy.
+// moveDirCtx is the implementation behind MoveDirCtx, the library-internal
+// move. See moveLibraryDir: it never touches what is in the folder.
 func moveDirCtx(ctx context.Context, src, dst string) error {
-	return moveDir(ctx, src, dst, true)
+	return moveLibraryDir(ctx, src, dst, true)
 }
 
-// moveDir is moveDirCtx with the rename fast path optional. allowRename=false
-// always takes the copy-then-remove route, which places regular files only.
+// moveDir moves a folder that came from a download client. allowRename=false
+// always takes the copy-then-remove route, which places regular files only and
+// leaves receipt and repair files (.nzb, .par2, .sfv ...) behind. On the slow
+// (cross-filesystem) path the recursive copy honours ctx; if ctx is cancelled
+// the partial destination is removed but the source is left intact, so the
+// still-seeding source is never removed after a cancelled or failed copy.
+//
+// Library-internal moves must not use it: the filtering and the artifact
+// sweep below are right for a download and destroy a user's own files in a
+// library folder. They go through moveLibraryDir.
 func moveDir(ctx context.Context, src, dst string, allowRename bool) error {
 	info, err := os.Stat(src)
 	if err != nil {
@@ -423,9 +429,12 @@ func stageMove(ctx context.Context, src, staged string) (movedViaRename bool, er
 	return false, nil
 }
 
-// MoveDirCtx moves a directory (with all its contents) to dst, which must
-// not already exist. It tries a rename first, else a recursive copy followed
-// by removal of the source. It returns ctx.Err() if the context is
+// MoveDirCtx moves a library folder (with all its contents) to dst, which must
+// not already exist. It is for library-internal moves such as Rename files and
+// never filters or sweeps what the folder holds; a folder from a download goes
+// through MoveDownloadDirCtx. It tries a rename first, else a recursive copy
+// that keeps symlinks, verified entry by entry, followed by removal of the
+// source (see moveLibraryDir). It returns ctx.Err() if the context is
 // cancelled. Unlike the previous detached-goroutine implementation, the copy
 // is performed inline with per-entry cancellation checks: when ctx fires the
 // copy stops promptly and the source is NOT removed. A cancelled or shut-down
