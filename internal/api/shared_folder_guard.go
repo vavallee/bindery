@@ -117,15 +117,20 @@ func sharedFolderReason(ctx context.Context, roots *LibraryRoots, dir string, ow
 // files the user can adopt and a wrong no deletes another book's files.
 //
 //   - Two or more single file containers (.m4b, .m4a) are several books,
-//     whatever their tags say, because each is a whole book. The exception is
-//     names that are the labelled parts of one title ("Road - Part 1.m4b").
-//   - One album equal to the name of the author level folder (directly under a
-//     root) or of the folder above is an author or series tag, not a book
-//     title, and means several books.
+//     whatever their tags say, because each is a whole book. A book split into
+//     "Part 1" and "Part 2" m4b files cannot be told from a titled series
+//     ("Saga - Part 1", "Dune Part 1"), so it is kept too.
 //   - Different album tags are several books.
-//   - One album on every file, otherwise, is one book's chapters,
-//     whatever they are called. Residual gap: single file mp3 books that share
-//     a series album and live in a folder named otherwise.
+//   - One album on every file is one book only when the file names also agree
+//     (importer.AudioFilesAreOneBook): the same stem once track numbers and
+//     labels are removed. A shared album alone proves nothing, because a
+//     series name or an author name is the album of every book in it. Named
+//     chapters with no numbers ("Prologue.mp3", "The Road.mp3") are therefore
+//     kept. Even then, an album equal to the name of the author level folder
+//     (directly under a root) or of the folder above is an author or series
+//     tag, and means several books. Residual gap: numbered files sharing a
+//     stem and an album that matches neither folder name ("Saga 1.mp3",
+//     "Saga 2.mp3", album "Saga", in a folder named otherwise) are removed.
 //   - Without a shared album the names decide: stems that differ are several
 //     books.
 func severalBooksInAudio(ctx context.Context, dir string, audio []string, firstLevel bool) string {
@@ -135,7 +140,7 @@ func severalBooksInAudio(ctx context.Context, dir string, audio []string, firstL
 			containers++
 		}
 	}
-	if containers > 1 && !importer.SingleFileContainersAreParts(audio) {
+	if containers > 1 {
 		return "it holds several single file audiobooks"
 	}
 	same, differ, album := verdictFor(ctx, dir, audio)
@@ -143,6 +148,9 @@ func severalBooksInAudio(ctx context.Context, dir string, audio []string, firstL
 	case differ:
 		return "it holds the audio of several books (their album tags differ)"
 	case same:
+		if !importer.AudioFilesAreOneBook(audio) {
+			return "its files share an album but have the names of different books"
+		}
 		if firstLevel && album == importer.NormalizeAlbum(filepath.Base(dir)) ||
 			album == importer.NormalizeAlbum(filepath.Base(filepath.Dir(dir))) {
 			return "its files carry the album of an author or series folder"
@@ -208,9 +216,12 @@ func withFolderVerdicts(ctx context.Context) context.Context {
 
 func verdictFor(ctx context.Context, dir string, audio []string) (same, differ bool, album string) {
 	c, _ := ctx.Value(folderVerdictsKey{}).(*folderVerdicts)
+	// Keyed by the files read, not just the folder: a file another book owns
+	// is left out of the set, and the set changes as a bulk delete goes on.
+	key := dir + "\x00" + strings.Join(audio, "\x00")
 	if c != nil {
 		c.mu.Lock()
-		v, ok := c.m[dir]
+		v, ok := c.m[key]
 		c.mu.Unlock()
 		if ok {
 			return v.same, v.differ, v.album
@@ -219,7 +230,7 @@ func verdictFor(ctx context.Context, dir string, audio []string) (same, differ b
 	same, differ, album = importer.AudioAlbumVerdict(ctx, audio)
 	if c != nil && ctx.Err() == nil {
 		c.mu.Lock()
-		c.m[dir] = albumVerdict{same, differ, album}
+		c.m[key] = albumVerdict{same, differ, album}
 		c.mu.Unlock()
 	}
 	return

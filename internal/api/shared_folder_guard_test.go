@@ -51,14 +51,13 @@ func TestDeleteBook_RegisteredFolderLayouts(t *testing.T) {
 		files   []file
 		refused bool
 	}{
-		{"named chapters, tagged with one album", "Jane/Road", []file{{"Prologue.mp3", "The Road"}, {"The Road.mp3", "The Road"}, {"Epilogue.mp3", "The Road"}}, false},
+		{"named chapters, tagged with one album", "Jane/Road", []file{{"Prologue.mp3", "The Road"}, {"The Road.mp3", "The Road"}, {"Epilogue.mp3", "The Road"}}, true},
 		{"numbered tracks", "Jane/Road", []file{{"01.mp3", ""}, {"02.mp3", ""}, {"03.mp3", ""}}, false},
 		{"Title - Part N", "Jane/Road", []file{{"The Road - Part 1.mp3", ""}, {"The Road - Part 2.mp3", ""}}, false},
 		{"unnumbered duplicate", "Jane/Road", []file{{"The Road.mp3", ""}, {"The Road (2).mp3", ""}}, false},
 		{"first level book folder with an extras folder", "Road", []file{{"Road.m4b", ""}, {"Extras/booklet.pdf", ""}}, false},
 		{"podcast, one album, one folder", "Pod/Feed", []file{{"2024-01-01 Intro.mp3", "Feed"}, {"2024-02-01 Next.mp3", "Feed"}, {"Finale.mp3", "Feed"}}, false},
-		{"named chapters mp3 with one album", "Jane/Road", []file{{"Prologue.mp3", "The Road"}, {"The Road.mp3", "The Road"}}, false},
-		{"m4b parts of one book", "Jane/Road", []file{{"Road - Part 1.m4b", "The Road"}, {"Road - Part 2.m4b", "The Road"}}, false},
+		{"numbered mp3 chapters with one album", "Jane/Road", []file{{"Road 01.mp3", "The Road"}, {"Road 02.mp3", "The Road"}}, false},
 		{"title folder with CD1 and CD2", "Road", []file{{"CD1/01.mp3", "The Road"}, {"CD2/01.mp3", "The Road"}}, false},
 		{"first level disc folders", "Road", []file{{"CD1/01.mp3", ""}, {"CD2/01.mp3", ""}}, false},
 		{"deep disc folders", "Jane/Road", []file{{"CD1/01.mp3", ""}, {"CD2/01.mp3", ""}}, false},
@@ -71,6 +70,22 @@ func TestDeleteBook_RegisteredFolderLayouts(t *testing.T) {
 		{"mp3 books whose album is the author folder", "Jane/Saga", []file{{"One.mp3", "Jane"}, {"Two.mp3", "Jane"}}, true},
 		{"loose file beside an untagged book folder", "Jane", []file{{"One.m4b", ""}, {"Book1/01.mp3", ""}}, true},
 		{"book folder with loose audio and a bonus audio folder", "Road", []file{{"Road.m4b", ""}, {"Bonus/intro.mp3", ""}}, true},
+		{"m4b parts of a title, album Road", "Jane/Road", []file{{"Road - Part 1.m4b", "The Road"}, {"Road - Part 2.m4b", "The Road"}}, true},
+		{"Saga - Part 1 and 2 m4b, untagged", "Jane/Saga", []file{{"Saga - Part 1.m4b", ""}, {"Saga - Part 2.m4b", ""}}, true},
+		{"Saga - Part 1 and 2 m4b, album Saga", "Jane/Saga", []file{{"Saga - Part 1.m4b", "Saga"}, {"Saga - Part 2.m4b", "Saga"}}, true},
+		{"Saga Chapter 1 and 2 m4b", "Jane/Saga", []file{{"Saga Chapter 1.m4b", ""}, {"Saga Chapter 2.m4b", ""}}, true},
+		{"Saga Disc 1 and 2 m4b", "Jane/Saga", []file{{"Saga Disc 1.m4b", ""}, {"Saga Disc 2.m4b", ""}}, true},
+		{"Saga Part One and Two m4b", "Jane/Saga", []file{{"Saga Part One.m4b", ""}, {"Saga Part Two.m4b", ""}}, true},
+		{"Dune Part 1 and 2 m4b, album Dune", "Jane/Dune", []file{{"Dune Part 1.m4b", "Dune"}, {"Dune Part 2.m4b", "Dune"}}, true},
+		{"mp3 series folder named after the series", "Jane/Expanse", []file{{"Leviathan Wakes.mp3", "The Expanse"}, {"Caliban's War.mp3", "The Expanse"}}, true},
+		{"mp3 series folder, name variant", "Jane/Expanse, The", []file{{"A.mp3", "The Expanse"}, {"B.mp3", "The Expanse"}}, true},
+		{"mp3 books, album Jane Doe in folder Doe, Jane", "Doe, Jane", []file{{"A.mp3", "Jane Doe"}, {"B.mp3", "Jane Doe"}}, true},
+		{"flac series folder", "Jane/Expanse", []file{{"A.flac", "The Expanse"}, {"B.flac", "The Expanse"}}, true},
+		{"m4a and mp3 mix", "Jane/Expanse", []file{{"A.m4a", "The Expanse"}, {"B.mp3", "The Expanse"}}, true},
+		{"mp3 series album Expanse Saga in a series folder", "Jane/Expanse Saga", []file{{"A.mp3", "The Expanse"}, {"B.mp3", "The Expanse"}}, true},
+		{"numbered mp3 books, differing albums", "Jane/Saga", []file{{"Saga 1.mp3", "Saga One"}, {"Saga 2.mp3", "Saga Two"}}, true},
+		{"numbered mp3 books, album is the author folder at the first level", "Jane", []file{{"Saga 1.mp3", "Jane"}, {"Saga 2.mp3", "Jane"}}, true},
+		{"author folder whose only content is another book as an ebook", "Jane", []file{{"Other/Other.epub", ""}}, true},
 		{"series folder holding two book folders", "Jane/Series", []file{{"T1/01.mp3", ""}, {"T2/01.mp3", ""}}, true},
 		{"author folder with a lone file and other books below", "Jane", []file{{"One.m4b", ""}, {"Provenance/01.mp3", ""}, {"Translation State/Translation State.epub", ""}}, true},
 	}
@@ -164,5 +179,21 @@ func TestVerdictFor_CachesPerBulkDeleteAndHonoursContext(t *testing.T) {
 	cancel()
 	if same, differ, _ := verdictFor(cancelled, dir, []string{a, b}); same || differ {
 		t.Errorf("a cancelled request should read no tags")
+	}
+}
+
+// The cached verdict is keyed by the files read: when another file leaves the
+// set during a bulk delete, the answer is read again and not taken from the
+// verdict of the larger set.
+func TestVerdictFor_CacheIsKeyedByTheFileSet(t *testing.T) {
+	dir := t.TempDir()
+	a := writeTagged(t, filepath.Join(dir, "a.mp3"), "One")
+	b := writeTagged(t, filepath.Join(dir, "b.mp3"), "Two")
+	ctx := withFolderVerdicts(context.Background())
+	if _, differ, _ := verdictFor(ctx, dir, []string{a, b}); !differ {
+		t.Fatal("two albums should differ")
+	}
+	if _, differ, _ := verdictFor(ctx, dir, []string{a}); differ {
+		t.Errorf("a verdict for two files was reused for one file")
 	}
 }

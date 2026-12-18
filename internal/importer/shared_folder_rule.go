@@ -120,24 +120,3 @@ func NormalizeAlbum(s string) string { return normalizeTitle(s) }
 func IsBookUnitFile(name string) bool {
 	return IsBookFile(name) && !supplementClassExts[strings.ToLower(filepath.Ext(name))]
 }
-
-// SingleFileContainersAreParts reports whether several .m4b or .m4a files are
-// the labelled parts of one book ("Road - Part 1.m4b", "Road - Part 2.m4b"):
-// one shared stem, and a part, disc, cd or chapter label on every name. Bare
-// numbers ("Saga 1.m4b", "Saga 2.m4b") are not labels, since a numbered series
-// is named the same way.
-func SingleFileContainersAreParts(paths []string) bool {
-	stem := ""
-	for _, p := range paths {
-		name := trackWordGlueRe.ReplaceAllString(strings.TrimSuffix(filepath.Base(p), filepath.Ext(p)), "$1 $2")
-		if !trackWordRe.MatchString(name) {
-			return false
-		}
-		s := audioTrackStem(p)
-		if s == "" || (stem != "" && s != stem) {
-			return false
-		}
-		stem = s
-	}
-	return true
-}
