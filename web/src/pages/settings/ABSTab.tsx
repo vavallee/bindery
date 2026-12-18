@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, useId } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useConfirmDialog } from '../../components/useConfirmDialog'
-import { api, ABSConfig, ABSImportProgress, ABSImportRun, ABSLibrary, ABSMetadataConflict, ABSReviewItem, ABSRollbackAction, ABSRollbackResult, ABSTestResult, Author, Book } from '../../api/client'
+import { api, ABSConfig, ABSImportProgress, ABSImportRun, ABSLibrary, ABSMetadataConflict, ABSResolveAuthorResult, ABSReviewItem, ABSRollbackAction, ABSRollbackResult, ABSTestResult, Author, Book } from '../../api/client'
 import ABSConflictPanel from '../../components/ABSAuthorConflictsPanel'
 import { inputCls } from './formStyles'
 import PathRemapField from './PathRemapField'
@@ -86,6 +86,7 @@ function AudiobookshelfSection() {
   const [conflicts, setConflicts] = useState<ABSMetadataConflict[]>([])
   const [reviewItems, setReviewItems] = useState<ABSReviewItem[]>([])
   const [reviewError, setReviewError] = useState<string | null>(null)
+  const [reviewNotice, setReviewNotice] = useState<string | null>(null)
   const [reviewActionId, setReviewActionId] = useState<number | null>(null)
   const [dismissingRunId, setDismissingRunId] = useState<number | null>(null)
   const [authorQueries, setAuthorQueries] = useState<Record<number, string>>({})
@@ -387,15 +388,29 @@ function AudiobookshelfSection() {
     }
   }
 
+  // The server resolved the item but could not remember the name for later
+  // imports, because another author holds it as an alias. Say so (#4463).
+  const aliasConflictNotice = (result: ABSResolveAuthorResult): string | null => {
+    const conflict = result?.aliasConflict
+    if (!conflict) return null
+    return t('settings.abs.review.aliasConflict', {
+      name: conflict.name,
+      author: conflict.authorName,
+      defaultValue: '"{{name}}" is already an alias of {{author}}, so later imports will still read that name as {{author}}. This item will import to the author you picked. To keep your choice for later imports, remove the alias on the page of {{author}} before you import this item.',
+    })
+  }
+
   const resolveReviewAuthor = async (item: ABSReviewItem, author: Author) => {
     setReviewActionId(item.id)
     setReviewError(null)
+    setReviewNotice(null)
     try {
-      await api.resolveAbsReviewAuthor(item.id, {
+      const result = await api.resolveAbsReviewAuthor(item.id, {
         foreignAuthorId: author.foreignAuthorId,
         authorName: author.authorName,
         applyTo: 'same_author',
       })
+      setReviewNotice(aliasConflictNotice(result))
       await refreshReviewItems()
       setAuthorResults(prev => ({ ...prev, [item.id]: [] }))
     } catch (err: unknown) {
@@ -444,16 +459,18 @@ function AudiobookshelfSection() {
   const resolveReviewBook = async (item: ABSReviewItem, book: Book) => {
     setReviewActionId(item.id)
     setReviewError(null)
+    setReviewNotice(null)
     const editedTitle = (bookQueries[item.id] ?? item.editedTitle ?? item.title).trim()
     const authorForeignId = book.author?.foreignAuthorId?.trim() ?? ''
     const authorName = book.author?.authorName?.trim() ?? ''
     try {
       if (!item.resolvedAuthorForeignId?.trim() && authorForeignId && authorName) {
-        await api.resolveAbsReviewAuthor(item.id, {
+        const result = await api.resolveAbsReviewAuthor(item.id, {
           foreignAuthorId: authorForeignId,
           authorName,
           applyTo: 'same_author',
         })
+        setReviewNotice(aliasConflictNotice(result))
       }
       const updated = await api.resolveAbsReviewBook(item.id, {
         foreignBookId: book.foreignBookId,
@@ -1177,6 +1194,7 @@ function AudiobookshelfSection() {
             </>
           )}
 
+          {reviewNotice && <div role="status" className="text-sm text-warning">{reviewNotice}</div>}
           {reviewError && <div className="text-sm text-danger">{reviewError}</div>}
         </div>
 

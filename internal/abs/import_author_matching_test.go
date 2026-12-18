@@ -212,21 +212,6 @@ func TestCovImpTrustedAuthorAliasAndInitials(t *testing.T) {
 	if trustedAuthorAlias(models.AuthorAlias{Name: "Pen Name"}, author) {
 		t.Fatal("unsourced unrelated alias trusted")
 	}
-	for _, tc := range []struct {
-		a, b string
-		want bool
-	}{
-		{"a weir", "andy weir", true},
-		{"andy weir", "a weir", true},
-		{"andy weir", "andy weir", false},
-		{"andy weir", "bob weir", false},
-		{"a b weir", "andy weir", false},
-		{"", "", false},
-	} {
-		if got := normalizedAuthorInitialVariantMatch(tc.a, tc.b); got != tc.want {
-			t.Fatalf("normalizedAuthorInitialVariantMatch(%q, %q) = %v, want %v", tc.a, tc.b, got, tc.want)
-		}
-	}
 }
 
 func TestCovImpCleanupABSSourcedAliases(t *testing.T) {

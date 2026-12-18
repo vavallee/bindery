@@ -137,6 +137,23 @@ Resolution order:
 
 Steps 3 to 6 run in `findAuthorByName`. When one of them finds a match it cannot settle (several candidates, or one too weak to trust), the item goes to the review queue as an ambiguous author. The exception is an audiobook with an ASIN, which carries on and can create a new author.
 
+Which aliases those steps honour is decided by `trustedAuthorAlias`, from the alias's source (`author_aliases.source_ol_id`):
+
+- A source other than `abs` is honoured whatever the two names are. That is a provider id left by a merge or a relink, or `abs-review`, the mark on a name a person linked in the review queue. There is no rule for `abs-review` in the matcher: it is honoured because it is a source.
+- No source, or the source `abs`, is honoured only while the alias still resembles the author's name (`textutil.StoredAuthorNameTrusted`, which also reads a one letter word as an initial).
+
+The Calibre importer reads the same table and honours every alias that has a source (`aliasBindsAuthor` in `internal/calibre/importer.go`), so a name linked in the ABS review queue binds there as well.
+
+#### Review choices
+
+Resolving a review item onto an author whose name differs from the ABS name stores the ABS name as an alias of that author with the source `abs-review` (#4463). `resolve-author` writes it when the author already exists in Bindery, and the importer writes it at approval otherwise. The rule is `AuthorAliasRepo.SaveReviewChoice`:
+
+- A later choice for the same name replaces an earlier one.
+- The choice takes the name from another author when that author's alias is one no importer honours: no source, or the source `abs`, on a name that does not resemble its holder's. That alias is usually why the item was queued. The move is logged.
+- The choice does not take a name another author holds under a provider source, or under a name that still resembles its holder (a Latin alias of an author written in another script counts). The item still imports to the chosen author, the alias stays where it is, and later imports of that name keep following it. The `resolve-author` response then carries `aliasConflict` (`name`, `authorId`, `authorName`), the review page shows a notice naming the other author, and the log has a warning. Removing the alias on that author's page before importing the item lets the choice be stored.
+
+Migration 148 marks aliases stored before this existed, where an alias with no source has exactly the name of a review row that was resolved to the same author. It matches by exact name, so an alias spelled or cased differently from the review row stays on the name rule, and it does not merge second authors that were already created.
+
 Imported/shared defaults:
 
 - ABS-created rows are shared/global by default
