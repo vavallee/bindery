@@ -80,3 +80,48 @@ func TestFixMatchRefusedImportKeepsTheSourceBookTracked(t *testing.T) {
 		t.Errorf("target book files = %+v, want only the audiobook it already had", targetFiles)
 	}
 }
+
+// restoreSourceIfNotImported leaves things alone when there is nothing safe to
+// put back: no detached row, an imported download, a file that is gone, or a
+// file another book has taken since.
+func TestRestoreSourceIfNotImportedStaysOutOfTheWay(t *testing.T) {
+	f := newOwnedFixture(t)
+	ctx := context.Background()
+	dir := filepath.Join(f.library, "TJF Saga", "Misfiled")
+	if err := os.MkdirAll(dir, 0o750); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "01.mp3"), []byte("audio"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	row := &models.BookFile{BookID: f.wrong.ID, Format: models.MediaTypeAudiobook, Path: dir}
+	dl, _, msg := f.h.createManualDownload(ctx, f.right)
+	if dl == nil {
+		t.Fatalf("create download: %s", msg)
+	}
+
+	if f.h.restoreSourceIfNotImported(ctx, dl.ID, nil) {
+		t.Error("nothing was detached, nothing to restore")
+	}
+	done := &models.Download{GUID: "restore-test-imported", Title: "t", Status: models.StateImported}
+	if err := f.downloads.Create(ctx, done); err != nil {
+		t.Fatal(err)
+	}
+	if f.h.restoreSourceIfNotImported(ctx, done.ID, row) {
+		t.Error("an imported download must not restore the row")
+	}
+	dl = &models.Download{GUID: "restore-test-blocked", Title: "t", Status: models.StateImportBlocked}
+	if err := f.downloads.Create(ctx, dl); err != nil {
+		t.Fatal(err)
+	}
+	gone := &models.BookFile{BookID: f.wrong.ID, Format: models.MediaTypeAudiobook, Path: filepath.Join(dir, "moved-away")}
+	if f.h.restoreSourceIfNotImported(ctx, dl.ID, gone) {
+		t.Error("a file that is no longer on disk must not be restored")
+	}
+	if err := f.books.AddBookFile(ctx, f.right.ID, models.MediaTypeAudiobook, dir); err != nil {
+		t.Fatal(err)
+	}
+	if f.h.restoreSourceIfNotImported(ctx, dl.ID, row) {
+		t.Error("a path another book now tracks must not be taken back")
+	}
+}

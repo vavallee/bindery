@@ -66,7 +66,7 @@ func TestStagedImportCommitFallbackIsExclusiveToo(t *testing.T) {
 	if err := os.WriteFile(src, []byte("incoming"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	_, commit, rollback, err := StagedImport(context.Background(), "copy", src, dst)
+	_, commit, _, err := StagedImport(context.Background(), "copy", src, dst)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -80,6 +80,7 @@ func TestStagedImportCommitFallbackIsExclusiveToo(t *testing.T) {
 	if err := os.WriteFile(src, []byte("second"), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	var rollback func()
 	_, commit, rollback, err = StagedImport(context.Background(), "copy", src, dst)
 	if err != nil {
 		t.Fatal(err)

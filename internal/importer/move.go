@@ -197,7 +197,7 @@ func promoteNoReplace(staged, dst string) error {
 		if errors.Is(cerr, fs.ErrExist) {
 			return fmt.Errorf("destination already exists, not replacing it: %w", cerr)
 		}
-		return fmt.Errorf("link failed (%v), then exclusive copy: %w", err, cerr)
+		return fmt.Errorf("link failed (%w), then exclusive copy: %w", err, cerr)
 	}
 	if rmErr := os.Remove(staged); rmErr != nil {
 		slog.Warn("promoted a staged file but could not remove its staging name", "staged", staged, "error", rmErr)

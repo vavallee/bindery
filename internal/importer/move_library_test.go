@@ -105,3 +105,97 @@ func TestMoveDownloadDirCtxStillSweepsDownloadArtifacts(t *testing.T) {
 		}
 	}
 }
+
+func TestMoveLibraryDirRefusals(t *testing.T) {
+	ctx := context.Background()
+	root := t.TempDir()
+	file := filepath.Join(root, "file.txt")
+	writeFileAt(t, file)
+	if err := moveLibraryDir(ctx, file, filepath.Join(root, "x"), true); err == nil {
+		t.Error("a file as the source should be refused")
+	}
+	if err := moveLibraryDir(ctx, filepath.Join(root, "missing"), filepath.Join(root, "x"), true); err == nil {
+		t.Error("a missing source should be refused")
+	}
+	src := filepath.Join(root, "src")
+	writeFolder(t, src, "a.mp3")
+	taken := filepath.Join(root, "taken")
+	writeFolder(t, taken, "b.mp3")
+	if err := moveLibraryDir(ctx, src, taken, true); err == nil {
+		t.Error("an existing destination should be refused")
+	}
+	if err := moveLibraryDir(ctx, src, filepath.Join(src, "inside"), true); err == nil {
+		t.Error("a destination inside the source should be refused")
+	}
+	if _, err := os.Stat(filepath.Join(taken, "b.mp3")); err != nil {
+		t.Errorf("the existing destination was disturbed: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(src, "a.mp3")); err != nil {
+		t.Errorf("the source was disturbed: %v", err)
+	}
+}
+
+func TestMoveLibraryDirCancelledCopyKeepsTheSource(t *testing.T) {
+	root := t.TempDir()
+	src := filepath.Join(root, "src")
+	writeFolder(t, src, "a.mp3", "b.mp3")
+	dst := filepath.Join(root, "dst")
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if err := moveLibraryDir(ctx, src, dst, false); err == nil {
+		t.Fatal("a cancelled copy should fail")
+	}
+	if _, err := os.Stat(filepath.Join(src, "a.mp3")); err != nil {
+		t.Errorf("source lost a file: %v", err)
+	}
+	if _, err := os.Lstat(dst); !os.IsNotExist(err) {
+		t.Errorf("partial destination left behind: %v", err)
+	}
+}
+
+// The verification that gates removing the source reports what differs.
+func TestVerifyTreeCopiedReportsDifferences(t *testing.T) {
+	root := t.TempDir()
+	src := filepath.Join(root, "src")
+	dst := filepath.Join(root, "dst")
+	writeFolder(t, src, "a.mp3")
+	if err := os.MkdirAll(dst, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := verifyTreeCopied(src, dst); err == nil {
+		t.Error("a missing file should fail verification")
+	}
+	if err := os.WriteFile(filepath.Join(dst, "a.mp3"), []byte("longer than the source"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(src, "a.mp3"), []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := verifyTreeCopied(src, dst); err == nil {
+		t.Error("a size difference should fail verification")
+	}
+	if err := os.Remove(filepath.Join(dst, "a.mp3")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(filepath.Join(dst, "a.mp3"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := verifyTreeCopied(src, dst); err == nil {
+		t.Error("a changed kind should fail verification")
+	}
+	if err := os.Remove(filepath.Join(dst, "a.mp3")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("one", filepath.Join(src, "l")); err != nil {
+		t.Skip("symlinks unavailable")
+	}
+	if err := os.WriteFile(filepath.Join(dst, "a.mp3"), []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("two", filepath.Join(dst, "l")); err != nil {
+		t.Fatal(err)
+	}
+	if err := verifyTreeCopied(src, dst); err == nil {
+		t.Error("a different link target should fail verification")
+	}
+}
