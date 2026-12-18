@@ -1,0 +1,100 @@
+package backup
+
+import (
+	"database/sql"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"testing"
+
+	"github.com/vavallee/bindery/internal/db"
+)
+
+// A damaged live database: no backup, no migration, no advice to switch the
+// backup off.
+func TestPreMigration_DamagedDatabaseIsNotToldToSkipTheBackup(t *testing.T) {
+	dir := t.TempDir()
+	dbPath := filepath.Join(dir, "b.db")
+	d, err := db.Open(dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tx, _ := d.Begin()
+	for i := 0; i < 30000; i++ {
+		if _, err := tx.Exec(`INSERT INTO settings (key, value) VALUES (?, ?)`, "k."+strconv.Itoa(i), "value-value-value-"+strconv.Itoa(i)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	d.Close()
+	before := rewind(t, dbPath)
+	damagePage(t, dbPath)
+
+	_, err = hookOpen(t, dbPath, dir)
+	if err == nil {
+		t.Fatal("expected the start to refuse a damaged database")
+	}
+	msg := err.Error()
+	if strings.Contains(msg, "BINDERY_PRE_MIGRATION_BACKUP") {
+		t.Errorf("the error advises switching the backup off: %v", err)
+	}
+	for _, want := range []string{"damaged", "no migration was attempted"} {
+		if !strings.Contains(msg, want) {
+			t.Errorf("error %q lacks %q", msg, want)
+		}
+	}
+	if n := len(preMigrationFiles(t, dir)); n != 0 {
+		t.Errorf("%d backups written of a damaged file", n)
+	}
+	// The migrations did not run: with the check off the version is still where it was.
+	raw, err := sql.Open("sqlite", dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer raw.Close()
+	if got := schemaVersion(t, raw); got != before {
+		t.Errorf("schema version %d after the refused start, want %d", got, before)
+	}
+}
+
+// The check on the live database also covers a failure that only the backup
+// notices: the explanation of a corrupt error never offers the off switch.
+func TestPreMigration_CorruptionErrorsNeverOfferTheOffSwitch(t *testing.T) {
+	st, _ := storeAt(t)
+	for _, text := range []string{"database disk image is malformed (11)", "file is not a database (26)"} {
+		err := st.explain(errString(text))
+		if strings.Contains(err.Error(), "BINDERY_PRE_MIGRATION_BACKUP") {
+			t.Errorf("%q: %v", text, err)
+		}
+		if !strings.Contains(err.Error(), "damaged") {
+			t.Errorf("%q: %v does not say the database may be damaged", text, err)
+		}
+	}
+	if err := st.explain(errString("no space left on device")); !strings.Contains(err.Error(), "BINDERY_PRE_MIGRATION_BACKUP=off") {
+		t.Errorf("an ordinary failure keeps its hint: %v", err)
+	}
+}
+
+type errString string
+
+func (e errString) Error() string { return string(e) }
+
+func damagePage(t *testing.T, dbPath string) {
+	t.Helper()
+	f, err := os.OpenFile(dbPath, os.O_RDWR, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	st, _ := f.Stat()
+	junk := make([]byte, 4096)
+	for i := range junk {
+		junk[i] = byte(i*7 + 3)
+	}
+	if _, err := f.WriteAt(junk, (st.Size()/4096/2)*4096); err != nil {
+		t.Fatal(err)
+	}
+}

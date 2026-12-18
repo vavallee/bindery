@@ -12,6 +12,7 @@ import (
 	"regexp"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/vavallee/bindery/internal/db"
@@ -81,6 +82,9 @@ func (s *Store) CreatePreMigration(ctx context.Context, from, to int) (Snapshot,
 		return Snapshot{}, s.explain(fmt.Errorf("%w: the folder %s is not writable: %w", ErrDir, s.Dir(), err))
 	}
 	s.removePreMigrationTemp()
+	if err := s.checkLive(ctx); err != nil {
+		return Snapshot{}, s.explain(err)
+	}
 	if covering, ok := s.covering(from, to); ok {
 		slog.Info("a backup from schema version "+strconv.Itoa(covering.from)+" already exists, not writing another",
 			"file", covering.name, "from_version", from, "to_version", to)
@@ -122,9 +126,44 @@ func probeWritable(dir string) error {
 	return os.Remove(name)
 }
 
+// ErrDamaged marks a failure that points at the live database itself and not at
+// the backup folder: SQLite reported corruption, or quick_check did.
+var ErrDamaged = errors.New("the database file may be damaged")
+
+// damagedAdvice is what the error says for a damaged database. It does not
+// mention BINDERY_PRE_MIGRATION_BACKUP: switching the backup off would run the
+// migrations on a file that is already failing, with no rollback point.
+const damagedAdvice = "the database file may be damaged and no migration was attempted. " +
+	"Stop Bindery, keep a copy of the file, and restore the newest good backup from the backups folder, " +
+	"or run an integrity check on a copy (sqlite3 <copy> \"PRAGMA integrity_check\") before upgrading"
+
+// looksDamaged reports whether err is SQLite saying the file is corrupt or not a
+// database: result codes 11 (SQLITE_CORRUPT) and 26 (SQLITE_NOTADB), by code
+// where the driver exposes it and by message otherwise.
+func looksDamaged(err error) bool {
+	if errors.Is(err, ErrDamaged) {
+		return true
+	}
+	var coded interface{ Code() int }
+	if errors.As(err, &coded) {
+		if c := coded.Code() & 0xff; c == 11 || c == 26 {
+			return true
+		}
+	}
+	msg := strings.ToLower(err.Error())
+	return strings.Contains(msg, "malformed") || strings.Contains(msg, "disk image") ||
+		strings.Contains(msg, "not a database") || strings.Contains(msg, "sqlite_corrupt")
+}
+
 // explain says where the backup was going and how much room there is, and what
-// the operator can do. The migrations were not applied.
+// the operator can do. The migrations were not applied. A damaged database gets
+// different advice from a full disk.
 func (s *Store) explain(err error) error {
+	if looksDamaged(err) {
+		slog.Error("backup before migrating failed because the database may be damaged, no migration was attempted",
+			"backup_dir", s.Dir(), "error", err, "what_to_do", "restore the newest good backup or check a copy of the database")
+		return fmt.Errorf("write backup in %s: %w; %s", s.Dir(), err, damagedAdvice)
+	}
 	attrs := []any{"backup_dir", s.Dir(), "error", err, "what_to_do", PreMigrationOffHint}
 	if free, ok := freeSpace(s.dataDir); ok {
 		attrs = append(attrs, "free_mib", free>>20)
@@ -132,6 +171,34 @@ func (s *Store) explain(err error) error {
 	slog.Error("backup before migrating failed, no migration was applied", attrs...)
 	return fmt.Errorf("write backup in %s: %w; no migration was applied and the schema version is unchanged; %s",
 		s.Dir(), err, PreMigrationOffHint)
+}
+
+// checkLive runs quick_check on the live database before anything is copied or
+// migrated. A start with migrations pending is the one moment Bindery reads the
+// whole file anyway, and the only moment it can refuse before a migration makes
+// the damage harder to recover from. A file that reports damage is not migrated.
+func (s *Store) checkLive(ctx context.Context) error {
+	if s.db == nil {
+		return nil
+	}
+	query := s.db.QueryRowContext
+	if db.IsReopenablePath(s.dbPath) {
+		ro, err := sql.Open("sqlite", db.SQLiteFileURI(s.dbPath, "mode=ro&_pragma=busy_timeout(5000)"))
+		if err != nil {
+			return fmt.Errorf("open %q read-only: %w", s.dbPath, err)
+		}
+		defer func() { _ = ro.Close() }()
+		ro.SetMaxOpenConns(1)
+		query = ro.QueryRowContext
+	}
+	var result string
+	if err := query(ctx, `PRAGMA quick_check`).Scan(&result); err != nil {
+		return fmt.Errorf("quick_check on the database: %w", err)
+	}
+	if !strings.EqualFold(result, "ok") {
+		return fmt.Errorf("%w: quick_check reported %q", ErrDamaged, result)
+	}
+	return nil
 }
 
 // list returns the pre migration backups, lowest from version first.
