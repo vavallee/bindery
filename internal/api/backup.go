@@ -286,7 +286,7 @@ func (h *BackupHandler) Restore(w http.ResponseWriter, r *http.Request) {
 	slog.Warn("database restore staged", "file", filename, "path", srcPath, "pending", pendingPath,
 		"size", size, "duration_ms", time.Since(start).Milliseconds())
 	writeJSON(w, http.StatusOK, map[string]string{
-		"message": "restore staged: restart the server to swap this backup in. A restart more than 7 days from now discards it. Cancel it with DELETE /api/v1/system/backup/pending-restore",
+		"message": "restore staged: restart the server to swap this backup in. A restart more than 7 days from now discards it. Cancel it with DELETE /api/v1/backup/pending-restore",
 	})
 }
 
