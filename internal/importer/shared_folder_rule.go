@@ -1,6 +1,9 @@
 package importer
 
-import "path/filepath"
+import (
+	"path/filepath"
+	"strings"
+)
 
 // AudioFilesAreOneBook reports whether audio files that sit in one folder are
 // the parts of a single audiobook. They are when their names, with the track
@@ -57,4 +60,40 @@ func audioByFolder(files []string, isAudio func(string) bool) map[string][]strin
 		out[dir] = append(out[dir], f)
 	}
 	return out
+}
+
+// AudioAlbumVerdict reads the album tag of each audio file. Audiobook rips set
+// it to the book's title on every file of the book, so it separates one book's
+// named chapters ("Prologue.mp3", "The Road.mp3") from several books' single
+// file audiobooks. same is true when every file carries the same album, and
+// differ when at least two files carry different albums. When any file has no
+// readable album and the readable ones agree, neither is true: the tags say
+// nothing and the caller decides from the file names.
+func AudioAlbumVerdict(paths []string) (same, differ bool) {
+	albums := make(map[string]bool)
+	tagged := 0
+	for _, p := range paths {
+		tags, err := ReadAudioTags(p)
+		if err != nil {
+			continue
+		}
+		if a := normalizeTitle(tags.Album); a != "" {
+			albums[a] = true
+			tagged++
+		}
+	}
+	switch {
+	case len(albums) > 1:
+		return false, true
+	case len(albums) == 1 && tagged == len(paths):
+		return true, false
+	}
+	return false, false
+}
+
+// IsBookUnitFile reports whether name could be a book of its own: an audio
+// file, or an ebook container. A PDF, text or comic archive beside a book is a
+// supplement and does not count.
+func IsBookUnitFile(name string) bool {
+	return IsBookFile(name) && !supplementClassExts[strings.ToLower(filepath.Ext(name))]
 }

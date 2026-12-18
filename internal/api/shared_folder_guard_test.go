@@ -1,0 +1,135 @@
+package api
+
+import (
+	"context"
+	"encoding/binary"
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/vavallee/bindery/internal/models"
+)
+
+// id3Album is a minimal ID3v2.3 tag holding only a TALB album frame.
+func id3Album(album string) []byte {
+	body := append([]byte{0x03}, []byte(album)...)
+	frame := []byte("TALB")
+	var sz [4]byte
+	binary.BigEndian.PutUint32(sz[:], uint32(len(body)))
+	frame = append(frame, sz[:]...)
+	frame = append(frame, 0, 0)
+	frame = append(frame, body...)
+	n := uint32(len(frame))
+	h := []byte{'I', 'D', '3', 3, 0, 0, byte(n >> 21 & 0x7f), byte(n >> 14 & 0x7f), byte(n >> 7 & 0x7f), byte(n & 0x7f)}
+	return append(h, frame...)
+}
+
+func writeTagged(t *testing.T, path, album string) string {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	data := []byte("x")
+	if album != "" {
+		data = append(id3Album(album), 'x')
+	}
+	if err := os.WriteFile(path, data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+// TestDeleteBook_RegisteredFolderLayouts pins which registered folders a
+// delete with files removes and which it leaves alone. Refusing is only meant
+// for a folder shared with other books; an ordinary book's own folder, however
+// its files are named, goes with the book.
+func TestDeleteBook_RegisteredFolderLayouts(t *testing.T) {
+	type file struct{ rel, album string }
+	tests := []struct {
+		name    string
+		folder  string // registered folder, relative to the root
+		files   []file
+		refused bool
+	}{
+		{"named chapters, tagged with one album", "Jane/Road", []file{{"Prologue.mp3", "The Road"}, {"The Road.mp3", "The Road"}, {"Epilogue.mp3", "The Road"}}, false},
+		{"numbered tracks", "Jane/Road", []file{{"01.mp3", ""}, {"02.mp3", ""}, {"03.mp3", ""}}, false},
+		{"Title - Part N", "Jane/Road", []file{{"The Road - Part 1.mp3", ""}, {"The Road - Part 2.mp3", ""}}, false},
+		{"unnumbered duplicate", "Jane/Road", []file{{"The Road.mp3", ""}, {"The Road (2).mp3", ""}}, false},
+		{"first level book folder with extras", "Road", []file{{"Road.m4b", ""}, {"Extras/booklet.pdf", ""}, {"Bonus/intro.mp3", ""}}, false},
+		{"first level disc folders", "Road", []file{{"CD1/01.mp3", ""}, {"CD2/01.mp3", ""}}, false},
+		{"deep disc folders", "Jane/Road", []file{{"CD1/01.mp3", ""}, {"CD2/01.mp3", ""}}, false},
+		{"author folder of three tagged single file books", "Jane", []file{{"One.m4b", "One"}, {"Two.m4b", "Two"}, {"Three.m4b", "Three"}}, true},
+		{"author folder of three untagged single file books", "Jane", []file{{"One.m4b", ""}, {"Two.m4b", ""}, {"Three.m4b", ""}}, true},
+		{"numbered series, one album per file", "Jane/Saga", []file{{"Saga 1.m4b", "Saga One"}, {"Saga 2.m4b", "Saga Two"}}, true},
+		{"series folder holding two book folders", "Jane/Series", []file{{"T1/01.mp3", ""}, {"T2/01.mp3", ""}}, true},
+		{"author folder with a lone file and other books below", "Jane", []file{{"One.m4b", ""}, {"Provenance/01.mp3", ""}, {"Translation State/Translation State.epub", ""}}, true},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			h, books, _, author, ctx := bookFixture(t)
+			root := t.TempDir()
+			h = h.WithRoots(NewLibraryRoots(nil, root))
+			var paths []string
+			for _, f := range tc.files {
+				paths = append(paths, writeTagged(t, filepath.Join(root, tc.folder, f.rel), f.album))
+			}
+			b := &models.Book{ForeignID: "B-X", AuthorID: author.ID, Title: "X", SortTitle: "x", Status: "imported", Genres: []string{}, MetadataProvider: "openlibrary", Monitored: true}
+			if err := books.Create(ctx, b); err != nil {
+				t.Fatal(err)
+			}
+			if err := books.AddBookFile(ctx, b.ID, models.MediaTypeAudiobook, filepath.Join(root, tc.folder)); err != nil {
+				t.Fatal(err)
+			}
+			deleteBookWithFiles(t, h, b.ID)
+			for _, p := range paths {
+				if tc.refused && !exists(p) {
+					t.Errorf("%s was removed from a shared folder", p)
+				}
+				if !tc.refused && exists(p) {
+					t.Errorf("%s survived the delete of its own book's folder", p)
+				}
+			}
+		})
+	}
+}
+
+// The exact (single row) delete is what Reject import and the per file delete
+// use. It guards a shared folder the same way.
+func TestSafeRemoveBookPathExact_LeavesASharedFolder(t *testing.T) {
+	_, books, _, author, ctx := bookFixture(t)
+	root := t.TempDir()
+	roots := NewLibraryRoots(nil, root)
+	one := mustWrite(t, filepath.Join(root, "Jane", "One.m4b"))
+	two := mustWrite(t, filepath.Join(root, "Jane", "Two.m4b"))
+	b := &models.Book{ForeignID: "B-E", AuthorID: author.ID, Title: "One", SortTitle: "one", Status: "imported", Genres: []string{}, MetadataProvider: "openlibrary", Monitored: true}
+	if err := books.Create(ctx, b); err != nil {
+		t.Fatal(err)
+	}
+	skipped, err := safeRemoveBookPathExact(ctx, roots, books, b.ID, filepath.Join(root, "Jane"), models.MediaTypeAudiobook)
+	if err != nil || !skipped {
+		t.Fatalf("skipped=%v err=%v, want the shared folder skipped", skipped, err)
+	}
+	if !exists(one) || !exists(two) {
+		t.Errorf("the exact delete removed files from a shared folder")
+	}
+}
+
+// sharedFolderReason names a library root and a folder containing one.
+func TestSharedFolderReason_LibraryRoots(t *testing.T) {
+	root := t.TempDir()
+	nested := filepath.Join(root, "Shelf", "audio")
+	if err := os.MkdirAll(nested, 0o750); err != nil {
+		t.Fatal(err)
+	}
+	roots := NewLibraryRoots(nil, root, nested)
+	ctx := context.Background()
+	if r := sharedFolderReason(ctx, roots, nested, nil); r == "" {
+		t.Errorf("a library root itself was not refused")
+	}
+	if r := sharedFolderReason(ctx, roots, filepath.Join(root, "Shelf"), nil); r == "" {
+		t.Errorf("a folder containing a library root was not refused")
+	}
+	if r := sharedFolderReason(ctx, roots, filepath.Join(root, "Other"), nil); r != "" {
+		t.Errorf("an unrelated folder was refused: %s", r)
+	}
+}

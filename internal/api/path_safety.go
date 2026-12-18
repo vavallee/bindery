@@ -517,7 +517,7 @@ func sharedFolderGuard(ctx context.Context, roots *LibraryRoots, p string, owned
 		return false
 	}
 	fields := append([]any{"path", p, "operation", "book_file_delete", "reason", reason}, logFields...)
-	slog.Warn("book delete: left the registered folder and its files on disk because it is shared with other books; remove what belongs to this book by hand", fields...)
+	slog.Warn("book delete: the book is deleted but its registered folder and every file in it stay on disk, because the folder is shared with other books and nothing says which files are this book's; they appear under Import, In your library after a scan, or delete them by hand on the host", fields...)
 	return true
 }
 

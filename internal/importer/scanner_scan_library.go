@@ -152,14 +152,6 @@ func (s *Scanner) scanLibrary(ctx context.Context) {
 		// audiobook beside it, as it did before #1985.
 		return stem == "" || stems[stem]
 	}
-	// trackedLayoutFolder is true when the book folder the layout names for an
-	// audio file is itself a tracked path. reconciledAudiobookPath no longer
-	// answers with that folder for a folder of several audiobooks, but a row an
-	// older version wrote still names it and still stands for the audio there.
-	trackedLayoutFolder := func(cleanPath string) bool {
-		_, folder, ok := bookFolderFromLayout(cleanPath, s.libraryDir, s.audiobookDir)
-		return ok && folder != "" && trackedPaths[s.pathKey(folder)]
-	}
 	// ebookStems maps a tracked ebook file's path without its extension to
 	// the file, so an untracked "Dune.azw3" can find the book that tracks
 	// "Dune.epub" in the same folder (#1357). A file reconciled during this
@@ -745,7 +737,7 @@ func (s *Scanner) scanLibrary(ctx context.Context) {
 		// (#2723).
 		if trackedPaths[s.pathKey(cleanPath)] ||
 			(detectedFmt == models.MediaTypeAudiobook &&
-				(audioParentTracked(cleanPath) || trackedPaths[s.pathKey(registeredPath)] || trackedLayoutFolder(cleanPath))) {
+				(audioParentTracked(cleanPath) || trackedPaths[s.pathKey(registeredPath)])) {
 			alreadyTracked++
 			continue
 		}

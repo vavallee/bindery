@@ -64,3 +64,50 @@ func TestScanLibrary_SeriesFolderOfSingleFileAudiobooksKeepsEachFile(t *testing.
 		}
 	}
 }
+
+// A row an older version wrote names the series folder. The scan must keep
+// counting the audio in that folder as tracked, as it always did, instead of
+// listing the first book's own file as unmatched.
+func TestScanLibrary_OldSeriesFolderRowStillCountsItsAudioAsTracked(t *testing.T) {
+	libDir := t.TempDir()
+	seriesDir := filepath.Join(libDir, "Brandon Sanderson", "Mistborn")
+	if err := os.MkdirAll(seriesDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, n := range []string{"The Final Empire", "The Well of Ascension"} {
+		if err := os.WriteFile(filepath.Join(seriesDir, n+".mp3"), buildID3v23(n, "Brandon Sanderson", ""), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	s, books, authors, ctx := scannerFixture(t, libDir)
+	author := &models.Author{ForeignID: "OL-bs-b", Name: "Brandon Sanderson", SortName: "Sanderson, Brandon"}
+	if err := authors.Create(ctx, author); err != nil {
+		t.Fatal(err)
+	}
+	first := &models.Book{ForeignID: "OL-fe2", AuthorID: author.ID, Title: "The Final Empire", Status: models.BookStatusImported, MediaType: models.MediaTypeAudiobook, Monitored: true}
+	if err := books.Create(ctx, first); err != nil {
+		t.Fatal(err)
+	}
+	if err := books.AddBookFile(ctx, first.ID, models.MediaTypeAudiobook, seriesDir); err != nil {
+		t.Fatal(err)
+	}
+	second := &models.Book{ForeignID: "OL-woa2", AuthorID: author.ID, Title: "The Well of Ascension", Status: models.BookStatusWanted, MediaType: models.MediaTypeAudiobook, Monitored: true}
+	if err := books.Create(ctx, second); err != nil {
+		t.Fatal(err)
+	}
+
+	s.ScanLibrary(ctx)
+
+	files, err := books.ListFiles(ctx, first.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(files) != 1 || files[0].Path != seriesDir {
+		t.Errorf("the old folder row was changed: %v", files)
+	}
+	// The folder row still stands for the audio in it, as before: the other
+	// book is not handed a file by a scan, and nothing is listed as unmatched.
+	if sf, _ := books.ListFiles(ctx, second.ID); len(sf) != 0 {
+		t.Errorf("the second book got rows %v from an old folder registration", sf)
+	}
+}
