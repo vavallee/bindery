@@ -248,6 +248,132 @@ func (r *AuthorAliasRepo) createTx(ctx context.Context, exec dbExecutor, a *mode
 	return fmt.Errorf("read existing alias %q: insert was ignored but no row matches", name)
 }
 
+// ReviewChoiceResult says what SaveReviewChoice did with a name.
+type ReviewChoiceResult struct {
+	// Saved is true when the name now points at the chosen author as a review
+	// choice, or already pointed at it under a provider source.
+	Saved bool
+	// Replaced lists the aliases the choice took from other authors, as they
+	// were before the move.
+	Replaced []models.AuthorAlias
+	// Conflict is the alias of another author that the choice did not take,
+	// because that alias is still honoured for its holder. Nothing was written
+	// when it is set, and ConflictAuthorName is the holder's name.
+	Conflict           *models.AuthorAlias
+	ConflictAuthorName string
+}
+
+// SaveReviewChoice records that a person linked name to the author in the
+// Audiobookshelf review queue, as an alias with the source
+// models.AuthorAliasSourceReview.
+//
+// The choice takes the name from another author when that author's alias is
+// one no importer honours any more (see reviewChoiceKeeps): an earlier review
+// choice, or an alias with no source, or the "abs" source, whose name does not
+// resemble its holder's. Those are the aliases that sent the item to review in
+// the first place, so leaving one in place would drop the choice and ask again
+// on the next import (#4463).
+//
+// It does not take a name another author holds on better grounds: a provider
+// source, or a name that still binds to its holder. Reassigning one of those
+// would silently break every lookup for the holder, so the result names the
+// alias in Conflict and nothing is written. The caller has to tell the person.
+func (r *AuthorAliasRepo) SaveReviewChoice(ctx context.Context, authorID int64, name string) (ReviewChoiceResult, error) {
+	return saveReviewChoice(ctx, r.db, authorID, name)
+}
+
+func saveReviewChoice(ctx context.Context, exec dbExecutor, authorID int64, name string) (ReviewChoiceResult, error) {
+	var result ReviewChoiceResult
+	name = strings.TrimSpace(name)
+	if authorID == 0 || name == "" {
+		return result, nil
+	}
+	existing, err := findAliasesByIdentity(ctx, exec, name)
+	if err != nil {
+		return result, fmt.Errorf("save review choice %q: %w", name, err)
+	}
+	holderNames := map[int64]string{}
+	for i := range existing {
+		alias := existing[i]
+		if alias.AuthorID == authorID {
+			continue
+		}
+		holderName, ok := holderNames[alias.AuthorID]
+		if !ok {
+			err := exec.QueryRowContext(ctx, "SELECT name FROM authors WHERE id = ?", alias.AuthorID).Scan(&holderName)
+			if err != nil && !errors.Is(err, sql.ErrNoRows) {
+				return result, fmt.Errorf("save review choice %q: read author %d: %w", name, alias.AuthorID, err)
+			}
+			holderNames[alias.AuthorID] = holderName
+		}
+		if reviewChoiceKeeps(alias, holderName) {
+			result.Conflict = &alias
+			result.ConflictAuthorName = holderName
+			return result, nil
+		}
+	}
+	for _, alias := range existing {
+		if alias.AuthorID == authorID && !reviewChoiceRemarks(alias) {
+			// The chosen author's own alias under a provider source. It is
+			// honoured already and still needed for lookups by that id.
+			continue
+		}
+		if _, err := exec.ExecContext(ctx,
+			"UPDATE author_aliases SET author_id = ?, source_ol_id = ? WHERE id = ?",
+			authorID, models.AuthorAliasSourceReview, alias.ID); err != nil {
+			return result, fmt.Errorf("move review choice %q: %w", alias.Name, err)
+		}
+		if alias.AuthorID != authorID {
+			result.Replaced = append(result.Replaced, alias)
+		}
+	}
+	// Every row that could be marked was marked above, so on a conflict there
+	// is nothing left to update: the row is this author's under a provider id,
+	// which stays.
+	if _, err := exec.ExecContext(ctx, `
+		INSERT INTO author_aliases (author_id, name, search_key, source_ol_id, created_at)
+		VALUES (?, ?, ?, ?, ?)
+		ON CONFLICT(name) DO NOTHING`,
+		authorID, name, textutil.FoldForSearch(name), models.AuthorAliasSourceReview, time.Now().UTC()); err != nil {
+		return result, fmt.Errorf("save review choice %q: %w", name, err)
+	}
+	result.Saved = true
+	return result, nil
+}
+
+// reviewChoiceKeeps reports whether another author's alias stands against a
+// review choice for the same name. holderName is the name of the author the
+// alias points at, empty when that author is gone.
+//
+// It must keep every alias a reader still honours for the holder, so it is the
+// union of their rules: a source other than "abs" (the Audiobookshelf
+// importer's trustedAuthorAlias and the Calibre importer's aliasBindsAuthor),
+// the stored name rule (trustedAuthorAlias for aliases with no source or the
+// "abs" source), and textutil.LatinAliasBinds (aliasBindsAuthor and the search
+// path for aliases with no source). An earlier review choice is the one source
+// that never stands: the latest choice wins.
+func reviewChoiceKeeps(alias models.AuthorAlias, holderName string) bool {
+	source := strings.TrimSpace(alias.SourceOLID)
+	if source == models.AuthorAliasSourceReview {
+		return false
+	}
+	if source != "" && !strings.EqualFold(source, "abs") {
+		return true
+	}
+	if strings.TrimSpace(holderName) == "" {
+		return false
+	}
+	return textutil.StoredAuthorNameTrusted(alias.Name, holderName) || textutil.LatinAliasBinds(holderName, alias.Name)
+}
+
+// reviewChoiceRemarks reports whether an alias the chosen author already holds
+// gets the review mark: one with no source, the "abs" source, or the mark
+// itself. A provider id stays.
+func reviewChoiceRemarks(alias models.AuthorAlias) bool {
+	source := strings.TrimSpace(alias.SourceOLID)
+	return source == "" || source == models.AuthorAliasSourceReview || strings.EqualFold(source, "abs")
+}
+
 // bindExistingAlias decides what an already-present alias means for a Create.
 // It reports whether a was bound to one of the existing rows (making the
 // Create a no-op), and errors when any of them points at a different author.

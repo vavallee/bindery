@@ -888,6 +888,7 @@
     "back": "Back",
     "aliasesHeading": "Also known as",
     "aliasSource": "From {{source}}",
+    "aliasSourceReview": "Chosen in the Audiobookshelf review queue",
     "noBooks": "No books tracked for this author yet.",
     "noFilterMatch": "No books match the current filters.",
     "ratings": "{{n}} ratings"
@@ -1638,7 +1639,8 @@
         "searchBook": "Book",
         "importing": "Importing…",
         "import": "Import",
-        "dismiss": "Dismiss"
+        "dismiss": "Dismiss",
+        "aliasConflict": "\"{{name}}\" is already an alias of {{author}}, so later imports will still read that name as {{author}}. This item will import to the author you picked. To keep your choice for later imports, remove the alias on the page of {{author}} before you import this item."
       },
       "errors": {
         "loadConflicts": "Failed to load enrichment conflicts",
