@@ -1264,6 +1264,16 @@ Two things this does not do:
 
 If you reshape your library regularly, **Rename files** on the book or author page is the supported way to do it: it moves the file *and* repoints the same tracking row at the new location, so there is never a second row to clean up.
 
+## A book is registered to a folder shared with other books
+
+Older versions could register a whole folder as one audiobook's path when that folder was shared: an author folder (a loose `Author/Title.m4b` adopted from Unmatched files) or a series folder of single file audiobooks (`Author/Series/One.m4b`, `Two.m4b`). Rename files then moved the folder with the other books in it.
+
+Current versions register each of those books by its file, and a scan no longer records a shared series folder for the first book in it.
+
+Rows an older version already wrote are not repaired by themselves, because a row cannot say which files in the folder belong to its book. To spot one, open the book and look at the **Files** list: an audiobook path that is an author or series folder, not the book's own folder. The library scan also logs `a book is registered to a folder that holds several audiobooks` with the path.
+
+**Do not delete such a book with "delete files".** The delete removes every file in the registered folder that no other book tracks, which can include the author's other books. Deleting a book whose old row is a shared folder is not guarded yet. To fix a row, use **Forget this file** on the book, run a library scan, and adopt each book from **Import → In your library**; delete the book afterwards if you still want it gone.
+
 ## "path is outside the configured library roots" or "Bindery cannot read this file"
 
 These come from the Import page and the **Reassign file to another book** window, and they mean different things.

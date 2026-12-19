@@ -187,15 +187,34 @@ func (s *Scanner) downloadOwnerRole(ctx context.Context, dl *models.Download) ow
 //
 // Naming templates intentionally allow two distinct books to render to the
 // same path: provider duplicates, two authors with the same displayed name,
-// and editions that share a title are all legitimate library states. Unlike a
-// Fix match, which must retain its requested destination so it can move the
-// selected file, a normal import can preserve both books by adding the same
-// " (2)" suffix audiobook folders already use. Both the database and the
+// and editions that share a title are all legitimate library states. Both a
+// normal import and a Fix match preserve both books by adding the same
+// " (2)" suffix audiobook folders already use. A Fix match differs only in
+// keeping its requested path when that path is free or is srcFile itself. Both the database and the
 // filesystem participate: an untracked file must never be replaced, and a
 // tracked file must not be claimed from its current book.
-func (s *Scanner) uniqueEbookDestination(ctx context.Context, book *models.Book, dest string) (string, error) {
-	if book == nil || fixMatchFrom(ctx) != nil {
+func (s *Scanner) uniqueEbookDestination(ctx context.Context, book *models.Book, srcFile, dest string) (string, error) {
+	if book == nil {
 		return dest, nil
+	}
+	if fixMatchFrom(ctx) != nil {
+		// A Fix match keeps its requested destination when nothing is there,
+		// when the file being relocated already is, or when another book
+		// tracks the path (recordImportedFile then refuses the import before
+		// anything is placed, and that refusal is what the user is told). An
+		// untracked file there is one the match must not replace, so it falls
+		// through to the suffix search below, which never returns an existing
+		// untracked path.
+		if _, err := os.Lstat(dest); os.IsNotExist(err) || s.sameFilePath(srcFile, dest) {
+			return dest, nil
+		}
+		owner, err := s.books.GetByTrackedPath(ctx, dest)
+		if err != nil {
+			return "", fmt.Errorf("look up ebook destination owner: %w", err)
+		}
+		if owner != nil && owner.ID != book.ID {
+			return dest, nil
+		}
 	}
 	ext := filepath.Ext(dest)
 	stem := strings.TrimSuffix(dest, ext)

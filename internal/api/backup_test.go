@@ -64,6 +64,10 @@ func backupTestDB(t *testing.T) (*sql.DB, string, string) {
 	if _, err := database.Exec(`CREATE TABLE notes (id INTEGER PRIMARY KEY, body TEXT NOT NULL)`); err != nil {
 		t.Fatalf("create table: %v", err)
 	}
+	// Restore only accepts a Bindery database, which has schema_migrations.
+	if _, err := database.Exec(`CREATE TABLE schema_migrations (version INTEGER PRIMARY KEY, applied_at DATETIME); INSERT INTO schema_migrations (version) VALUES (1)`); err != nil {
+		t.Fatalf("create schema_migrations: %v", err)
+	}
 	return database, dbPath, dataDir
 }
 

@@ -136,6 +136,19 @@ func (h *ABSReviewHandler) Approve(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, updated)
 }
 
+type absResolveAuthorResponse struct {
+	Updated       int               `json:"updated"`
+	AliasConflict *absAliasConflict `json:"aliasConflict,omitempty"`
+}
+
+// absAliasConflict names the alias that kept a review choice from being
+// remembered: the stored name and the author it points at.
+type absAliasConflict struct {
+	Name       string `json:"name"`
+	AuthorID   int64  `json:"authorId"`
+	AuthorName string `json:"authorName"`
+}
+
 func (h *ABSReviewHandler) ResolveAuthor(w http.ResponseWriter, r *http.Request) {
 	item, err := h.reviewItemFromRequest(r)
 	if err != nil {
@@ -159,12 +172,23 @@ func (h *ABSReviewHandler) ResolveAuthor(w http.ResponseWriter, r *http.Request)
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "applyTo must be same_author"})
 		return
 	}
-	updated, err := h.reviews.ResolveAuthorForPrimary(r.Context(), item.SourceID, item.LibraryID, item.PrimaryAuthor, req.ForeignAuthorID, req.AuthorName)
+	res, err := h.reviews.ResolveAuthorForPrimary(r.Context(), item.SourceID, item.LibraryID, item.PrimaryAuthor, req.ForeignAuthorID, req.AuthorName)
 	if err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]int{"updated": updated})
+	resp := absResolveAuthorResponse{Updated: res.Updated}
+	if res.AliasConflict != nil {
+		// The rows are resolved, but the name stays an alias of another author,
+		// so later imports will not follow this choice. Say so, or the person
+		// meets the same review item again with no idea why (#4463).
+		resp.AliasConflict = &absAliasConflict{
+			Name:       res.AliasConflict.Name,
+			AuthorID:   res.AliasConflict.AuthorID,
+			AuthorName: res.AliasConflictAuthorName,
+		}
+	}
+	writeJSON(w, http.StatusOK, resp)
 }
 
 func (h *ABSReviewHandler) ResolveBook(w http.ResponseWriter, r *http.Request) {

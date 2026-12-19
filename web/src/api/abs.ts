@@ -155,12 +155,25 @@ export interface ABSRollbackResult {
     actionsPlanned: number
     entitiesDeleted: number
     provenanceUnlinked: number
+    // Files Bindery imported after the run for books the run created. Absent
+    // from servers before the rollback kept such books.
+    filesRetained?: number
     skipped: number
     failed: number
   }
   // null from servers before the empty slice fix, for a run with nothing to undo.
   actions: ABSRollbackAction[] | null
+  // Set when a book the run created was kept because it gained files after the run.
+  filesOnDiskWarning?: string
   finishedAt: string
+}
+
+// What resolving a review item's author did. aliasConflict is set when the
+// name was not remembered for later imports because another author holds it as
+// an alias; the item itself is resolved all the same.
+export interface ABSResolveAuthorResult {
+  updated: number
+  aliasConflict?: { name: string; authorId: number; authorName: string }
 }
 
 export interface ABSReviewItem {
@@ -230,7 +243,7 @@ export const absApi = {
   },
   approveAbsReviewItem: (id: number) => request<ABSReviewItem>(`/abs/review/${id}/approve`, { method: 'POST' }),
   resolveAbsReviewAuthor: (id: number, data: { foreignAuthorId: string; authorName: string; applyTo?: 'same_author' }) =>
-    request<{ updated: number }>(`/abs/review/${id}/resolve-author`, { method: 'POST', body: JSON.stringify(data) }),
+    request<ABSResolveAuthorResult>(`/abs/review/${id}/resolve-author`, { method: 'POST', body: JSON.stringify(data) }),
   resolveAbsReviewBook: (id: number, data: { foreignBookId: string; title: string; editedTitle?: string }) =>
     request<ABSReviewItem>(`/abs/review/${id}/resolve-book`, { method: 'POST', body: JSON.stringify(data) }),
   dismissAbsReviewItem: (id: number) => request<ABSReviewItem>(`/abs/review/${id}/dismiss`, { method: 'POST' }),

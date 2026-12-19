@@ -888,6 +888,7 @@
     "back": "Back",
     "aliasesHeading": "Also known as",
     "aliasSource": "From {{source}}",
+    "aliasSourceReview": "Chosen in the Audiobookshelf review queue",
     "noBooks": "No books tracked for this author yet.",
     "noFilterMatch": "No books match the current filters.",
     "ratings": "{{n}} ratings"
@@ -1638,7 +1639,8 @@
         "searchBook": "Book",
         "importing": "Importing…",
         "import": "Import",
-        "dismiss": "Dismiss"
+        "dismiss": "Dismiss",
+        "aliasConflict": "\"{{name}}\" is already an alias of {{author}}, so later imports will still read that name as {{author}}. This item will import to the author you picked. To keep your choice for later imports, remove the alias on the page of {{author}} before you import this item."
       },
       "errors": {
         "loadConflicts": "Failed to load enrichment conflicts",
@@ -2432,6 +2434,17 @@
       "page": "Page {{page}}",
       "deleteBackupConfirm": "Delete backup {{filename}}?",
       "deleteBackupTitle": "Delete backup",
+      "pendingRestore": {
+        "title": "A restore is waiting for the next restart",
+        "body": "{{source}} will replace the running database the next time Bindery starts. Everything saved after that backup is dropped, and the database it replaces is kept as bindery.db.pre-restore beside it.",
+        "bodyManual": "A backup file placed by hand will replace the running database the next time Bindery starts. Everything saved after that backup is dropped, and the database it replaces is kept as bindery.db.pre-restore beside it.",
+        "staged": "Staged {{when}}",
+        "expires": "Discarded if Bindery restarts after {{date}}",
+        "problem": "The next start will not apply it: {{problem}}",
+        "cancel": "Cancel restore",
+        "cancelling": "Cancelling…",
+        "cancelFailed": "Could not cancel the restore:"
+      },
       "age": {
         "justNow": "just now",
         "soon": "in a moment",

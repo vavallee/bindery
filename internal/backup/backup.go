@@ -81,6 +81,13 @@ func (s *Store) write(ctx context.Context, start time.Time, destName string) (Sn
 	// partial file masquerading as a real backup. The rename is atomic on
 	// POSIX so observers either see the old absence or the complete file.
 	tmpPath := destPath + ".tmp"
+	// VACUUM INTO makes SQLite create and lock the destination. On macOS a
+	// backups directory on an SMB or AFP volume would end the process at that
+	// lock (#4515), so refuse with an error instead.
+	if err := db.RejectAFPLockFilesystem("backup destination", tmpPath); err != nil {
+		failed("backup failed", err)
+		return Snapshot{}, err
+	}
 	// Defensive: a previous failed Create in the same UTC second would leave
 	// the .tmp lying around and re-fail this call with SQLITE_ERROR.
 	_ = os.Remove(tmpPath)

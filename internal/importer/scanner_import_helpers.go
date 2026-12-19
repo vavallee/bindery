@@ -20,6 +20,33 @@ import (
 // already deletes the source file on a successful move, so most entries here
 // are no-ops on the file itself; the value is the empty-directory pruning.
 func (s *Scanner) cleanupMovedSources(downloadPath string, importedSrcFiles []string) {
+	s.cleanupMovedSourcesSparing(downloadPath, importedSrcFiles, nil)
+}
+
+// cleanupMovedSourcesSparing is cleanupMovedSources that never removes a file
+// listed in spare (the library paths this import placed or kept) nor one that
+// is the same file as any of them. A source that is its own destination (a
+// Fix match onto the path the file already has) must not be deleted as a
+// moved source.
+func (s *Scanner) cleanupMovedSourcesSparing(downloadPath string, importedSrcFiles, spare []string) {
+	if len(spare) > 0 {
+		kept := make([]string, 0, len(importedSrcFiles))
+		for _, src := range importedSrcFiles {
+			isDest := false
+			for _, d := range spare {
+				if s.sameFilePath(src, d) {
+					isDest = true
+					break
+				}
+			}
+			if isDest {
+				slog.Warn("move cleanup: source is also an imported destination, keeping it", "src", src)
+				continue
+			}
+			kept = append(kept, src)
+		}
+		importedSrcFiles = kept
+	}
 	pruneRoot, refusal := s.movePruneRoot(downloadPath, importedSrcFiles)
 	switch refusal {
 	case "":
@@ -265,4 +292,25 @@ func largestFileIsVideo(downloadPath string, explicitFiles []string) bool {
 		return false
 	}
 	return videoExtensions[largestExt]
+}
+
+// sameFilePath reports whether a and b name the same file: equal cleaned
+// paths, or two existing paths that resolve to one inode (a hardlink, or a
+// path through a symlinked folder).
+func (s *Scanner) sameFilePath(a, b string) bool {
+	if a == "" || b == "" {
+		return false
+	}
+	if s.pathKey(a) == s.pathKey(b) {
+		return true
+	}
+	ai, err := os.Stat(a)
+	if err != nil {
+		return false
+	}
+	bi, err := os.Stat(b)
+	if err != nil {
+		return false
+	}
+	return os.SameFile(ai, bi)
 }
