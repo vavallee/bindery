@@ -750,7 +750,7 @@ func (tr *trailingRules) check(raw, n string, idents ...[]string) string {
 		if reason := tr.seriesNumberAfter(toks, k); reason != "" {
 			return reason
 		}
-		if reason := tr.otherTitleInLead(toks[k:], numberBeforeTitle(toks, n, idents...), tr.ownNumber(toks, k)); reason != "" {
+		if reason := tr.otherTitleInLead(toks[k:], numberBeforeTitle(toks, n, idents...), tr.ownNumberUnlessSet(raw, toks, k)); reason != "" {
 			return reason
 		}
 	}

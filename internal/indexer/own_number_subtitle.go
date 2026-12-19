@@ -50,6 +50,16 @@ func (tr *trailingRules) ownNumber(toks []relTok, k int) int {
 	return 0
 }
 
+// ownNumberUnlessSet is ownNumber for a release that names one book. A release
+// that also carries box set, omnibus, complete or range wording names several
+// books, and the tagline in front of that wording must stay a guard.
+func (tr *trailingRules) ownNumberUnlessSet(raw string, toks []relTok, k int) int {
+	if isSetTitle(oneBookNumberRe.ReplaceAllStringFunc(raw, dropOneBookNumber)) {
+		return 0
+	}
+	return tr.ownNumber(toks, k)
+}
+
 // titleEndNumber returns the number a wanted title ends in ("The Primal Hunter
 // 16" is 16), or 0.
 func titleEndNumber(title string) int {
@@ -103,10 +113,13 @@ func derivedNumbers(cleaned string, tailNum int, tail string) map[string]int {
 
 // ownSubtitle reports whether the occurrence of a numbered sibling's subtitle
 // at rest[start:] is the wanted book's own subtitle: the sibling's subtitle is
-// a derived one, none of its numbers is the release's own number, and only that
-// number, marker words and connecting words sit between the title and it.
+// a derived one carried by at least two library books with different numbers
+// (a tagline the series shares; a subtitle on one sibling alone may be that
+// book's real title, as in "17: Wrath of the Void", and stays another book),
+// none of those numbers is the release's own number, and only that number,
+// marker words and connecting words sit between the title and it.
 func ownSubtitle(ot otherTitle, rest []relTok, start, own int) bool {
-	if own == 0 || ot.standalone || len(ot.siblingNums) == 0 || slices.Contains(ot.siblingNums, own) {
+	if own == 0 || ot.standalone || slices.Contains(ot.siblingNums, own) || distinctCount(ot.siblingNums) < 2 {
 		return false
 	}
 	for _, t := range rest[:start] {
@@ -121,4 +134,13 @@ func ownSubtitle(ot otherTitle, rest []relTok, start, own int) bool {
 		return false
 	}
 	return true
+}
+
+// distinctCount returns how many different values nums holds.
+func distinctCount(nums []int) int {
+	seen := map[int]bool{}
+	for _, n := range nums {
+		seen[n] = true
+	}
+	return len(seen)
 }

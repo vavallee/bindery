@@ -24,30 +24,37 @@ func primalHunter(pos string, others ...string) bookContext {
 
 const phSib = "The Primal Hunter 15: A LitRPG Adventure"
 
+// phSib14 carries the same tagline: a subtitle on two volumes is the series
+// tagline, on one volume alone it may be that volume's own title.
+const phSib14 = "The Primal Hunter 14: A LitRPG Adventure"
+
 // titleShapeCases is the corpus of how a release name relates to a stored
 // title. Every case is judged through the production filter.
 var titleShapeCases = []shapeCase{
 	// The shape of #4527: the release adds a descriptor subtitle and the
 	// library holds a sibling volume stored with that same subtitle.
 	{"4527 as reported, pos 16, sibling 15 has subtitle", "The Primal Hunter 16", "Zogarth",
-		"The Primal Hunter 16: A LitRPG Adventure by Zogarth [ENG / M4B]", primalHunter("16", phSib), true, ""},
+		"The Primal Hunter 16: A LitRPG Adventure by Zogarth [ENG / M4B]", primalHunter("16", phSib, phSib14), true, ""},
 	{"4527 no stored position", "The Primal Hunter 16", "Zogarth",
-		"The Primal Hunter 16: A LitRPG Adventure by Zogarth [ENG / M4B]", bookContext{otherTitles: []string{phSib}}, true, ""},
+		"The Primal Hunter 16: A LitRPG Adventure by Zogarth [ENG / M4B]", bookContext{otherTitles: []string{phSib, phSib14}}, true, ""},
 	{"4527 series set but no position", "The Primal Hunter 16", "Zogarth",
-		"The Primal Hunter 16: A LitRPG Adventure by Zogarth [ENG / M4B]", primalHunter("", phSib), true, ""},
+		"The Primal Hunter 16: A LitRPG Adventure by Zogarth [ENG / M4B]", primalHunter("", phSib, phSib14), true, ""},
 	{"4527 stored title lacks the number, pos 16", "The Primal Hunter", "Zogarth",
-		"The Primal Hunter 16: A LitRPG Adventure by Zogarth [ENG / M4B]", primalHunter("16", phSib), true, ""},
+		"The Primal Hunter 16: A LitRPG Adventure by Zogarth [ENG / M4B]", primalHunter("16", phSib, phSib14), true, ""},
 	{"4527 dash subtitle with the author credited", "The Primal Hunter 16", "Zogarth",
-		"The Primal Hunter 16 - A LitRPG Adventure by Zogarth (Unabridged)", primalHunter("16", phSib), true, ""},
+		"The Primal Hunter 16 - A LitRPG Adventure by Zogarth (Unabridged)", primalHunter("16", phSib, phSib14), true, ""},
 	{"dash subtitle, no author in the release, no siblings", "The Primal Hunter 16", "Zogarth",
 		"The Primal Hunter 16 - A LitRPG Adventure (Unabridged)", primalHunter("16"), true,
 		"a separate rule: conflictingTitleAuthor (title_identity.go) reads every ' - X' after the title as an author credit, so it drops this with 'release names a different author', siblings or not"},
 	{"4527 author first, bracket tags", "The Primal Hunter 16", "Zogarth",
-		"Zogarth - The Primal Hunter 16 - A LitRPG Adventure [M4B]", primalHunter("16", phSib), true, ""},
+		"Zogarth - The Primal Hunter 16 - A LitRPG Adventure [M4B]", primalHunter("16", phSib, phSib14), true, ""},
 	{"4527 scene dots", "The Primal Hunter 16", "Zogarth",
-		"Zogarth-The.Primal.Hunter.16.A.LitRPG.Adventure-M4B", primalHunter("16", phSib), true, ""},
+		"Zogarth-The.Primal.Hunter.16.A.LitRPG.Adventure-M4B", primalHunter("16", phSib, phSib14), true, ""},
 	{"4527 series name without the article", "The Primal Hunter 16", "Zogarth",
-		"Primal Hunter 16: A LitRPG Adventure by Zogarth", primalHunter("16", phSib), true, ""},
+		"Primal Hunter 16: A LitRPG Adventure by Zogarth", primalHunter("16", phSib, phSib14), true, ""},
+	{"4527 one sibling alone, tagline or real title", "The Primal Hunter 16", "Zogarth",
+		"The Primal Hunter 16: A LitRPG Adventure by Zogarth [ENG / M4B]", primalHunter("16", phSib), true,
+		"a subtitle on one volume alone cannot be told from that volume's own title, so it stays another book"},
 	{"4527 several siblings carry the subtitle", "The Primal Hunter 16", "Zogarth",
 		"The Primal Hunter 16: A LitRPG Adventure by Zogarth", primalHunter("16", phSib, "The Primal Hunter 14: A LitRPG Adventure", "The Primal Hunter 13: A LitRPG Adventure"), true, ""},
 	{"4527 sibling stored with a dash subtitle", "The Primal Hunter 16", "Zogarth",
@@ -56,10 +63,10 @@ var titleShapeCases = []shapeCase{
 		"The Primal Hunter 16: A LitRPG Adventure by Zogarth", primalHunter("16", "The Primal Hunter, Book 15: A LitRPG Adventure"), true, ""},
 	{"4527 other series, descriptor shared", "Dungeon Crawler Carl 3", "Matt Dinniman",
 		"Dungeon Crawler Carl 3: A LitRPG Adventure by Matt Dinniman [M4B]",
-		bookContext{seriesTitle: "Dungeon Crawler Carl", seriesPosition: "3", otherTitles: []string{"Dungeon Crawler Carl 2: A LitRPG Adventure"}}, true, ""},
+		bookContext{seriesTitle: "Dungeon Crawler Carl", seriesPosition: "3", otherTitles: []string{"Dungeon Crawler Carl 2: A LitRPG Adventure", "Dungeon Crawler Carl 1: A LitRPG Adventure"}}, true, ""},
 	{"4527 first volume, sibling 2 has the same subtitle", "Cradle 1", "Will Wight",
 		"Cradle 1: A Cultivation Novel by Will Wight",
-		bookContext{seriesTitle: "Cradle", seriesPosition: "1", otherTitles: []string{"Cradle 2: A Cultivation Novel"}}, true, ""},
+		bookContext{seriesTitle: "Cradle", seriesPosition: "1", otherTitles: []string{"Cradle 2: A Cultivation Novel", "Cradle 3: A Cultivation Novel"}}, true, ""},
 
 	// Same descriptor shapes with no sibling holding them: kept today.
 	{"no siblings, as reported", "The Primal Hunter 16", "Zogarth",
@@ -114,7 +121,7 @@ var titleShapeCases = []shapeCase{
 	{"numbered sibling, distinct book title after a dash", "The Primal Hunter 16", "Zogarth",
 		"The Primal Hunter 16 - Fall of the Dungeon by Zogarth", primalHunter("16", phSib, "Fall of the Dungeon"), false, ""},
 	{"sibling subtitle of a different volume named as a book", "The Primal Hunter 16", "Zogarth",
-		"The Primal Hunter 16 - Wrath of the Void by Zogarth", primalHunter("16", "The Primal Hunter 17: Wrath of the Void"), false, "own number 16 with the subtitle of book 17: incoherent release; a numbered other title with a distinct subtitle must stay a guard"},
+		"The Primal Hunter 16 - Wrath of the Void by Zogarth", primalHunter("16", "The Primal Hunter 17: Wrath of the Void"), false, ""},
 	{"Catching Fire for The Hunger Games", "The Hunger Games", "Suzanne Collins",
 		"Suzanne Collins - The Hunger Games - Catching Fire (retail) (epub)",
 		bookContext{otherTitles: []string{"Catching Fire", "Mockingjay"}}, false, ""},
