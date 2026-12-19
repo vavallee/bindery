@@ -491,6 +491,7 @@ func (c *Client) authorWorks(ctx context.Context, authorForeignID string) (books
 	// index maps workID → position in `books`.
 	index := make(map[string]int, len(primary))
 	books = make([]models.Book, 0, len(primary)+len(enrichment))
+	subtitles := make(map[string]string)
 
 	for _, entry := range primary {
 		workID := strings.TrimPrefix(entry.Key, "/works/")
@@ -547,6 +548,7 @@ func (c *Client) authorWorks(ctx context.Context, authorForeignID string) (books
 				b.CreditedAuthorForeignIDs = e.CreditedAuthorForeignIDs
 			}
 		}
+		subtitles[workID] = strings.TrimSpace(entry.Subtitle)
 		index[workID] = len(books)
 		books = append(books, b)
 	}
@@ -570,6 +572,8 @@ func (c *Client) authorWorks(ctx context.Context, authorForeignID string) (books
 		index[e.ForeignID] = len(books)
 		books = append(books, e)
 	}
+
+	c.addVolumeSubtitles(ctx, books, subtitles)
 
 	intact = primaryErr == nil && enrichErr == nil && !primaryInterrupted
 	return books, intact && primaryComplete && enrichComplete, intact, nil
