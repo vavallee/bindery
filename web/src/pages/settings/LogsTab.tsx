@@ -8,6 +8,7 @@ import { formatBytesZero } from '../../util/format'
 import { CommitInput } from './CommitField'
 import { isIntInRange } from './fieldRules'
 import FieldValue from './FieldValue'
+import PendingRestoreNotice from './PendingRestoreNotice'
 import { fieldValueId } from './fieldValueId'
 import Toggle from './Toggle'
 import { usePolling } from '../../components/usePolling'
@@ -445,6 +446,7 @@ export default function LogsTab() {
       <section className="mt-8">
         <h3 className="text-base font-semibold mb-3 text-slate-800 dark:text-zinc-200">{t('settings.general.backup')}</h3>
         <div className="p-4 border border-slate-200 dark:border-zinc-800 rounded-lg bg-slate-100 dark:bg-zinc-900 space-y-3">
+          <PendingRestoreNotice />
           {/* Stacks below sm like the retention row above: the label input
               and button cannot shrink, so side by side they widened the page. */}
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-0" data-testid="backup-create-row">
