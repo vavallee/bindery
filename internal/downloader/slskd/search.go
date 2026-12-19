@@ -191,25 +191,23 @@ func (c *Client) SearchWithin(ctx context.Context, text string, wait time.Durati
 	// bound by one budget that starts when the poll ends and is independent of
 	// the caller's context, which may be spent. Together with cleanupBudget it
 	// stays inside the 8 s margin the search source keeps past its wait.
-	var pctx context.Context
-	var pcancel context.CancelFunc
-	defer func() {
-		if pcancel != nil {
-			pcancel()
+	var postStart time.Time
+	post := func(fn func(context.Context)) {
+		if postStart.IsZero() {
+			postStart = time.Now()
 		}
-	}()
-	postPoll := func() context.Context {
-		if pctx == nil {
-			pctx, pcancel = context.WithTimeout(context.WithoutCancel(ctx), postPollBudget)
-		}
-		return pctx
+		pctx, cancel := context.WithDeadline(context.WithoutCancel(ctx), postStart.Add(postPollBudget))
+		defer cancel()
+		fn(pctx)
 	}
 	// stopForPartial stops the search so the read that follows sees a settled
 	// result. If the stop fails the search is not marked finished, so the
 	// deferred cleanup tries the stop again before it deletes: DELETE alone
 	// does not stop a running search on slskd.
 	stopForPartial := func() {
-		if _, err := c.do(postPoll(), http.MethodPut, path, 1<<10, nil); err != nil {
+		var err error
+		post(func(pctx context.Context) { _, err = c.do(pctx, http.MethodPut, path, 1<<10, nil) })
+		if err != nil {
 			slog.Warn("could not stop slskd search, will retry before deleting it", "searchId", id, "error", err)
 			return
 		}
@@ -246,8 +244,12 @@ poll:
 
 	// The caller's context may be spent by now, so the final read has its own.
 	var final searchState
-	if _, err := c.do(postPoll(), http.MethodGet, path+"?includeResponses=true", maxSearchBytes, &final); err != nil {
-		return nil, fmt.Errorf("read slskd search responses: %w", err)
+	var readErr error
+	post(func(pctx context.Context) {
+		_, readErr = c.do(pctx, http.MethodGet, path+"?includeResponses=true", maxSearchBytes, &final)
+	})
+	if readErr != nil {
+		return nil, fmt.Errorf("read slskd search responses: %w", readErr)
 	}
 	return capResponses(final.Responses), nil
 }
