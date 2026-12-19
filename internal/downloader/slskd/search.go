@@ -26,9 +26,6 @@ const (
 	DefaultSearchWait = 30 * time.Second
 	// defaultPollInterval is how often the search state is read.
 	defaultPollInterval = time.Second
-	// postPollBudget bounds stopping a search and reading its responses after
-	// the wait ends; cleanupBudget bounds the final stop and delete. Their sum
-	// is the margin the search source keeps past its wait.
 	// minCollect is the least a bounded search asks slskd to collect for.
 	minCollect = time.Second
 
@@ -42,11 +39,21 @@ const (
 	maxSearchText  = 200
 )
 
-// Post wait budgets, vars so tests can shorten them.
+// Budgets for the work after the wait ends, vars so tests can shorten them.
+// The stop and the final read each get their own context, so a stop that times
+// out does not take the read with it. The final cleanup gives its retried stop
+// and its delete half of cleanupBudget each, so a slow stop cannot leave the row
+// undeleted. Their sum, PostWaitMargin, is the margin the search source keeps
+// past its wait.
 var (
-	postPollBudget = 6 * time.Second
-	cleanupBudget  = 2 * time.Second
+	postStopBudget = 2 * time.Second
+	postReadBudget = 3 * time.Second
+	cleanupBudget  = 3 * time.Second
 )
+
+// PostWaitMargin is the most a search can take after its wait runs out: stopping
+// it, reading what peers sent, and the final stop and delete.
+func PostWaitMargin() time.Duration { return postStopBudget + postReadBudget + cleanupBudget }
 
 // ErrSearchBusy is returned when slskd refuses a search because another one is
 // already running (HTTP 429), or when a caller waited too long for its turn.
@@ -187,27 +194,16 @@ func (c *Client) SearchWithin(ctx context.Context, text string, wait time.Durati
 	defer deadline.Stop()
 	tick := time.NewTicker(interval)
 	defer tick.Stop()
-	// Everything after the poll ends (stopping the search, the final read) is
-	// bound by one budget that starts when the poll ends and is independent of
-	// the caller's context, which may be spent. Together with cleanupBudget it
-	// stays inside the 8 s margin the search source keeps past its wait.
-	var postStart time.Time
-	post := func(fn func(context.Context)) {
-		if postStart.IsZero() {
-			postStart = time.Now()
-		}
-		pctx, cancel := context.WithDeadline(context.WithoutCancel(ctx), postStart.Add(postPollBudget))
-		defer cancel()
-		fn(pctx)
-	}
+	// Everything after the poll ends runs on contexts detached from the
+	// caller's, which may be spent, and each step has its own budget.
 	// stopForPartial stops the search so the read that follows sees a settled
 	// result. If the stop fails the search is not marked finished, so the
 	// deferred cleanup tries the stop again before it deletes: DELETE alone
 	// does not stop a running search on slskd.
 	stopForPartial := func() {
-		var err error
-		post(func(pctx context.Context) { _, err = c.do(pctx, http.MethodPut, path, 1<<10, nil) })
-		if err != nil {
+		sctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), postStopBudget)
+		defer cancel()
+		if _, err := c.do(sctx, http.MethodPut, path, 1<<10, nil); err != nil {
 			slog.Warn("could not stop slskd search, will retry before deleting it", "searchId", id, "error", err)
 			return
 		}
@@ -244,12 +240,10 @@ poll:
 
 	// The caller's context may be spent by now, so the final read has its own.
 	var final searchState
-	var readErr error
-	post(func(pctx context.Context) {
-		_, readErr = c.do(pctx, http.MethodGet, path+"?includeResponses=true", maxSearchBytes, &final)
-	})
-	if readErr != nil {
-		return nil, fmt.Errorf("read slskd search responses: %w", readErr)
+	rctx, rcancel := context.WithTimeout(context.WithoutCancel(ctx), postReadBudget)
+	defer rcancel()
+	if _, err := c.do(rctx, http.MethodGet, path+"?includeResponses=true", maxSearchBytes, &final); err != nil {
+		return nil, fmt.Errorf("read slskd search responses: %w", err)
 	}
 	return capResponses(final.Responses), nil
 }
@@ -258,12 +252,14 @@ poll:
 // context detached from the caller's, because the caller's being cancelled is
 // the usual reason to be here.
 func (c *Client) cleanup(path string, stop bool) {
-	cctx, cancel := context.WithTimeout(context.Background(), cleanupBudget)
-	defer cancel()
 	if stop {
-		_, _ = c.do(cctx, http.MethodPut, path, 1<<10, nil)
+		sctx, cancel := context.WithTimeout(context.Background(), cleanupBudget/2)
+		_, _ = c.do(sctx, http.MethodPut, path, 1<<10, nil)
+		cancel()
 	}
-	_, _ = c.do(cctx, http.MethodDelete, path, 1<<10, nil)
+	dctx, cancel := context.WithTimeout(context.Background(), cleanupBudget/2)
+	defer cancel()
+	_, _ = c.do(dctx, http.MethodDelete, path, 1<<10, nil)
 }
 
 // truncateRunes cuts s to at most n bytes without splitting a rune.

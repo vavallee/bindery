@@ -33,6 +33,7 @@ type searchFake struct {
 	postDelay  time.Duration
 	putStatus  int           // 0 means 204
 	putDelay   time.Duration // slows the stop request
+	getDelay   time.Duration // slows the state poll
 	dropPost   bool          // close the connection after recording the POST
 	order      []string
 
@@ -84,6 +85,9 @@ func (f *searchFake) handler() http.Handler {
 		}
 		if r.Method == http.MethodPut {
 			time.Sleep(f.putDelay)
+		}
+		if r.Method == http.MethodGet && r.URL.Query().Get("includeResponses") != "true" {
+			time.Sleep(f.getDelay)
 		}
 		f.mu.Lock()
 		defer f.mu.Unlock()
@@ -559,9 +563,9 @@ func TestSearchWithinSmallWaitStillCollects(t *testing.T) {
 // The work after the wait ends has its own budget: a stop that hangs cannot
 // hold the search slot for the old 5 s plus 10 s plus 5 s.
 func TestSearchPostWaitWorkIsBounded(t *testing.T) {
-	oldP, oldC := postPollBudget, cleanupBudget
-	postPollBudget, cleanupBudget = 200*time.Millisecond, 100*time.Millisecond
-	t.Cleanup(func() { postPollBudget, cleanupBudget = oldP, oldC })
+	oldS, oldR, oldC := postStopBudget, postReadBudget, cleanupBudget
+	postStopBudget, postReadBudget, cleanupBudget = 100*time.Millisecond, 100*time.Millisecond, 100*time.Millisecond
+	t.Cleanup(func() { postStopBudget, postReadBudget, cleanupBudget = oldS, oldR, oldC })
 
 	f := &searchFake{completeAt: -1, responses: oneResponse, putDelay: 1500 * time.Millisecond}
 	c := newSearchClient(t, f)
@@ -569,7 +573,48 @@ func TestSearchPostWaitWorkIsBounded(t *testing.T) {
 	c.searchGrace = 100 * time.Millisecond
 	start := time.Now()
 	_, _ = c.SearchWithin(context.Background(), "hung", 1200*time.Millisecond)
-	if d := time.Since(start); d > 1200*time.Millisecond+postPollBudget+cleanupBudget+500*time.Millisecond {
+	if d := time.Since(start); d > 1200*time.Millisecond+PostWaitMargin()+500*time.Millisecond {
 		t.Errorf("took %s, the work after the wait was not bounded", d)
+	}
+}
+
+// The stop, the final read and the delete have separate budgets, so a stop that
+// times out still leaves the partial results readable and the row deleted.
+func TestSearchStopTimeoutStillReadsAndDeletes(t *testing.T) {
+	oldS, oldR, oldC := postStopBudget, postReadBudget, cleanupBudget
+	postStopBudget, postReadBudget, cleanupBudget = 100*time.Millisecond, 2*time.Second, 400*time.Millisecond
+	t.Cleanup(func() { postStopBudget, postReadBudget, cleanupBudget = oldS, oldR, oldC })
+
+	f := &searchFake{completeAt: -1, responses: oneResponse, putDelay: 300 * time.Millisecond}
+	c := newSearchClient(t, f)
+	c.searchTimeout = 10 * time.Second
+	c.searchGrace = 100 * time.Millisecond
+	got, err := c.SearchWithin(context.Background(), "slow stop", 1200*time.Millisecond)
+	if err != nil || len(got) != 1 {
+		t.Fatalf("got %v, %v, want the partial results despite the stop timing out", got, err)
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.deletes != 1 {
+		t.Errorf("deletes=%d, want 1: a slow stop must not leave the row undeleted", f.deletes)
+	}
+}
+
+// A caller deadline that falls while the state is being read still stops the
+// search and returns what exists.
+func TestSearchCallerDeadlineDuringStateReadKeepsPartialResults(t *testing.T) {
+	f := &searchFake{completeAt: -1, responses: oneResponse, getDelay: 800 * time.Millisecond}
+	c := newSearchClient(t, f)
+	c.searchTimeout = 10 * time.Second
+	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
+	defer cancel()
+	got, err := c.Search(ctx, "slow state")
+	if err != nil || len(got) != 1 {
+		t.Fatalf("got %v, %v, want the partial results", got, err)
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.cancels != 1 || f.deletes != 1 {
+		t.Errorf("cancels=%d deletes=%d, want 1 and 1", f.cancels, f.deletes)
 	}
 }

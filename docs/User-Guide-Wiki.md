@@ -2315,10 +2315,10 @@ wanted books never uses it.
 - A search usually takes about 15 seconds longer while slskd waits for peers,
   and slskd runs only one search at a time. Bindery waits at most 45 seconds
   for slskd by default, so the worst case is 45 extra seconds. Change it with
-  `slskd.search_wait_seconds` in **Settings, Advanced** (5 to 50 seconds). A hung slskd can add about 10 seconds to the wait, so keep it
-  at 50 or less if Bindery sits behind a reverse proxy with a 60 second read
-  timeout, which is the nginx default. When
-  the wait runs out, Bindery stops the search in slskd and shows the results
+  `slskd.search_wait_seconds` in **Settings, Advanced** (5 to 50 seconds). A hung slskd can add up to 10 seconds to the wait, so keep it
+  at 45 or less if Bindery sits behind a reverse proxy with a 60 second read
+  timeout, which is the nginx default. Values above 45 need a longer proxy
+  timeout. When the wait runs out, Bindery stops the search in slskd and shows the results
   peers had already sent. If slskd gave nothing in time you get your indexer
   results without Soulseek, and the search debug view lists slskd as timed out.
 - The title and the author's last name leave your machine as search text on the

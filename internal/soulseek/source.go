@@ -23,7 +23,7 @@ type searcher interface {
 // budgetMargin is the time the source keeps past its wait for stopping the
 // search on slskd and reading what peers sent, so the caller's deadline never
 // falls before the client's own.
-const budgetMargin = 8 * time.Second
+const budgetMargin = 8 * time.Second // pinned to slskd.PostWaitMargin by a test
 
 // DefaultWait is how long a search waits for slskd when no setting says
 // otherwise. slskd's own search timeout is 15 seconds, and a search that
