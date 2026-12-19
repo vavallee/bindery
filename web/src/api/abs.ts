@@ -155,11 +155,16 @@ export interface ABSRollbackResult {
     actionsPlanned: number
     entitiesDeleted: number
     provenanceUnlinked: number
+    // Files Bindery imported after the run for books the run created. Absent
+    // from servers before the rollback kept such books.
+    filesRetained?: number
     skipped: number
     failed: number
   }
   // null from servers before the empty slice fix, for a run with nothing to undo.
   actions: ABSRollbackAction[] | null
+  // Set when a book the run created was kept because it gained files after the run.
+  filesOnDiskWarning?: string
   finishedAt: string
 }
 

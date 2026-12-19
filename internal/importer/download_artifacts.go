@@ -141,7 +141,7 @@ func isReceiptOrRepairFile(name string) bool {
 }
 
 // removeDownloadArtifacts deletes receipt and repair files (not archive
-// volumes, see isReceiptOrRepairFile) anywhere under dir. Used after MoveDirCtx's
+// volumes, see isReceiptOrRepairFile) anywhere under dir. Used after the download move's
 // same-filesystem rename fast path, which moves the job folder wholesale (a
 // rename cannot filter); the copy-based paths skip the receipt and repair files
 // at placement time instead. Archive volumes are never removed. Best-effort: a receipt that cannot be removed is not worth

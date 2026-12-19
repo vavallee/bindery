@@ -48,6 +48,11 @@ type stubManualImportScanner struct {
 	lastBookID  int64
 	lastFiles   []string
 
+	// markImportedIn, when set, makes ImportFromPath end the download imported,
+	// as a real import that placed the file does. Without it the stub models an
+	// import that did nothing, which Fix match treats as a refusal and undoes.
+	markImportedIn *db.DownloadRepo
+
 	// Fix Match destination preview (#2055).
 	preview        importer.DestinationPreview
 	previewErr     error
@@ -73,7 +78,10 @@ func (s *stubManualImportScanner) LookupBatchLayout(_ context.Context, _ string,
 	return out, nil
 }
 
-func (s *stubManualImportScanner) ImportFromPath(_ context.Context, dl *models.Download, path, _ string) {
+func (s *stubManualImportScanner) ImportFromPath(ctx context.Context, dl *models.Download, path, _ string) {
+	if s.markImportedIn != nil {
+		_ = s.markImportedIn.UpdateStatus(ctx, dl.ID, models.StateImported)
+	}
 	s.importMu.Lock()
 	defer s.importMu.Unlock()
 	s.importCalls++
@@ -2346,7 +2354,7 @@ func TestManualImportReassign_DetachesSourceAndImportsTarget(t *testing.T) {
 		t.Fatalf("attach file to source: %v", err)
 	}
 
-	h := NewManualImportHandler(&stubManualImportScanner{}, downloads, books)
+	h := NewManualImportHandler(&stubManualImportScanner{markImportedIn: downloads}, downloads, books)
 	body, _ := json.Marshal(map[string]any{"path": epub, "targetBookId": target.ID, "format": models.MediaTypeEbook})
 	rec := httptest.NewRecorder()
 	h.Reassign(rec, httptest.NewRequest(http.MethodPost, "/api/v1/queue/manual-import/reassign", bytes.NewReader(body)))
@@ -2415,7 +2423,7 @@ func TestManualImportReassign_SymlinkedLibrary_DetachesSource(t *testing.T) {
 		t.Fatalf("seed target: %v", err)
 	}
 
-	h := NewManualImportHandler(&stubManualImportScanner{}, downloads, books).
+	h := NewManualImportHandler(&stubManualImportScanner{markImportedIn: downloads}, downloads, books).
 		WithRoots(NewLibraryRoots(staticRootLister{paths: []string{link}}))
 	body, _ := json.Marshal(map[string]any{"path": storedPath, "targetBookId": target.ID, "format": models.MediaTypeAudiobook})
 	rec := httptest.NewRecorder()
