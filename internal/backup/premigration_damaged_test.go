@@ -153,3 +153,42 @@ func TestPreMigration_DamagedDatabaseIsRefusedEvenWhenABackupCovers(t *testing.T
 		t.Errorf("error %q does not say the database may be damaged", err)
 	}
 }
+
+type codedErr struct{ code int }
+
+func (e codedErr) Error() string { return "sqlite said no" }
+func (e codedErr) Code() int     { return e.code }
+
+func TestLooksDamaged(t *testing.T) {
+	for _, tc := range []struct {
+		err  error
+		want bool
+	}{
+		{codedErr{11}, true},
+		{codedErr{11 | 1<<8}, true}, // extended result code, primary 11
+		{codedErr{26}, true},
+		{codedErr{13}, false}, // SQLITE_FULL
+		{errString("database or disk is full"), false},
+		{ErrDamaged, true},
+		{errString("SQLITE_CORRUPT: bad page"), true},
+	} {
+		if got := looksDamaged(tc.err); got != tc.want {
+			t.Errorf("looksDamaged(%v) = %v, want %v", tc.err, got, tc.want)
+		}
+	}
+}
+
+// On a stubbed macOS SMB volume a file in the backups folder is never opened:
+// it does not count as a rollback point and nothing panics (#4515).
+func TestPreMigration_UsableRefusesAFPLockFilesystem(t *testing.T) {
+	st, bdir := storeAt(t)
+	preFile(t, bdir, "bindery_20261215_100000__premigration_from_146_to_147.db")
+	files := st.listPreMigration()
+	if len(files) != 1 || !st.usable(files[0]) {
+		t.Fatalf("setup: %+v", files)
+	}
+	t.Cleanup(db.StubFilesystemForTest("smbfs", false))
+	if st.usable(files[0]) {
+		t.Error("a backup on an smbfs volume was opened")
+	}
+}

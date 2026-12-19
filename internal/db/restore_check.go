@@ -46,6 +46,9 @@ func (e *NewerSchemaError) Error() string {
 // schema_migrations. It returns ErrNotBinderyDatabase when the table is missing
 // or has no rows.
 func SchemaVersionOf(ctx context.Context, path string) (int, error) {
+	if err := RejectAFPLockFilesystem("backup file", path); err != nil {
+		return 0, err
+	}
 	d, err := sql.Open("sqlite", SQLiteFileURI(path, "mode=ro&_pragma=busy_timeout(5000)"))
 	if err != nil {
 		return 0, fmt.Errorf("open %q read-only: %w", path, err)
@@ -100,6 +103,11 @@ func CheckBackupFile(ctx context.Context, path string) (int, error) {
 		return 0, fmt.Errorf("%q is %d bytes, too small to be a database", path, info.Size())
 	}
 	if err := checkHeader(path); err != nil {
+		return 0, err
+	}
+	// Before the first open: a locked open on a macOS SMB or AFP volume ends the
+	// process (#4515), and usable() runs this on every file in the backups folder.
+	if err := RejectAFPLockFilesystem("backup file", path); err != nil {
 		return 0, err
 	}
 	d, err := sql.Open("sqlite", SQLiteFileURI(path, "mode=ro&_pragma=busy_timeout(5000)"))

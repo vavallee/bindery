@@ -291,3 +291,16 @@ func TestApplyPendingRestore_KeepsTwoGenerations(t *testing.T) {
 		t.Errorf("older kept copy after a third restore = %q, want wrong-a", got)
 	}
 }
+
+func openRawForTest(path string) (*sql.DB, error) { return sql.Open("sqlite", path) }
+
+// A staged file that cannot be moved aside is reported, not applied.
+func TestApplyPendingRestore_DirectoryAsPendingFileIsAnError(t *testing.T) {
+	dbPath := filepath.Join(t.TempDir(), "bindery.db")
+	if err := os.Mkdir(PendingRestorePath(dbPath), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := ApplyPendingRestore(dbPath); err == nil {
+		t.Error("a directory at the pending path was accepted")
+	}
+}

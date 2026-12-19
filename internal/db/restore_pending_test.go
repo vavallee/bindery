@@ -1,8 +1,10 @@
 package db
 
 import (
+	"context"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -168,5 +170,29 @@ func TestApplyPendingRestore_NoteWithoutAStagedFileIsRemoved(t *testing.T) {
 	}
 	if _, err := os.Stat(pendingMetaPath(dbPath)); err == nil {
 		t.Error("a note with no staged file outlived the start")
+	}
+}
+
+// On a stubbed macOS SMB or AFP volume the helpers that open a backup file must
+// refuse before SQLite is asked to lock it (#4515, #4521).
+func TestBackupFileHelpers_RefuseAFPLockFilesystem(t *testing.T) {
+	dir := t.TempDir()
+	good := filepath.Join(dir, "bindery_20261201_000000.db")
+	migratedDB(t, good, "backup")
+	t.Cleanup(StubFilesystemForTest("smbfs", false))
+
+	if _, err := CheckBackupFile(context.Background(), good); err == nil || !strings.Contains(err.Error(), "smbfs") {
+		t.Errorf("CheckBackupFile err = %v, want the smbfs refusal", err)
+	}
+	if _, err := SchemaVersionOf(context.Background(), good); err == nil || !strings.Contains(err.Error(), "smbfs") {
+		t.Errorf("SchemaVersionOf err = %v, want the smbfs refusal", err)
+	}
+	if _, err := CheckRestorable(context.Background(), good); err == nil {
+		t.Error("CheckRestorable accepted a file on an smbfs volume")
+	}
+	dbPath := filepath.Join(dir, "bindery.db")
+	stage(t, dbPath, good)
+	if st, err := StatPendingRestore(dbPath); err != nil || st == nil || st.Problem == "" {
+		t.Errorf("StatPendingRestore = %+v, %v, want a pending restore with a problem", st, err)
 	}
 }

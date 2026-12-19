@@ -137,3 +137,48 @@ func TestPendingRestore_StatusAndCancel(t *testing.T) {
 		t.Errorf("cancel removed the backup itself: %v", err)
 	}
 }
+
+// A file staged by hand has no source and no expiry, and a newer schema shows as
+// a problem the next start would refuse.
+func TestPendingRestore_HandStagedFileWithANewerSchema(t *testing.T) {
+	database, dbPath, dataDir := backupTestDB(t)
+	h := NewBackupHandler(database, dbPath, dataDir)
+	writeBackupWithVersion(t, dataDir, "donor.db", 9999)
+	raw, err := os.ReadFile(filepath.Join(dataDir, "backups", "donor.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(db.PendingRestorePath(dbPath), raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	rec := httptest.NewRecorder()
+	h.PendingRestore(rec, pendingRequest(http.MethodGet))
+	var got map[string]any
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	if got["pending"] != true || got["source"] != "" || got["problem"] == "" {
+		t.Errorf("status = %v", got)
+	}
+	if _, has := got["expiresAt"]; has {
+		t.Errorf("a hand staged file reports an expiry: %v", got)
+	}
+}
+
+// A corrupt backup keeps its own answer, distinct from the version and the
+// foreign database refusals.
+func TestRestore_RefusesATruncatedBackup(t *testing.T) {
+	database, dbPath, dataDir := backupTestDB(t)
+	h := NewBackupHandler(database, dbPath, dataDir)
+	dir := filepath.Join(dataDir, "backups")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "bindery_20261201_000002.db"), []byte("SQLite format 3\x00 cut short"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	rec := callRestore(t, h, "bindery_20261201_000002.db")
+	if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "not a valid SQLite") {
+		t.Errorf("status %d body %s", rec.Code, rec.Body.String())
+	}
+}
