@@ -133,3 +133,29 @@ func containsTokens(hay, needle []string) bool {
 	}
 	return false
 }
+
+// verifiedFirst moves the files whose own metadata positively named the book
+// (contentCheckResult.verifiedFiles) ahead of the rest, keeping the order within
+// each group. Files of one format share a destination, so the first one placed
+// is the one the library keeps (#4518).
+func verifiedFirst(files, verified []string) []string {
+	if len(verified) == 0 || len(files) < 2 {
+		return files
+	}
+	isVerified := make(map[string]bool, len(verified))
+	for _, v := range verified {
+		isVerified[v] = true
+	}
+	out := make([]string, 0, len(files))
+	for _, f := range files {
+		if isVerified[f] {
+			out = append(out, f)
+		}
+	}
+	for _, f := range files {
+		if !isVerified[f] {
+			out = append(out, f)
+		}
+	}
+	return out
+}

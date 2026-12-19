@@ -947,7 +947,19 @@ One limit: a sequel whose title extends the wanted one (`Dune Messiah` for
 inside it as whole words and counts as a match.
 
 A wanted box set or omnibus is not compared. If a release holds several EPUBs, it is flagged
-only when every one that could be read is a definite mismatch. A release with more
+only when every one that could be read is a definite mismatch. In `block` mode, when
+some of the EPUBs are another book and at least one is not, the release is kept but
+the other books are never placed: they stay in the download folder, the log names
+each one, and the History row carries a `contentCheck` object with `skippedFiles`.
+A file the check positively recognises as the book is placed before any other file.
+A creator that names nobody (`.`, `-`, `Unknown`, `Various`, initials or
+punctuation only) does not count as an author that agrees. When a file has such a
+creator and a title sharing no word of four letters or more with the book's title or
+original title, it is a definite mismatch. A file with no creator at all, a title
+that shares a word with the book (a variant or subtitle), or a creator who matches
+the author is unaffected, so a translated title by the right author still imports.
+The remaining risk is a translated title with a placeholder creator, which `block`
+mode now refuses; **Match to book** keeps it. A release with more
 than 20 EPUBs is not judged (a verdict on a prefix could condemn the right book),
 and the `contentCheck` note says `truncated`. The object lists at most 10
 mismatches and says how many more there were.
