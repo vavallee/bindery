@@ -24,6 +24,7 @@ vi.mock('../../api/client', async importOriginal => {
       setLogLevel: vi.fn(),
       listSettings: vi.fn().mockResolvedValue([]),
       listBackups: vi.fn().mockResolvedValue([]),
+      getPendingRestore: vi.fn().mockResolvedValue({ pending: false }),
     },
   }
 })
