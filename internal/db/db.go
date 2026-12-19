@@ -35,6 +35,14 @@ func Open(dbPath string, opts ...Option) (*sql.DB, error) {
 	if err := preflight(dbPath); err != nil {
 		return nil, err
 	}
+	// Bindery's own database is written to, so it needs real locks and cannot
+	// use the lock free immutable open the Calibre reader falls back to.
+	// Refuse here with a message rather than let the first lock end the
+	// process (#4515). Before ApplyPendingRestore, which opens SQLite files in
+	// the same directory.
+	if err := RejectAFPLockFilesystem("database", dbPath); err != nil {
+		return nil, err
+	}
 	// A backup restore stages its file rather than overwriting the live
 	// database, so the swap happens here: before the pool exists and before
 	// there is a WAL that could replay over the restored pages. See

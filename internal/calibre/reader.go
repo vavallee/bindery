@@ -131,6 +131,9 @@ func OpenReader(libraryPath string) (*Reader, error) {
 // libraries importable, as they were before, without the stale read being
 // silent. Only when the immutable open cannot read either (not a SQLite
 // file, unreadable, corrupt) does the error reach the caller.
+//
+// One layout skips the plain open altogether: a library on an SMB or AFP
+// volume on macOS, where attempting it would end the process (#4515).
 func openReadOnly(dbPath string) (*sql.DB, error) {
 	return openReadOnlyWith(dbPath, probeRead)
 }
@@ -140,6 +143,10 @@ func openReadOnly(dbPath string) (*sql.DB, error) {
 // it to fail only the plain open.
 type probeFunc func(ctx context.Context, conn *sql.DB, immutable bool) error
 
+// errAFPLockUnsupported is the reason logged when the plain read-only open is
+// skipped for a library on a macOS SMB or AFP volume.
+var errAFPLockUnsupported = errors.New("SQLite file locking on macOS SMB and AFP volumes is not supported by this build")
+
 func openReadOnlyWith(dbPath string, probe probeFunc) (*sql.DB, error) {
 	// OpenReader has no context parameter and its one caller runs the
 	// import in the background, so bound the probe locally: a metadata.db
@@ -147,19 +154,29 @@ func openReadOnlyWith(dbPath string, probe probeFunc) (*sql.DB, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 
-	conn, err := sql.Open("sqlite", db.SQLiteFileURI(dbPath, "mode=ro&_pragma=busy_timeout(5000)"))
-	if err != nil {
-		return nil, fmt.Errorf("open %s: %w", dbPath, err)
+	// On macOS, SQLite locks a file on an SMB or AFP volume through fsctl,
+	// which this build cannot do: the plain open below would end the whole
+	// process at its first read, and that cannot be turned into an error
+	// (#4515, see db.AFPLockFilesystem). The immutable open takes no locks,
+	// so go straight to it and never attempt the plain one.
+	var probeErr error
+	if fsType := db.AFPLockFilesystem(dbPath); fsType != "" {
+		probeErr = fmt.Errorf("%w (%s)", errAFPLockUnsupported, fsType)
+	} else {
+		conn, err := sql.Open("sqlite", db.SQLiteFileURI(dbPath, "mode=ro&_pragma=busy_timeout(5000)"))
+		if err != nil {
+			return nil, fmt.Errorf("open %s: %w", dbPath, err)
+		}
+		// sql.Open is lazy; the -shm requirement only surfaces on the first
+		// read transaction, so probe with a real query rather than Ping.
+		probeErr = probe(ctx, conn, false)
+		if probeErr == nil {
+			return conn, nil
+		}
+		_ = conn.Close()
 	}
-	// sql.Open is lazy; the -shm requirement only surfaces on the first
-	// read transaction, so probe with a real query rather than Ping.
-	probeErr := probe(ctx, conn, false)
-	if probeErr == nil {
-		return conn, nil
-	}
-	_ = conn.Close()
 
-	conn, err = sql.Open("sqlite", db.SQLiteFileURI(dbPath, "mode=ro&immutable=1"))
+	conn, err := sql.Open("sqlite", db.SQLiteFileURI(dbPath, "mode=ro&immutable=1"))
 	if err != nil {
 		return nil, fmt.Errorf("open %s: %w", dbPath, err)
 	}

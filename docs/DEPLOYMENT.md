@@ -179,6 +179,14 @@ tar -xzf bindery_<version>_darwin_arm64.tar.gz   # or _amd64 for Intel Macs
 
 On first run the database resolves to `~/Library/Application Support/Bindery/bindery.db`. The app respects `BINDERY_DB_PATH` / `BINDERY_DATA_DIR` if you want them elsewhere.
 
+Keep both on a local disk. On macOS, SQLite locks a file on an SMB or AFP share with a system call that the SQLite library Bindery ships cannot make yet, and the attempt ends the process (#4515). Bindery therefore checks first:
+
+- `BINDERY_DB_PATH` on an SMB or AFP share: Bindery refuses to start and says so. The database is written to and needs real locks, so there is no safe way to open it there.
+- `BINDERY_DATA_DIR` on an SMB or AFP share: creating, checking or restoring a backup fails with an error, because backups live under it. That includes the backup Bindery takes before an upgrade applies database migrations, so an upgrade stops at startup with that error unless `BINDERY_PRE_MIGRATION_BACKUP=off` is set.
+- A Calibre library on an SMB or AFP share: the import works, read without locks. See the Calibre notes in the [User Guide](User-Guide-Wiki.md).
+
+A share mounted read-only is not affected, and neither are Linux, Docker or Windows. This goes away once the SQLite library has a release with the missing call.
+
 Gatekeeper may flag the unsigned binary; allow it in **System Settings → Privacy & Security** (the "bindery" entry shows up under "Security" after the first blocked launch).
 
 ### Windows

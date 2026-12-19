@@ -96,6 +96,11 @@ func CheckSQLiteFile(ctx context.Context, path string) error {
 		return fmt.Errorf("%q is not a SQLite database file", path)
 	}
 
+	// A backups directory can sit on another volume than the database
+	// (BINDERY_DATA_DIR), so the startup check in Open does not cover it.
+	if err := RejectAFPLockFilesystem("backup file", path); err != nil {
+		return err
+	}
 	database, err := sql.Open("sqlite", SQLiteFileURI(path, "mode=ro&_pragma=busy_timeout(5000)"))
 	if err != nil {
 		return fmt.Errorf("open %q read-only: %w", path, err)
