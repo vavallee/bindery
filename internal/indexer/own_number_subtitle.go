@@ -1,6 +1,7 @@
 package indexer
 
 import (
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -50,11 +51,16 @@ func (tr *trailingRules) ownNumber(toks []relTok, k int) int {
 	return 0
 }
 
+// extraSetWordingRe names more multi book wording than isSetTitle knows:
+// bundle, compendium, "3-in-1" and "3 in 1". It is used only by the
+// own number skip, so widening it cannot change any other rule.
+var extraSetWordingRe = regexp.MustCompile(`(?i)\b(?:bundles?|compendi(?:um|a)|(?:\d+|two|three|four|five|six)\s*-?\s*in\s*-?\s*(?:1|one))\b`)
+
 // ownNumberUnlessSet is ownNumber for a release that names one book. A release
 // that also carries box set, omnibus, complete or range wording names several
 // books, and the tagline in front of that wording must stay a guard.
 func (tr *trailingRules) ownNumberUnlessSet(raw string, toks []relTok, k int) int {
-	if isSetTitle(oneBookNumberRe.ReplaceAllStringFunc(raw, dropOneBookNumber)) {
+	if isSetTitle(oneBookNumberRe.ReplaceAllStringFunc(raw, dropOneBookNumber)) || extraSetWordingRe.MatchString(raw) {
 		return 0
 	}
 	return tr.ownNumber(toks, k)

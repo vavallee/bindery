@@ -86,6 +86,14 @@ func TestOwnNumberSubtitleKeepsGuards(t *testing.T) {
 				otherTitles: []string{"The Primal Hunter 15: A LitRPG Adventure", "The Primal Hunter 14: A LitRPG Adventure"}}},
 		{"decimal volume", "The Primal Hunter 16", "Zogarth",
 			"The Primal Hunter 16.5: A LitRPG Adventure by Zogarth", ph},
+		{"bundle wording after the tagline", "The Primal Hunter 16", "Zogarth",
+			"The Primal Hunter 16: A LitRPG Adventure Bundle by Zogarth", ph},
+		{"compendium wording after the tagline", "The Primal Hunter 16", "Zogarth",
+			"The Primal Hunter 16: A LitRPG Adventure Compendium by Zogarth", ph},
+		{"another volume's multi word title after the tagline", "The Primal Hunter 16", "Zogarth",
+			"The Primal Hunter 16: A LitRPG Adventure: Wrath of the Void by Zogarth",
+			bookContext{seriesTitle: "The Primal Hunter", seriesPosition: "16",
+				otherTitles: []string{"The Primal Hunter 15: A LitRPG Adventure", "The Primal Hunter 14: A LitRPG Adventure", "The Primal Hunter 17: Wrath of the Void"}}},
 		{"wrong author", "The Primal Hunter 16", "Zogarth",
 			"The Primal Hunter 16: A LitRPG Adventure by Someone Else", ph},
 	}
@@ -214,10 +222,26 @@ func TestOwnNumberBoundaries(t *testing.T) {
 	}
 }
 
-func TestOwnNumberUnlessSetBundle(t *testing.T) {
+// Wording main already keeps for another reason still never takes the skip.
+func TestOwnNumberUnlessSetWording(t *testing.T) {
 	tr := &trailingRules{titleNum: 16}
-	toks, _ := tokenizeRelease("The Primal Hunter 16 A LitRPG Adventure Box Set")
-	if got := tr.ownNumberUnlessSet("The Primal Hunter 16: A LitRPG Adventure Box Set", toks, 4); got != 0 {
-		t.Errorf("box set: got %d", got)
+	for _, raw := range []string{
+		"The Primal Hunter 16: A LitRPG Adventure Box Set",
+		"The Primal Hunter 16: A LitRPG Adventure Bundle",
+		"The Primal Hunter 16: A LitRPG Adventure Series Bundle",
+		"The Primal Hunter 16: A LitRPG Adventure Compendium",
+		"The Primal Hunter 16: A LitRPG Adventure 3-in-1",
+		"The Primal Hunter 16: A LitRPG Adventure 3 in 1",
+		"The Primal Hunter 16: A LitRPG Adventure Trilogy",
+	} {
+		toks, _ := tokenizeRelease(raw)
+		if got := tr.ownNumberUnlessSet(raw, toks, 4); got != 0 {
+			t.Errorf("%q: got %d, want 0", raw, got)
+		}
+	}
+	raw := "The Primal Hunter 16: A LitRPG Adventure [M4B]"
+	toks, _ := tokenizeRelease(raw)
+	if got := tr.ownNumberUnlessSet(raw, toks, 4); got != 16 {
+		t.Errorf("single book: got %d, want 16", got)
 	}
 }
