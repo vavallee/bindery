@@ -14,7 +14,7 @@ import (
 
 type slowSearcher struct{ calls atomic.Int32 }
 
-func (s *slowSearcher) Search(_ context.Context, _ string) ([]slskd.SearchResponse, error) {
+func (s *slowSearcher) SearchWithin(_ context.Context, _ string, _ time.Duration) ([]slskd.SearchResponse, error) {
 	s.calls.Add(1)
 	time.Sleep(50 * time.Millisecond)
 	return []slskd.SearchResponse{{Username: "u", Files: []slskd.SearchFile{

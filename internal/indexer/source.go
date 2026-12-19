@@ -49,6 +49,21 @@ type SourceDebug struct {
 // the debug trail says it timed out. A var so tests can shorten it.
 var sourceBudget = 20 * time.Second
 
+// Budgeted is implemented by a Source that needs more or less than
+// sourceBudget. Soulseek does: its wait is a setting, and it hands back partial
+// results when the wait runs out, which only works if the search's own deadline
+// falls after the source's.
+type Budgeted interface {
+	Budget() time.Duration
+}
+
+func budgetOf(src Source) time.Duration {
+	if b, ok := src.(Budgeted); ok && b.Budget() > 0 {
+		return b.Budget()
+	}
+	return sourceBudget
+}
+
 type sourcesKey struct{}
 
 // WithSources returns a context that makes the searches run under it also ask
@@ -70,7 +85,8 @@ func sourcesFrom(ctx context.Context) []Source {
 // is abandoned shortly after, so one that ignores its context cannot hold the
 // search either.
 func askSource(ctx context.Context, src Source, q SourceQuery) ([]newznab.SearchResult, error) {
-	sctx, cancel := context.WithTimeout(ctx, sourceBudget)
+	budget := budgetOf(src)
+	sctx, cancel := context.WithTimeout(ctx, budget)
 	defer cancel()
 	type answer struct {
 		hits []newznab.SearchResult
@@ -81,16 +97,16 @@ func askSource(ctx context.Context, src Source, q SourceQuery) ([]newznab.Search
 		hits, err := src.Search(sctx, q)
 		done <- answer{hits, err}
 	}()
-	grace := time.NewTimer(sourceBudget + 2*time.Second)
+	grace := time.NewTimer(budget + 2*time.Second)
 	defer grace.Stop()
 	select {
 	case a := <-done:
 		if a.err != nil && sctx.Err() != nil && ctx.Err() == nil {
-			return nil, fmt.Errorf("timed out after %s", sourceBudget)
+			return nil, fmt.Errorf("timed out after %s", budget)
 		}
 		return a.hits, a.err
 	case <-grace.C:
-		return nil, fmt.Errorf("timed out after %s", sourceBudget)
+		return nil, fmt.Errorf("timed out after %s", budget)
 	}
 }
 

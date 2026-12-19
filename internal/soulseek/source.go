@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"strings"
 	"sync"
+	"time"
 	"unicode"
 
 	"github.com/vavallee/bindery/internal/downloader/slskd"
@@ -16,13 +17,24 @@ import (
 
 // searcher is the slice of *slskd.Client the source uses.
 type searcher interface {
-	Search(ctx context.Context, text string) ([]slskd.SearchResponse, error)
+	SearchWithin(ctx context.Context, text string, wait time.Duration) ([]slskd.SearchResponse, error)
 }
+
+// budgetMargin is the time the source keeps past its wait for stopping the
+// search on slskd and reading what peers sent, so the caller's deadline never
+// falls before the client's own.
+const budgetMargin = 8 * time.Second
+
+// DefaultWait is how long a search waits for slskd when no setting says
+// otherwise. slskd's own search timeout is 15 seconds, and a search that
+// queues behind another one needs more than that.
+const DefaultWait = 45 * time.Second
 
 // Source is an indexer.Source backed by one slskd client.
 type Source struct {
 	name   string
 	client searcher
+	wait   time.Duration
 
 	mu       sync.Mutex
 	inflight map[string]*flight
@@ -43,6 +55,24 @@ type flight struct {
 func NewSource(name string, client *slskd.Client) *Source {
 	return &Source{name: name, client: client}
 }
+
+// WithWait sets the most one search waits for slskd, queueing included. Zero or
+// less keeps DefaultWait.
+func (s *Source) WithWait(d time.Duration) *Source {
+	s.wait = d
+	return s
+}
+
+func (s *Source) effectiveWait() time.Duration {
+	if s.wait > 0 {
+		return s.wait
+	}
+	return DefaultWait
+}
+
+// Budget implements indexer.Budgeted: the wait plus the time to stop the
+// search and read its partial results.
+func (s *Source) Budget() time.Duration { return s.effectiveWait() + budgetMargin }
 
 // Name implements indexer.Source.
 func (s *Source) Name() string { return s.name }
@@ -109,7 +139,7 @@ func (s *Source) own(ctx context.Context, text string, f *flight) (resp []slskd.
 		s.mu.Unlock()
 		close(f.done)
 	}()
-	return s.client.Search(ctx, text)
+	return s.client.SearchWithin(ctx, text, s.effectiveWait())
 }
 
 // maxTitleWords bounds the title part of a query. Soulseek matches every word,
