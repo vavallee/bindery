@@ -28,6 +28,7 @@ import { btn, btnSize, primaryFill } from '../components/buttons'
 import { FilteredResultsSection } from './BookDetailPage'
 import { errorText } from '../util/errorText'
 import CoverPlaceholder from '../components/CoverPlaceholder'
+import { useIsAdmin } from '../auth/AuthContext'
 
 // Shared grid template so the header row and every list row line up exactly.
 // columns: checkbox · cover · title+author · format · actions
@@ -53,6 +54,7 @@ const UPCOMING_FILTERS = ['', 'only', 'hide'] as const
 export default function WantedPage() {
   const { t } = useTranslation()
   const { confirm, confirmDialog } = useConfirmDialog()
+  const isAdmin = useIsAdmin()
 
   // The current page of wanted books, and how many match the search in all.
   const [books, setBooks] = useState<Book[]>([])
@@ -80,7 +82,10 @@ export default function WantedPage() {
   const [bulkBusy, setBulkBusy] = useState(false)
   const showExcluded = list.values.excluded === '1'
   const setShowExcluded = (next: boolean) => updateList({ excluded: next ? '1' : null })
-  const [toast, setToast] = useState<string | null>(null)
+  const [toast, setToast] = useState<{ message: string; success: boolean } | null>(null)
+  const [uploadingId, setUploadingId] = useState<number | null>(null)
+  const epubPicker = useRef<HTMLInputElement>(null)
+  const epubTarget = useRef<Book | null>(null)
 
   // Set-state-after-unmount guard for the fetches and the poll, which outlive
   // any one effect.
@@ -155,7 +160,7 @@ export default function WantedPage() {
   // callback in a ref, so the timer survives and only the tick is skipped
   // (#2360). It also pauses entirely while the tab is hidden.
   usePolling(() => {
-    if (showResults !== null || grabbingGuid !== null || searchingId !== null) return
+    if (showResults !== null || grabbingGuid !== null || searchingId !== null || uploadingId !== null) return
     fetchPage().catch(() => {})
   }, 5000)
 
@@ -165,7 +170,32 @@ export default function WantedPage() {
     return () => clearTimeout(timer)
   }, [toast])
 
-  const showToast = useCallback((msg: string) => { setToast(msg) }, [])
+  const showToast = useCallback((message: string, success = false) => { setToast({ message, success }) }, [])
+
+  const uploadEpub = async (book: Book, files: FileList | null) => {
+    if (!files?.length || uploadingId !== null) return
+    const file = files[0]
+    if (files.length !== 1 || !/\.epub$/i.test(file.name)) {
+      showToast(t('wanted.uploadEpubFile'))
+      return
+    }
+    if (file.size > 32 * 1024 * 1024) {
+      showToast(t('wanted.uploadEpubSize'))
+      return
+    }
+    setUploadingId(book.id)
+    try {
+      await api.uploadEpub(book.id, file)
+      if (mounted.current) {
+        showToast(t('wanted.uploadEpubSuccess', { title: book.title }), true)
+        fetchPage().catch(console.error)
+      }
+    } catch (err) {
+      if (mounted.current) showToast(errorText(err, t('wanted.uploadEpubFailed')))
+    } finally {
+      if (mounted.current) setUploadingId(null)
+    }
+  }
 
   const searchBook = async (book: Book) => {
     setSearchingId(book.id)
@@ -321,9 +351,24 @@ export default function WantedPage() {
     <div className={selectedIds.size > 0 ? 'pb-16' : ''}>
       {confirmDialog}
       {toast && (
-        <div className="fixed bottom-safe-6 right-safe-6 z-50 px-4 py-2.5 bg-danger-fill text-on-fill rounded-lg shadow-lg text-sm font-medium animate-fade-in">
-          {toast}
+        <div role={toast.success ? 'status' : 'alert'} className={`fixed bottom-safe-6 right-safe-6 z-50 px-4 py-2.5 rounded-lg shadow-lg text-sm font-medium animate-fade-in ${toast.success ? primaryFill : 'bg-danger-fill text-on-fill'}`}>
+          {toast.message}
         </div>
+      )}
+      {isAdmin && (
+        <input
+          ref={epubPicker}
+          type="file"
+          accept=".epub,application/epub+zip"
+          aria-label={t('wanted.uploadEpub')}
+          hidden
+          onChange={event => {
+            const book = epubTarget.current
+            if (book) void uploadEpub(book, event.currentTarget.files)
+            event.currentTarget.value = ''
+            epubTarget.current = null
+          }}
+        />
       )}
 
       {/* Page header: title and the one page-level action. Searching every
@@ -468,6 +513,26 @@ export default function WantedPage() {
                     >
                       {book.title}
                     </Link>
+                    {isAdmin && !book.ebookFilePath && (
+                      <button
+                        type="button"
+                        disabled={uploadingId !== null}
+                        title={t('wanted.uploadEpubHint')}
+                        aria-label={t('wanted.uploadEpubForBook', { title: book.title })}
+                        className="rounded-sm text-xs text-fg-muted underline underline-offset-2 hover:text-accent-text disabled:opacity-50"
+                        onClick={() => {
+                          epubTarget.current = book
+                          epubPicker.current?.click()
+                        }}
+                        onDragOver={event => event.preventDefault()}
+                        onDrop={event => {
+                          event.preventDefault()
+                          void uploadEpub(book, event.dataTransfer.files)
+                        }}
+                      >
+                        {uploadingId === book.id ? t('wanted.uploadingEpub') : t('wanted.uploadEpub')}
+                      </button>
+                    )}
                     {/* The padding, undone by the negative margin, leaves the
                         author link's focus ring room inside the truncate box,
                         which would otherwise clip it (#3237). */}

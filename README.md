@@ -163,6 +163,7 @@ Being upfront saves everyone time. These are tracked, and the [roadmap](docs/ROA
 - Failed downloads can be retried one at a time or all at once. Releases the filters set aside stay visible in interactive search with the reason, and you can still grab them.
 - Ebook format upgrades: a quality profile can search again for books that only have a format below its cutoff. Off by default; audiobooks are not upgraded.
 - Multi book packs are recognised and not auto grabbed; manual import splits one across several books.
+- Admins can upload an EPUB from their browser directly to a book in Wanted.
 
 </details>
 

@@ -26,6 +26,7 @@ type handoffFixture struct {
 	downloads *db.DownloadRepo
 	settings  *db.SettingsRepo
 	books     *db.BookRepo
+	history   *db.HistoryRepo
 	book      *models.Book
 	intake    string
 	dock      string
@@ -79,10 +80,11 @@ func newHandoffFixture(t *testing.T, mode string) *handoffFixture {
 		}
 	}
 
-	scanner := importer.NewScanner(downloads, db.NewDownloadClientRepo(database), books, authors, db.NewHistoryRepo(database), library, "", "", "", "")
+	history := db.NewHistoryRepo(database)
+	scanner := importer.NewScanner(downloads, db.NewDownloadClientRepo(database), books, authors, history, library, "", "", "", "")
 	scanner.WithSettings(settings)
 	h := NewManualImportHandler(scanner, downloads, books).WithRoots(NewLibraryRoots(nil, base))
-	return &handoffFixture{h: h, scanner: scanner, downloads: downloads, settings: settings, books: books, book: book, intake: intake, dock: dock}
+	return &handoffFixture{h: h, scanner: scanner, downloads: downloads, settings: settings, books: books, history: history, book: book, intake: intake, dock: dock}
 }
 
 func (f *handoffFixture) write(t *testing.T, rel, content string) string {

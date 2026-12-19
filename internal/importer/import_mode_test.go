@@ -7,7 +7,30 @@ import (
 	"testing"
 
 	"github.com/vavallee/bindery/internal/db"
+	"github.com/vavallee/bindery/internal/models"
 )
+
+func TestImportUploadedEPUBCopiesIntoLibraryAndRejectsDuplicate(t *testing.T) {
+	f := newRoutingFixture(t, models.MediaTypeEbook, map[string]string{
+		"import.mode":        "external",
+		"import.drop_folder": "$DROP",
+	})
+	dl := newPairDownload(t, f.downloads, f.book, models.MediaTypeEbook, f.ctx)
+	src := filepath.Join(writeEbookDownload(t), "book.epub")
+
+	if !f.s.ImportUploadedEPUB(f.ctx, dl, src) {
+		t.Fatal("first EPUB upload was not accepted")
+	}
+	assertStatus(t, f.downloads, f.ctx, dl.GUID, models.StateImported)
+	assertHasFileNamed(t, f.libraryDir, "Title T - Author A.epub", "ebook library")
+	assertNoFiles(t, f.dropDir, "external drop folder")
+	if _, err := os.Stat(src); err != nil {
+		t.Fatalf("copy must leave the staged source available for cleanup: %v", err)
+	}
+	if f.s.ImportUploadedEPUB(f.ctx, dl, src) {
+		t.Fatal("second EPUB upload should be rejected")
+	}
+}
 
 // TestHardlinkFile verifies that HardlinkFile creates a hard link so both
 // paths refer to the same inode, and that the source is not removed.
