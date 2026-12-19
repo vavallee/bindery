@@ -345,6 +345,15 @@ func (h *SystemHealthHandler) checkIndexers(ctx context.Context) ([]HealthCheck,
 			})
 		}
 	}
+	if n == 0 {
+		// A warning, not an error: a catalogue only install is supported.
+		return []HealthCheck{{
+			Source: HealthSourceIndexer, Code: "indexer.none", Severity: HealthSeverityWarning,
+			Message: "No indexer is enabled, so nothing can be searched.",
+			Fix:     "Add or enable an indexer in Settings.",
+			Link:    link,
+		}}, 1
+	}
 	return out, n
 }
 
@@ -370,6 +379,15 @@ func (h *SystemHealthHandler) checkDownloadClients(ctx context.Context) ([]Healt
 	clients, err := h.deps.Clients.ListEnabled(ctx)
 	if err != nil {
 		return unchecked(HealthSourceDownloadClient, err)
+	}
+	if len(clients) == 0 {
+		// A warning, not an error: a catalogue only install is supported.
+		return []HealthCheck{{
+			Source: HealthSourceDownloadClient, Code: "downloadClient.none", Severity: HealthSeverityWarning,
+			Message: "No download client is enabled, so nothing can be downloaded or imported.",
+			Fix:     "Add or enable a download client in Settings.",
+			Link:    link,
+		}}, 1
 	}
 	var out []HealthCheck
 	if len(clients) > 0 && h.deps.ClientHealth == nil {
