@@ -65,6 +65,12 @@ Three things drop it:
   series word (`The Dark Tower Series`, Trilogy, Saga, Cycle, Chronicles), and
   one followed by a capital roman numeral (`The Dark Tower III`). A number of
   four digits is a year, not a label.
+  A subtitle that Bindery only read off a numbered library book (`The Primal
+  Hunter 15: A LitRPG Adventure` gives `A LitRPG Adventure`) is not counted as
+  another book when the release carries the wanted book's own number right
+  before it (`The Primal Hunter 16: A LitRPG Adventure`) and no library book has
+  that number. A subtitle the library also holds as a book of its own still
+  counts, and so does one that follows a different number.
 - **A longer title.** A release whose title carries on past yours with a
   connecting word (of, and, or, in, on, at, to, for, from) and then a title
   word is a different book: `Pride and Prejudice and Zombies` for `Pride and

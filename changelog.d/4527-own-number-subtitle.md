@@ -1,0 +1,2 @@
+### Fixed
+- **A release with a series tagline no longer refused as another title** (#4527). A release such as `The Primal Hunter 16: A LitRPG Adventure` was dropped when your library held volume 15 stored with the same tagline, because the tagline was read as a different book. It is now kept when the release carries the wanted book's own number right before the tagline. Thanks @huepotman for the report.
