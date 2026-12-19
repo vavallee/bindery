@@ -220,13 +220,17 @@ func discSetChecker(roots []string) func(folder string) bool {
 //     is a disc set (discSetChecker);
 //   - loose audio directly in a library root has no book folder, so each file
 //     stands alone, as in the folder import scan;
+//   - audio in a folder that is not one book's (a lone file in an author
+//     folder, or several single file audiobooks in a series folder) stands
+//     alone too, so adopting one of them never registers the shared folder
+//     (AudioFolderIsBook);
 //   - ebooks group by folder and file stem, so Title.epub and Title.mobi are
 //     one book in two formats;
 //   - a file too small to be a book stands alone, so a 1 KB Title.txt does
 //     not ride along in Title.epub's row and get adopted with it (#2944).
 //
 // It returns the grouping key, and for a folder unit the folder path.
-func unitKeyFor(f unmatchedScanFile, root string, isDiscSet func(string) bool) (key, folder string) {
+func unitKeyFor(f unmatchedScanFile, root string, isDiscSet func(string) bool, isBookFolder func(folder, root string) bool) (key, folder string) {
 	if f.reason == unmatchedReasonTooSmall {
 		return "file\x00" + f.path, ""
 	}
@@ -237,6 +241,9 @@ func unitKeyFor(f unmatchedScanFile, root string, isDiscSet func(string) bool) (
 		}
 		if isDiscSetName(filepath.Base(parent), filepath.Base(filepath.Dir(parent))) && isDiscSet(filepath.Dir(parent)) {
 			parent = filepath.Dir(parent)
+		}
+		if isBookFolder != nil && !isBookFolder(parent, root) {
+			return "file\x00" + f.path, ""
 		}
 		return "folder\x00" + parent, parent
 	}
@@ -257,9 +264,23 @@ func groupUnmatched(files []unmatchedScanFile, roots []string) (groups []unmatch
 	byKey := make(map[string]*acc)
 	var keys []string
 	isDiscSet := discSetChecker(roots)
+	// The audio files of each candidate folder, so a folder is a unit only
+	// when they are the parts of one book.
+	folderAudio := make(map[string][]string)
+	for _, f := range files {
+		if f.format != models.MediaTypeAudiobook || f.reason == unmatchedReasonTooSmall {
+			continue
+		}
+		if _, folder := unitKeyFor(f, scanRootFor(f.path, roots), isDiscSet, nil); folder != "" {
+			folderAudio[folder] = append(folderAudio[folder], f.path)
+		}
+	}
+	isBookFolder := func(folder, root string) bool {
+		return AudioFolderIsBook(folder, folderAudio[folder], root)
+	}
 	for _, f := range files {
 		root := scanRootFor(f.path, roots)
-		key, folder := unitKeyFor(f, root, isDiscSet)
+		key, folder := unitKeyFor(f, root, isDiscSet, isBookFolder)
 		a := byKey[key]
 		if a == nil {
 			a = &acc{folder: folder, root: root}

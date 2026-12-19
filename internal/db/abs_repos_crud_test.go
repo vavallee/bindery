@@ -326,13 +326,13 @@ func TestABSRepos_Coverage(t *testing.T) {
 			t.Error("ResolveAuthorForPrimary without a primary author should fail")
 		}
 		// Different library: nothing matches.
-		if n, err := repo.ResolveAuthorForPrimary(ctx, "src", "other-lib", "Someone", "OL1A", "Someone Else"); err != nil || n != 0 {
-			t.Fatalf("ResolveAuthorForPrimary(other lib) = %d, %v; want 0", n, err)
+		if n, err := repo.ResolveAuthorForPrimary(ctx, "src", "other-lib", "Someone", "OL1A", "Someone Else"); err != nil || n.Updated != 0 {
+			t.Fatalf("ResolveAuthorForPrimary(other lib) = %+v, %v; want 0", n, err)
 		}
 		// Canonical author not created locally yet: rows update, no alias, no error.
 		n, err := repo.ResolveAuthorForPrimary(ctx, "src", "lib-rq", "someone", "OL-NOT-LOCAL", "Someone Else")
-		if err != nil || n != 2 {
-			t.Fatalf("ResolveAuthorForPrimary = %d, %v; want the two pending rows", n, err)
+		if err != nil || n.Updated != 2 || n.AliasConflict != nil {
+			t.Fatalf("ResolveAuthorForPrimary = %+v, %v; want the two pending rows", n, err)
 		}
 	})
 }

@@ -278,7 +278,7 @@ func (i *Importer) resolveManualAuthor(ctx context.Context, cfg ImportConfig, ru
 				return nil, false, "", metadataMergeResult{}, err
 			}
 			if normalizeAuthorName(absName) != normalizeAuthorName(existing.Name) {
-				i.recordAuthorVariantAlias(ctx, existing.ID, absName, matcher)
+				i.recordReviewChoice(ctx, existing.ID, absName, matcher)
 			}
 		}
 		_ = i.recordRunEntity(ctx, runID, cfg, item.LibraryID, item.ItemID, entityTypeAuthor, absExternalID, existing.ID, itemOutcomeLinked, map[string]string{"matchedBy": "manual_author"})
@@ -321,7 +321,7 @@ func (i *Importer) resolveManualAuthor(ctx context.Context, cfg ImportConfig, ru
 			return nil, false, "", metadataMergeResult{}, err
 		}
 		if normalizeAuthorName(absName) != normalizeAuthorName(existing.Name) {
-			i.recordAuthorVariantAlias(ctx, existing.ID, absName, matcher)
+			i.recordReviewChoice(ctx, existing.ID, absName, matcher)
 		}
 		if perr := i.recordAuthorAfterSnapshot(ctx, runID, cfg, item, absExternalID, existing.ID, itemOutcomeLinked, map[string]any{"matchedBy": "manual_author_name"}); perr != nil {
 			slog.Warn("abs import: persist author rollback snapshot failed", "authorID", existing.ID, "runID", runID, "error", perr)
@@ -382,7 +382,7 @@ func (i *Importer) resolveManualAuthor(ctx context.Context, cfg ImportConfig, ru
 		return nil, false, "", metadataMergeResult{}, err
 	}
 	if normalizeAuthorName(absName) != normalizeAuthorName(author.Name) {
-		i.recordAuthorVariantAlias(ctx, author.ID, absName, matcher)
+		i.recordReviewChoice(ctx, author.ID, absName, matcher)
 	}
 	_ = i.recordRunEntity(ctx, runID, cfg, item.LibraryID, item.ItemID, entityTypeAuthor, absExternalID, author.ID, itemOutcomeCreated, map[string]string{"matchedBy": "manual_author"})
 	return author, true, "manual_author", metadataMergeResult{}, nil

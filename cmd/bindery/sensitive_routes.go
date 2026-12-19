@@ -284,6 +284,8 @@ func registerBackupRoutes(r chi.Router, h *api.BackupHandler) {
 		r.Use(auth.RequireAdmin)
 		r.Get("/backup", h.List)
 		r.Post("/backup", h.Create)
+		r.Get("/backup/pending-restore", h.PendingRestore)
+		r.Delete("/backup/pending-restore", h.CancelPendingRestore)
 		r.Post("/backup/{filename}/restore", h.Restore)
 		r.Delete("/backup/{filename}", h.Delete)
 	})

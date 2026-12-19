@@ -457,13 +457,54 @@ func uniqueDirExcluding(base, keep string, windows bool) string {
 func (s *Scanner) ApplyReorganize(ctx context.Context, fileIDs []int64) []ReorganizeMove {
 	results := make([]ReorganizeMove, 0, len(fileIDs))
 	idx := s.sidecarIndexForApply(ctx, fileIDs)
-	for _, fileID := range fileIDs {
+	for _, fileID := range s.folderRowsFirst(ctx, fileIDs) {
 		if err := ctx.Err(); err != nil {
 			break
 		}
 		results = append(results, s.applyOne(ctx, fileID, idx))
 	}
 	return results
+}
+
+// folderRowsFirst puts the rows that name a folder (an audiobook) ahead of the
+// rows that name a file, keeping the order within each group. A book whose
+// ebook sits inside its audiobook folder must move the folder first: moving
+// the ebook first creates the new folder and the folder move then lands on a
+// collision and splits the book across two folders.
+func (s *Scanner) folderRowsFirst(ctx context.Context, fileIDs []int64) []int64 {
+	var dirs, files []int64
+	for _, id := range fileIDs {
+		if _, f, err := s.bookFileByID(ctx, id); err == nil {
+			if info, statErr := os.Stat(f.Path); statErr == nil && info.IsDir() {
+				dirs = append(dirs, id)
+				continue
+			}
+		}
+		files = append(files, id)
+	}
+	return append(dirs, files...)
+}
+
+// followFolderMove repoints the book's other rows that sit below a folder row
+// that has just moved. An audiobook folder moves whole, so an ebook of the same
+// book inside it travels along; its row still named the old path and showed as
+// missing, and a scan then reported the moved file as unmatched.
+func (s *Scanner) followFolderMove(ctx context.Context, bookID, movedFileID int64, oldDir, newDir string) {
+	files, err := s.books.ListFiles(ctx, bookID)
+	if err != nil {
+		slog.Warn("reorganize: could not read the book's files after a folder move", "bookID", bookID, "error", err)
+		return
+	}
+	prefix := filepath.Clean(oldDir) + string(filepath.Separator)
+	for _, f := range files {
+		if f.ID == movedFileID || !strings.HasPrefix(filepath.Clean(f.Path), prefix) {
+			continue
+		}
+		next := filepath.Join(newDir, strings.TrimPrefix(filepath.Clean(f.Path), prefix))
+		if err := s.books.UpdateBookFilePath(ctx, f.ID, bookID, next); err != nil {
+			slog.Error("reorganize: folder moved but a file row inside it could not be updated", "fileID", f.ID, "from", f.Path, "to", next, "error", err)
+		}
+	}
 }
 
 func (s *Scanner) applyOne(ctx context.Context, fileID int64, idx *folderIndex) ReorganizeMove {
@@ -518,6 +559,10 @@ func (s *Scanner) applyOne(ctx context.Context, fileID int64, idx *folderIndex) 
 		m.Status = ReorgStatusFailed
 		m.Message = "file moved on disk but the library index could not be updated: " + err.Error()
 		return m
+	}
+
+	if !singleFile {
+		s.followFolderMove(ctx, book.ID, file.ID, file.Path, proposed)
 	}
 
 	// A single file (an ebook, or a lone audiobook file) leaves its
@@ -749,6 +794,12 @@ func pruneEmptyParents(dir string, roots []string) {
 	cur := filepath.Clean(dir)
 	// Only prune inside the library; never touch a root or anything above it.
 	for underAnyRoot(cur) && !isRoot(cur) {
+		// A symlink is not an empty folder: os.Remove would unlink it whatever
+		// it points at, which takes an author folder that is a link to another
+		// volume out of the library. Only a real directory is pruned.
+		if fi, err := os.Lstat(cur); err == nil && !fi.IsDir() {
+			return
+		}
 		if err := os.Remove(cur); err != nil {
 			if !errors.Is(err, os.ErrNotExist) {
 				// ENOTEMPTY (siblings remain) or any other error: stop walking up.

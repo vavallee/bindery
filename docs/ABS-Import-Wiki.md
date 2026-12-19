@@ -68,7 +68,7 @@ A good pre-import cleanup pass in ABS is worth it. If your library already has s
 5. Start a dry run if you want a safe first pass.
 6. Start the import.
 7. Review any queued items or metadata conflicts.
-8. Use rollback preview or rollback if you need to undo a run.
+8. Use rollback preview or rollback if you need to undo a run. A book the run created is kept, with its files, when Bindery imported a file for it after the run finished; the preview and the result say so. Remove such a book from the library yourself if you want it gone.
 
 ## Review Queue And Conflicts
 
@@ -79,6 +79,7 @@ Bindery distinguishes between an item it could not match locally and an item it 
 - **A file already tracked on another book** — when the file an item reports is already on a Bindery book under a different spelling of the author, the item is queued as an ambiguous book match instead of creating a duplicate book that could never take the file. Resolve it to the book or its author in review; approving it imports the book.
 - When ABS metadata and upstream metadata disagree for mapped fields, Bindery keeps the current applied value temporarily and records a conflict so you can choose the winning source.
 - Placeholder ABS authors can be relinked during conflict review when Bindery can confidently connect them to upstream metadata.
+- **An author you pick in review is remembered.** When you resolve an item onto an author with a different name, such as `Richard Bachman` onto `Stephen King`, Bindery stores that name as an alias of the author, and later imports follow it. Picking another author for the same name later replaces the earlier pick. If another author already holds the name as an alias that Bindery relies on, the item still imports to the author you picked, but the name is not remembered: the review page tells you which author holds it, and removing the alias on that author's page before you import lets your pick be stored. Picks made before Bindery remembered them this way are restored on upgrade when the review queue still has them.
 
 ## Known Behavior
 

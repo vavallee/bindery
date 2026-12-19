@@ -12,6 +12,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/vavallee/bindery/internal/db"
+
 	_ "modernc.org/sqlite"
 )
 
@@ -548,6 +550,41 @@ func TestOpenReader_NetworkFSProbeFailureFallsBack(t *testing.T) {
 	defer conn.Close()
 	if len(probed) != 2 || probed[0] || !probed[1] {
 		t.Fatalf("probe calls (immutable flag) = %v, want [false true]", probed)
+	}
+	var n int
+	if err := conn.QueryRowContext(ctx, `SELECT COUNT(*) FROM books`).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	if n != 3 {
+		t.Errorf("Count = %d, want 3 (immutable handle ignores the WAL row)", n)
+	}
+}
+
+// TestOpenReader_AFPLockFilesystemSkipsPlainOpen: on a macOS SMB or AFP
+// volume the plain read-only open must never be attempted, because its first
+// read ends the process (#4515). The reader goes straight to the immutable
+// open, which reads the last checkpoint.
+func TestOpenReader_AFPLockFilesystemSkipsPlainOpen(t *testing.T) {
+	root := buildFixtureLibrary(t)
+	ctx := context.Background()
+	w := openWALWriter(t, root)
+	if _, err := w.ExecContext(ctx, `INSERT INTO books (id, title, sort, path) VALUES (4, 'Book Four', 'Book Four', 'Alice Author/Book Four (4)')`); err != nil {
+		t.Fatalf("insert into wal: %v", err)
+	}
+	t.Cleanup(db.StubFilesystemForTest("smbfs", false))
+
+	var probed []bool
+	probe := func(ctx context.Context, conn *sql.DB, immutable bool) error {
+		probed = append(probed, immutable)
+		return probeRead(ctx, conn, immutable)
+	}
+	conn, err := openReadOnlyWith(filepath.Join(root, metadataDB), probe)
+	if err != nil {
+		t.Fatalf("expected immutable open, got: %v", err)
+	}
+	defer conn.Close()
+	if len(probed) != 1 || !probed[0] {
+		t.Fatalf("probe calls (immutable flag) = %v, want [true]: the plain open must not be tried", probed)
 	}
 	var n int
 	if err := conn.QueryRowContext(ctx, `SELECT COUNT(*) FROM books`).Scan(&n); err != nil {

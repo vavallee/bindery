@@ -133,6 +133,9 @@ type ForeignKeyViolation struct {
 // past migrations is exactly the one that needs these, so they must not depend
 // on migrations succeeding.
 func OpenForMaintenance(ctx context.Context, dbPath string) (*sql.DB, error) {
+	if err := RejectAFPLockFilesystem("database", dbPath); err != nil {
+		return nil, err
+	}
 	database, err := sql.Open("sqlite", dbPath+connectionPragmaDSN)
 	if err != nil {
 		return nil, fmt.Errorf("open database %q: %w", dbPath, err)
