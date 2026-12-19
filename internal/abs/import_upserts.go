@@ -1354,6 +1354,36 @@ func (i *Importer) findBookByNormalizedTitle(ctx context.Context, authorID int64
 	}
 }
 
+// mergePlannedCandidates adds the planned (dry run only) books that describe
+// the same work as title to the stored candidates, keeping the stored lookup's
+// rule that an exact title match shadows a subtitle-divergent one.
+func mergePlannedCandidates(stored []models.Book, planned []*plannedBook, title string, incomingSeries []NormalizedSeries) []models.Book {
+	var exact, near []models.Book
+	for _, b := range stored {
+		switch indexer.CompareTitles(title, b.Title) {
+		case indexer.TitlesSame:
+			exact = append(exact, b)
+		case indexer.TitlesNeedCorroboration:
+			near = append(near, b)
+		}
+	}
+	for _, p := range planned {
+		if len(incomingSeries) > 0 && seriesConflictWith(p.seriesTitle, p.seriesSequence, incomingSeries) {
+			continue
+		}
+		switch indexer.CompareTitles(title, p.book.Title) {
+		case indexer.TitlesSame:
+			exact = append(exact, *p.book)
+		case indexer.TitlesNeedCorroboration:
+			near = append(near, *p.book)
+		}
+	}
+	if len(exact) > 0 {
+		return exact
+	}
+	return near
+}
+
 // candidateSeriesConflicts reports whether an existing local book is a different
 // volume of one of the incoming item's series: its primary series title matches
 // an incoming series name and both sequence numbers are present but unequal.

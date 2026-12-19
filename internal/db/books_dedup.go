@@ -99,18 +99,6 @@ func (r *BookRepo) FindAllByAuthorAndDedupKey(ctx context.Context, authorID int6
 // corroborating signal (Calibre, the API add-book path) accept it, which
 // preserves the pre-#2042 behaviour for that case — it is overwhelmingly one
 // work whose publisher subtitle one source omitted.
-//
-// One one-sided subtitle is never a candidate: the plain title against a
-// numbered title of a set (#4500). When the rows gathered here, with the
-// title asked about, hold at least two different volume subtitles under the
-// main title ("Super Powereds: Year 2" and ": Year 3"), a plain "Super
-// Powereds" is not known to be either of them, and a caller that binds on the
-// first candidate (the Calibre import retitles the row and gives it the file)
-// would put one book's data on another. indexer.VolumeSets makes the call,
-// the same rule the catalogue sync uses, so a title with one numbered row
-// only, or a subtitle that describes the book, binds as before. With the pair
-// refused the caller finds nothing and creates its own row.
-//
 // userID scopes the candidate set to the books that user can see (owned or
 // NULL owner); 0 leaves it unscoped, which is what every caller but the
 // Hardcover list syncer passes.
@@ -132,22 +120,12 @@ func (r *BookRepo) dedupCandidates(ctx context.Context, authorID int64, title st
 	if err != nil {
 		return nil, err
 	}
-	// Predicates 2 and 3 return every row under the main title, which is all
-	// the evidence there is for a numbered set.
-	sets := indexer.NewVolumeSets()
-	sets.Add(title)
-	for i := range books {
-		sets.Add(books[i].Title)
-	}
 	var exact, corroborate []models.Book
 	for i := range books {
 		switch indexer.CompareTitles(title, books[i].Title) {
 		case indexer.TitlesSame:
 			exact = append(exact, books[i])
 		case indexer.TitlesNeedCorroboration:
-			if sets.Separates(title, books[i].Title) {
-				continue
-			}
 			corroborate = append(corroborate, books[i])
 		}
 	}

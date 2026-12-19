@@ -74,26 +74,6 @@ func (s *VolumeSets) Contains(title string) bool {
 	return len(s.volumes[MainTitleKey(title)]) >= 2
 }
 
-// Separates reports whether a and b are a plain title and a numbered title
-// of one set: exactly one of them carries a subtitle, that subtitle is a
-// volume subtitle, and the main title is a numbered set. Such a pair is two
-// books, although CompareTitles calls it TitlesNeedCorroboration. It is the
-// rule LookupWork applies, for a caller that adjudicates pairs itself.
-func (s *VolumeSets) Separates(a, b string) bool {
-	if !s.Contains(a) {
-		return false
-	}
-	_, subA := SplitSubtitle(a)
-	_, subB := SplitSubtitle(b)
-	switch {
-	case subA == "" && subB != "":
-		return IsVolumeSubtitle(subB)
-	case subA != "" && subB == "":
-		return IsVolumeSubtitle(subA)
-	}
-	return false
-}
-
 // LookupWork is Lookup for a caller that knows which titles are numbered
 // sets. Inside a set one match is refused: a one-sided subtitle whose
 // subtitled side is a volume subtitle, in either direction. So the plain
