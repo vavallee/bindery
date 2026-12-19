@@ -2331,6 +2331,7 @@ say the rest):
 | `search.preferredLanguage` | empty | Preferred release language, used to rank search results and for the recommendation taste profile. |
 | `log.retention_days` | `14` | Days of log entries the daily trim keeps, 1 to 365. `BINDERY_LOG_RETENTION_DAYS` is the environment equivalent. |
 | `prowlarr.search_timeout_seconds` | `60` | HTTP timeout for Prowlarr searches and syncs, 1 to 3600. |
+| `slskd.search_wait_seconds` | `45` | How long an interactive search waits for slskd, queueing included, before it stops the search and uses the partial results, 5 to 50. A hung slskd adds up to 10 seconds, so values above 45 need a proxy read timeout over 60 seconds. |
 | `import.audiobook.flatten_multi_disc` | `false` | Flatten a multi disc audiobook download into one Part sequence on import. Only runs in copy or hardlink mode. |
 | `hardcover.enhanced_series_enabled` | `false` | Use the enhanced Hardcover series API. Also needs a stored token and the enhanced Hardcover build flag (`BINDERY_ENHANCED_HARDCOVER_API`, on by default). |
 | `calibre.library_path` | empty | Calibre library directory as the Bindery container sees it. Must exist. |

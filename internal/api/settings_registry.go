@@ -286,6 +286,11 @@ var settingDescriptors = []SettingDescriptor{
 		State:       SettingStateActive,
 	},
 	{
+		Key: SettingSlskdSearchWaitSeconds, Type: SettingTypeInt, Default: "45", Min: "5", Max: "50",
+		Description: "How many seconds an interactive search waits for slskd (Soulseek) before it stops the search and uses the results peers had sent so far. slskd collects answers for up to 15 seconds of that. Raise it when slskd is slow or often busy with another search. A slow slskd delays your indexer results by up to this long, and a hung one by up to this plus 10 seconds, so keep it at 45 or less behind a reverse proxy with a 60 second read timeout (the nginx default). Values above 45 need a longer proxy timeout.",
+		State:       SettingStateActive,
+	},
+	{
 		Key: "autoGrab.enabled", Type: SettingTypeBool, Default: "true",
 		Description: "Grab the best matching release automatically when a search finds one. Set to false to leave every decision to the operator.",
 		State:       SettingStateActive,

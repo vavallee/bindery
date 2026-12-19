@@ -142,3 +142,34 @@ func TestSlowSourceCannotHoldBackTheSearch(t *testing.T) {
 		}
 	}
 }
+
+type budgetedSource struct {
+	budget, takes time.Duration
+}
+
+func (b budgetedSource) Name() string          { return "budgeted" }
+func (b budgetedSource) Budget() time.Duration { return b.budget }
+func (b budgetedSource) Search(ctx context.Context, _ SourceQuery) ([]newznab.SearchResult, error) {
+	select {
+	case <-time.After(b.takes):
+		return []newznab.SearchResult{{GUID: "g", Title: "t"}}, nil
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+}
+
+// #4519: a source that declares a longer budget is not cut at sourceBudget.
+func TestSourceWithItsOwnBudgetOutlastsTheDefault(t *testing.T) {
+	old := sourceBudget
+	sourceBudget = 100 * time.Millisecond
+	t.Cleanup(func() { sourceBudget = old })
+
+	hits, err := askSource(context.Background(), budgetedSource{budget: 2 * time.Second, takes: 400 * time.Millisecond}, SourceQuery{Title: "Dune"})
+	if err != nil || len(hits) != 1 {
+		t.Fatalf("hits=%v err=%v, want the result of a source inside its own budget", hits, err)
+	}
+	_, err = askSource(context.Background(), budgetedSource{budget: 200 * time.Millisecond, takes: 2 * time.Second}, SourceQuery{Title: "Dune"})
+	if err == nil || !strings.Contains(err.Error(), "timed out after 200ms") {
+		t.Fatalf("err = %v, want a timeout naming the source's own budget", err)
+	}
+}

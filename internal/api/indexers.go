@@ -87,15 +87,36 @@ func (h *IndexerHandler) withSearchSources(ctx context.Context) context.Context 
 		slog.Warn("could not list download clients for the Soulseek search source", "error", err)
 		return ctx
 	}
+	wait := h.slskdSearchWait(ctx)
 	var srcs []indexer.Source
 	for i := range clients {
 		c := clients[i]
 		if c.Type != downloader.ClientTypeSlskd || (!c.EnabledForBooks && !c.EnabledForAudiobooks) {
 			continue
 		}
-		srcs = append(srcs, soulseek.NewSource(c.Name, downloader.SlskdFor(&c)))
+		srcs = append(srcs, soulseek.NewSource(c.Name, downloader.SlskdFor(&c)).WithWait(wait))
 	}
 	return indexer.WithSources(ctx, srcs...)
+}
+
+// SettingSlskdSearchWaitSeconds is the key for how long an interactive search
+// waits for slskd (#4519).
+const SettingSlskdSearchWaitSeconds = "slskd.search_wait_seconds"
+
+// slskdSearchWait returns the configured wait, or soulseek.DefaultWait when the
+// setting is absent, unparseable or outside its 5 to 50 second range. A hung slskd delays the
+// result list by the wait plus 10 seconds (the source's 8 second margin and 2
+// seconds of grace), so 45 or less stays under a reverse proxy's usual 60
+// second read timeout and the range above 45 needs a longer one.
+func (h *IndexerHandler) slskdSearchWait(ctx context.Context) time.Duration {
+	if h.settings != nil {
+		if s, _ := h.settings.Get(ctx, SettingSlskdSearchWaitSeconds); s != nil {
+			if secs, err := strconv.Atoi(s.Value); err == nil && secs >= 5 && secs <= 50 {
+				return time.Duration(secs) * time.Second
+			}
+		}
+	}
+	return soulseek.DefaultWait
 }
 
 // WithSearchDebugLog replaces the handler's private debug log with one shared
