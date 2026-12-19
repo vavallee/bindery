@@ -25,6 +25,8 @@ const (
 	DefaultSearchWait = 30 * time.Second
 	// defaultPollInterval is how often the search state is read.
 	defaultPollInterval = time.Second
+	// minCollect is the least a bounded search asks slskd to collect for.
+	minCollect = time.Second
 
 	// maxResponses and maxFiles cap what is kept from one search, after the
 	// same limits were asked of slskd.
@@ -78,17 +80,32 @@ type searchRequest struct {
 // do not pile up in its database. Peer content is untrusted: nothing returned
 // here is ever joined to a local path.
 func (c *Client) Search(ctx context.Context, text string) ([]SearchResponse, error) {
+	return c.SearchWithin(ctx, text, 0)
+}
+
+// SearchWithin is Search with a ceiling on the whole call. wait covers the
+// queue behind another search and the search itself. When it runs out, the
+// search is stopped on slskd and whatever peers had answered by then is
+// returned, not discarded. slskd is asked to collect for at most
+// DefaultSearchTimeout, or for less when wait leaves no room for that. A wait
+// of zero or less keeps the old limits: the queue wait plus the search timeout
+// and grace.
+func (c *Client) SearchWithin(ctx context.Context, text string, wait time.Duration) ([]SearchResponse, error) {
+	start := time.Now()
 	text = strings.TrimSpace(text)
 	if text == "" {
 		return nil, errors.New("slskd search text is empty")
 	}
 	text = truncateRunes(text, maxSearchText)
 
-	wait := c.searchWait
-	if wait <= 0 {
-		wait = DefaultSearchWait
+	queueWait := c.searchWait
+	if queueWait <= 0 {
+		queueWait = DefaultSearchWait
 	}
-	timer := time.NewTimer(wait)
+	if wait > 0 && wait < queueWait {
+		queueWait = wait
+	}
+	timer := time.NewTimer(queueWait)
 	defer timer.Stop()
 	select {
 	case c.searchSem <- struct{}{}:
@@ -106,6 +123,22 @@ func (c *Client) Search(ctx context.Context, text string) ([]SearchResponse, err
 	timeout := c.searchTimeout
 	if timeout <= 0 {
 		timeout = DefaultSearchTimeout
+	}
+	grace := c.searchGrace
+	if grace <= 0 {
+		grace = searchGrace
+	}
+	pollFor := timeout + grace
+	if wait > 0 {
+		// The caller's ceiling counts from the start of the call, so time
+		// spent queued is already used up.
+		pollFor = wait - time.Since(start)
+		if pollFor < grace+minCollect {
+			pollFor = grace + minCollect
+		}
+		if timeout+grace > pollFor {
+			timeout = pollFor - grace
+		}
 	}
 	status, err := c.doBody(ctx, http.MethodPost, "/api/v0/searches", searchRequest{
 		ID:            id,
@@ -140,18 +173,27 @@ func (c *Client) Search(ctx context.Context, text string) ([]SearchResponse, err
 	if interval <= 0 {
 		interval = defaultPollInterval
 	}
-	grace := c.searchGrace
-	if grace <= 0 {
-		grace = searchGrace
-	}
-	deadline := time.NewTimer(timeout + grace)
+	deadline := time.NewTimer(pollFor)
 	defer deadline.Stop()
 	tick := time.NewTicker(interval)
 	defer tick.Stop()
+	// stopForPartial stops the search when the caller's deadline passed. A
+	// caller's deadline is a budget, not a withdrawal: what peers already sent
+	// is still read and returned.
+	stopForPartial := func(ctx context.Context) {
+		cctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+		defer cancel()
+		_, _ = c.do(cctx, http.MethodPut, path, 1<<10, nil)
+	}
 poll:
 	for {
 		select {
 		case <-ctx.Done():
+			if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+				stopForPartial(ctx)
+				finished = true
+				break poll
+			}
 			return nil, ctx.Err()
 		case <-deadline.C:
 			// slskd never reported completion. Stop it and read what exists.
@@ -163,6 +205,11 @@ poll:
 		case <-tick.C:
 			var st searchState
 			if _, err := c.do(ctx, http.MethodGet, path, maxStateBytes, &st); err != nil {
+				if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+					stopForPartial(ctx)
+					finished = true
+					break poll
+				}
 				return nil, fmt.Errorf("read slskd search state: %w", err)
 			}
 			if st.IsComplete {
@@ -172,8 +219,11 @@ poll:
 		}
 	}
 
+	// The caller's context may be spent by now, so the final read has its own.
+	rctx, rcancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+	defer rcancel()
 	var final searchState
-	if _, err := c.do(ctx, http.MethodGet, path+"?includeResponses=true", maxSearchBytes, &final); err != nil {
+	if _, err := c.do(rctx, http.MethodGet, path+"?includeResponses=true", maxSearchBytes, &final); err != nil {
 		return nil, fmt.Errorf("read slskd search responses: %w", err)
 	}
 	return capResponses(final.Responses), nil

@@ -2301,10 +2301,12 @@ wanted books never uses it.
   `bindery/<download id>/` inside it. See the
   [deployment guide](DEPLOYMENT.md#slskd-soulseek).
 - A search usually takes about 15 seconds longer while slskd waits for peers,
-  and slskd runs only one search at a time. Bindery waits at most 20 seconds
-  for slskd, so the worst case is 20 extra seconds. After that you get your
-  indexer results without Soulseek, and the search debug view lists slskd as
-  timed out.
+  and slskd runs only one search at a time. Bindery waits at most 45 seconds
+  for slskd by default, so the worst case is 45 extra seconds. Change it with
+  `slskd.search_wait_seconds` in **Settings, Advanced** (5 to 100 seconds). When
+  the wait runs out, Bindery stops the search in slskd and shows the results
+  peers had already sent. If slskd gave nothing in time you get your indexer
+  results without Soulseek, and the search debug view lists slskd as timed out.
 - The title and the author's last name leave your machine as search text on the
   Soulseek network. See the privacy note in the
   [deployment guide](DEPLOYMENT.md#slskd-soulseek).

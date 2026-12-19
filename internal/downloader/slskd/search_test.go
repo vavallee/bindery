@@ -388,3 +388,89 @@ func TestCapResponsesBoundsMemory(t *testing.T) {
 		t.Errorf("responses with no user or no files kept: %v", got)
 	}
 }
+
+// #4519: a caller's deadline that falls while the search is running used to
+// discard what peers had already sent.
+func TestSearchCallerDeadlineKeepsPartialResultsAndDeletes(t *testing.T) {
+	f := &searchFake{completeAt: -1, responses: oneResponse}
+	c := newSearchClient(t, f)
+	c.searchTimeout = 10 * time.Second
+	c.searchGrace = 5 * time.Second
+	ctx, cancel := context.WithTimeout(context.Background(), 150*time.Millisecond)
+	defer cancel()
+	got, err := c.Search(ctx, "slow search")
+	if err != nil {
+		t.Fatalf("deadline discarded the search: %v", err)
+	}
+	if len(got) != 1 || got[0].Username != "peer1" {
+		t.Fatalf("partial responses = %+v", got)
+	}
+	if f.cancels != 1 || f.deletes != 1 {
+		t.Errorf("cancels=%d deletes=%d, want 1 and 1", f.cancels, f.deletes)
+	}
+}
+
+func TestSearchCallerCancelIsStillAnError(t *testing.T) {
+	f := &searchFake{completeAt: -1, responses: oneResponse}
+	c := newSearchClient(t, f)
+	c.searchTimeout = 10 * time.Second
+	ctx, cancel := context.WithCancel(context.Background())
+	go func() { time.Sleep(50 * time.Millisecond); cancel() }()
+	if _, err := c.Search(ctx, "abandoned"); err == nil {
+		t.Fatal("a withdrawn search returned results")
+	}
+	if f.deletes != 1 {
+		t.Errorf("deletes=%d, want 1", f.deletes)
+	}
+}
+
+func TestSearchWithinStopsAtTheWaitWithPartialResults(t *testing.T) {
+	f := &searchFake{completeAt: -1, responses: oneResponse}
+	c := newSearchClient(t, f)
+	c.searchTimeout = 10 * time.Second
+	c.searchGrace = 100 * time.Millisecond
+	start := time.Now()
+	got, err := c.SearchWithin(context.Background(), "slow search", 1500*time.Millisecond)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d := time.Since(start); d < 1400*time.Millisecond || d > 3*time.Second {
+		t.Errorf("took %s, want about the 1.5 s wait", d)
+	}
+	if len(got) != 1 {
+		t.Fatalf("partial responses = %v", got)
+	}
+	if f.cancels != 1 || f.deletes != 1 {
+		t.Errorf("cancels=%d deletes=%d, want 1 and 1", f.cancels, f.deletes)
+	}
+	if p := f.posts[0]; p.SearchTimeout < 1300 || p.SearchTimeout > 1400 {
+		t.Errorf("slskd was asked to collect %d ms, want about 1400 (the wait minus the grace)", p.SearchTimeout)
+	}
+}
+
+func TestSearchWithinLongWaitKeepsSlskdDefaultCollectTime(t *testing.T) {
+	f := &searchFake{completeAt: 1, responses: oneResponse}
+	c := newSearchClient(t, f)
+	c.searchTimeout = 0
+	c.searchGrace = 0
+	if _, err := c.SearchWithin(context.Background(), "dune", 45*time.Second); err != nil {
+		t.Fatal(err)
+	}
+	if p := f.posts[0]; p.SearchTimeout != int(DefaultSearchTimeout/time.Millisecond) {
+		t.Errorf("slskd asked to collect %d ms, want the 15 s default", p.SearchTimeout)
+	}
+}
+
+func TestSearchWithinCountsQueueTimeAgainstTheWait(t *testing.T) {
+	f := &searchFake{completeAt: -1, responses: oneResponse}
+	c := newSearchClient(t, f)
+	c.searchSem <- struct{}{} // another search holds the slot
+	start := time.Now()
+	_, err := c.SearchWithin(context.Background(), "queued", 300*time.Millisecond)
+	if !errors.Is(err, ErrSearchBusy) {
+		t.Fatalf("err = %v, want ErrSearchBusy", err)
+	}
+	if d := time.Since(start); d > 2*time.Second {
+		t.Errorf("queued for %s past a 300 ms wait", d)
+	}
+}
