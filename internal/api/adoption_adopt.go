@@ -342,7 +342,13 @@ func (h *AdoptionHandler) registrationPaths(ctx context.Context, unit *db.Unmatc
 			return nil, refuse(http.StatusBadRequest, fmt.Sprintf("%s is only %d bytes, too small to be a book, so it cannot be adopted.", filepath.Base(p), info.Size()))
 		}
 	}
-	if unit.UnitKind != db.UnmatchedKindFolder || unit.Format != models.MediaTypeAudiobook {
+	// A folder unit stored by an older scan may name a folder that is not one
+	// book's (an author folder holding a lone file, a series folder of single
+	// file audiobooks). Registering it would hand that book every file below
+	// it, so those register by file, as the scan does now.
+	asFolder := unit.UnitKind == db.UnmatchedKindFolder && unit.Format == models.MediaTypeAudiobook &&
+		importer.AudioFolderIsBook(filepath.Clean(unit.UnitPath), unit.MemberPaths, unit.RootPath)
+	if !asFolder {
 		out := make([]string, len(unit.MemberPaths))
 		for i, p := range unit.MemberPaths {
 			out[i] = filepath.Clean(p)

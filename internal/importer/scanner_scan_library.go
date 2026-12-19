@@ -110,6 +110,15 @@ func (s *Scanner) scanLibrary(ctx context.Context) {
 	// the author folder, and tracking it hid every untracked sibling ebook in
 	// that folder from the scan (#1436).
 	trackedPaths := make(map[string]bool)
+	// audioInFolder lists the audio files the walk found in each folder. A
+	// folder whose audio is several books (Author/Series/One.m4b, Two.m4b) is
+	// not any one book's folder: see reconciledAudiobookPath.
+	audioInFolder := audioByFolder(foundFiles, func(p string) bool {
+		return detectDownloadFormat([]string{p}) == models.MediaTypeAudiobook
+	})
+	folderIsOneBook := func(folder string) bool {
+		return AudioFilesAreOneBook(audioInFolder[filepath.Clean(folder)])
+	}
 	// flatAudio is the parent marking for an audio file with no book folder
 	// of its own (#1985). In a flat Author/Title.mp3 layout the parent is the
 	// AUTHOR folder, and marking it absorbed every other audiobook by that
@@ -120,7 +129,7 @@ func (s *Scanner) scanLibrary(ctx context.Context) {
 	flatAudio := make(map[string]map[string]bool)
 	markAudioParent := func(cleanPath string) {
 		dir := filepath.Clean(filepath.Dir(cleanPath))
-		if !flatAudioDir(cleanPath, s.libraryDir, s.audiobookDir) {
+		if !flatAudioDir(cleanPath, s.libraryDir, s.audiobookDir) && folderIsOneBook(dir) {
 			trackedPaths[s.pathKey(dir)] = true
 			return
 		}
@@ -173,6 +182,14 @@ func (s *Scanner) scanLibrary(ctx context.Context) {
 		for _, p := range allPaths {
 			cleanP := filepath.Clean(p)
 			trackedPaths[s.pathKey(cleanP)] = true
+			if files := audioInFolder[cleanP]; len(files) > 1 && !folderIsOneBook(cleanP) {
+				// Written by an older version, which recorded the first book
+				// of a shared folder as the whole folder. The scan keeps
+				// treating its audio as tracked, and a delete or a rename of
+				// that book leaves the folder's other files alone.
+				slog.Warn("library scan: a book is registered to a folder that holds several audiobooks; its other files are not tracked, and deleting it with its files can remove them. Use Forget this file on the book and adopt each book again",
+					"path", cleanP, "audioFiles", len(files))
+			}
 			if detectDownloadFormat([]string{cleanP}) == models.MediaTypeAudiobook {
 				markAudioParent(cleanP)
 			}
@@ -706,7 +723,7 @@ func (s *Scanner) scanLibrary(ctx context.Context) {
 		// earlier track of the same book registered.
 		registeredPath = path
 		if detectedFmt == models.MediaTypeAudiobook {
-			registeredPath = reconciledAudiobookPath(path, s.libraryDir, s.audiobookDir)
+			registeredPath = reconciledAudiobookPath(path, folderIsOneBook, s.libraryDir, s.audiobookDir)
 		}
 		// The parent-directory entry in trackedPaths stands for "the sibling
 		// TRACKS of a tracked audiobook", so only an audio file may be absorbed
