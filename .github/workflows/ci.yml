@@ -80,11 +80,14 @@ jobs:
       # 55 minutes and was only ended by hand. golangci-lint's own
       # --timeout=5m never fired, so the stall is outside the linter. A step
       # limit ends such a run in 15 minutes so it can be re-run.
+      # The linter's own timeout is 10 minutes: on a busy runner the same
+      # analysis takes 53 seconds warm and over 5 minutes when many pull
+      # requests run CI at once, and a 5 minute limit failed green changes.
       - uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
         timeout-minutes: 15
         with:
           version: v2.11.4
-          args: --timeout=5m
+          args: --timeout=10m
       - name: govulncheck
         run: |
           go install golang.org/x/vuln/cmd/govulncheck@d1f380186385b4f64e00313f31743df8e4b89a77
