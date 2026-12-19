@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"strings"
@@ -25,6 +26,9 @@ const (
 	DefaultSearchWait = 30 * time.Second
 	// defaultPollInterval is how often the search state is read.
 	defaultPollInterval = time.Second
+	// postPollBudget bounds stopping a search and reading its responses after
+	// the wait ends; cleanupBudget bounds the final stop and delete. Their sum
+	// is the margin the search source keeps past its wait.
 	// minCollect is the least a bounded search asks slskd to collect for.
 	minCollect = time.Second
 
@@ -36,6 +40,12 @@ const (
 	maxSearchBytes = 16 << 20
 	maxStateBytes  = 1 << 20
 	maxSearchText  = 200
+)
+
+// Post wait budgets, vars so tests can shorten them.
+var (
+	postPollBudget = 6 * time.Second
+	cleanupBudget  = 2 * time.Second
 )
 
 // ErrSearchBusy is returned when slskd refuses a search because another one is
@@ -177,37 +187,52 @@ func (c *Client) SearchWithin(ctx context.Context, text string, wait time.Durati
 	defer deadline.Stop()
 	tick := time.NewTicker(interval)
 	defer tick.Stop()
-	// stopForPartial stops the search when the caller's deadline passed. A
-	// caller's deadline is a budget, not a withdrawal: what peers already sent
-	// is still read and returned.
-	stopForPartial := func(ctx context.Context) {
-		cctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
-		defer cancel()
-		_, _ = c.do(cctx, http.MethodPut, path, 1<<10, nil)
+	// Everything after the poll ends (stopping the search, the final read) is
+	// bound by one budget that starts when the poll ends and is independent of
+	// the caller's context, which may be spent. Together with cleanupBudget it
+	// stays inside the 8 s margin the search source keeps past its wait.
+	var pctx context.Context
+	var pcancel context.CancelFunc
+	defer func() {
+		if pcancel != nil {
+			pcancel()
+		}
+	}()
+	postPoll := func() context.Context {
+		if pctx == nil {
+			pctx, pcancel = context.WithTimeout(context.WithoutCancel(ctx), postPollBudget)
+		}
+		return pctx
+	}
+	// stopForPartial stops the search so the read that follows sees a settled
+	// result. If the stop fails the search is not marked finished, so the
+	// deferred cleanup tries the stop again before it deletes: DELETE alone
+	// does not stop a running search on slskd.
+	stopForPartial := func() {
+		if _, err := c.do(postPoll(), http.MethodPut, path, 1<<10, nil); err != nil {
+			slog.Warn("could not stop slskd search, will retry before deleting it", "searchId", id, "error", err)
+			return
+		}
+		finished = true
 	}
 poll:
 	for {
 		select {
 		case <-ctx.Done():
 			if errors.Is(ctx.Err(), context.DeadlineExceeded) {
-				stopForPartial(ctx)
-				finished = true
+				stopForPartial()
 				break poll
 			}
 			return nil, ctx.Err()
 		case <-deadline.C:
 			// slskd never reported completion. Stop it and read what exists.
-			cctx, cancel := context.WithTimeout(ctx, 5*time.Second)
-			_, _ = c.do(cctx, http.MethodPut, path, 1<<10, nil)
-			cancel()
-			finished = true // already cancelled just now
+			stopForPartial()
 			break poll
 		case <-tick.C:
 			var st searchState
 			if _, err := c.do(ctx, http.MethodGet, path, maxStateBytes, &st); err != nil {
 				if errors.Is(ctx.Err(), context.DeadlineExceeded) {
-					stopForPartial(ctx)
-					finished = true
+					stopForPartial()
 					break poll
 				}
 				return nil, fmt.Errorf("read slskd search state: %w", err)
@@ -220,10 +245,8 @@ poll:
 	}
 
 	// The caller's context may be spent by now, so the final read has its own.
-	rctx, rcancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
-	defer rcancel()
 	var final searchState
-	if _, err := c.do(rctx, http.MethodGet, path+"?includeResponses=true", maxSearchBytes, &final); err != nil {
+	if _, err := c.do(postPoll(), http.MethodGet, path+"?includeResponses=true", maxSearchBytes, &final); err != nil {
 		return nil, fmt.Errorf("read slskd search responses: %w", err)
 	}
 	return capResponses(final.Responses), nil
@@ -233,7 +256,7 @@ poll:
 // context detached from the caller's, because the caller's being cancelled is
 // the usual reason to be here.
 func (c *Client) cleanup(path string, stop bool) {
-	cctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	cctx, cancel := context.WithTimeout(context.Background(), cleanupBudget)
 	defer cancel()
 	if stop {
 		_, _ = c.do(cctx, http.MethodPut, path, 1<<10, nil)

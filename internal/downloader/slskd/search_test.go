@@ -1,10 +1,12 @@
 package slskd
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -29,7 +31,9 @@ type searchFake struct {
 	rawFinal   string // when set, the body of the includeResponses read
 	postStatus int    // 0 means 200
 	postDelay  time.Duration
-	dropPost   bool // close the connection after recording the POST
+	putStatus  int           // 0 means 204
+	putDelay   time.Duration // slows the stop request
+	dropPost   bool          // close the connection after recording the POST
 	order      []string
 
 	active, maxActive atomic.Int32
@@ -78,6 +82,9 @@ func (f *searchFake) handler() http.Handler {
 			w.WriteHeader(http.StatusUnauthorized)
 			return
 		}
+		if r.Method == http.MethodPut {
+			time.Sleep(f.putDelay)
+		}
 		f.mu.Lock()
 		defer f.mu.Unlock()
 		switch r.Method {
@@ -88,6 +95,10 @@ func (f *searchFake) handler() http.Handler {
 		case http.MethodPut:
 			f.order = append(f.order, "PUT")
 			f.cancels++
+			if f.putStatus != 0 {
+				w.WriteHeader(f.putStatus)
+				return
+			}
 			w.WriteHeader(http.StatusNoContent)
 		case http.MethodGet:
 			if r.URL.Query().Get("includeResponses") == "true" {
@@ -472,5 +483,93 @@ func TestSearchWithinCountsQueueTimeAgainstTheWait(t *testing.T) {
 	}
 	if d := time.Since(start); d > 2*time.Second {
 		t.Errorf("queued for %s past a 300 ms wait", d)
+	}
+}
+
+// A stop that fails must not be treated as done: the search is stopped again
+// before it is deleted, and the failure is logged with the search id.
+func TestSearchStopFailureIsRetriedLoggedAndStillDeleted(t *testing.T) {
+	var buf bytes.Buffer
+	old := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&buf, nil)))
+	t.Cleanup(func() { slog.SetDefault(old) })
+
+	f := &searchFake{completeAt: -1, responses: oneResponse, putStatus: http.StatusInternalServerError}
+	c := newSearchClient(t, f)
+	c.searchTimeout = 10 * time.Second
+	c.searchGrace = 100 * time.Millisecond
+	got, err := c.SearchWithin(context.Background(), "stuck", 1200*time.Millisecond)
+	if err != nil || len(got) != 1 {
+		t.Fatalf("got %v, %v, want the partial results", got, err)
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.cancels != 2 {
+		t.Errorf("stop sent %d times, want 2 (the wait, then the cleanup retry)", f.cancels)
+	}
+	if f.deletes != 1 {
+		t.Errorf("deletes=%d, want 1 even though the stop failed", f.deletes)
+	}
+	id := f.posts[0].ID
+	out := buf.String()
+	if !strings.Contains(out, "could not stop slskd search") || !strings.Contains(out, id) {
+		t.Errorf("log does not report the failed stop with the search id: %q", out)
+	}
+	if strings.Contains(out, testKey) {
+		t.Error("the API key reached the log")
+	}
+}
+
+// Time spent queued behind another search is taken off the poll.
+func TestSearchWithinPollEndsAtTheWaitMinusQueueTime(t *testing.T) {
+	f := &searchFake{completeAt: -1, responses: oneResponse}
+	c := newSearchClient(t, f)
+	c.searchTimeout = 10 * time.Second
+	c.searchGrace = 100 * time.Millisecond
+	c.searchSem <- struct{}{}
+	go func() { time.Sleep(600 * time.Millisecond); <-c.searchSem }()
+	start := time.Now()
+	if _, err := c.SearchWithin(context.Background(), "queued", 2*time.Second); err != nil {
+		t.Fatal(err)
+	}
+	d := time.Since(start)
+	if d < 1900*time.Millisecond || d > 2300*time.Millisecond {
+		t.Errorf("took %s, want about 2 s in all, queueing included", d)
+	}
+	if p := f.posts[0].SearchTimeout; p < 1200 || p > 1400 {
+		t.Errorf("slskd asked to collect %d ms, want about 1300 (wait minus queue minus grace)", p)
+	}
+}
+
+// A wait shorter than grace plus the minimum collect time still asks slskd to
+// collect for the minimum, never for zero.
+func TestSearchWithinSmallWaitStillCollects(t *testing.T) {
+	f := &searchFake{completeAt: 1, responses: oneResponse}
+	c := newSearchClient(t, f)
+	c.searchTimeout = 0
+	c.searchGrace = 0
+	if _, err := c.SearchWithin(context.Background(), "dune", 5*time.Second); err != nil {
+		t.Fatal(err)
+	}
+	if p := f.posts[0].SearchTimeout; p != int(minCollect/time.Millisecond) {
+		t.Errorf("slskd asked to collect %d ms, want %d", p, minCollect/time.Millisecond)
+	}
+}
+
+// The work after the wait ends has its own budget: a stop that hangs cannot
+// hold the search slot for the old 5 s plus 10 s plus 5 s.
+func TestSearchPostWaitWorkIsBounded(t *testing.T) {
+	oldP, oldC := postPollBudget, cleanupBudget
+	postPollBudget, cleanupBudget = 200*time.Millisecond, 100*time.Millisecond
+	t.Cleanup(func() { postPollBudget, cleanupBudget = oldP, oldC })
+
+	f := &searchFake{completeAt: -1, responses: oneResponse, putDelay: 1500 * time.Millisecond}
+	c := newSearchClient(t, f)
+	c.searchTimeout = 10 * time.Second
+	c.searchGrace = 100 * time.Millisecond
+	start := time.Now()
+	_, _ = c.SearchWithin(context.Background(), "hung", 1200*time.Millisecond)
+	if d := time.Since(start); d > 1200*time.Millisecond+postPollBudget+cleanupBudget+500*time.Millisecond {
+		t.Errorf("took %s, the work after the wait was not bounded", d)
 	}
 }

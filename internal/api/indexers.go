@@ -104,13 +104,14 @@ func (h *IndexerHandler) withSearchSources(ctx context.Context) context.Context 
 const SettingSlskdSearchWaitSeconds = "slskd.search_wait_seconds"
 
 // slskdSearchWait returns the configured wait, or soulseek.DefaultWait when the
-// setting is absent, unparseable or outside its 5 to 100 second range. The top
-// of the range keeps the wait plus the source's margin inside the server's 120
-// second write timeout.
+// setting is absent, unparseable or outside its 5 to 50 second range. The top
+// of the range keeps a hung slskd, which costs the wait plus the source's 8
+// second margin and 2 seconds of grace, under a reverse proxy's usual 60
+// second read timeout.
 func (h *IndexerHandler) slskdSearchWait(ctx context.Context) time.Duration {
 	if h.settings != nil {
 		if s, _ := h.settings.Get(ctx, SettingSlskdSearchWaitSeconds); s != nil {
-			if secs, err := strconv.Atoi(s.Value); err == nil && secs >= 5 && secs <= 100 {
+			if secs, err := strconv.Atoi(s.Value); err == nil && secs >= 5 && secs <= 50 {
 				return time.Duration(secs) * time.Second
 			}
 		}
