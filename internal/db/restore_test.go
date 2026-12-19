@@ -10,9 +10,31 @@ import (
 	_ "modernc.org/sqlite"
 )
 
-// writeSQLiteFile creates a small, valid SQLite database at path containing a
-// single notes row, and returns its raw bytes.
+// writeSQLiteFile creates a small SQLite database at path containing a single
+// notes row and a schema_migrations row at version 1, so a restore accepts it as
+// a Bindery database, and returns its raw bytes.
 func writeSQLiteFile(t *testing.T, path, body string) []byte {
+	t.Helper()
+	raw := writePlainSQLiteFile(t, path, body)
+	d, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = d.Close() }()
+	if _, err := d.Exec(`CREATE TABLE schema_migrations (version INTEGER PRIMARY KEY, applied_at DATETIME); INSERT INTO schema_migrations (version) VALUES (1)`); err != nil {
+		t.Fatal(err)
+	}
+	_ = raw
+	raw, err = os.ReadFile(path) // #nosec G304 -- test-local temp path
+	if err != nil {
+		t.Fatal(err)
+	}
+	return raw
+}
+
+// writePlainSQLiteFile is writeSQLiteFile without schema_migrations: sound, but
+// not a Bindery database.
+func writePlainSQLiteFile(t *testing.T, path, body string) []byte {
 	t.Helper()
 	database, err := sql.Open("sqlite", path)
 	if err != nil {

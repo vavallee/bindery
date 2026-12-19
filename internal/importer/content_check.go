@@ -116,6 +116,10 @@ type contentCheckResult struct {
 	// because absence of a contradiction is not proof. Only a file listed here
 	// may vouch for deleting a replaced file (#2420).
 	verifiedFiles []string
+	// rejectedFiles are the EPUBs of a block mode release that are definite
+	// mismatches while another file of the release is not. The release is kept,
+	// but these files must not be placed as the book (#4518).
+	rejectedFiles map[string]bool
 }
 
 // blocks reports whether the result refuses the download.
@@ -379,6 +383,12 @@ func placeholderCreator(c string) bool {
 	if placeholderCreators[folded] || publisherCreators[folded] {
 		return true
 	}
+	// Punctuation or initials only (".", "-", "?", "J. K."): nothing that names
+	// anybody. authorMatch reads such a value as "cannot disprove", which made
+	// a creator of "." look like an author that agrees (#4518).
+	if len(significantAuthorTokens(c)) == 0 {
+		return true
+	}
 	return publisherCreatorRe.MatchString(c)
 }
 
@@ -405,6 +415,36 @@ func creatorIsPlaceholder(creators []string) bool {
 // metadata never counts.
 func ebookDefiniteMismatch(bookTitle string, names []string, fileTitle, fileCreator string) bool {
 	return !ebookTitleMatches(bookTitle, fileTitle) && !ebookAuthorMatches(names, fileCreator)
+}
+
+// ebookUnrelatedUnnamed reports a file that names a creator who is nobody
+// ("." or "Unknown") and a title sharing no word with the book or its original
+// title. With no author to lean on and nothing in common in the title, nothing
+// says it is the wanted book. A file with no creator at all is not covered, a
+// title that merely differs ("Sorcerer's Stone") shares words and is not
+// covered, and a title in another script is not covered (ebookTitleMatches).
+func ebookUnrelatedUnnamed(book *models.Book, names []string, fileTitle, fileCreator string) bool {
+	if strings.TrimSpace(fileCreator) == "" || strings.TrimSpace(fileTitle) == "" {
+		return false
+	}
+	if _, named := ebookAuthorAgreement(names, fileCreator); named {
+		return false
+	}
+	if ebookTitleMatches(book.Title, fileTitle) {
+		return false
+	}
+	have := map[string]bool{}
+	for _, tok := range strings.Fields(textutil.FoldForSearch(fileTitle)) {
+		have[tok] = true
+	}
+	for _, t := range []string{book.Title, book.OriginalTitle} {
+		for _, tok := range strings.Fields(textutil.FoldForSearch(t)) {
+			if len(tok) >= 4 && have[tok] {
+				return false
+			}
+		}
+	}
+	return true
 }
 
 // seriesSlot is one series membership with its position, "" when unknown.
@@ -705,6 +745,7 @@ func (s *Scanner) checkEbookContent(ctx context.Context, book *models.Book, auth
 	var read int
 	var mismatches []found
 	var verifiedFiles []string
+	var definite []string
 	for _, f := range epubs {
 		if ctx.Err() != nil {
 			break
@@ -714,7 +755,8 @@ func (s *Scanner) checkEbookContent(ctx context.Context, book *models.Book, auth
 			continue
 		}
 		read++
-		mismatch := ebookDefiniteMismatch(book.Title, names, meta.Title, meta.Author)
+		mismatch := ebookDefiniteMismatch(book.Title, names, meta.Title, meta.Author) ||
+			ebookUnrelatedUnnamed(book, names, meta.Title, meta.Author)
 		fileUncertain := false
 		if !mismatch && !ebookTitleMatches(book.Title, meta.Title) {
 			// Title differs and the author agrees: another book by the author?
@@ -738,6 +780,9 @@ func (s *Scanner) checkEbookContent(ctx context.Context, book *models.Book, auth
 			verifiedFiles = append(verifiedFiles, f)
 		}
 		if mismatch {
+			if !fileUncertain {
+				definite = append(definite, f)
+			}
 			allUncertain = allUncertain && fileUncertain
 			mismatches = append(mismatches, found{safeFileText(filepath.Base(f)), safeFileText(meta.Title), safeFileText(meta.Author)})
 		}
@@ -748,6 +793,23 @@ func (s *Scanner) checkEbookContent(ctx context.Context, book *models.Book, auth
 		res := contentCheckResult{mode: mode}
 		if ctx.Err() == nil {
 			res.verifiedFiles = verifiedFiles
+		}
+		// Some files are another book while another file is not: block mode
+		// keeps the release but never places the other books (#4518), and says
+		// so on the import's History row.
+		if ctx.Err() == nil && mode == contentCheckBlock && len(definite) > 0 && read > 0 {
+			res.rejectedFiles = map[string]bool{}
+			var listed []map[string]string
+			for _, m := range mismatches {
+				if len(listed) < maxContentCheckTitles {
+					listed = append(listed, map[string]string{"file": m.file, "title": m.title, "author": m.author})
+				}
+			}
+			for _, f := range definite {
+				res.rejectedFiles[f] = true
+			}
+			res.data = ebookCheckData(safeFileText(book.Title), safeFileText(authorName(author)), listed, len(mismatches), read)
+			res.data["skippedFiles"] = len(res.rejectedFiles)
 		}
 		return res
 	}
