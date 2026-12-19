@@ -1340,6 +1340,13 @@ system folder such as `@eaDir`, does not stop a disc set from grouping.
 Folders named `1`, `2`, `Book 1` or `Part 1` stay separate rows; when they are
 really one book, adopt each of them into it.
 
+A folder is one row only when its audio is the parts of one book. A folder that
+holds several single file audiobooks (`Author/Series/One.m4b`, `Two.m4b`), and a
+lone file directly in an author folder, give one row per book, and each book is
+registered by its file, never by the shared folder. Names that differ only by a
+number (`Saga 1.m4b`, `Saga 2.m4b`) or all start with their number
+(`01 - Foo.m4b`, `02 - Bar.m4b`) read as parts of one book.
+
 **Adopting registers the files where they are.** Nothing is moved, renamed or
 queued, and no indexer search starts. It is the scan's own match with you
 supplying the answer, so **Undo** can take it back exactly.
@@ -1516,6 +1523,12 @@ user's book). Moving it would take the other book's file along and leave that
 book pointing at a path that no longer exists. Move that file out of the
 folder, or use Forget this file on the book it belongs to, and run Rename files
 again.
+
+When a book's ebook sits inside its own audiobook folder, Rename files moves
+the folder first and repoints the ebook's row at its new place inside it, so the
+ebook does not show as missing and the book is not split into two folders. An
+author folder that is a symlink is never removed when a move leaves a folder
+under it empty.
 
 The file extension comes from the file's current name. If a file has lost its
 extension (for example from a template with `{Title}{ext}` and no dot), Bindery
