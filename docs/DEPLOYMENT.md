@@ -179,6 +179,14 @@ tar -xzf bindery_<version>_darwin_arm64.tar.gz   # or _amd64 for Intel Macs
 
 On first run the database resolves to `~/Library/Application Support/Bindery/bindery.db`. The app respects `BINDERY_DB_PATH` / `BINDERY_DATA_DIR` if you want them elsewhere.
 
+Keep both on a local disk. On macOS, SQLite locks a file on an SMB or AFP share with a system call that the SQLite library Bindery ships cannot make yet, and the attempt ends the process (#4515). Bindery therefore checks first:
+
+- `BINDERY_DB_PATH` on an SMB or AFP share: Bindery refuses to start and says so. The database is written to and needs real locks, so there is no safe way to open it there.
+- `BINDERY_DATA_DIR` on an SMB or AFP share: creating, checking or restoring a backup fails with an error, because backups live under it. That includes the backup Bindery takes before an upgrade applies database migrations, so an upgrade stops at startup with that error unless `BINDERY_PRE_MIGRATION_BACKUP=off` is set.
+- A Calibre library on an SMB or AFP share: the import works, read without locks. See the Calibre notes in the [User Guide](User-Guide-Wiki.md).
+
+A share mounted read-only is not affected, and neither are Linux, Docker or Windows. This goes away once the SQLite library has a release with the missing call.
+
 Gatekeeper may flag the unsigned binary; allow it in **System Settings → Privacy & Security** (the "bindery" entry shows up under "Security" after the first blocked launch).
 
 ### Windows
@@ -262,6 +270,8 @@ An audiobook import is refused (the download goes to Import blocked, nothing is 
 The web app's build files under `/assets/` carry a content hash in their name, and Bindery serves them with `Cache-Control: public, max-age=31536000, immutable`. A proxy or CDN in front of Bindery may cache them for as long as it likes, because a new release changes the names. Nothing else is cached this way: `index.html` is `no-store`, and files such as the favicon and the manifest carry no cache headers, so clients fetch them again. If your proxy rewrites `Cache-Control` on `/assets/`, leave the long lifetime alone.
 
 Book downloads (`/api/v1/book/{id}/file` and the OPDS equivalent) are not bound by Bindery's 120 second response limit, so a large audiobook can take as long as the client needs. Bindery only drops a download when the client has stopped taking data for five minutes. Downloads honour `Range` requests, so a client can resume. An audiobook folder comes down as a zip that stores the audio, ebook and image files uncompressed, since they are compressed already. Entry names in that zip have backslashes and control characters replaced with `_` and a leading `C:` style drive prefix defanged, so an extractor that treats them as path separators cannot write outside its target folder. If a proxy sits in front, make sure its own read and send timeouts (`proxy_read_timeout` and `proxy_send_timeout` in nginx) are long enough for a slow link, and consider turning proxy response buffering off for that path.
+
+**Post quantum key exchange.** Bindery's outbound HTTPS connections use the hybrid X25519MLKEM768 key exchange whenever the other side supports it, with nothing to configure. Bindery does not serve TLS itself, so for the connection from the browser it depends on your proxy and its version: Caddy offers it by default from 2.10, and nginx offers it when it runs on OpenSSL 3.5 or newer with `ssl_ecdh_curve` left at its default.
 
 ## Running as a specific UID/GID
 

@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/vavallee/bindery/internal/db"
@@ -51,5 +52,22 @@ func TestCreate_DoesNotUseThePoolConnection(t *testing.T) {
 
 	if _, err := store.Create(context.Background(), ""); err != nil {
 		t.Fatalf("create while the pool is busy: %v", err)
+	}
+}
+
+// TestCreate_RefusesAFPLockFilesystem: a backups directory on a macOS SMB or
+// AFP volume must fail with an error and leave nothing behind, rather than
+// reach SQLite's lock on the destination (#4515).
+func TestCreate_RefusesAFPLockFilesystem(t *testing.T) {
+	s, _ := testStore(t)
+	t.Cleanup(db.StubFilesystemForTest("smbfs", false))
+
+	_, err := s.Create(context.Background(), "")
+	if err == nil || !strings.Contains(err.Error(), "smbfs") {
+		t.Fatalf("want smbfs refusal, got %v", err)
+	}
+	entries, _ := os.ReadDir(s.Dir())
+	if len(entries) != 0 {
+		t.Errorf("refused backup left files: %v", entries)
 	}
 }

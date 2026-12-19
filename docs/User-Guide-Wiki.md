@@ -1192,6 +1192,13 @@ to the records. Things worth knowing before you judge the results:
   mount the library writable or keep Calibre running; for a network mount
   there is no workaround on the Bindery side, and Calibre itself does not
   recommend keeping a library on one.
+  On macOS, a library on an SMB or AFP share is always read this way,
+  without trying the normal open first, because that attempt would end the
+  Bindery process (#4515). For a library Calibre keeps in write-ahead-log
+  mode this means Bindery sees it as of the last checkpoint; a library in
+  the default rollback-journal mode is read as it is on disk. Bindery takes
+  no lock for this read, so avoid running an import while Calibre is in the
+  middle of writing to that library.
 - The scan only matches files whose **author already exists** in Bindery, by
   normalised name — `B. Sanderson/` on disk won't match a "Brandon Sanderson"
   author row.
@@ -1232,7 +1239,12 @@ to the records. Things worth knowing before you judge the results:
   an audiobook folder that also holds a file another book tracks cannot be
   moved this way, since the other file would go with it: the preview shows the
   reason and the move button stays off, while **Correct the match only** still
-  works (#3556).
+  works (#3556). A move never replaces a file that is already at the
+  destination and that no book tracks: the file arrives under a free name with
+  a number added, like a normal import. A file that already sits at its own
+  destination is only attached to the book you picked and is not moved. If the
+  move is refused or fails, the file goes back onto the book it came from
+  instead of being left on no book.
 - **An import never takes a file another book already tracks.** If a download
   or a manual import lands on a path that a different book already has, the
   import stops with **Import Blocked** and the Queue row names that book and
@@ -1334,6 +1346,13 @@ them: `Fjellvinden (2002)/Fjellvinden Disc 1`) is one row named after it, and `D
 system folder such as `@eaDir`, does not stop a disc set from grouping.
 Folders named `1`, `2`, `Book 1` or `Part 1` stay separate rows; when they are
 really one book, adopt each of them into it.
+
+A folder is one row only when its audio is the parts of one book. A folder that
+holds several single file audiobooks (`Author/Series/One.m4b`, `Two.m4b`), and a
+lone file directly in an author folder, give one row per book, and each book is
+registered by its file, never by the shared folder. Names that differ only by a
+number (`Saga 1.m4b`, `Saga 2.m4b`) or all start with their number
+(`01 - Foo.m4b`, `02 - Bar.m4b`) read as parts of one book.
 
 **Adopting registers the files where they are.** Nothing is moved, renamed or
 queued, and no indexer search starts. It is the scan's own match with you
@@ -1511,6 +1530,12 @@ user's book). Moving it would take the other book's file along and leave that
 book pointing at a path that no longer exists. Move that file out of the
 folder, or use Forget this file on the book it belongs to, and run Rename files
 again.
+
+When a book's ebook sits inside its own audiobook folder, Rename files moves
+the folder first and repoints the ebook's row at its new place inside it, so the
+ebook does not show as missing and the book is not split into two folders. An
+author folder that is a symlink is never removed when a move leaves a folder
+under it empty.
 
 The file extension comes from the file's current name. If a file has lost its
 extension (for example from a template with `{Title}{ext}` and no dot), Bindery

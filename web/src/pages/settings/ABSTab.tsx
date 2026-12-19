@@ -951,6 +951,9 @@ function AudiobookshelfSection() {
                       <p className="text-xs text-slate-700 dark:text-zinc-300">
                         {t('settings.abs.rollback.summary', { planned: rollbackResult.stats.actionsPlanned, deleted: rollbackResult.stats.entitiesDeleted, unlinked: rollbackResult.stats.provenanceUnlinked, skipped: rollbackResult.stats.skipped, failed: rollbackResult.stats.failed, defaultValue: '{{planned}} actions planned, {{deleted}} entities deleted, {{unlinked}} ABS links removed, {{skipped}} retained, {{failed}} failures.' })}
                       </p>
+                      {rollbackResult.filesOnDiskWarning && (
+                        <p className="text-xs font-medium text-warning-strong mt-1">{rollbackResult.filesOnDiskWarning}</p>
+                      )}
                     </div>
 
                     <div className="grid gap-3 md:grid-cols-2">

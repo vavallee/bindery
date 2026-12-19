@@ -28,8 +28,11 @@ type RollbackStats struct {
 	ActionsPlanned     int `json:"actionsPlanned"`
 	EntitiesDeleted    int `json:"entitiesDeleted"`
 	ProvenanceUnlinked int `json:"provenanceUnlinked"`
-	Skipped            int `json:"skipped"`
-	Failed             int `json:"failed"`
+	// FilesRetained counts files Bindery placed for a run created book after
+	// the run finished. Each keeps its book, so the file is not orphaned.
+	FilesRetained int `json:"filesRetained"`
+	Skipped       int `json:"skipped"`
+	Failed        int `json:"failed"`
 }
 
 type RollbackAction struct {
@@ -43,13 +46,16 @@ type RollbackAction struct {
 }
 
 type RollbackResult struct {
-	RunID    int64            `json:"runId"`
-	Preview  bool             `json:"preview"`
-	DryRun   bool             `json:"dryRun"`
-	Status   string           `json:"status"`
-	Stats    RollbackStats    `json:"stats"`
-	Actions  []RollbackAction `json:"actions"`
-	Finished time.Time        `json:"finishedAt"`
+	RunID   int64            `json:"runId"`
+	Preview bool             `json:"preview"`
+	DryRun  bool             `json:"dryRun"`
+	Status  string           `json:"status"`
+	Stats   RollbackStats    `json:"stats"`
+	Actions []RollbackAction `json:"actions"`
+	// FilesOnDiskWarning is set when a book the run created was kept because
+	// it holds files Bindery imported after the run.
+	FilesOnDiskWarning string    `json:"filesOnDiskWarning,omitempty"`
+	Finished           time.Time `json:"finishedAt"`
 }
 
 func (i *Importer) RecentRuns(ctx context.Context, limit int) ([]models.ABSImportRun, error) {
@@ -158,6 +164,9 @@ func (i *Importer) rollback(ctx context.Context, runID int64, preview bool) (*Ro
 	})
 	type set map[int64]struct{}
 	deletedBooks := make(set)
+	// retainedFiles maps a kept book to its files imported after the run; the
+	// author pass sees the same book again, so it is a map and not a counter.
+	retainedFiles := make(map[int64]int)
 	createdBookEntities := make(map[int64]models.ABSImportRunEntity)
 	runCreatedSeries := make(set)
 	seriesIdentityEntities := make(set)
@@ -271,9 +280,29 @@ func (i *Importer) rollback(ctx context.Context, runID int64, preview bool) (*Ro
 				result.Actions = append(result.Actions, action)
 				continue
 			}
+			retainReason := "local book retained because another ABS import link references it"
+			if !retainLocal {
+				// A file Bindery imported after the run is not the run's to
+				// undo. Deleting the book would cascade its book_files row
+				// away and leave that file on disk tracked by nothing.
+				later, err := i.filesAddedAfterRun(ctx, entity.LocalID, run)
+				if err != nil {
+					action.Action = "skip"
+					action.Reason = err.Error()
+					result.Stats.Failed++
+					result.Actions = append(result.Actions, action)
+					continue
+				}
+				if later > 0 {
+					retainLocal = true
+					retainReason = fmt.Sprintf("local book retained because it holds %d file(s) Bindery imported after this run; the book and its files are kept", later)
+					retainedFiles[entity.LocalID] = later
+					result.FilesOnDiskWarning = "One or more books created by this run were kept because Bindery imported files for them after the run. Remove those books from the library if you want them gone."
+				}
+			}
 			if retainLocal {
 				action.Action = "unlink_provenance"
-				action.Reason = "local book retained because another ABS import link references it"
+				action.Reason = retainReason
 				result.Stats.ActionsPlanned++
 				if !preview {
 					if err := i.provenance.DeleteByExternal(ctx, entity.SourceID, entity.LibraryID, entity.EntityType, entity.ExternalID); err != nil {
@@ -388,6 +417,19 @@ func (i *Importer) rollback(ctx context.Context, runID int64, preview bool) (*Ro
 						break
 					}
 					if bookCurrent != nil && bookCurrent.ImportRunID != nil && *bookCurrent.ImportRunID == runID {
+						if later, ferr := i.filesAddedAfterRun(ctx, book.ID, run); ferr != nil {
+							action.Action = "skip"
+							action.Reason = ferr.Error()
+							result.Stats.Failed++
+							blocked = true
+							break
+						} else if later > 0 {
+							// Kept with its files, so the author keeps it too.
+							remaining++
+							retainedFiles[book.ID] = later
+							result.FilesOnDiskWarning = "One or more books created by this run were kept because Bindery imported files for them after the run. Remove those books from the library if you want them gone."
+							continue
+						}
 						if !preview {
 							if err := i.books.Delete(ctx, book.ID); err != nil {
 								action.Action = "skip"
@@ -776,6 +818,9 @@ func (i *Importer) rollback(ctx context.Context, runID int64, preview bool) (*Ro
 		}
 		result.Actions = append(result.Actions, action)
 	}
+	for _, n := range retainedFiles {
+		result.Stats.FilesRetained += n
+	}
 	if !preview && result.Stats.Failed == 0 {
 		if err := i.runs.UpdateStatus(ctx, runID, runStatusRolledBack); err != nil {
 			return nil, err
@@ -1011,4 +1056,29 @@ func rollbackEntityRank(entity models.ABSImportRunEntity) int {
 	default:
 		return 5
 	}
+}
+
+// filesAddedAfterRun counts the book_files rows of bookID that were recorded
+// after run finished, which is to say files Bindery imported for a book the
+// run created, not files the run registered. The run does not store the paths
+// it registered, so the timestamp is the boundary: a row stamped after the
+// run's finish time is not the run's. A run with no finish time (still
+// recorded as running or interrupted) has no boundary, so nothing counts.
+// Timestamps are written by Bindery in Go, so the comparison is exact to the
+// nanosecond, not to a database second.
+func (i *Importer) filesAddedAfterRun(ctx context.Context, bookID int64, run *models.ABSImportRun) (int, error) {
+	if run == nil || run.FinishedAt == nil {
+		return 0, nil
+	}
+	files, err := i.books.ListBookFiles(ctx, bookID)
+	if err != nil {
+		return 0, fmt.Errorf("list files of book %d: %w", bookID, err)
+	}
+	n := 0
+	for _, f := range files {
+		if f.CreatedAt.After(*run.FinishedAt) {
+			n++
+		}
+	}
+	return n, nil
 }

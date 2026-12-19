@@ -419,6 +419,7 @@ func (h *ManualImportHandler) Reassign(w http.ResponseWriter, r *http.Request) {
 	// away, so a later delete of the "empty-looking" source removes the target's
 	// file. Detach against the caller's raw path (what the frontend read from the
 	// DB) first, then fall back to the resolved form.
+	detached := h.trackedRow(r.Context(), req.Path, path)
 	source := h.detachSourceFile(r.Context(), req.Path, path)
 	if source == nil {
 		slog.Warn("reassign: source file not tracked under raw or resolved path; source book may retain a stale reference",
@@ -441,6 +442,9 @@ func (h *ManualImportHandler) Reassign(w http.ResponseWriter, r *http.Request) {
 		// Marked here rather than on the outer ctx: with a jobs group wired
 		// the job runs on the group's context, not the one passed above.
 		h.scanner.ImportFromPath(importer.WithFixMatch(ctx, fm), dl, path, req.Format)
+		if h.restoreSourceIfNotImported(ctx, dl.ID, detached) {
+			return
+		}
 		h.removeStaleSource(ctx, path, targetID, preexisting)
 	}) {
 		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "server is shutting down"})
@@ -545,6 +549,58 @@ func (h *ManualImportHandler) ReassignPreview(w http.ResponseWriter, r *http.Req
 		Status:      preview.Status,
 		Message:     preview.Message,
 	})
+}
+
+// trackedRow returns the book_files row that tracks the file being reassigned,
+// looked up under the raw path first and then the resolved one (see
+// detachSourceFile), or nil when no book tracks it.
+func (h *ManualImportHandler) trackedRow(ctx context.Context, rawPath, resolvedPath string) *models.BookFile {
+	for _, p := range []string{filepath.Clean(rawPath), resolvedPath} {
+		owner, err := h.books.GetByTrackedPath(ctx, p)
+		if err != nil || owner == nil {
+			continue
+		}
+		files, err := h.books.ListBookFiles(ctx, owner.ID)
+		if err != nil {
+			continue
+		}
+		for i := range files {
+			if files[i].Path == p {
+				row := files[i]
+				return &row
+			}
+		}
+	}
+	return nil
+}
+
+// restoreSourceIfNotImported puts the row Fix match detached back on its book
+// when the import did not end in StateImported (target already has that
+// format, language gate, unwritable destination, ...), so a refused or failed
+// Fix match leaves the file tracked by the book it was on instead of by
+// nobody with that book Wanted again. It does nothing when the file is gone
+// from disk or another book now tracks it. It reports whether it restored the
+// row, so the caller skips the stale source cleanup.
+func (h *ManualImportHandler) restoreSourceIfNotImported(ctx context.Context, downloadID int64, row *models.BookFile) bool {
+	if row == nil {
+		return false
+	}
+	if dl, err := h.downloads.GetByID(ctx, downloadID); err == nil && dl != nil && dl.Status == models.StateImported {
+		return false
+	}
+	if _, err := os.Lstat(row.Path); err != nil {
+		return false
+	}
+	if owner, err := h.books.GetByTrackedPath(ctx, row.Path); err != nil || owner != nil {
+		return false
+	}
+	if err := h.books.AddBookFile(ctx, row.BookID, row.Format, row.Path); err != nil {
+		slog.Warn("reassign: could not put the source file back on its book after a refused Fix match",
+			"bookID", row.BookID, "path", row.Path, "error", err)
+		return false
+	}
+	slog.Info("reassign: Fix match did not import, source file re-attached to its book", "bookID", row.BookID, "path", row.Path)
+	return true
 }
 
 // detachSourceFile removes the book_files association for the file being
