@@ -397,8 +397,10 @@ func TestDirectoryPlacementSkipsDownloadArtifacts(t *testing.T) {
 		}
 	})
 	t.Run("move-rename-fastpath", func(t *testing.T) {
-		// src and dst share t.TempDir's filesystem, so MoveDirCtx takes the
+		// src and dst share t.TempDir's filesystem, so the move takes the
 		// os.Rename fast path; artifacts ride along and must be swept after.
+		// MoveDownloadDirCtx is what a download import uses; MoveDirCtx is the
+		// library-internal move and leaves such files alone.
 		base := t.TempDir()
 		src := filepath.Join(base, "job")
 		if err := os.MkdirAll(filepath.Join(src, "CD1"), 0o755); err != nil {
@@ -414,8 +416,8 @@ func TestDirectoryPlacementSkipsDownloadArtifacts(t *testing.T) {
 			}
 		}
 		dst := filepath.Join(base, "lib", "job")
-		if err := MoveDirCtx(t.Context(), src, dst); err != nil {
-			t.Fatalf("MoveDirCtx: %v", err)
+		if err := MoveDownloadDirCtx(t.Context(), src, dst); err != nil {
+			t.Fatalf("MoveDownloadDirCtx: %v", err)
 		}
 		check(t, dst)
 		if _, err := os.Stat(src); err == nil {

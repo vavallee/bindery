@@ -68,7 +68,7 @@ A good pre-import cleanup pass in ABS is worth it. If your library already has s
 5. Start a dry run if you want a safe first pass.
 6. Start the import.
 7. Review any queued items or metadata conflicts.
-8. Use rollback preview or rollback if you need to undo a run.
+8. Use rollback preview or rollback if you need to undo a run. A book the run created is kept, with its files, when Bindery imported a file for it after the run finished; the preview and the result say so. Remove such a book from the library yourself if you want it gone.
 
 ## Review Queue And Conflicts
 

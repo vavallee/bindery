@@ -1232,7 +1232,12 @@ to the records. Things worth knowing before you judge the results:
   an audiobook folder that also holds a file another book tracks cannot be
   moved this way, since the other file would go with it: the preview shows the
   reason and the move button stays off, while **Correct the match only** still
-  works (#3556).
+  works (#3556). A move never replaces a file that is already at the
+  destination and that no book tracks: the file arrives under a free name with
+  a number added, like a normal import. A file that already sits at its own
+  destination is only attached to the book you picked and is not moved. If the
+  move is refused or fails, the file goes back onto the book it came from
+  instead of being left on no book.
 - **An import never takes a file another book already tracks.** If a download
   or a manual import lands on a path that a different book already has, the
   import stops with **Import Blocked** and the Queue row names that book and
