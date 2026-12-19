@@ -774,8 +774,10 @@ func (s *Scanner) checkBeforeDrop(ctx context.Context, dl *models.Download, book
 		refuse(langCheck.reason, nil)
 		return nil, nil, false
 	}
+	var contentRejected map[string]bool
 	if !manual {
 		res := s.checkEbookContent(ctx, book, author, bookFiles)
+		contentRejected = res.rejectedFiles
 		if res.flagged || res.data != nil {
 			if res.blocks() {
 				slog.Warn("import blocked: file looks like a different book",
@@ -794,9 +796,14 @@ func (s *Scanner) checkBeforeDrop(ctx context.Context, dl *models.Download, book
 			contentCheck = res.data
 		}
 	}
-	if len(langCheck.skip) > 0 {
+	if len(langCheck.skip) > 0 || len(contentRejected) > 0 {
 		kept := make([]string, 0, len(bookFiles))
 		for _, f := range bookFiles {
+			if contentRejected[f] {
+				slog.Info("not handing off a file that looks like a different book (import.ebook.content_check is block)",
+					"file", f, "bookID", book.ID, "book", book.Title)
+				continue
+			}
 			if !langCheck.skip[f] {
 				kept = append(kept, f)
 			}
