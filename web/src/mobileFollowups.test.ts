@@ -77,12 +77,24 @@ describe('remaining small controls get a 44px hit area on touch screens', () => 
     expect(words(classOf(file, content))).toContain('touch-target')
   })
 
-  it('the Wanted banner action and link (#4540)', () => {
+  // The class list of exactly one element: from the `<` that opens the tag
+  // holding `marker` to the line that closes that tag, so a neighbouring
+  // element's touch-target can never satisfy it.
+  it.each([
+    'data-testid="wanted-view-unmonitored-authors"',
+    'data-testid="wanted-monitor-authors"',
+    'onClick={() => unmonitor(book)}',
+    'onClick={() => searchBook(book)}',
+  ])('the Wanted control %s (#4540)', marker => {
     const s = src('pages/WantedPage.tsx')
-    const at = s.indexOf('data-testid="wanted-monitor-authors"')
-    expect(s.slice(at - 300, at + 300)).toContain('touch-target')
-    const l = s.indexOf('data-testid="wanted-view-unmonitored-authors"')
-    expect(s.slice(l - 300, l + 300)).toContain('touch-target')
+    const at = s.indexOf(marker)
+    expect(at).toBeGreaterThan(-1)
+    const start = s.lastIndexOf('\n', s.lastIndexOf('<', at))
+    const close = /\n\s*\/?>\s*\n/.exec(s.slice(at))
+    const tag = s.slice(start, at + (close ? close.index : 0))
+    const cls = /className=(?:"([^"]*)"|\{`([^`]*)`\})/.exec(tag)
+    expect(cls).not.toBeNull()
+    expect(words((cls![1] ?? cls![2]))).toContain('touch-target')
   })
 
   it('the Shortlisted switch on Series', () => {

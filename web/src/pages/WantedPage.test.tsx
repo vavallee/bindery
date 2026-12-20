@@ -5,8 +5,9 @@ import { MemoryRouter, useLocation } from 'react-router'
 import WantedPage from './WantedPage'
 import { api } from '../api/client'
 import { coverColorFor } from '../components/coverPalette'
+import { ApiError } from '../api/client'
 import type { Author, Book, Download, SearchResult } from '../api/client'
-import { acceptConfirm, clickBulkAction } from '../test-utils'
+import { acceptConfirm, clickBulkAction, confirmDialog } from '../test-utils'
 import { useTimeZone } from '../test/useTimeZone'
 
 vi.mock('../api/client', async importOriginal => {
@@ -36,8 +37,9 @@ vi.mock('react-i18next', () => ({
       if (key === 'bookDetail.noResultsFiltered') return `None matched, ${String(options?.count)} filtered.`
       if (key === 'bulkActionBar.selected') return `${String(options?.count)} selected`
       if (key === 'wanted.unmonitoredAuthorsTitle') return `${String(options?.count)} books are for unmonitored authors`
-      if (key === 'wanted.monitorAuthors') return `Monitor ${String(options?.count)} authors`
-      if (key === 'wanted.monitorAuthorsConfirm') return `Monitor ${String(options?.count)} authors?`
+      if (key === 'wanted.monitorAuthors') return `Monitor ${String(options?.count)} authors on this page`
+      if (key === 'wanted.monitorAuthorsConfirm') return `Monitor ${String(options?.count)} authors from this page? Other authors are not changed.`
+      if (key === 'wanted.monitorAuthorsPartial') return `Monitored ${String(options?.done)} of ${String(options?.total)} authors. ${String(options?.denied)} not yours to change, ${String(options?.failed)} failed.`
       if (key === 'wanted.upcomingNote') return `Upcoming until ${String(options?.date)}`
 
       const labels: Record<string, string> = {
@@ -832,13 +834,35 @@ describe('WantedPage author monitoring hint', () => {
     vi.mocked(api.updateAuthor).mockResolvedValue(author)
     renderPage()
     await screen.findByText('Dune')
-    fireEvent.click(screen.getByRole('button', { name: 'Monitor 2 authors' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Monitor 2 authors on this page' }))
     expect(api.updateAuthor).not.toHaveBeenCalled()
+    expect(confirmDialog()).toHaveTextContent('from this page')
     await acceptConfirm()
     await waitFor(() => expect(api.updateAuthor).toHaveBeenCalledTimes(2))
     expect(api.updateAuthor).toHaveBeenCalledWith(20, { monitored: true })
     expect(api.updateAuthor).toHaveBeenCalledWith(21, { monitored: true })
     await waitFor(() => expect(api.listWantedPage).toHaveBeenCalledTimes(2))
+  })
+
+  it('reports a partial failure with counts, reloads, and re-enables the button', async () => {
+    vi.mocked(api.listWantedPage).mockResolvedValue(pageOf([
+      makeBook({ id: 1, title: 'Dune', authorId: 20, authorUnmonitored: true }),
+      makeBook({ id: 2, title: 'Emma', authorId: 21, authorUnmonitored: true }),
+      makeBook({ id: 3, title: 'Ulysses', authorId: 22, authorUnmonitored: true }),
+    ]))
+    vi.mocked(api.updateAuthor).mockImplementation(async id => {
+      if (id === 21) throw new ApiError(404, { error: 'not found' }, 'Not Found')
+      if (id === 22) throw new ApiError(500, { error: 'secret internal detail' }, 'Server Error')
+      return author
+    })
+    renderPage()
+    await screen.findByText('Dune')
+    fireEvent.click(screen.getByRole('button', { name: 'Monitor 3 authors on this page' }))
+    await acceptConfirm()
+    expect(await screen.findByText('Monitored 1 of 3 authors. 1 not yours to change, 1 failed.')).toBeInTheDocument()
+    expect(screen.queryByText(/secret internal detail/)).not.toBeInTheDocument()
+    await waitFor(() => expect(api.listWantedPage).toHaveBeenCalledTimes(2))
+    expect(screen.getByRole('button', { name: 'Monitor 3 authors on this page' })).toBeEnabled()
   })
 })
 

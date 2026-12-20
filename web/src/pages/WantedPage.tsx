@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, useCallback } from 'react'
 import { Link } from 'react-router'
 import { useTranslation } from 'react-i18next'
-import { api, Book, SearchResult } from '../api/client'
+import { api, ApiError, Book, SearchResult } from '../api/client'
 import { useConfirmDialog } from '../components/useConfirmDialog'
 import { confirmPackGrab, grabErrorText, grabWithForceConfirm } from '../util/forceGrab'
 import { calendarYear, formatCalendarDate } from '../util/calendarDate'
@@ -305,16 +305,26 @@ export default function WantedPage() {
       title: t('common.confirmTitle'),
       body: t('wanted.monitorAuthorsConfirm', {
         count: ids.length,
-        defaultValue_one: 'Monitor {{count}} author? Bindery will then search for their wanted books automatically.',
-        defaultValue: 'Monitor {{count}} authors? Bindery will then search for their wanted books automatically.',
+        defaultValue_one: 'Monitor {{count}} author from this page? Their other wanted books, including ones on other pages, will then be searched automatically. Authors that are not on this page are not changed.',
+        defaultValue: 'Monitor {{count}} authors from this page? Their other wanted books, including ones on other pages, will then be searched automatically. Authors that are not on this page are not changed.',
       }),
       confirmLabel: t('wanted.monitorAuthorsConfirmLabel', 'Monitor'),
     })) return
     setBulkBusy(true)
     try {
       const outcomes = await Promise.allSettled(ids.map(id => api.updateAuthor(id, { monitored: true })))
-      const failed = outcomes.filter(o => o.status === 'rejected').length
-      if (failed > 0) showToast(t('wanted.monitorAuthorsFailed', { count: failed, defaultValue: '{{count}} authors could not be updated' }))
+      const done = outcomes.filter(o => o.status === 'fulfilled').length
+      // A 404 is how the server refuses an author this user may not write, the
+      // same as the author page does: the flag is computed for every author,
+      // the write is checked per owner. Say so instead of "failed".
+      const denied = outcomes.filter(o => o.status === 'rejected' && o.reason instanceof ApiError && o.reason.status === 404).length
+      const failed = outcomes.length - done - denied
+      if (done < outcomes.length) {
+        showToast(t('wanted.monitorAuthorsPartial', {
+          done, total: outcomes.length, denied, failed,
+          defaultValue: 'Monitored {{done}} of {{total}} authors. {{denied}} not yours to change, {{failed}} failed.',
+        }))
+      }
       load()
     } finally {
       setBulkBusy(false)
@@ -471,8 +481,8 @@ export default function WantedPage() {
               >
                 {t('wanted.monitorAuthors', {
                   count: unmonitoredAuthorIds.length,
-                  defaultValue_one: 'Monitor {{count}} author',
-                  defaultValue: 'Monitor {{count}} authors',
+                  defaultValue_one: 'Monitor {{count}} author on this page',
+                  defaultValue: 'Monitor {{count}} authors on this page',
                 })}
               </button>
             </div>

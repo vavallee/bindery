@@ -200,7 +200,8 @@ current Wanted page belongs to an unmonitored author, one notice above the list
 says how many, and each such row carries a short "Author not monitored" marker.
 **Monitor N authors** in that notice, after a confirm, turns on monitoring for
 the authors of the rows on that page only (not every page), and **View
-unmonitored authors** opens Authors filtered to them.
+unmonitored authors** opens Authors filtered to them. If you may not change some of those authors (they belong to another user), the
+message after the click says how many were changed and how many were not yours.
 
 Turning an author's switch off does not rewrite their books' own switches
 unless you ask it to. Both the author edit dialog and the Authors page bulk
