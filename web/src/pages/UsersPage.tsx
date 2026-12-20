@@ -186,7 +186,10 @@ export default function UsersPage() {
         aria-label={t('users.autoApproveFor', { username: userLabel(u) })}
         className="rounded border border-border bg-surface px-2 py-1 text-xs text-fg"
       >
-        <option value="default">{t('users.autoApproveDefault')}</option>
+        {/* Use default sends null, which for an admin or user account turns
+            the control into the dash, so the page could never set the value
+            again. Only a requester has a default to fall back to. */}
+        {u.role === 'requester' && <option value="default">{t('users.autoApproveDefault')}</option>}
         <option value="always">{t('users.autoApproveAlways')}</option>
         <option value="never">{t('users.autoApproveNever')}</option>
       </select>
@@ -201,7 +204,10 @@ export default function UsersPage() {
   // In the table an empty cell reads as missing data, so an account the
   // setting does not reach says so. The phone cards just leave it out.
   const autoApproveCell = (u: ManagedUser) => hasAutoApproveControl(u) ? autoApproveToggle(u) : (
-    <span className="text-fg-muted" title={t('users.autoApproveRequestersOnly')}>—</span>
+    <span className="text-fg-muted" title={t('users.autoApproveRequestersOnly')}>
+      <span aria-hidden="true">—</span>
+      <span className="sr-only">{t('users.autoApproveRequestersOnly')}</span>
+    </span>
   )
 
   // The server refuses to delete your own account or the last admin, so the

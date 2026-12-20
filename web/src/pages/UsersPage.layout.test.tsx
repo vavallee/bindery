@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, within } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import UsersPage from './UsersPage'
 
 // The table used to sit in a 672px column, wrapped identities in the middle of
@@ -84,5 +84,39 @@ describe('UsersPage layout', () => {
     const row = within(table).getAllByRole('row').find(r => within(r).queryByText('guest'))!
     expect(row.querySelector('[title="users.autoApproveRequestersOnly"]')).toBeNull()
     expect(within(row).getByRole('combobox', { name: 'users.autoApproveFor:guest' })).toBeInTheDocument()
+  })
+
+  it('gives the dash text a screen reader and a keyboard user can reach', async () => {
+    render(<UsersPage />)
+    const table = await screen.findByRole('table')
+    const row = within(table).getAllByRole('row').find(r => within(r).queryByText('reader'))!
+    expect(within(row).getByText('users.autoApproveRequestersOnly')).toHaveClass('sr-only')
+  })
+
+  // An admin or user account with its own value cannot go back to "no value"
+  // from the page: that would turn the control into the dash and leave the
+  // setting changeable only through the API. The option is not offered.
+  it('does not offer Use default on an admin that has its own value', async () => {
+    render(<UsersPage />)
+    const select = await screen.findByRole('combobox', { name: 'users.autoApproveFor:seerr' })
+    expect(within(select).getAllByRole('option').map(o => (o as HTMLOptionElement).value)).toEqual(['always', 'never'])
+  })
+
+  it('keeps the control usable after switching an admin from Always to Never', async () => {
+    vi.mocked(api.setUserAutoApprove).mockResolvedValue({ ok: true, autoApproveRequests: false, autoApproveEffective: false })
+    render(<UsersPage />)
+    const select = await screen.findByRole('combobox', { name: 'users.autoApproveFor:seerr' })
+    fireEvent.change(select, { target: { value: 'never' } })
+    await waitFor(() => expect(api.setUserAutoApprove).toHaveBeenCalledWith(3, false))
+    const again = await screen.findByRole('combobox', { name: 'users.autoApproveFor:seerr' })
+    expect(again).toHaveValue('never')
+    fireEvent.change(again, { target: { value: 'always' } })
+    await waitFor(() => expect(api.setUserAutoApprove).toHaveBeenCalledWith(3, true))
+  })
+
+  it('still offers Use default on a requester', async () => {
+    render(<UsersPage />)
+    const select = await screen.findByRole('combobox', { name: 'users.autoApproveFor:guest' })
+    expect(within(select).getAllByRole('option').map(o => (o as HTMLOptionElement).value)).toEqual(['default', 'always', 'never'])
   })
 })

@@ -185,11 +185,16 @@ describe('SettingsPage sidebar tabs are links', () => {
   it('leaves a ctrl, cmd, shift or middle click to the browser', () => {
     renderSettings('/settings?tab=logs')
     const link = screen.getByRole('link', { name: 'settings.tabs.indexers' })
-    for (const init of [{ ctrlKey: true }, { metaKey: true }, { shiftKey: true }, { button: 1 }]) {
+    for (const init of [{ ctrlKey: true }, { metaKey: true }, { shiftKey: true }, { altKey: true }, { button: 1 }]) {
       const notPrevented = fireEvent.click(link, init)
       // Not prevented means the browser keeps its own new tab behaviour.
       expect(notPrevented).toBe(true)
     }
     expect(where()).toBe('POP /settings?tab=logs')
+  })
+
+  it('keeps the other query params in the href, as a plain click does', () => {
+    renderSettings('/settings?tab=logs&foo=1')
+    expect(screen.getByRole('link', { name: 'settings.tabs.indexers' })).toHaveAttribute('href', '/settings?tab=indexers&foo=1')
   })
 })

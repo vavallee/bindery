@@ -89,9 +89,14 @@ const ADMIN_GROUPS: TabGroup[] = [
 const PREVIEW_TABS: Tab[] = ['grimmory']
 
 function SettingsNavLink({ tab, active, onSelect, label, badge }: { tab: Tab; active: Tab; onSelect: (t: Tab) => void; label: string; badge?: string }) {
+  // The href keeps the other query params, as setTab does for a plain click,
+  // so a link opened in a new tab lands where a click would have.
+  const [searchParams] = useSearchParams()
+  const params = new URLSearchParams(searchParams)
+  params.set('tab', tab)
   return (
     <Link
-      to={`?tab=${tab}`}
+      to={`?${params}`}
       onClick={e => {
         // A plain left click switches the tab through setTab, which decides
         // between push and replace and resets the scroll. A ctrl, cmd,
