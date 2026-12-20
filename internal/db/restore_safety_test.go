@@ -304,3 +304,92 @@ func TestApplyPendingRestore_DirectoryAsPendingFileIsAnError(t *testing.T) {
 		t.Error("a directory at the pending path was accepted")
 	}
 }
+
+// stageWithWAL stages a database whose last write is only in its WAL, as a file
+// copied by hand from a running instance would be.
+func stageWithWAL(t *testing.T, dbPath string) {
+	t.Helper()
+	src := filepath.Join(t.TempDir(), "running.db")
+	migratedDB(t, src, "in-main-file")
+	d, err := sql.Open("sqlite", src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+	d.SetMaxOpenConns(1)
+	if _, err := d.Exec(`PRAGMA wal_autocheckpoint = 0`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.Exec(`UPDATE settings SET value = 'in-wal' WHERE key = 'restore.marker'`); err != nil {
+		t.Fatal(err)
+	}
+	stage(t, dbPath, src)
+	wal, err := os.ReadFile(src + "-wal")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(wal) == 0 {
+		t.Fatal("the source WAL is empty")
+	}
+	if err := os.WriteFile(PendingRestorePath(dbPath)+"-wal", wal, 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// Only the staged main file is installed, so a staged file whose data is partly
+// in a WAL beside it would come up without that data.
+func TestApplyPendingRestore_StagedFileWithAWALIsRefused(t *testing.T) {
+	dir := t.TempDir()
+	dbPath := filepath.Join(dir, "bindery.db")
+	migratedDB(t, dbPath, "live-data")
+	stageWithWAL(t, dbPath)
+
+	if err := ApplyPendingRestore(dbPath); err != nil {
+		t.Fatal(err)
+	}
+	if got := markerOf(t, dbPath); got != "live-data" {
+		t.Errorf("live database marker = %q, want live-data", got)
+	}
+	if _, err := os.Stat(dbPath + RestoreFailedSuffix); err != nil {
+		t.Errorf("the refused file was not moved aside: %v", err)
+	}
+	if got := markerOf(t, dbPath+RestoreFailedSuffix); got != "in-wal" {
+		t.Errorf("refused file marker = %q, want in-wal: its WAL must stay beside it", got)
+	}
+	for _, sfx := range []string{"", "-wal", "-shm"} {
+		if _, err := os.Stat(PendingRestorePath(dbPath) + sfx); err == nil {
+			t.Errorf("%s is still pending", PendingRestorePath(dbPath)+sfx)
+		}
+	}
+}
+
+// Checking a staged file must not leave SQLite's sidecars for it behind.
+func TestApplyPendingRestore_CheckLeavesNoSidecars(t *testing.T) {
+	dir := t.TempDir()
+	dbPath := filepath.Join(dir, "bindery.db")
+	good := filepath.Join(dir, "good.db")
+	migratedDB(t, good, "from-backup")
+	migratedDB(t, dbPath, "live")
+	stage(t, dbPath, good)
+
+	if err := ApplyPendingRestore(dbPath); err != nil {
+		t.Fatal(err)
+	}
+	if got := markerOf(t, dbPath); got != "from-backup" {
+		t.Errorf("live marker = %q, want from-backup", got)
+	}
+	for _, sfx := range []string{"-wal", "-shm"} {
+		if _, err := os.Stat(PendingRestorePath(dbPath) + sfx); err == nil {
+			t.Errorf("%s was left behind", PendingRestorePath(dbPath)+sfx)
+		}
+	}
+}
+
+func TestStatPendingRestore_SaysAStagedWALIsNotInstalled(t *testing.T) {
+	dbPath := filepath.Join(t.TempDir(), "bindery.db")
+	stageWithWAL(t, dbPath)
+	st, err := StatPendingRestore(dbPath)
+	if err != nil || st == nil || !strings.Contains(st.Problem, "write ahead log") {
+		t.Errorf("status = %+v, %v, want a problem naming the write ahead log", st, err)
+	}
+}
