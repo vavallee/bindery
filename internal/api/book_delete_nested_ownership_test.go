@@ -56,8 +56,10 @@ func TestBookDelete_KeepsFilesUnderAnotherBooksTrackedFolder(t *testing.T) {
 	if !exists(nestedTrack) {
 		t.Errorf("a file under another live book's tracked folder must survive: %s", nestedTrack)
 	}
-	if exists(ownDisc) {
-		t.Errorf("the deleted book's own file should be removed: %s", ownDisc)
+	// Two books' audio under one folder: the folder guard (#4555) keeps the
+	// box set's own file too, because nothing says which files are the box's.
+	if !exists(ownDisc) {
+		t.Errorf("a folder holding two books' audio is kept whole: %s", ownDisc)
 	}
 }
 

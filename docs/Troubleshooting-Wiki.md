@@ -1280,7 +1280,19 @@ Current versions register each of those books by its file, and a scan no longer 
 
 Rows an older version already wrote are not repaired by themselves, because a row cannot say which files in the folder belong to its book. To spot one, open the book and look at the **Files** list: an audiobook path that is an author or series folder, not the book's own folder. The library scan also logs `a book is registered to a folder that holds several audiobooks` with the path.
 
-**Do not delete such a book with "delete files".** The delete removes every file in the registered folder that no other book tracks, which can include the author's other books. Deleting a book whose old row is a shared folder is not guarded yet. To fix a row, use **Forget this file** on the book, run a library scan, and adopt each book from **Import → In your library**; delete the book afterwards if you still want it gone.
+**Delete with files leaves a folder it cannot prove is one book's.** When a book's registered path is a folder, Bindery removes it only if the book files in it are, by count and place alone, one book. It keeps the folder and every file in it, and still deletes the book, when the folder:
+
+- is, or contains, a library root;
+- holds more than one audio file anywhere below it, which includes an ordinary book split into numbered mp3 tracks or `CD1` and `CD2` folders, because several files cannot be told from several books;
+- holds more than one ebook file, or an audiobook and an ebook whose names (ignoring case and the extension) differ;
+- holds book files both directly in it and in a subfolder, or in more than one subfolder (an `Extras` folder with a PDF counts);
+- cannot be read.
+
+Cover art, `.opf` and `.nfo` files do not count. A single book folder, such as one `.m4b` with its artwork, or an `.m4b` and an `.epub` of the same name, is removed whole as before. Bindery does not read tags or guess from names for this, because tags and names cannot separate a book in parts from a series of books.
+
+The log says `book delete: the book is deleted but its registered folder and every file in it stay on disk`, with the path and the reason. Bindery has no delete action for those files. After the next scan they are listed under **Import, In your library**, where you can adopt each into its book. To remove them, delete the folder on the host. A file the book tracks by its own path is still removed through that row, and a file another book tracks is never removed.
+
+To spot an old row, open the book and look at the **Files** list: an audiobook path that is an author or series folder, not the book's own folder. The library scan also logs `a book is registered to a folder that holds several audiobooks` with the path. To fix a row, use **Forget this file** on the book, run a library scan, and adopt each book from **Import, In your library**.
 
 ## "path is outside the configured library roots" or "Bindery cannot read this file"
 

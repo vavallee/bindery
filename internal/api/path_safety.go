@@ -499,6 +499,9 @@ func safeRemoveBookPath(ctx context.Context, roots *LibraryRoots, owner bookFile
 	if ownedByOther(p) {
 		return true, nil
 	}
+	if sharedFolderGuard(ctx, roots, p, logFields) {
+		return true, nil
+	}
 	return false, removeBookPathScoped(p, format, ownedByOther)
 }
 
@@ -535,6 +538,9 @@ func safeRemoveBookPathExact(ctx context.Context, roots *LibraryRoots, owner boo
 		return false, statErr
 	}
 	if info.IsDir() {
+		if sharedFolderGuard(ctx, roots, p, logFields) {
+			return true, nil
+		}
 		return false, removeBookDirScoped(p, format, ownedByOther)
 	}
 	if err := os.Remove(p); err != nil && !os.IsNotExist(err) { // #nosec G304 G703 -- p is gated by the configured library roots above

@@ -1,0 +1,294 @@
+package api
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+	"testing"
+
+	"github.com/vavallee/bindery/internal/models"
+)
+
+// guardLayout is one real folder layout. reg is the folder an old book row
+// names (relative to the library root, "" for the root itself). keep says the
+// delete must leave every file in place; otherwise it must remove every file
+// under reg, because nothing else in the folder can belong to another book.
+type guardLayout struct {
+	name  string
+	files []string
+	reg   string
+	keep  bool
+}
+
+// guardLayouts is the table both the scoped and the exact delete run. Any
+// layout where the folder may hold more than one book must say keep: a kept
+// file can be adopted again, a deleted one cannot.
+var guardLayouts = []guardLayout{
+	// Single book folders: the folder goes, which is what Delete files means.
+	{"one m4b with cover", []string{"Jane Doe/Title/Title.m4b", "Jane Doe/Title/cover.jpg"}, "Jane Doe/Title", false},
+	{"one m4b with opf and nfo sidecars", []string{"Jane Doe/Title/Title.m4b", "Jane Doe/Title/metadata.opf", "Jane Doe/Title/Title.nfo"}, "Jane Doe/Title", false},
+	{"one mp3", []string{"Jane Doe/Title/Title.mp3"}, "Jane Doe/Title", false},
+	{"one flac", []string{"Jane Doe/Title/Title.flac"}, "Jane Doe/Title", false},
+	{"one ebook only", []string{"Jane Doe/Title/Title.epub"}, "Jane Doe/Title", false},
+	{"audiobook and ebook with the same stem", []string{"Jane Doe/Title/Title.m4b", "Jane Doe/Title/Title.epub"}, "Jane Doe/Title", false},
+	{"same stem differing in case only", []string{"Brontë/Jane Eyre/Jane Eyre.m4b", "Brontë/Jane Eyre/jane eyre.EPUB"}, "Brontë/Jane Eyre", false},
+	{"upper case extension single file", []string{"Jane Doe/Title/TITLE.M4B"}, "Jane Doe/Title", false},
+	{"book file inside one subfolder only", []string{"Jane Doe/Title/Audio/Title.m4b", "Jane Doe/Title/cover.jpg"}, "Jane Doe/Title", false},
+	{"sidecars only", []string{"Jane Doe/Title/cover.jpg", "Jane Doe/Title/Title.nfo"}, "Jane Doe/Title", false},
+	{"series folder holding one book", []string{"Jane Doe/Expanse/One.m4b"}, "Jane Doe/Expanse", false},
+	{"author folder holding one loose book", []string{"Jane Doe/Title.m4b"}, "Jane Doe", false},
+	{"sidecar only subfolder beside one book", []string{"Jane Doe/Title.m4b", "Jane Doe/Art/poster.jpg"}, "Jane Doe", false},
+
+	// Several books, or not provably one: everything stays.
+	{"author folder, loose m4b and another book folder", []string{"Jane Doe/Title.m4b", "Jane Doe/Other/Other.m4b"}, "Jane Doe", true},
+	{"author folder, loose m4b and a numbered mp3 book", []string{"Jane Doe/Title.m4b", "Jane Doe/Book1/01.mp3"}, "Jane Doe", true},
+	{"author folder, loose m4b and an ebook in another folder", []string{"Jane Doe/Title.m4b", "Jane Doe/Other/other.epub"}, "Jane Doe", true},
+	{"author folder, several book folders", []string{"Jane Doe/A/A.m4b", "Jane Doe/B/B.m4b", "Jane Doe/C/C.mp3"}, "Jane Doe", true},
+	{"author folder, several ebook folders", []string{"Jane Doe/A/A.epub", "Jane Doe/B/B.epub"}, "Jane Doe", true},
+	{"author folder, one audio folder and one ebook folder", []string{"Jane Doe/A/A.m4b", "Jane Doe/B/B.epub"}, "Jane Doe", true},
+	{"series folder of single file m4b", []string{"Jane Doe/Expanse/One.m4b", "Jane Doe/Expanse/Two.m4b", "Jane Doe/Expanse/Three.m4b"}, "Jane Doe/Expanse", true},
+	{"series folder of numbered m4b", []string{"Jane Doe/Expanse/01 - Alpha.m4b", "Jane Doe/Expanse/02 - Beta.m4b"}, "Jane Doe/Expanse", true},
+	{"Saga Part 1 and Part 2 m4b", []string{"Jane Doe/Saga/Saga - Part 1.m4b", "Jane Doe/Saga/Saga - Part 2.m4b"}, "Jane Doe/Saga", true},
+	{"Dune Part 1 and Part 2 m4b", []string{"Frank/Dune/Dune Part 1.m4b", "Frank/Dune/Dune Part 2.m4b"}, "Frank/Dune", true},
+	{"Saga Chapter, Disc and Part One m4b", []string{"Jane Doe/Saga/Saga Chapter 1.m4b", "Jane Doe/Saga/Saga Disc 2.m4b", "Jane Doe/Saga/Saga Part One.m4b"}, "Jane Doe/Saga", true},
+	{"series folder of mp3 sharing a stem", []string{"Jane Doe/Expanse/Saga 1.mp3", "Jane Doe/Expanse/Saga 2.mp3"}, "Jane Doe/Expanse", true},
+	{"Jane/Expanse/A.mp3 and B.mp3 registered at the series folder", []string{"Jane/Expanse/A.mp3", "Jane/Expanse/B.mp3"}, "Jane/Expanse", true},
+	{"Jane/Expanse/A.mp3 and B.mp3 registered at the author folder", []string{"Jane/Expanse/A.mp3", "Jane/Expanse/B.mp3"}, "Jane", true},
+	{"named chapter mp3 files", []string{"Jane Doe/Title/Prologue.mp3", "Jane Doe/Title/The Road.mp3"}, "Jane Doe/Title", true},
+	{"thirty numbered mp3 tracks of one book", numberedTracks("Jane Doe/Title", 30), "Jane Doe/Title", true},
+	{"two disc folders of one book", []string{"Jane Doe/Title/CD1/01.mp3", "Jane Doe/Title/CD2/01.mp3"}, "Jane Doe/Title", true},
+	{"audiobook and an unrelated ebook loose in the author folder", []string{"Jane Doe/A.m4b", "Jane Doe/B.epub"}, "Jane Doe", true},
+	{"audiobook and ebook whose stems differ in accent", []string{"Brontë/Jane Eyre/Jane Éyre.m4b", "Brontë/Jane Eyre/Jane Eyre.epub"}, "Brontë/Jane Eyre", true},
+	{"book with an Extras folder holding a pdf", []string{"Jane Doe/Title/Title.m4b", "Jane Doe/Title/Extras/booklet.pdf"}, "Jane Doe/Title", true},
+	{"two ebook formats of different books", []string{"Jane Doe/A.epub", "Jane Doe/B.mobi"}, "Jane Doe", true},
+	{"m4a and mp3 mixed", []string{"Jane Doe/Expanse/A.m4a", "Jane Doe/Expanse/B.mp3"}, "Jane Doe/Expanse", true},
+	{"aac files that are not tracked as book files", []string{"Jane Doe/Expanse/A.aac", "Jane Doe/Expanse/B.aac"}, "Jane Doe/Expanse", true},
+	{"upper case extensions, two books", []string{"Jane Doe/Expanse/A.M4B", "Jane Doe/Expanse/B.M4B"}, "Jane Doe/Expanse", true},
+	{"podcast style folder of episodes", numberedTracks("Podcasts/Show", 12), "Podcasts/Show", true},
+	{"box set with nested book folders", []string{"Jane Doe/Box/Book 1/01.mp3", "Jane Doe/Box/Book 2/01.mp3"}, "Jane Doe/Box", true},
+	{"one m4b and a deep nested mp3", []string{"Jane Doe/Title/Title.m4b", "Jane Doe/Title/Bonus/Deep/extra.mp3"}, "Jane Doe/Title", true},
+	{"flac and mp3 of one title", []string{"Jane Doe/Title/Title.flac", "Jane Doe/Title/Title.mp3"}, "Jane Doe/Title", true},
+	{"one audiobook folder and one ebook folder with the same stem", []string{"Jane Doe/A/Title.m4b", "Jane Doe/B/Title.epub"}, "Jane Doe", true},
+	{"loose audiobook and a subfolder ebook with the same stem", []string{"Jane Doe/Title.m4b", "Jane Doe/Other/Title.epub"}, "Jane Doe", true},
+	{"two kobo and prc ebooks that the scan does not track", []string{"Jane Doe/A.kepub", "Jane Doe/B.prc"}, "Jane Doe", true},
+	{"the library root itself", []string{"A/A.m4b"}, "", true},
+}
+
+func numberedTracks(dir string, n int) []string {
+	out := make([]string, 0, n)
+	for i := 1; i <= n; i++ {
+		out = append(out, dir+"/"+twoDigits(i)+".mp3")
+	}
+	return out
+}
+
+func twoDigits(i int) string {
+	return string([]byte{byte('0' + i/10), byte('0' + i%10)})
+}
+
+func layoutSnapshot(t *testing.T, root string) []string {
+	t.Helper()
+	var out []string
+	_ = filepath.WalkDir(root, func(p string, d os.DirEntry, err error) error {
+		if err == nil && !d.IsDir() {
+			rel, _ := filepath.Rel(root, p)
+			out = append(out, filepath.ToSlash(rel))
+		}
+		return nil
+	})
+	sort.Strings(out)
+	return out
+}
+
+func runGuardLayout(t *testing.T, l guardLayout, exact bool) {
+	root := t.TempDir()
+	for _, f := range l.files {
+		mustWrite(t, filepath.Join(root, filepath.FromSlash(f)))
+	}
+	before := layoutSnapshot(t, root)
+	roots := NewLibraryRoots(nil, root)
+	reg := filepath.Join(root, filepath.FromSlash(l.reg))
+	var err error
+	if exact {
+		_, err = safeRemoveBookPathExact(context.Background(), roots, nil, 1, reg, "", "id", 1)
+	} else {
+		_, err = safeRemoveBookPath(context.Background(), roots, nil, 1, reg, "", "id", 1)
+	}
+	if err != nil {
+		t.Fatalf("delete: %v", err)
+	}
+	after := layoutSnapshot(t, root)
+	if l.keep {
+		if strings.Join(before, "\n") != strings.Join(after, "\n") {
+			t.Errorf("must keep every file\nbefore: %v\nafter:  %v", before, after)
+		}
+		return
+	}
+	prefix := filepath.ToSlash(l.reg)
+	for _, a := range after {
+		if prefix == "" || strings.HasPrefix(a, prefix+"/") {
+			t.Errorf("a single book folder must be removed whole, %s is left", a)
+		}
+	}
+}
+
+// TestSharedFolderGuard_Layouts runs the real delete on a table of layouts for
+// a book whose old row names the folder reg. The rule reads no tags, only the
+// names and places of book files, so a tagged and an untagged copy of a layout
+// are the same case.
+func TestSharedFolderGuard_Layouts(t *testing.T) {
+	if len(guardLayouts) < 30 {
+		t.Fatalf("the table must hold at least 30 layouts, has %d", len(guardLayouts))
+	}
+	for _, l := range guardLayouts {
+		t.Run("scoped/"+l.name, func(t *testing.T) { runGuardLayout(t, l, false) })
+		t.Run("exact/"+l.name, func(t *testing.T) { runGuardLayout(t, l, true) })
+	}
+}
+
+// TestSharedFolderGuard_LibraryRootAncestor keeps a folder that contains a
+// configured library root, whatever it holds.
+func TestSharedFolderGuard_LibraryRootAncestor(t *testing.T) {
+	top := t.TempDir()
+	rootDir := filepath.Join(top, "library")
+	f := mustWrite(t, filepath.Join(rootDir, "Jane", "Title.m4b"))
+	roots := NewLibraryRoots(nil, rootDir, top)
+	if _, err := safeRemoveBookPath(context.Background(), roots, nil, 1, rootDir, "", "id", 1); err != nil {
+		t.Fatal(err)
+	}
+	if !exists(f) {
+		t.Fatal("a folder holding a library root must stay")
+	}
+}
+
+// TestSharedFolderGuard_SymlinkedFolderTarget never follows a link out of the
+// folder: the link goes with the folder, what it points at stays.
+func TestSharedFolderGuard_SymlinkedFolderTarget(t *testing.T) {
+	root := t.TempDir()
+	elsewhere := t.TempDir()
+	other := mustWrite(t, filepath.Join(elsewhere, "Other.m4b"))
+	mustWrite(t, filepath.Join(root, "Jane", "Title", "Title.m4b"))
+	if err := os.Symlink(elsewhere, filepath.Join(root, "Jane", "Title", "Linked")); err != nil {
+		t.Skip("symlinks unavailable")
+	}
+	roots := NewLibraryRoots(nil, root)
+	if _, err := safeRemoveBookPath(context.Background(), roots, nil, 1, filepath.Join(root, "Jane", "Title"), "", "id", 1); err != nil {
+		t.Fatal(err)
+	}
+	if !exists(other) {
+		t.Fatal("a file behind a link in the folder must survive")
+	}
+}
+
+// TestBookDelete_KeepsFilesOfAnAuthorFolderRow is #4555 through the handler: an
+// older version registered a book to the whole author folder, which also holds
+// another book nobody has adopted. Delete with files drops the book and leaves
+// every file.
+func TestBookDelete_KeepsFilesOfAnAuthorFolderRow(t *testing.T) {
+	h, books, _, author, ctx := bookFixture(t)
+	root := t.TempDir()
+	h.roots = NewLibraryRoots(nil, root)
+	authorDir := filepath.Join(root, "Jane Doe")
+	own := mustWrite(t, filepath.Join(authorDir, "Title.m4b"))
+	other := mustWrite(t, filepath.Join(authorDir, "Other", "Other.m4b"))
+
+	b := &models.Book{ForeignID: "B-AUTHOR-ROW", AuthorID: author.ID, Title: "Title", SortTitle: "title", Status: "wanted", Genres: []string{}, MetadataProvider: "openlibrary", Monitored: true}
+	if err := books.Create(ctx, b); err != nil {
+		t.Fatal(err)
+	}
+	if err := books.AddBookFile(ctx, b.ID, models.MediaTypeAudiobook, authorDir); err != nil {
+		t.Fatal(err)
+	}
+
+	deleteBookWithFiles(t, h, b.ID)
+
+	if !exists(other) || !exists(own) {
+		t.Errorf("an author folder row must not delete files, own kept=%v other kept=%v", exists(own), exists(other))
+	}
+	if got, _ := books.GetByID(ctx, b.ID); got != nil {
+		t.Error("the book itself must still be deleted")
+	}
+}
+
+// TestBookDelete_RemovesAnOrdinaryBookFolder keeps the usual delete working.
+func TestBookDelete_RemovesAnOrdinaryBookFolder(t *testing.T) {
+	h, books, _, author, ctx := bookFixture(t)
+	root := t.TempDir()
+	h.roots = NewLibraryRoots(nil, root)
+	bookDir := filepath.Join(root, "Jane Doe", "Title")
+	f := mustWrite(t, filepath.Join(bookDir, "Title.m4b"))
+	b := &models.Book{ForeignID: "B-ONE", AuthorID: author.ID, Title: "Title", SortTitle: "title", Status: "wanted", Genres: []string{}, MetadataProvider: "openlibrary", Monitored: true}
+	if err := books.Create(ctx, b); err != nil {
+		t.Fatal(err)
+	}
+	if err := books.AddBookFile(ctx, b.ID, models.MediaTypeAudiobook, bookDir); err != nil {
+		t.Fatal(err)
+	}
+	deleteBookWithFiles(t, h, b.ID)
+	if exists(f) || exists(bookDir) {
+		t.Error("a single book folder must be removed with its book")
+	}
+}
+
+// TestBookDeleteFile_MultiTrackAudiobookFolderKept pins the cost of the rule:
+// an ordinary book of several audio files is kept whole on delete, because
+// several files cannot be told from several books.
+func TestBookDeleteFile_MultiTrackAudiobookFolderKept(t *testing.T) {
+	h, books, _, author, ctx := bookFixture(t)
+	root := t.TempDir()
+	h.roots = NewLibraryRoots(nil, root)
+	dir := filepath.Join(root, "Jane Doe", "Title")
+	a := mustWrite(t, filepath.Join(dir, "01.mp3"))
+	b := mustWrite(t, filepath.Join(dir, "02.mp3"))
+	book := &models.Book{ForeignID: "B-TRACKS", AuthorID: author.ID, Title: "Title", SortTitle: "title", Status: "wanted", Genres: []string{}, MetadataProvider: "openlibrary", Monitored: true}
+	if err := books.Create(ctx, book); err != nil {
+		t.Fatal(err)
+	}
+	if err := books.AddBookFile(ctx, book.ID, models.MediaTypeAudiobook, dir); err != nil {
+		t.Fatal(err)
+	}
+	deleteBookWithFiles(t, h, book.ID)
+	if !exists(a) || !exists(b) {
+		t.Error("a folder of several audio files must be kept")
+	}
+}
+
+// TestSharedFolderGuard_ContainsNestedRoot keeps a folder that holds a second
+// configured library root, which is itself inside the first.
+func TestSharedFolderGuard_ContainsNestedRoot(t *testing.T) {
+	lib := t.TempDir()
+	audio := filepath.Join(lib, "Jane", "Audio")
+	f := mustWrite(t, filepath.Join(audio, "Title.m4b"))
+	roots := NewLibraryRoots(nil, lib, audio)
+	if _, err := safeRemoveBookPath(context.Background(), roots, nil, 1, filepath.Join(lib, "Jane"), "", "id", 1); err != nil {
+		t.Fatal(err)
+	}
+	if !exists(f) {
+		t.Fatal("a folder holding a library root must stay")
+	}
+}
+
+// TestSharedFolderGuard_UnreadableSubfolder keeps the folder when part of it
+// cannot be read, since nothing can be said about what is in that part.
+func TestSharedFolderGuard_UnreadableSubfolder(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root reads every folder")
+	}
+	root := t.TempDir()
+	f := mustWrite(t, filepath.Join(root, "Jane", "Title.m4b"))
+	hidden := filepath.Join(root, "Jane", "Hidden")
+	mustWrite(t, filepath.Join(hidden, "Other.m4b"))
+	if err := os.Chmod(hidden, 0o000); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(hidden, 0o750) })
+	roots := NewLibraryRoots(nil, root)
+	if _, err := safeRemoveBookPath(context.Background(), roots, nil, 1, filepath.Join(root, "Jane"), "", "id", 1); err != nil {
+		t.Fatal(err)
+	}
+	if !exists(f) {
+		t.Fatal("a folder with an unreadable part must stay whole")
+	}
+}

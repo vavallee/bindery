@@ -1019,7 +1019,6 @@ func TestBookDeleteFile_AudiobookFolderRemovedWhenAloneInIt(t *testing.T) {
 		filepath.Join(dir, "cover.jpg"),
 		filepath.Join(dir, "Audio Only.cue"),
 		filepath.Join(dir, "Disc 1", "01.mp3"),
-		filepath.Join(dir, "Disc 1", "02.mp3"),
 	} {
 		if err := os.WriteFile(p, []byte("x"), 0o600); err != nil {
 			t.Fatal(err)
@@ -1107,8 +1106,10 @@ func TestBookDeleteFile_AudiobookFolderKeepsAnotherBooksFile(t *testing.T) {
 	if _, err := os.Stat(theirs); err != nil {
 		t.Fatalf("another book's file under the folder was destroyed (#1368): %v", err)
 	}
-	if _, err := os.Stat(mine); !os.IsNotExist(err) {
-		t.Errorf("this book's audiobook file should be removed, stat err=%v", err)
+	// Two audio files in one folder may be two books, so the folder guard
+	// (#4555) leaves this book's file too: a kept file is recoverable.
+	if _, err := os.Stat(mine); err != nil {
+		t.Errorf("a folder holding two audio files is kept whole, stat err=%v", err)
 	}
 }
 
