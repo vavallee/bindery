@@ -6,7 +6,9 @@ import (
 	"fmt"
 	"io/fs"
 	"log/slog"
+	"net/http"
 	"os"
+	"strconv"
 )
 
 // bookDeleteResult says what deleteBookCore did to the book's tracked paths.
@@ -136,4 +138,17 @@ func (h *BookHandler) deleteBookCore(ctx context.Context, id int64, deleteFiles 
 		}
 	}
 	return result, h.books.Delete(ctx, id)
+}
+
+// filesKeptHeader names the response header that says how many tracked paths a
+// delete left on disk although it was asked to remove them: outside the
+// library roots, owned by another book, or a folder that may hold other books
+// (#4555). The status and body of the delete are unchanged, so a client that
+// ignores the header sees what it saw before. The log says why for each path.
+const filesKeptHeader = "X-Bindery-Files-Kept"
+
+func setFilesKeptHeader(w http.ResponseWriter, kept int) {
+	if kept > 0 {
+		w.Header().Set(filesKeptHeader, strconv.Itoa(kept))
+	}
 }

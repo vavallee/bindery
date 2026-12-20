@@ -1063,7 +1063,9 @@ func TestBookDeleteFile_AudiobookFolderKeepsAnotherBooksFile(t *testing.T) {
 		t.Fatal(err)
 	}
 	mine := filepath.Join(dir, "Omnibus.m4b")
-	theirs := filepath.Join(dir, "Book Two.m4b")
+	// One audio file and an ebook of the same name is a layout the folder
+	// guard (#4555) lets through, so the ownership guard is what keeps theirs.
+	theirs := filepath.Join(dir, "Omnibus.epub")
 	for _, p := range []string{mine, theirs} {
 		if err := os.WriteFile(p, []byte("x"), 0o600); err != nil {
 			t.Fatal(err)
@@ -1078,7 +1080,7 @@ func TestBookDeleteFile_AudiobookFolderKeepsAnotherBooksFile(t *testing.T) {
 	if err := books.Create(ctx, other); err != nil {
 		t.Fatal(err)
 	}
-	if err := books.AddBookFile(ctx, other.ID, models.MediaTypeAudiobook, theirs); err != nil {
+	if err := books.AddBookFile(ctx, other.ID, models.MediaTypeEbook, theirs); err != nil {
 		t.Fatalf("AddBookFile(other): %v", err)
 	}
 
@@ -1095,7 +1097,7 @@ func TestBookDeleteFile_AudiobookFolderKeepsAnotherBooksFile(t *testing.T) {
 	}
 
 	req := withURLParam(
-		httptest.NewRequest(http.MethodDelete, "/api/v1/book/"+strconv.FormatInt(book.ID, 10)+"/file?format=audiobook", nil),
+		httptest.NewRequest(http.MethodDelete, "/api/v1/book/"+strconv.FormatInt(book.ID, 10)+"/file", nil),
 		"id", strconv.FormatInt(book.ID, 10))
 	rec := httptest.NewRecorder()
 	h.DeleteFile(rec, req)
@@ -1106,10 +1108,8 @@ func TestBookDeleteFile_AudiobookFolderKeepsAnotherBooksFile(t *testing.T) {
 	if _, err := os.Stat(theirs); err != nil {
 		t.Fatalf("another book's file under the folder was destroyed (#1368): %v", err)
 	}
-	// Two audio files in one folder may be two books, so the folder guard
-	// (#4555) leaves this book's file too: a kept file is recoverable.
-	if _, err := os.Stat(mine); err != nil {
-		t.Errorf("a folder holding two audio files is kept whole, stat err=%v", err)
+	if _, err := os.Stat(mine); !os.IsNotExist(err) {
+		t.Errorf("this book's audiobook file should be removed, stat err=%v", err)
 	}
 }
 

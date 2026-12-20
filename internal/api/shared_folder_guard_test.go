@@ -2,9 +2,12 @@ package api
 
 import (
 	"context"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -35,11 +38,35 @@ var guardLayouts = []guardLayout{
 	{"audiobook and ebook with the same stem", []string{"Jane Doe/Title/Title.m4b", "Jane Doe/Title/Title.epub"}, "Jane Doe/Title", false},
 	{"same stem differing in case only", []string{"Brontë/Jane Eyre/Jane Eyre.m4b", "Brontë/Jane Eyre/jane eyre.EPUB"}, "Brontë/Jane Eyre", false},
 	{"upper case extension single file", []string{"Jane Doe/Title/TITLE.M4B"}, "Jane Doe/Title", false},
-	{"book file inside one subfolder only", []string{"Jane Doe/Title/Audio/Title.m4b", "Jane Doe/Title/cover.jpg"}, "Jane Doe/Title", false},
-	{"sidecars only", []string{"Jane Doe/Title/cover.jpg", "Jane Doe/Title/Title.nfo"}, "Jane Doe/Title", false},
+	{"book file and its cover inside one subfolder only", []string{"Jane Doe/Title/Audio/Title.m4b", "Jane Doe/Title/Audio/cover.jpg"}, "Jane Doe/Title", false},
+	{"cover and a cue named for the folder, one track in a disc folder", []string{"Jane Doe/Audio Only/cover.jpg", "Jane Doe/Audio Only/Audio Only.cue", "Jane Doe/Audio Only/Disc 1/01.mp3"}, "Jane Doe/Audio Only", false},
+	{"a subfolder book with a sidecar named for it", []string{"Jane Doe/Title/Audio/Title.m4b", "Jane Doe/Title/Audio/Title.nfo"}, "Jane Doe/Title", false},
+	{"one audible aax book alone", []string{"Jane Doe/Title/Title.aax", "Jane Doe/Title/cover.jpg"}, "Jane Doe/Title", false},
+	{"one kepub ebook alone", []string{"Jane Doe/Title/Title.kepub"}, "Jane Doe/Title", false},
+	{"one wma book alone", []string{"Jane Doe/Title/Title.wma"}, "Jane Doe/Title", false},
+	{"same stem sidecars of every kind", []string{"Jane Doe/Title/Title.m4b", "Jane Doe/Title/TITLE.JPG", "Jane Doe/Title/Title.cue", "Jane Doe/Title/Title.nfo", "Jane Doe/Title/title.opf", "Jane Doe/Title/folder.png"}, "Jane Doe/Title", false},
+	{"operating system litter beside one book", []string{"Jane Doe/Title/Title.m4b", "Jane Doe/Title/._Title.m4b", "Jane Doe/Title/.DS_Store", "Jane Doe/Title/Thumbs.db", "Jane Doe/Title/desktop.ini"}, "Jane Doe/Title", false},
+	{"sidecars only, no book file", []string{"Jane Doe/Title/cover.jpg", "Jane Doe/Title/Title.nfo"}, "Jane Doe/Title", true},
 	{"series folder holding one book", []string{"Jane Doe/Expanse/One.m4b"}, "Jane Doe/Expanse", false},
 	{"author folder holding one loose book", []string{"Jane Doe/Title.m4b"}, "Jane Doe", false},
-	{"sidecar only subfolder beside one book", []string{"Jane Doe/Title.m4b", "Jane Doe/Art/poster.jpg"}, "Jane Doe", false},
+	{"another folder's cover beside one book", []string{"Jane Doe/Title.m4b", "Jane Doe/Art/poster.jpg"}, "Jane Doe", true},
+	{"another book's cover in a subfolder", []string{"Jane Doe/Title.m4b", "Jane Doe/Other/cover.jpg"}, "Jane Doe", true},
+	{"another book's cover loose", []string{"Jane Doe/Title.m4b", "Jane Doe/Other.jpg"}, "Jane Doe", true},
+	{"another book's cue, nfo and opf", []string{"Jane Doe/Title.m4b", "Jane Doe/Other/Other.cue", "Jane Doe/Other/Other.nfo", "Jane Doe/Other/Other.opf"}, "Jane Doe", true},
+	{"one m4b and a cover named for another book", []string{"Jane Doe/Title/Title.m4b", "Jane Doe/Title/Other Book.jpg"}, "Jane Doe/Title", true},
+	{"a cue named for neither the folder nor a book file", []string{"Jane Doe/Title/Title.m4b", "Jane Doe/Title/Other.cue"}, "Jane Doe/Title", true},
+	{"a cover in a folder with no book beside or below it", []string{"Jane Doe/Title/Title.m4b", "Jane Doe/Title/Art/cover.jpg"}, "Jane Doe/Title", true},
+	{"a zip named like the book file", []string{"Jane Doe/Title/Title.m4b", "Jane Doe/Title/Title.zip"}, "Jane Doe/Title", true},
+	{"only operating system litter", []string{"Jane Doe/Title/.DS_Store", "Jane Doe/Title/._x"}, "Jane Doe/Title", true},
+	{"scans folder beside one book", []string{"Jane Doe/Title.m4b", "Jane Doe/Scans/page1.png"}, "Jane Doe", true},
+	{"hidden folder beside one book", []string{"Jane Doe/Title.m4b", "Jane Doe/.private/photo.jpg"}, "Jane Doe", true},
+	{"extensionless file beside one book", []string{"Jane Doe/Title.m4b", "Jane Doe/Other/Other"}, "Jane Doe", true},
+	{"partial download beside one book", []string{"Jane Doe/Title.m4b", "Jane Doe/Other.m4b.part"}, "Jane Doe", true},
+	{"aax books only, no counted book file", []string{"Jane Doe/Other/a.aax", "Jane Doe/Other/b.aax"}, "Jane Doe/Other", true},
+	{"wma books in two folders, none counted before", []string{"Jane Doe/A/a.wma", "Jane Doe/B/b.wma"}, "Jane Doe", true},
+	{"series folder with a wma book", []string{"Jane Doe/Saga/Book1/b1.m4b", "Jane Doe/Saga/Book2/b2.wma"}, "Jane Doe/Saga", true},
+	{"one m4b with a pdf booklet", []string{"Jane Doe/Title/Title.m4b", "Jane Doe/Title/Title - booklet.pdf"}, "Jane Doe/Title", true},
+	{"epub and mobi of one title", []string{"Jane Doe/Title/Title.epub", "Jane Doe/Title/Title.mobi"}, "Jane Doe/Title", true},
 
 	// Several books, or not provably one: everything stays.
 	{"author folder, loose m4b and another book folder", []string{"Jane Doe/Title.m4b", "Jane Doe/Other/Other.m4b"}, "Jane Doe", true},
@@ -74,6 +101,20 @@ var guardLayouts = []guardLayout{
 	{"loose audiobook and a subfolder ebook with the same stem", []string{"Jane Doe/Title.m4b", "Jane Doe/Other/Title.epub"}, "Jane Doe", true},
 	{"two kobo and prc ebooks that the scan does not track", []string{"Jane Doe/A.kepub", "Jane Doe/B.prc"}, "Jane Doe", true},
 	{"the library root itself", []string{"A/A.m4b"}, "", true},
+}
+
+func init() {
+	// Another book in a format Bindery does not track must keep the folder.
+	for _, ext := range []string{
+		".aax", ".aaxc", ".wma", ".wav", ".ape", ".aiff", ".mka", ".oga", ".mpc", ".mp4", ".wv", ".m4p", ".3gp", ".webm",
+		".kfx", ".docx", ".html", ".odt", ".lrf", ".snb", ".pdb", ".ibooks", ".zip", ".rar", ".7z", ".iso", ".bin",
+	} {
+		guardLayouts = append(guardLayouts, guardLayout{
+			"another book as " + ext,
+			[]string{"Jane Doe/Title.m4b", "Jane Doe/Other/Other" + ext},
+			"Jane Doe", true,
+		})
+	}
 }
 
 func numberedTracks(dir string, n int) []string {
@@ -290,5 +331,59 @@ func TestSharedFolderGuard_UnreadableSubfolder(t *testing.T) {
 	}
 	if !exists(f) {
 		t.Fatal("a folder with an unreadable part must stay whole")
+	}
+}
+
+// TestBookDelete_ReportsKeptFilesInAHeader: the delete stays a 204 and says in
+// X-Bindery-Files-Kept how many paths it left on disk.
+func TestBookDelete_ReportsKeptFilesInAHeader(t *testing.T) {
+	h, books, _, author, ctx := bookFixture(t)
+	root := t.TempDir()
+	h.roots = NewLibraryRoots(nil, root)
+	dir := filepath.Join(root, "Jane Doe")
+	mustWrite(t, filepath.Join(dir, "Title.m4b"))
+	mustWrite(t, filepath.Join(dir, "Other", "Other.m4b"))
+	b := &models.Book{ForeignID: "B-HDR", AuthorID: author.ID, Title: "Title", SortTitle: "title", Status: "wanted", Genres: []string{}, MetadataProvider: "openlibrary", Monitored: true}
+	if err := books.Create(ctx, b); err != nil {
+		t.Fatal(err)
+	}
+	if err := books.AddBookFile(ctx, b.ID, models.MediaTypeAudiobook, dir); err != nil {
+		t.Fatal(err)
+	}
+	req := withURLParam(httptest.NewRequest(http.MethodDelete, "/api/v1/book/"+strconv.FormatInt(b.ID, 10)+"?deleteFiles=true", nil), "id", strconv.FormatInt(b.ID, 10))
+	rec := httptest.NewRecorder()
+	h.Delete(rec, req)
+	if rec.Code != http.StatusNoContent {
+		t.Fatalf("status %d", rec.Code)
+	}
+	if got := rec.Header().Get("X-Bindery-Files-Kept"); got != "1" {
+		t.Errorf("X-Bindery-Files-Kept = %q, want 1", got)
+	}
+}
+
+// TestBookDeleteFile_ReportsKeptFilesInAHeader: the format delete keeps its
+// 200 and book body and names the kept count in the same header.
+func TestBookDeleteFile_ReportsKeptFilesInAHeader(t *testing.T) {
+	h, books, _, author, ctx := bookFixture(t)
+	root := t.TempDir()
+	h.roots = NewLibraryRoots(nil, root)
+	dir := filepath.Join(root, "Jane Doe")
+	mustWrite(t, filepath.Join(dir, "Title.m4b"))
+	mustWrite(t, filepath.Join(dir, "Other", "Other.m4b"))
+	b := &models.Book{ForeignID: "B-HDR2", AuthorID: author.ID, Title: "Title", SortTitle: "title", Status: "imported", Genres: []string{}, MetadataProvider: "openlibrary", Monitored: true}
+	if err := books.Create(ctx, b); err != nil {
+		t.Fatal(err)
+	}
+	if err := books.AddBookFile(ctx, b.ID, models.MediaTypeAudiobook, dir); err != nil {
+		t.Fatal(err)
+	}
+	req := withURLParam(httptest.NewRequest(http.MethodDelete, "/api/v1/book/"+strconv.FormatInt(b.ID, 10)+"/file", nil), "id", strconv.FormatInt(b.ID, 10))
+	rec := httptest.NewRecorder()
+	h.DeleteFile(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status %d: %s", rec.Code, rec.Body.String())
+	}
+	if got := rec.Header().Get("X-Bindery-Files-Kept"); got != "1" {
+		t.Errorf("X-Bindery-Files-Kept = %q, want 1", got)
 	}
 }

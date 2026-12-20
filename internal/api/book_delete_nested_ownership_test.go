@@ -33,7 +33,8 @@ func TestBookDelete_KeepsFilesUnderAnotherBooksTrackedFolder(t *testing.T) {
 	h, books, _, author, ctx := bookFixture(t)
 	root := t.TempDir()
 	boxDir := filepath.Join(root, "Harry Potter 1-4")
-	ownDisc := mustWrite(t, filepath.Join(boxDir, "Book 1", "01.mp3"))
+	// One nested book only, so the folder guard (#4555) lets the delete
+	// through and the ownership guard (#3336) is what keeps the track.
 	nestedDir := filepath.Join(boxDir, "Book 2")
 	nestedTrack := mustWrite(t, filepath.Join(nestedDir, "01.mp3"))
 
@@ -55,11 +56,6 @@ func TestBookDelete_KeepsFilesUnderAnotherBooksTrackedFolder(t *testing.T) {
 
 	if !exists(nestedTrack) {
 		t.Errorf("a file under another live book's tracked folder must survive: %s", nestedTrack)
-	}
-	// Two books' audio under one folder: the folder guard (#4555) keeps the
-	// box set's own file too, because nothing says which files are the box's.
-	if !exists(ownDisc) {
-		t.Errorf("a folder holding two books' audio is kept whole: %s", ownDisc)
 	}
 }
 
