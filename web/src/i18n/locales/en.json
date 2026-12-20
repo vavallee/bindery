@@ -154,6 +154,10 @@
           "unchecked": {
             "message": "Bindery could not read the indexers to check them.",
             "fix": "Check the logs for a database error."
+          },
+          "none": {
+            "message": "No indexer is enabled, so nothing can be searched.",
+            "fix": "Add or enable an indexer in Settings."
           }
         },
         "downloadClient": {
@@ -164,6 +168,10 @@
           "unchecked": {
             "message": "Bindery could not read the download clients to check them.",
             "fix": "Check the logs for a database error."
+          },
+          "none": {
+            "message": "No download client is enabled, so nothing can be downloaded or imported.",
+            "fix": "Add or enable a download client in Settings."
           }
         },
         "queue": {
