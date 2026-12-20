@@ -316,7 +316,7 @@ export default function BooksPage() {
           <CoverImage loading="lazy" decoding="async" src={book.imageUrl} alt="" className="w-6 h-9 object-cover rounded flex-shrink-0"
             fallback={<CoverPlaceholder id={book.id} title={book.title} size="xs" className="w-6 h-9 rounded flex-shrink-0" />}
           />
-          <span className="text-slate-800 dark:text-zinc-200 truncate">{book.title}</span>
+          <span className="text-slate-800 dark:text-zinc-200 truncate" title={book.title}>{book.title}</span>
         </Link>
       ),
     },
