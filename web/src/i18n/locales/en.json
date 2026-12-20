@@ -77,6 +77,7 @@
     "none": "Don’t add them"
   },
   "nav": {
+    "skipToContent": "Skip to content",
     "account": "Account",
     "library": "Library",
     "dashboard": "Dashboard",
@@ -154,6 +155,10 @@
           "unchecked": {
             "message": "Bindery could not read the indexers to check them.",
             "fix": "Check the logs for a database error."
+          },
+          "none": {
+            "message": "No indexer is enabled, so nothing can be searched.",
+            "fix": "Add or enable an indexer in Settings."
           }
         },
         "downloadClient": {
@@ -164,6 +169,10 @@
           "unchecked": {
             "message": "Bindery could not read the download clients to check them.",
             "fix": "Check the logs for a database error."
+          },
+          "none": {
+            "message": "No download client is enabled, so nothing can be downloaded or imported.",
+            "fix": "Add or enable a download client in Settings."
           }
         },
         "queue": {
@@ -589,6 +598,12 @@
     "searching": "Searching…",
     "noResults": "No results — try a different query or check your indexer configuration.",
     "resultCount": "{{count}} results",
+    "indexersEnabled_one": "{{count}} indexer enabled",
+    "indexersEnabled_other": "{{count}} indexers enabled",
+    "noIndexers": {
+      "body": "No indexer is enabled, so a search has nowhere to look.",
+      "action": "Open Settings, Indexers"
+    },
     "grab": "Grab",
     "grabbing": "Grabbing…",
     "grabbed": "Grabbed",
@@ -1076,7 +1091,17 @@
     "colActions": "Actions",
     "authorUnknown": "Author unknown",
     "changeFormat": "Change format for {{title}}",
-    "authorNotMonitored": "Author not monitored, so this is not searched automatically",
+    "authorNotMonitored": "Author not monitored",
+    "unmonitoredAuthorsTitle_one": "{{count}} book on this page is for an unmonitored author",
+    "unmonitoredAuthorsTitle_other": "{{count}} books on this page are for unmonitored authors",
+    "unmonitoredAuthorsBody": "Bindery never searches for a book on its own while its author is not monitored. You can still search each one by hand.",
+    "viewUnmonitoredAuthors": "View unmonitored authors",
+    "monitorAuthors_one": "Monitor {{count}} author on this page",
+    "monitorAuthors_other": "Monitor {{count}} authors on this page",
+    "monitorAuthorsConfirm_one": "Monitor {{count}} author from this page? Their other wanted books, including ones on other pages, are then searched automatically, but only while automatic grabbing is on and only for books that are wanted and monitored. A monitored author also joins the daily profile refresh. Authors that are not on this page are not changed.",
+    "monitorAuthorsConfirm_other": "Monitor {{count}} authors from this page? Their other wanted books, including ones on other pages, are then searched automatically, but only while automatic grabbing is on and only for books that are wanted and monitored. Monitored authors also joins the daily profile refresh. Authors that are not on this page are not changed.",
+    "monitorAuthorsConfirmLabel": "Monitor",
+    "monitorAuthorsPartial": "Monitored {{done}} of {{total}} authors. {{denied}} not found or not yours to change, {{failed}} failed.",
     "updateFailed": "Failed to update",
     "unmonitorReverted": "Couldn't update wanted list — reverted.",
     "grabFailed": "Grab failed",
@@ -3474,6 +3499,7 @@
     "autoApproveEffectiveOff": "Waits for an admin",
     "autoApproveFor": "Auto-approve requests for {{username}}",
     "autoApproveHint": "Use default follows the requests.auto_approve_default setting in Settings, Advanced, which covers requesters only. Always adds this requester's requests straight away, Never queues them for an admin whatever the default says. A request for a book an admin excluded or skipped still waits for a person, and requests already waiting stay in the queue.",
+    "autoApproveRequestersOnly": "Applies to requesters only",
     "autoApproveFail": "Failed to change auto-approve",
     "createButton": "Create User",
     "promote": "Make admin",

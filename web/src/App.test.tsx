@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, fireEvent, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import App from './App'
 import { api } from './api/client'
 
@@ -90,6 +91,7 @@ vi.mock('react-i18next', () => ({
         'nav.requesterLibrary': 'Library', 'nav.request': 'Request', 'nav.myRequests': 'My requests',
         'nav.requests': 'Requests', 'nav.users': 'Users',
         'nav.library': 'Library', 'nav.activity': 'Activity',
+        'nav.skipToContent': 'Skip to content',
         'login.signOut': 'Sign out', 'login.signedInAs': 'Signed in as',
       }
       if (m[key]) return m[key]
@@ -636,5 +638,25 @@ describe('Shell, group tab strips', () => {
 
     expect(screen.queryByRole('navigation', { name: 'Library' })).not.toBeInTheDocument()
     expect(screen.queryByRole('navigation', { name: 'Activity' })).not.toBeInTheDocument()
+  })
+})
+
+describe('Shell, skip link', () => {
+  it('is the first tab stop and moves focus to the main region without changing the route', async () => {
+    const user = userEvent.setup()
+    renderShell()
+
+    await user.tab()
+    const skip = screen.getByRole('link', { name: 'Skip to content' })
+    expect(skip).toHaveFocus()
+    expect(skip).toHaveAttribute('href', '#main-content')
+    const main = screen.getByRole('main')
+    expect(main).toHaveAttribute('id', 'main-content')
+    expect(main).toHaveAttribute('tabindex', '-1')
+
+    const path = window.location.pathname
+    await user.keyboard('{Enter}')
+    expect(main).toHaveFocus()
+    expect(window.location.pathname).toBe(path)
   })
 })

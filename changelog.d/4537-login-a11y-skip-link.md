@@ -1,0 +1,2 @@
+### Changed
+- **Sign in announces errors, and every page has a skip link** (#4537, #4538). A failed sign in is now read out by a screen reader, both fields are marked invalid and linked to the message, and the button no longer jumps down when the message appears. Pressing Tab on any page, including the sign in page, first offers a "Skip to content" link that moves focus to the page content. On a phone the Sign in button and the Remember me checkbox now have a full size touch area (part of #4540). Remember me is still checked by default.

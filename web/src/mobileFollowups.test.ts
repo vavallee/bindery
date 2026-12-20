@@ -77,6 +77,26 @@ describe('remaining small controls get a 44px hit area on touch screens', () => 
     expect(words(classOf(file, content))).toContain('touch-target')
   })
 
+  // The class list of exactly one element: from the `<` that opens the tag
+  // holding `marker` to the line that closes that tag, so a neighbouring
+  // element's touch-target can never satisfy it.
+  it.each([
+    'data-testid="wanted-view-unmonitored-authors"',
+    'data-testid="wanted-monitor-authors"',
+    'onClick={() => unmonitor(book)}',
+    'onClick={() => searchBook(book)}',
+  ])('the Wanted control %s (#4540)', marker => {
+    const s = src('pages/WantedPage.tsx')
+    const at = s.indexOf(marker)
+    expect(at).toBeGreaterThan(-1)
+    const start = s.lastIndexOf('\n', s.lastIndexOf('<', at))
+    const close = /\n\s*\/?>\s*\n/.exec(s.slice(at))
+    const tag = s.slice(start, at + (close ? close.index : 0))
+    const cls = /className=(?:"([^"]*)"|\{`([^`]*)`\})/.exec(tag)
+    expect(cls).not.toBeNull()
+    expect(words((cls![1] ?? cls![2]))).toContain('touch-target')
+  })
+
   it('the Shortlisted switch on Series', () => {
     const s = src('pages/SeriesPage.tsx')
     const at = s.indexOf("title={t('series.shortlist.hint')}")
@@ -100,5 +120,36 @@ describe('remaining small controls get a 44px hit area on touch screens', () => 
 
   it('the Series action row leaves room between wrapped rows', () => {
     expect(src('pages/SeriesPage.tsx')).toContain('<div className="px-4 pb-3 flex items-center gap-3 pointer-coarse:gap-y-5 flex-wrap"')
+  })
+})
+
+describe('Sign in controls get a 44px hit area on touch screens (#4540)', () => {
+  it('the submit button and the Remember me label', () => {
+    const s = src('pages/LoginPage.tsx')
+    expect(s).toContain('transition-colors touch-target"')
+    expect(s).toContain('<label className="touch-target flex items-center gap-2 text-sm text-fg-muted">')
+  })
+})
+
+describe('Users and Search controls get a 44px hit area on touch screens (#4540)', () => {
+  // The table's wrapper scrolls sideways, so the row buttons grow by padding
+  // (text-xs is 16px tall, so py-3.5 makes 44px) and not by the overhang.
+  it.each(["{t('users.resetPassword')}", "{t('common.delete')}"])('Users row button %s grows by padding', content => {
+    const s = src('pages/UsersPage.tsx')
+    const at = s.indexOf(content)
+    const open = s.lastIndexOf('<button', at)
+    expect(s.slice(open, at)).toContain('pointer-coarse:py-3.5')
+  })
+
+  it('the Users Create button', () => {
+    expect(words(classOf('pages/UsersPage.tsx', "\n            {creating ? t('common.saving') : t('users.createButton')}\n          "))).toContain('touch-target')
+  })
+
+  it('the Search submit button', () => {
+    expect(words(classOf('pages/SearchPage.tsx', "\n          {searching ? t('search.searching') : t('search.submit')}\n        "))).toContain('touch-target')
+  })
+
+  it('the Grab button on each result', () => {
+    expect(words(classOf('pages/SearchPage.tsx', "\n                    {grabbing === r.guid ? t('search.grabbing') : t('search.grab')}\n                  "))).toContain('touch-target')
   })
 })
