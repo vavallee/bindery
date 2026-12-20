@@ -47,8 +47,8 @@ describe('UsersPage roles', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     vi.mocked(api.listUsers).mockResolvedValue([
-      { id: 1, username: 'admin', role: 'admin', createdAt: '2026-01-01T00:00:00Z', autoApproveRequests: false },
-      { id: 2, username: 'reader', role: 'user', createdAt: '2026-01-01T00:00:00Z', autoApproveRequests: false },
+      { id: 1, username: 'admin', role: 'admin', createdAt: '2026-01-01T00:00:00Z', autoApproveRequests: null },
+      { id: 2, username: 'reader', role: 'user', createdAt: '2026-01-01T00:00:00Z', autoApproveRequests: null },
       { id: 3, username: 'guest', role: 'requester', createdAt: '2026-01-01T00:00:00Z', autoApproveRequests: null, autoApproveEffective: false },
     ])
     vi.mocked(api.setUserRole).mockResolvedValue({ ok: true })
@@ -108,6 +108,7 @@ describe('UsersPage roles', () => {
     await waitFor(() => expect(screen.getByTestId('auto-approve-effective-3')).toHaveTextContent('Approves on its own'))
   })
 
+  // An account with no value of its own: the default never reaches it.
   it('does not offer auto-approve for an admin', async () => {
     render(<UsersPage />)
     await screen.findByRole('combobox', { name: 'Role for admin' })

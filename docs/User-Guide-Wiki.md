@@ -42,6 +42,9 @@ an arbitrary release is unreliable. The escape hatches:
 - **Search Indexers** (`/search`) — free-text search across all your
   indexers; any result can be grabbed. Reach it from the header search: type
   the text and pick *Search indexers for "…"*.
+  An admin sees a line under the search box with how many indexers are
+  enabled, or a warning with a link to Settings, Indexers when none is. Other
+  accounts see neither.
 - **Import** (`/import`): **In your library** lists the books a library scan
   could not match, for you to adopt in place ([Adopting files already in your
   library](#adopting-files-already-in-your-library)). **From a folder** points
@@ -195,7 +198,16 @@ sweep grabbing their catalogue, and you do not have to get every book right
 first. Searches you start by hand still run, on the book page, from the Wanted
 page, from the author page, from series Fill and when you accept a
 recommendation, so an unmonitored author is still a library you can fetch from
-one book at a time. A Wanted row held back this way says so.
+one book at a time. A Wanted row held back this way says so. When any row on the
+current Wanted page belongs to an unmonitored author, one notice above the list
+says how many, and each such row carries a short "Author not monitored" marker.
+**Monitor N authors** in that notice, after a confirm, turns on monitoring for
+the authors of the rows on that page only (not every page), and **View
+unmonitored authors** opens Authors filtered to them. Monitoring an author also
+adds them to the daily profile refresh. If the server refuses some of those
+authors (they were deleted meanwhile, or, with several users, they are shared
+authors only an admin may change), the message after the click says how many
+were changed and how many were not found or not yours to change.
 
 Turning an author's switch off does not rewrite their books' own switches
 unless you ask it to. Both the author edit dialog and the Authors page bulk
@@ -2182,6 +2194,11 @@ File Naming and Storage sit under Library in the sidebar, Schedules under
 System. An old link such as `/settings?tab=general#import.mode` still works:
 the setting key in the link decides the tab, so it opens File Naming and lands
 on that field.
+
+Each entry in the Settings sidebar is a real link to `/settings?tab=<name>`.
+You can middle click it, ctrl or cmd click it, or use your browser's copy link
+to open a tab in a new browser tab. A plain click still switches the tab in
+place. On a phone the sidebar is a select, which has no links.
 
 ### Appearance
 

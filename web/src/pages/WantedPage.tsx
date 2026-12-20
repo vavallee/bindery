@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, useCallback } from 'react'
 import { Link } from 'react-router'
 import { useTranslation } from 'react-i18next'
-import { api, Book, SearchResult } from '../api/client'
+import { api, ApiError, Book, SearchResult } from '../api/client'
 import { useConfirmDialog } from '../components/useConfirmDialog'
 import { confirmPackGrab, grabErrorText, grabWithForceConfirm } from '../util/forceGrab'
 import { calendarYear, formatCalendarDate } from '../util/calendarDate'
@@ -25,6 +25,7 @@ import { formatBytes } from '../util/format'
 import { isAutoGrabRefusal } from '../util/autoGrabRefusal'
 import CoverImage from '../components/CoverImage'
 import { btn, btnSize, primaryFill } from '../components/buttons'
+import Alert from '../components/Alert'
 import { FilteredResultsSection } from './BookDetailPage'
 import { errorText } from '../util/errorText'
 import CoverPlaceholder from '../components/CoverPlaceholder'
@@ -291,6 +292,45 @@ export default function WantedPage() {
   }
 
 
+  // Rows on this page whose author is unmonitored (#4535). Only the page is
+  // known here: the server marks authorUnmonitored on the rows it returns, so
+  // the notice and its action cover this page, not every page of the list.
+  const unmonitoredRows = pageItems.filter(b => b.authorUnmonitored)
+  const unmonitoredAuthorIds = [...new Set(unmonitoredRows.map(b => b.authorId))]
+
+  const monitorAuthors = async () => {
+    const ids = unmonitoredAuthorIds
+    if (ids.length === 0) return
+    if (!await confirm({
+      title: t('common.confirmTitle'),
+      body: t('wanted.monitorAuthorsConfirm', {
+        count: ids.length,
+        defaultValue_one: 'Monitor {{count}} author from this page? Their other wanted books, including ones on other pages, are then searched automatically, but only while automatic grabbing is on and only for books that are wanted and monitored. A monitored author also joins the daily profile refresh. Authors that are not on this page are not changed.',
+        defaultValue: 'Monitor {{count}} authors from this page? Their other wanted books, including ones on other pages, are then searched automatically, but only while automatic grabbing is on and only for books that are wanted and monitored. Monitored authors also joins the daily profile refresh. Authors that are not on this page are not changed.',
+      }),
+      confirmLabel: t('wanted.monitorAuthorsConfirmLabel', 'Monitor'),
+    })) return
+    setBulkBusy(true)
+    try {
+      const outcomes = await Promise.allSettled(ids.map(id => api.updateAuthor(id, { monitored: true })))
+      const done = outcomes.filter(o => o.status === 'fulfilled').length
+      // A 404 means the author is gone or this user may not write it (the
+      // server returns the same 404 for both; the flag is computed for every
+      // author, the write is checked per owner), so the wording covers both.
+      const denied = outcomes.filter(o => o.status === 'rejected' && o.reason instanceof ApiError && o.reason.status === 404).length
+      const failed = outcomes.length - done - denied
+      if (done < outcomes.length) {
+        showToast(t('wanted.monitorAuthorsPartial', {
+          done, total: outcomes.length, denied, failed,
+          defaultValue: 'Monitored {{done}} of {{total}} authors. {{denied}} not found or not yours to change, {{failed}} failed.',
+        }))
+      }
+      load()
+    } finally {
+      setBulkBusy(false)
+    }
+  }
+
   const searchPage = async () => {
     if (pageItems.length === 0) return
     if (!await confirm({
@@ -410,6 +450,50 @@ export default function WantedPage() {
         summary={loading ? '' : t('books.countLabel', { count: total, defaultValue: '{{count}} books' })}
       />
 
+      {!loading && unmonitoredRows.length > 0 && (
+        <Alert
+          tier="warning"
+          testId="wanted-unmonitored-banner"
+          className="mb-3"
+          title={t('wanted.unmonitoredAuthorsTitle', {
+            count: unmonitoredRows.length,
+            defaultValue_one: '{{count}} book on this page is for an unmonitored author',
+            defaultValue: '{{count}} books on this page are for unmonitored authors',
+          })}
+          actions={
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 pointer-coarse:gap-y-3">
+              <Link
+                to="/authors"
+                data-testid="wanted-view-unmonitored-authors"
+                onClick={() => {
+                  try { localStorage.setItem('bindery.filter.authors.monitored', 'unmonitored') } catch { /* ignore */ }
+                }}
+                className="touch-target text-xs underline hover:no-underline"
+              >
+                {t('wanted.viewUnmonitoredAuthors', 'View unmonitored authors')}
+              </Link>
+              <button
+                type="button"
+                data-testid="wanted-monitor-authors"
+                onClick={monitorAuthors}
+                disabled={bulkBusy}
+                className={`touch-target ${btn.secondary} ${btnSize.sm}`}
+              >
+                {t('wanted.monitorAuthors', {
+                  count: unmonitoredAuthorIds.length,
+                  defaultValue_one: 'Monitor {{count}} author on this page',
+                  defaultValue: 'Monitor {{count}} authors on this page',
+                })}
+              </button>
+            </div>
+          }
+        >
+          <div className="text-xs">
+            {t('wanted.unmonitoredAuthorsBody', 'Bindery never searches for a book on its own while its author is not monitored. You can still search each one by hand.')}
+          </div>
+        </Alert>
+      )}
+
       {loading ? (
         <SkeletonRows />
       ) : total === 0 && !searchQuery && !mediaFilter && !upcomingFilter ? (
@@ -490,8 +574,9 @@ export default function WantedPage() {
                       </div>
                     )}
                     {book.authorUnmonitored && (
-                      <div className="truncate text-[10px] text-warning">
-                        {t('wanted.authorNotMonitored', 'Author not monitored, so this is not searched automatically')}
+                      <div className="truncate text-[10px] text-warning" data-testid="wanted-author-unmonitored">
+                        <span aria-hidden="true">⚠ </span>
+                        {t('wanted.authorNotMonitored', 'Author not monitored')}
                       </div>
                     )}
                   </div>
@@ -530,7 +615,7 @@ export default function WantedPage() {
                         type="button"
                         onClick={() => unmonitor(book)}
                         disabled={unmonitoringId === book.id}
-                        className={`${btn.ghost} px-2 py-1 text-xs`}
+                        className={`touch-target ${btn.ghost} px-2 py-1 text-xs`}
                         title={t('wanted.unmonitorHint')}
                       >
                         {unmonitoringId === book.id ? '…' : t('common.unmonitor')}
@@ -541,7 +626,7 @@ export default function WantedPage() {
                         // Not while the page-level search runs: the same book
                         // would be sent twice.
                         disabled={searchingId === book.id || bulkBusy}
-                        className={`${btn.secondary} px-2 py-1 text-xs`}
+                        className={`touch-target ${btn.secondary} px-2 py-1 text-xs`}
                       >
                         {searchingId === book.id ? t('wanted.searching') : t('common.search')}
                       </button>

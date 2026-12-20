@@ -44,6 +44,7 @@ vi.mock('../api/client', async importOriginal => {
       ...actual.api,
       searchIndexers: vi.fn(),
       grab: vi.fn(),
+      listIndexers: vi.fn(),
     },
   }
 })
@@ -100,6 +101,7 @@ async function searchAndGetGrabButton() {
 
 beforeEach(() => {
   vi.clearAllMocks()
+  vi.mocked(api.listIndexers).mockResolvedValue([])
 })
 
 describe('SearchPage no-download-client nudge', () => {
