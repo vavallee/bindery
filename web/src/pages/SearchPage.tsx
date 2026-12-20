@@ -152,7 +152,7 @@ export default function SearchPage() {
         <button
           type="submit"
           disabled={searching || !query.trim()}
-          className={`shrink-0 whitespace-nowrap px-4 py-2 ${primaryFill} disabled:opacity-50 rounded text-sm font-medium`}
+          className={`touch-target shrink-0 whitespace-nowrap px-4 py-2 ${primaryFill} disabled:opacity-50 rounded text-sm font-medium`}
         >
           {searching ? t('search.searching') : t('search.submit')}
         </button>
@@ -243,7 +243,7 @@ export default function SearchPage() {
                   <button
                     onClick={() => grab(r)}
                     disabled={grabbing !== null}
-                    className={`px-3 py-2 ${primaryFill} disabled:opacity-50 rounded text-[11px] font-medium flex-shrink-0`}
+                    className={`touch-target px-3 py-2 ${primaryFill} disabled:opacity-50 rounded text-[11px] font-medium flex-shrink-0`}
                   >
                     {grabbing === r.guid ? t('search.grabbing') : t('search.grab')}
                   </button>
