@@ -197,29 +197,135 @@ func TestBackupFileHelpers_RefuseAFPLockFilesystem(t *testing.T) {
 	}
 }
 
-// A note dated in the future (clock skew) must not push the expiry out with
-// it: StagedAt is clamped to now, so the restore still expires on schedule.
-func TestStatPendingRestore_FutureStagedAtIsClamped(t *testing.T) {
+// setPendingClock makes the pending restore rules read a controllable clock.
+func setPendingClock(t *testing.T, now time.Time) *time.Time {
+	t.Helper()
+	cur := now
+	prev := pendingNow
+	pendingNow = func() time.Time { return cur }
+	t.Cleanup(func() { pendingNow = prev })
+	return &cur
+}
+
+// A note dated far ahead of the clock cannot have its seven days counted, and
+// counting them from "now" on every read never reaches seven days. It is
+// refused: the live database stays, the staged file is parked, and the status
+// reports why before the restart.
+func TestPendingRestore_NoteDatedInTheFutureIsRefused(t *testing.T) {
 	dir := t.TempDir()
 	dbPath := filepath.Join(dir, "bindery.db")
+	migratedDB(t, dbPath, "live")
 	good := filepath.Join(dir, "bindery_20261201_000000.db")
-	migratedDB(t, good, "backup")
-	before := time.Now()
-	stageWithMeta(t, dbPath, good, before.Add(2*365*24*time.Hour))
+	migratedDB(t, good, "old-backup")
+	stageWithMeta(t, dbPath, good, time.Now().Add(2*365*24*time.Hour))
 
 	st, err := StatPendingRestore(dbPath)
 	if err != nil || st == nil {
 		t.Fatalf("StatPendingRestore = %+v, %v", st, err)
 	}
-	if st.StagedAt.After(time.Now()) {
-		t.Errorf("StagedAt = %v, want clamped to now", st.StagedAt)
+	if st.Problem != futureNoteProblem || !st.ExpiresAt.IsZero() {
+		t.Errorf("status = %+v, want the future note problem and no expiry", st)
 	}
-	if want := before.Add(MaxPendingRestoreAge); st.ExpiresAt.After(want.Add(time.Minute)) {
-		t.Errorf("ExpiresAt = %v, want about %v", st.ExpiresAt, want)
+	if err := ApplyPendingRestore(dbPath); err != nil {
+		t.Fatal(err)
 	}
-	if st.Problem != "" {
-		t.Errorf("Problem = %q, want empty for a fresh staging", st.Problem)
+	if got := markerOf(t, dbPath); got != "live" {
+		t.Errorf("live marker = %q, want live (future dated note refused)", got)
 	}
+	if _, err := os.Stat(dbPath + RestoreFailedSuffix); err != nil {
+		t.Errorf("staged file was not kept as %s: %v", RestoreFailedSuffix, err)
+	}
+}
+
+// The skew limit: a lead of a few minutes is clock noise and is kept as
+// written, one past the limit is refused.
+func TestPendingRestore_FutureSkewLimit(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		ahead   time.Duration
+		problem bool
+	}{
+		{"inside the limit", futureStagedSkew - time.Second, false},
+		{"past the limit", futureStagedSkew + time.Second, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			dbPath := filepath.Join(dir, "bindery.db")
+			good := filepath.Join(dir, "bindery_20261201_000000.db")
+			migratedDB(t, good, "backup")
+			now := time.Now()
+			setPendingClock(t, now)
+			stageWithMeta(t, dbPath, good, now.Add(tc.ahead))
+			st, err := StatPendingRestore(dbPath)
+			if err != nil || st == nil {
+				t.Fatalf("StatPendingRestore = %+v, %v", st, err)
+			}
+			if (st.Problem != "") != tc.problem {
+				t.Errorf("Problem = %q, want a problem: %v", st.Problem, tc.problem)
+			}
+		})
+	}
+}
+
+// The seven days are counted from one fixed instant. Crossing the boundary
+// with a clock: ExpiresAt does not move between reads, a note inside the
+// window applies, and one past it is refused. A note slightly ahead of the
+// clock (inside the skew limit) counts from its own time, not from "now".
+func TestPendingRestore_ExpiryIsFixedAndCrossesTheBoundary(t *testing.T) {
+	t0 := time.Now().Add(time.Minute) // inside the skew limit
+	stagedAt := t0
+
+	t.Run("fresh note applies and expired note does not", func(t *testing.T) {
+		dir := t.TempDir()
+		dbPath := filepath.Join(dir, "bindery.db")
+		migratedDB(t, dbPath, "live")
+		good := filepath.Join(dir, "bindery_20261201_000000.db")
+		migratedDB(t, good, "old-backup")
+		clock := setPendingClock(t, time.Now())
+		stageWithMeta(t, dbPath, good, stagedAt)
+
+		first, err := StatPendingRestore(dbPath)
+		if err != nil || first == nil || first.Problem != "" {
+			t.Fatalf("first status = %+v, %v", first, err)
+		}
+		if want := stagedAt.UTC().Add(MaxPendingRestoreAge); !first.ExpiresAt.Equal(want) {
+			t.Fatalf("ExpiresAt = %v, want %v", first.ExpiresAt, want)
+		}
+
+		*clock = stagedAt.Add(MaxPendingRestoreAge - time.Hour)
+		inside, _ := StatPendingRestore(dbPath)
+		if inside == nil || inside.Problem != "" || !inside.ExpiresAt.Equal(first.ExpiresAt) {
+			t.Fatalf("status one hour before expiry = %+v, want no problem and the same ExpiresAt", inside)
+		}
+
+		*clock = stagedAt.Add(MaxPendingRestoreAge + time.Hour)
+		past, _ := StatPendingRestore(dbPath)
+		if past == nil || past.Problem == "" || !past.ExpiresAt.Equal(first.ExpiresAt) {
+			t.Fatalf("status one hour after expiry = %+v, want a problem and the same ExpiresAt", past)
+		}
+		if err := ApplyPendingRestore(dbPath); err != nil {
+			t.Fatal(err)
+		}
+		if got := markerOf(t, dbPath); got != "live" {
+			t.Errorf("live marker = %q, want live (expired note refused)", got)
+		}
+	})
+
+	t.Run("note inside the window applies", func(t *testing.T) {
+		dir := t.TempDir()
+		dbPath := filepath.Join(dir, "bindery.db")
+		migratedDB(t, dbPath, "live")
+		good := filepath.Join(dir, "bindery_20261201_000000.db")
+		migratedDB(t, good, "old-backup")
+		setPendingClock(t, stagedAt.Add(MaxPendingRestoreAge-time.Hour))
+		stageWithMeta(t, dbPath, good, stagedAt)
+		if err := ApplyPendingRestore(dbPath); err != nil {
+			t.Fatal(err)
+		}
+		if got := markerOf(t, dbPath); got != "old-backup" {
+			t.Errorf("live marker = %q, want old-backup (fresh note applied)", got)
+		}
+	})
 }
 
 // On NFS/SMB the staged file's modification time is rounded, so the note's

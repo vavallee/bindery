@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"os"
 	"time"
 )
@@ -28,6 +29,9 @@ type pendingMeta struct {
 	Size        int64     `json:"size"`
 	ModUnixNano int64     `json:"modUnixNano"`
 }
+
+// futureNoteProblem is why a note dated beyond futureStagedSkew is not applied.
+const futureNoteProblem = "the note says it was staged in the future (the clock was ahead when it was staged), so its age is unknown; the next start refuses it"
 
 // PendingRestore describes a staged restore.
 type PendingRestore struct {
@@ -80,21 +84,50 @@ func WritePendingRestoreMeta(dbPath, source string, stagedAt time.Time) error {
 // staged later.
 const bindingTimeTolerance = 2 * time.Second
 
-// readPendingMeta returns the note for the staged file described by info, or
-// false when there is none or it describes a different file. The returned
-// StagedAt never lies in the future: a note dated ahead of the clock (skew
-// between the staging host and this one) would otherwise never expire, so it
-// is clamped to now. When the size matches but the modification time only
-// matches within rounding tolerance, the file's own modification time is
-// used for the expiry instead of the note's timestamp.
-func readPendingMeta(dbPath string, info os.FileInfo) (pendingMeta, bool) {
+// futureStagedSkew is how far ahead of this host's clock a note's staging time
+// may be before the note is not believed. Staging and starting normally happen
+// on one host, so a small lead is ordinary clock noise and is kept as written:
+// the expiry is then fixed at StagedAt plus MaxPendingRestoreAge and never
+// moves. A larger lead means the clock was wrong when the file was staged. The
+// seven days cannot be counted from a date that has not happened, and counting
+// them from "now" on every read would never reach seven days, so the note is
+// refused instead.
+const futureStagedSkew = 5 * time.Minute
+
+// pendingNow is the clock the pending restore rules read; tests replace it.
+var pendingNow = time.Now
+
+// noteState says what readPendingMeta found.
+type noteState int
+
+const (
+	// noteAbsent: no note, or one that cannot be read.
+	noteAbsent noteState = iota
+	// noteMismatch: a note that describes a different file.
+	noteMismatch
+	// noteFuture: the note is bound to this file but dated beyond the skew limit.
+	noteFuture
+	// noteBound: the note describes this file and its time can be trusted.
+	noteBound
+)
+
+// readPendingMeta returns the note for the staged file described by info and
+// what it found. Only noteBound carries a usable note. When the size matches
+// but the modification time only matches within rounding tolerance, the file's
+// own modification time is used for the expiry instead of the note's timestamp.
+// A staging time more than futureStagedSkew ahead of the clock is noteFuture,
+// and the caller must not apply the file.
+func readPendingMeta(dbPath string, info os.FileInfo) (pendingMeta, noteState) {
 	raw, err := os.ReadFile(pendingMetaPath(dbPath)) // #nosec G304 -- derived from the database path
 	if err != nil {
-		return pendingMeta{}, false
+		return pendingMeta{}, noteAbsent
 	}
 	var m pendingMeta
-	if json.Unmarshal(raw, &m) != nil || m.StagedAt.IsZero() || m.Size != info.Size() {
-		return pendingMeta{}, false
+	if json.Unmarshal(raw, &m) != nil || m.StagedAt.IsZero() {
+		return pendingMeta{}, noteAbsent
+	}
+	if m.Size != info.Size() {
+		return pendingMeta{}, noteMismatch
 	}
 	drift := info.ModTime().UnixNano() - m.ModUnixNano
 	if drift < 0 {
@@ -108,12 +141,14 @@ func readPendingMeta(dbPath string, info os.FileInfo) (pendingMeta, bool) {
 		// modification time for the expiry.
 		m.StagedAt = info.ModTime()
 	default:
-		return pendingMeta{}, false
+		return pendingMeta{}, noteMismatch
 	}
-	if now := time.Now(); m.StagedAt.After(now) {
-		m.StagedAt = now
+	if ahead := m.StagedAt.Sub(pendingNow()); ahead > futureStagedSkew {
+		slog.Warn("the pending restore note is dated in the future, so its age cannot be trusted",
+			"path", pendingMetaPath(dbPath), "staged_at", m.StagedAt.UTC().Format(time.RFC3339), "ahead", ahead.Round(time.Second).String(), "skew_limit", futureStagedSkew.String())
+		return m, noteFuture
 	}
-	return m, true
+	return m, noteBound
 }
 
 // StatPendingRestore reports the restore waiting for the next start, or nil
@@ -128,8 +163,12 @@ func StatPendingRestore(dbPath string) (*PendingRestore, error) {
 		return nil, err
 	}
 	p := &PendingRestore{StagedAt: info.ModTime(), SizeBytes: info.Size()}
-	if m, ok := readPendingMeta(dbPath, info); ok {
+	futureNote := false
+	switch m, st := readPendingMeta(dbPath, info); st {
+	case noteBound:
 		p.Source, p.StagedAt, p.ExpiresAt = m.Source, m.StagedAt, m.StagedAt.Add(MaxPendingRestoreAge)
+	case noteFuture:
+		p.Source, futureNote = m.Source, true
 	}
 	known, err := KnownSchemaVersion()
 	if err != nil {
@@ -146,7 +185,9 @@ func StatPendingRestore(dbPath string) (*PendingRestore, error) {
 	default:
 		p.SchemaVersion = v
 	}
-	if p.Problem == "" && !p.ExpiresAt.IsZero() && time.Now().After(p.ExpiresAt) {
+	if futureNote {
+		p.Problem = futureNoteProblem
+	} else if p.Problem == "" && !p.ExpiresAt.IsZero() && pendingNow().After(p.ExpiresAt) {
 		p.Problem = "staged more than " + MaxPendingRestoreAge.String() + " ago"
 	}
 	return p, nil
