@@ -3474,6 +3474,7 @@
     "autoApproveEffectiveOff": "Waits for an admin",
     "autoApproveFor": "Auto-approve requests for {{username}}",
     "autoApproveHint": "Use default follows the requests.auto_approve_default setting in Settings, Advanced, which covers requesters only. Always adds this requester's requests straight away, Never queues them for an admin whatever the default says. A request for a book an admin excluded or skipped still waits for a person, and requests already waiting stay in the queue.",
+    "autoApproveRequestersOnly": "Applies to requesters only",
     "autoApproveFail": "Failed to change auto-approve",
     "createButton": "Create User",
     "promote": "Make admin",
