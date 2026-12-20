@@ -102,3 +102,26 @@ describe('remaining small controls get a 44px hit area on touch screens', () => 
     expect(src('pages/SeriesPage.tsx')).toContain('<div className="px-4 pb-3 flex items-center gap-3 pointer-coarse:gap-y-5 flex-wrap"')
   })
 })
+
+describe('Users and Search controls get a 44px hit area on touch screens (#4540)', () => {
+  // The table's wrapper scrolls sideways, so the row buttons grow by padding
+  // (text-xs is 16px tall, so py-3.5 makes 44px) and not by the overhang.
+  it.each(["{t('users.resetPassword')}", "{t('common.delete')}"])('Users row button %s grows by padding', content => {
+    const s = src('pages/UsersPage.tsx')
+    const at = s.indexOf(content)
+    const open = s.lastIndexOf('<button', at)
+    expect(s.slice(open, at)).toContain('pointer-coarse:py-3.5')
+  })
+
+  it('the Users Create button', () => {
+    expect(words(classOf('pages/UsersPage.tsx', "\n            {creating ? t('common.saving') : t('users.createButton')}\n          "))).toContain('touch-target')
+  })
+
+  it('the Search submit button', () => {
+    expect(words(classOf('pages/SearchPage.tsx', "\n          {searching ? t('search.searching') : t('search.submit')}\n        "))).toContain('touch-target')
+  })
+
+  it('the Grab button on each result', () => {
+    expect(words(classOf('pages/SearchPage.tsx', "\n                    {grabbing === r.guid ? t('search.grabbing') : t('search.grab')}\n                  "))).toContain('touch-target')
+  })
+})

@@ -42,6 +42,9 @@ an arbitrary release is unreliable. The escape hatches:
 - **Search Indexers** (`/search`) — free-text search across all your
   indexers; any result can be grabbed. Reach it from the header search: type
   the text and pick *Search indexers for "…"*.
+  An admin sees a line under the search box with how many indexers are
+  enabled, or a warning with a link to Settings, Indexers when none is. Other
+  accounts see neither.
 - **Import** (`/import`): **In your library** lists the books a library scan
   could not match, for you to adopt in place ([Adopting files already in your
   library](#adopting-files-already-in-your-library)). **From a folder** points
@@ -2182,6 +2185,11 @@ File Naming and Storage sit under Library in the sidebar, Schedules under
 System. An old link such as `/settings?tab=general#import.mode` still works:
 the setting key in the link decides the tab, so it opens File Naming and lands
 on that field.
+
+Each entry in the Settings sidebar is a real link to `/settings?tab=<name>`.
+You can middle click it, ctrl or cmd click it, or use your browser's copy link
+to open a tab in a new browser tab. A plain click still switches the tab in
+place. On a phone the sidebar is a select, which has no links.
 
 ### Appearance
 

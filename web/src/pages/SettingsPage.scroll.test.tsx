@@ -111,7 +111,7 @@ describe('SettingsPage scroll on tab change', () => {
     renderSettings()
     expect(await screen.findByText('general tab')).toBeInTheDocument()
     scrolledDown()
-    fireEvent.click(screen.getByRole('button', { name: 'settings.tabs.logs' }))
+    fireEvent.click(screen.getByRole('link', { name: 'settings.tabs.logs' }))
     expect(await screen.findByText('logs tab')).toBeInTheDocument()
     expect(scrollTo).toHaveBeenLastCalledWith(0, 0)
   })

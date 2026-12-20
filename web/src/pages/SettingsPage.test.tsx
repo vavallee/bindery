@@ -356,19 +356,19 @@ function renderSettings(options?: Parameters<typeof seedSettingsMocks>[0]) {
 }
 
 async function openIndexersTab() {
-  fireEvent.click(await screen.findByRole('button', { name: 'settings.tabs.indexers' }))
+  fireEvent.click(await screen.findByRole('link', { name: 'settings.tabs.indexers' }))
   // The tab is React.lazy/Suspense code-split (#773); await its content so the
   // chunk has resolved before synchronous queries on the tab body run.
   await screen.findByRole('button', { name: 'settings.indexers.addButton' })
 }
 
 async function openClientsTab() {
-  fireEvent.click(await screen.findByRole('button', { name: 'settings.tabs.clients' }))
+  fireEvent.click(await screen.findByRole('link', { name: 'settings.tabs.clients' }))
   await screen.findByRole('button', { name: 'settings.clients.addButton' })
 }
 
 async function openImportTab() {
-  fireEvent.click(await screen.findByRole('button', { name: 'settings.tabs.import' }))
+  fireEvent.click(await screen.findByRole('link', { name: 'settings.tabs.import' }))
   await screen.findByText('settings.import.csvHeading')
 }
 
@@ -377,22 +377,22 @@ async function openImportTab() {
 // helpers click into the relevant tab and await its lazy chunk before the test
 // queries the moved controls.
 async function openApiKeysTab() {
-  fireEvent.click(await screen.findByRole('button', { name: 'settings.tabs.apiKeys' }))
+  fireEvent.click(await screen.findByRole('link', { name: 'settings.tabs.apiKeys' }))
   await screen.findByRole('heading', { name: 'settings.general.apiKeys' })
 }
 
 async function openRootFoldersTab() {
-  fireEvent.click(await screen.findByRole('button', { name: 'settings.tabs.rootfolders' }))
+  fireEvent.click(await screen.findByRole('link', { name: 'settings.tabs.rootfolders' }))
   await screen.findByRole('heading', { name: 'settings.rootfolders.heading' })
 }
 
 async function openMetadataTab() {
-  fireEvent.click(await screen.findByRole('button', { name: 'settings.tabs.metadata' }))
+  fireEvent.click(await screen.findByRole('link', { name: 'settings.tabs.metadata' }))
   await screen.findByRole('heading', { name: 'Library Defaults' })
 }
 
 async function openLogsTab() {
-  fireEvent.click(await screen.findByRole('button', { name: 'settings.tabs.logs' }))
+  fireEvent.click(await screen.findByRole('link', { name: 'settings.tabs.logs' }))
   await screen.findByRole('heading', { name: 'settings.logs.heading' })
 }
 
@@ -732,7 +732,7 @@ describe('SettingsPage', () => {
     })
 
     // Preferred language moved to the Schedules tab (#3990).
-    fireEvent.click(screen.getByRole('button', { name: 'settings.tabs.schedules' }))
+    fireEvent.click(screen.getByRole('link', { name: 'settings.tabs.schedules' }))
     await screen.findByRole('heading', { name: 'settings.general.downloads' })
     const downloads = sectionForHeading('settings.general.downloads')
     // A select saves the moment it changes (#4074).
@@ -1332,7 +1332,7 @@ describe('SettingsPage', () => {
 
     renderSettings()
 
-    fireEvent.click(await screen.findByRole('button', { name: 'settings.tabs.abs' }))
+    fireEvent.click(await screen.findByRole('link', { name: 'settings.tabs.abs' }))
     const preview = await screen.findByRole('button', { name: 'Preview changes' })
     expect(preview).toBeEnabled()
 
@@ -1378,7 +1378,7 @@ describe('SettingsPage', () => {
 
     renderSettings()
 
-    fireEvent.click(await screen.findByRole('button', { name: 'settings.tabs.abs' }))
+    fireEvent.click(await screen.findByRole('link', { name: 'settings.tabs.abs' }))
     expect(await screen.findByRole('heading', { name: 'Libraries' })).toBeInTheDocument()
     expect(screen.queryByLabelText('Library')).not.toBeInTheDocument()
     expect(screen.getByRole('checkbox', { name: /Books/ })).toBeChecked()
@@ -1407,7 +1407,7 @@ describe('SettingsPage', () => {
 
     renderSettings()
 
-    fireEvent.click(await screen.findByRole('button', { name: 'settings.tabs.abs' }))
+    fireEvent.click(await screen.findByRole('link', { name: 'settings.tabs.abs' }))
 
     expect(await screen.findByText(/Shelf · Books \(lib-books\)/)).toBeInTheDocument()
     expect(screen.getByText(/Shelf · Audiobooks \(lib-audio\)/)).toBeInTheDocument()
@@ -1441,7 +1441,7 @@ describe('SettingsPage', () => {
 
     renderSettings()
 
-    fireEvent.click(await screen.findByRole('button', { name: 'settings.tabs.abs' }))
+    fireEvent.click(await screen.findByRole('link', { name: 'settings.tabs.abs' }))
     fireEvent.click(await screen.findByRole('checkbox', { name: /Audiobooks/ }))
     fireEvent.click(screen.getByRole('button', { name: 'Save source' }))
 
@@ -1485,7 +1485,7 @@ describe('SettingsPage', () => {
 
     renderSettings()
 
-    fireEvent.click(await screen.findByRole('button', { name: 'settings.tabs.abs' }))
+    fireEvent.click(await screen.findByRole('link', { name: 'settings.tabs.abs' }))
     const preview = await screen.findByRole('button', { name: 'Preview changes' })
     expect(preview).toBeDisabled()
     fireEvent.click(await screen.findByRole('checkbox', { name: /Books/ }))

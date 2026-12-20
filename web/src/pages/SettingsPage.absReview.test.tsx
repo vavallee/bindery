@@ -189,7 +189,7 @@ describe('SettingsPage ABS review search', () => {
 
     render(<MemoryRouter initialEntries={['/settings']}><SettingsPage /></MemoryRouter>)
 
-    fireEvent.click(await screen.findByRole('button', { name: 'settings.tabs.abs' }))
+    fireEvent.click(await screen.findByRole('link', { name: 'settings.tabs.abs' }))
     await screen.findByText('No-match books')
   }
 
