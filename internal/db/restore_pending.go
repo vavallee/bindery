@@ -72,17 +72,46 @@ func WritePendingRestoreMeta(dbPath, source string, stagedAt time.Time) error {
 	return nil
 }
 
+// bindingTimeTolerance is how far the staged file's modification time may
+// drift from the note's binding before the note is taken to describe a
+// different file. Network file systems (NFS, SMB) round modification times,
+// so an exact match is too strict there; two seconds covers the coarsest
+// common granularity (SMB) without letting a stale note bind to a file
+// staged later.
+const bindingTimeTolerance = 2 * time.Second
+
 // readPendingMeta returns the note for the staged file described by info, or
-// false when there is none or it describes a different file.
+// false when there is none or it describes a different file. The returned
+// StagedAt never lies in the future: a note dated ahead of the clock (skew
+// between the staging host and this one) would otherwise never expire, so it
+// is clamped to now. When the size matches but the modification time only
+// matches within rounding tolerance, the file's own modification time is
+// used for the expiry instead of the note's timestamp.
 func readPendingMeta(dbPath string, info os.FileInfo) (pendingMeta, bool) {
 	raw, err := os.ReadFile(pendingMetaPath(dbPath)) // #nosec G304 -- derived from the database path
 	if err != nil {
 		return pendingMeta{}, false
 	}
 	var m pendingMeta
-	if json.Unmarshal(raw, &m) != nil || m.StagedAt.IsZero() ||
-		m.Size != info.Size() || m.ModUnixNano != info.ModTime().UnixNano() {
+	if json.Unmarshal(raw, &m) != nil || m.StagedAt.IsZero() || m.Size != info.Size() {
 		return pendingMeta{}, false
+	}
+	drift := info.ModTime().UnixNano() - m.ModUnixNano
+	if drift < 0 {
+		drift = -drift
+	}
+	switch {
+	case drift == 0:
+		// Exact binding: trust the note's timestamp.
+	case drift <= bindingTimeTolerance.Nanoseconds():
+		// Same file, rounded timestamp: fall back to the file's own
+		// modification time for the expiry.
+		m.StagedAt = info.ModTime()
+	default:
+		return pendingMeta{}, false
+	}
+	if now := time.Now(); m.StagedAt.After(now) {
+		m.StagedAt = now
 	}
 	return m, true
 }

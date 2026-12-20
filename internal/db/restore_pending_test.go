@@ -196,3 +196,67 @@ func TestBackupFileHelpers_RefuseAFPLockFilesystem(t *testing.T) {
 		t.Errorf("StatPendingRestore = %+v, %v, want a pending restore with a problem", st, err)
 	}
 }
+
+// A note dated in the future (clock skew) must not push the expiry out with
+// it: StagedAt is clamped to now, so the restore still expires on schedule.
+func TestStatPendingRestore_FutureStagedAtIsClamped(t *testing.T) {
+	dir := t.TempDir()
+	dbPath := filepath.Join(dir, "bindery.db")
+	good := filepath.Join(dir, "bindery_20261201_000000.db")
+	migratedDB(t, good, "backup")
+	before := time.Now()
+	stageWithMeta(t, dbPath, good, before.Add(2*365*24*time.Hour))
+
+	st, err := StatPendingRestore(dbPath)
+	if err != nil || st == nil {
+		t.Fatalf("StatPendingRestore = %+v, %v", st, err)
+	}
+	if st.StagedAt.After(time.Now()) {
+		t.Errorf("StagedAt = %v, want clamped to now", st.StagedAt)
+	}
+	if want := before.Add(MaxPendingRestoreAge); st.ExpiresAt.After(want.Add(time.Minute)) {
+		t.Errorf("ExpiresAt = %v, want about %v", st.ExpiresAt, want)
+	}
+	if st.Problem != "" {
+		t.Errorf("Problem = %q, want empty for a fresh staging", st.Problem)
+	}
+}
+
+// On NFS/SMB the staged file's modification time is rounded, so the note's
+// exact binding misses. A size match with a near-equal modification time is
+// the same file: the expiry falls back to the file's own modification time
+// instead of the note being ignored (which meant no expiry at all).
+func TestApplyPendingRestore_RoundedBindingFallsBackToFileModTime(t *testing.T) {
+	dir := t.TempDir()
+	dbPath := filepath.Join(dir, "bindery.db")
+	migratedDB(t, dbPath, "live")
+	good := filepath.Join(dir, "bindery_20261201_000000.db")
+	migratedDB(t, good, "old-backup")
+	old := time.Now().Add(-MaxPendingRestoreAge - time.Hour)
+	stage(t, dbPath, good)
+	if err := os.Chtimes(PendingRestorePath(dbPath), old, old); err != nil {
+		t.Fatal(err)
+	}
+	if err := WritePendingRestoreMeta(dbPath, filepath.Base(good), old); err != nil {
+		t.Fatal(err)
+	}
+	// Simulate rounding: same size, modification time off by a second.
+	rounded := old.Add(time.Second)
+	if err := os.Chtimes(PendingRestorePath(dbPath), rounded, rounded); err != nil {
+		t.Fatal(err)
+	}
+
+	st, err := StatPendingRestore(dbPath)
+	if err != nil || st == nil {
+		t.Fatalf("StatPendingRestore = %+v, %v", st, err)
+	}
+	if st.ExpiresAt.IsZero() || st.Problem == "" {
+		t.Errorf("status = %+v, want an expiry in the past with a problem", st)
+	}
+	if err := ApplyPendingRestore(dbPath); err != nil {
+		t.Fatal(err)
+	}
+	if got := markerOf(t, dbPath); got != "live" {
+		t.Errorf("live marker = %q, want live (expired staging refused)", got)
+	}
+}
