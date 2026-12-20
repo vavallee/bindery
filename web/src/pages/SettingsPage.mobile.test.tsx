@@ -80,7 +80,7 @@ describe('SettingsPage navigation on a phone', () => {
     restore = mockMatchMedia(q => q.includes('48rem'))
     renderSettings()
     const select = screen.getByRole('combobox', { name: 'settings.sectionLabel' })
-    expect(screen.queryByRole('button', { name: 'settings.tabs.indexers' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'settings.tabs.indexers' })).not.toBeInTheDocument()
     expect(await screen.findByText('general tab')).toBeInTheDocument()
 
     fireEvent.change(select, { target: { value: 'logs' } })
@@ -104,7 +104,7 @@ describe('SettingsPage navigation on a phone', () => {
     restore = mockMatchMedia(false)
     renderSettings()
     expect(screen.queryByRole('combobox', { name: 'settings.sectionLabel' })).not.toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'settings.tabs.indexers' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'settings.tabs.indexers' })).toBeInTheDocument()
     expect(await screen.findByText('general tab')).toBeInTheDocument()
   })
 
@@ -125,22 +125,22 @@ describe('SettingsPage tab history', () => {
   // router, so each one is its own location with its own key.
   it('pushes a router entry per tab change', async () => {
     renderSettings()
-    fireEvent.click(screen.getByRole('button', { name: 'settings.tabs.logs' }))
+    fireEvent.click(screen.getByRole('link', { name: 'settings.tabs.logs' }))
     expect(await screen.findByText('logs tab')).toBeInTheDocument()
     expect(where()).toBe('PUSH /settings?tab=logs')
   })
 
   it('replaces rather than pushes when the active tab is picked', async () => {
     renderSettings()
-    fireEvent.click(screen.getByRole('button', { name: 'settings.tabs.general' }))
+    fireEvent.click(screen.getByRole('link', { name: 'settings.tabs.general' }))
     expect(where()).toBe('REPLACE /settings?tab=general')
   })
 
   it('goes back to the previous tab', async () => {
     renderSettings()
-    fireEvent.click(screen.getByRole('button', { name: 'settings.tabs.logs' }))
+    fireEvent.click(screen.getByRole('link', { name: 'settings.tabs.logs' }))
     expect(await screen.findByText('logs tab')).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'settings.tabs.calibre' }))
+    fireEvent.click(screen.getByRole('link', { name: 'settings.tabs.calibre' }))
     expect(await screen.findByText('calibre tab')).toBeInTheDocument()
 
     act(() => { void navigate(-1) })
@@ -162,5 +162,39 @@ describe('SettingsPage tab history', () => {
   it('still opens a deep linked tab', async () => {
     renderSettings('/settings?tab=calibre')
     expect(await screen.findByText('calibre tab')).toBeInTheDocument()
+  })
+})
+
+describe('SettingsPage sidebar tabs are links', () => {
+  // A button cannot be opened in a new tab, copied as a link or middle
+  // clicked. Each tab is an anchor to /settings?tab=<name> now.
+  it('gives every tab an href to its own tab', () => {
+    renderSettings('/settings?tab=logs')
+    const indexers = screen.getByRole('link', { name: 'settings.tabs.indexers' })
+    expect(indexers).toHaveAttribute('href', '/settings?tab=indexers')
+    expect(screen.getByRole('link', { name: 'settings.tabs.general' })).toHaveAttribute('href', '/settings?tab=general')
+    expect(screen.queryByRole('button', { name: 'settings.tabs.indexers' })).not.toBeInTheDocument()
+  })
+
+  it('marks only the active tab with aria-current', () => {
+    renderSettings('/settings?tab=logs')
+    expect(screen.getByRole('link', { name: 'settings.tabs.logs' })).toHaveAttribute('aria-current', 'page')
+    expect(screen.getByRole('link', { name: 'settings.tabs.indexers' })).not.toHaveAttribute('aria-current')
+  })
+
+  it('leaves a ctrl, cmd, shift or middle click to the browser', () => {
+    renderSettings('/settings?tab=logs')
+    const link = screen.getByRole('link', { name: 'settings.tabs.indexers' })
+    for (const init of [{ ctrlKey: true }, { metaKey: true }, { shiftKey: true }, { altKey: true }, { button: 1 }]) {
+      const notPrevented = fireEvent.click(link, init)
+      // Not prevented means the browser keeps its own new tab behaviour.
+      expect(notPrevented).toBe(true)
+    }
+    expect(where()).toBe('POP /settings?tab=logs')
+  })
+
+  it('keeps the other query params in the href, as a plain click does', () => {
+    renderSettings('/settings?tab=logs&foo=1')
+    expect(screen.getByRole('link', { name: 'settings.tabs.indexers' })).toHaveAttribute('href', '/settings?tab=indexers&foo=1')
   })
 })

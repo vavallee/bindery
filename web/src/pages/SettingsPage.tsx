@@ -1,5 +1,5 @@
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useLocation, useNavigate, useSearchParams } from 'react-router'
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router'
 import { lazyWithReload } from '../util/lazyWithReload'
 import { useTranslation } from 'react-i18next'
 import { SettingsToastHost } from './settings/autoSave'
@@ -89,11 +89,25 @@ const ADMIN_GROUPS: TabGroup[] = [
 const PREVIEW_TABS: Tab[] = ['grimmory']
 
 function SettingsNavLink({ tab, active, onSelect, label, badge }: { tab: Tab; active: Tab; onSelect: (t: Tab) => void; label: string; badge?: string }) {
+  // The href keeps the other query params, as setTab does for a plain click,
+  // so a link opened in a new tab lands where a click would have.
+  const [searchParams] = useSearchParams()
+  const params = new URLSearchParams(searchParams)
+  params.set('tab', tab)
   return (
-    <button
-      onClick={() => onSelect(tab)}
+    <Link
+      to={`?${params}`}
+      onClick={e => {
+        // A plain left click switches the tab through setTab, which decides
+        // between push and replace and resets the scroll. A ctrl, cmd,
+        // shift or middle click is left to the browser so the tab opens in a
+        // new tab or window from the link's href.
+        if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
+        e.preventDefault()
+        onSelect(tab)
+      }}
       aria-current={active === tab ? 'page' : undefined}
-      className={`w-full text-left px-3 py-1.5 rounded-md text-sm transition-colors ${badge ? 'flex items-center gap-2 ' : ''}${
+      className={`w-full text-left px-3 py-1.5 rounded-md text-sm transition-colors ${badge ? 'flex items-center gap-2 ' : 'block '}${
         active === tab
           ? 'bg-slate-200 dark:bg-zinc-800 text-slate-900 dark:text-white font-medium'
           : 'text-fg-muted hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-zinc-800/50'
@@ -107,7 +121,7 @@ function SettingsNavLink({ tab, active, onSelect, label, badge }: { tab: Tab; ac
           </span>
         </>
       ) : label}
-    </button>
+    </Link>
   )
 }
 

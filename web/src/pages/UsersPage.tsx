@@ -172,9 +172,13 @@ export default function UsersPage() {
     </select>
   )
 
-  // Only a requester queues requests, so the toggle is shown for that role.
-  // The value stays on the account if the role changes and comes back with it.
-  const autoApproveToggle = (u: ManagedUser) => u.role === 'requester' && (
+  // The control is shown for a requester, and for any account that already has
+  // a value of its own: the server honours an explicit Always or Never on any
+  // role, and hiding it would hide a setting that is in force. The system
+  // default, the only other source, reaches requesters alone. The value stays
+  // on the account if the role changes and comes back with it.
+  const hasAutoApproveControl = (u: ManagedUser) => u.role === 'requester' || u.autoApproveRequests != null
+  const autoApproveToggle = (u: ManagedUser) => hasAutoApproveControl(u) && (
     <div className="flex flex-col gap-1 text-xs text-fg-muted">
       <select
         value={autoApproveValue(u.autoApproveRequests)}
@@ -182,7 +186,10 @@ export default function UsersPage() {
         aria-label={t('users.autoApproveFor', { username: userLabel(u) })}
         className="rounded border border-border bg-surface px-2 py-1 text-xs text-fg"
       >
-        <option value="default">{t('users.autoApproveDefault')}</option>
+        {/* Use default sends null, which for an admin or user account turns
+            the control into the dash, so the page could never set the value
+            again. Only a requester has a default to fall back to. */}
+        {u.role === 'requester' && <option value="default">{t('users.autoApproveDefault')}</option>}
         <option value="always">{t('users.autoApproveAlways')}</option>
         <option value="never">{t('users.autoApproveNever')}</option>
       </select>
@@ -192,6 +199,15 @@ export default function UsersPage() {
         </span>
       )}
     </div>
+  )
+
+  // In the table an empty cell reads as missing data, so an account the
+  // setting does not reach says so. The phone cards just leave it out.
+  const autoApproveCell = (u: ManagedUser) => hasAutoApproveControl(u) ? autoApproveToggle(u) : (
+    <span className="text-fg-muted" title={t('users.autoApproveRequestersOnly')}>
+      <span aria-hidden="true">—</span>
+      <span className="sr-only">{t('users.autoApproveRequestersOnly')}</span>
+    </span>
   )
 
   // The server refuses to delete your own account or the last admin, so the
@@ -209,7 +225,7 @@ export default function UsersPage() {
       <>
         <button
           onClick={() => handleReset(u)}
-          className={`${btnCls} text-xs bg-slate-100 dark:bg-zinc-800 hover:bg-slate-200 dark:hover:bg-zinc-700 text-slate-700 dark:text-zinc-300 pointer-coarse:py-2.5`}
+          className={`${btnCls} text-xs bg-slate-100 dark:bg-zinc-800 hover:bg-slate-200 dark:hover:bg-zinc-700 text-slate-700 dark:text-zinc-300 pointer-coarse:py-3.5`}
         >
           {t('users.resetPassword')}
         </button>
@@ -217,7 +233,7 @@ export default function UsersPage() {
           onClick={() => handleDelete(u)}
           disabled={!!blocked}
           title={blocked}
-          className={`${btnCls} text-xs bg-danger-subtle hover:bg-danger-border/40 text-danger-strong pointer-coarse:py-2.5 disabled:opacity-50 disabled:cursor-not-allowed`}
+          className={`${btnCls} text-xs bg-danger-subtle hover:bg-danger-border/40 text-danger-strong pointer-coarse:py-3.5 disabled:opacity-50 disabled:cursor-not-allowed`}
         >
           {t('common.delete')}
         </button>
@@ -250,7 +266,7 @@ export default function UsersPage() {
   }
 
   return (
-    <div className="space-y-8 max-w-2xl">
+    <div className="space-y-8 max-w-4xl">
       {confirmDialog}
       <h1 className="text-2xl font-bold">{t('users.title')}</h1>
 
@@ -318,14 +334,14 @@ export default function UsersPage() {
             <tbody className="divide-y divide-slate-200 dark:divide-zinc-800">
               {users.map(u => (
                 <tr key={u.id}>
-                  <td className="px-4 py-3 font-medium [overflow-wrap:anywhere]">
+                  <td className="px-4 py-3 font-medium">
                     {userName(u)}
                   </td>
                   <td className="px-4 py-3">
                     {roleSelect(u)}
                   </td>
                   <td className="px-4 py-3">
-                    {autoApproveToggle(u)}
+                    {autoApproveCell(u)}
                   </td>
                   <td className="px-4 py-3 text-fg-muted">
                     {new Date(u.createdAt).toLocaleDateString()}
@@ -342,7 +358,7 @@ export default function UsersPage() {
         </div>
       )}
 
-      <div className="bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-lg p-5">
+      <div className="bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-lg p-5 max-w-2xl">
         <h2 className="text-base font-semibold mb-4">{t('users.addHeading')}</h2>
         <form onSubmit={handleCreate} className="space-y-3">
           <div className="grid grid-cols-2 gap-3">
@@ -389,7 +405,7 @@ export default function UsersPage() {
           <button
             type="submit"
             disabled={creating || !newUsername || !newPassword}
-            className={`${btnCls} bg-slate-800 dark:bg-zinc-100 text-white dark:text-zinc-900 hover:bg-slate-700 dark:hover:bg-zinc-200 disabled:opacity-50`}
+            className={`touch-target ${btnCls} bg-slate-800 dark:bg-zinc-100 text-white dark:text-zinc-900 hover:bg-slate-700 dark:hover:bg-zinc-200 disabled:opacity-50`}
           >
             {creating ? t('common.saving') : t('users.createButton')}
           </button>
