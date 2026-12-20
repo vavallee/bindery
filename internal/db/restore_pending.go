@@ -117,6 +117,11 @@ func StatPendingRestore(dbPath string) (*PendingRestore, error) {
 	default:
 		p.SchemaVersion = v
 	}
+	if p.Problem == "" {
+		if walErr := stagedWALError(PendingRestorePath(dbPath)); walErr != nil {
+			p.Problem = walErr.Error()
+		}
+	}
 	if p.Problem == "" && !p.ExpiresAt.IsZero() && time.Now().After(p.ExpiresAt) {
 		p.Problem = "staged more than " + MaxPendingRestoreAge.String() + " ago"
 	}
