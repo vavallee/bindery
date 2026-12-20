@@ -6,6 +6,7 @@ import WantedPage from './WantedPage'
 import { api } from '../api/client'
 import { coverColorFor } from '../components/coverPalette'
 import { ApiError } from '../api/client'
+import enLocale from '../i18n/locales/en.json'
 import type { Author, Book, Download, SearchResult } from '../api/client'
 import { acceptConfirm, clickBulkAction, confirmDialog } from '../test-utils'
 import { useTimeZone } from '../test/useTimeZone'
@@ -38,8 +39,8 @@ vi.mock('react-i18next', () => ({
       if (key === 'bulkActionBar.selected') return `${String(options?.count)} selected`
       if (key === 'wanted.unmonitoredAuthorsTitle') return `${String(options?.count)} books are for unmonitored authors`
       if (key === 'wanted.monitorAuthors') return `Monitor ${String(options?.count)} authors on this page`
-      if (key === 'wanted.monitorAuthorsConfirm') return `Monitor ${String(options?.count)} authors from this page? Other authors are not changed.`
-      if (key === 'wanted.monitorAuthorsPartial') return `Monitored ${String(options?.done)} of ${String(options?.total)} authors. ${String(options?.denied)} not yours to change, ${String(options?.failed)} failed.`
+      if (key === 'wanted.monitorAuthorsConfirm') return enLocale.wanted.monitorAuthorsConfirm_other.replace('{{count}}', String(options?.count))
+      if (key === 'wanted.monitorAuthorsPartial') return `Monitored ${String(options?.done)} of ${String(options?.total)} authors. ${String(options?.denied)} not found or not yours to change, ${String(options?.failed)} failed.`
       if (key === 'wanted.upcomingNote') return `Upcoming until ${String(options?.date)}`
 
       const labels: Record<string, string> = {
@@ -836,7 +837,12 @@ describe('WantedPage author monitoring hint', () => {
     await screen.findByText('Dune')
     fireEvent.click(screen.getByRole('button', { name: 'Monitor 2 authors on this page' }))
     expect(api.updateAuthor).not.toHaveBeenCalled()
-    expect(confirmDialog()).toHaveTextContent('from this page')
+    const body = confirmDialog()
+    expect(body).toHaveTextContent('Monitor 2 authors from this page?')
+    expect(body).toHaveTextContent('including ones on other pages')
+    expect(body).toHaveTextContent('only while automatic grabbing is on')
+    expect(body).toHaveTextContent('daily profile refresh')
+    expect(body).toHaveTextContent('Authors that are not on this page are not changed.')
     await acceptConfirm()
     await waitFor(() => expect(api.updateAuthor).toHaveBeenCalledTimes(2))
     expect(api.updateAuthor).toHaveBeenCalledWith(20, { monitored: true })
@@ -859,7 +865,7 @@ describe('WantedPage author monitoring hint', () => {
     await screen.findByText('Dune')
     fireEvent.click(screen.getByRole('button', { name: 'Monitor 3 authors on this page' }))
     await acceptConfirm()
-    expect(await screen.findByText('Monitored 1 of 3 authors. 1 not yours to change, 1 failed.')).toBeInTheDocument()
+    expect(await screen.findByText('Monitored 1 of 3 authors. 1 not found or not yours to change, 1 failed.')).toBeInTheDocument()
     expect(screen.queryByText(/secret internal detail/)).not.toBeInTheDocument()
     await waitFor(() => expect(api.listWantedPage).toHaveBeenCalledTimes(2))
     expect(screen.getByRole('button', { name: 'Monitor 3 authors on this page' })).toBeEnabled()

@@ -305,8 +305,8 @@ export default function WantedPage() {
       title: t('common.confirmTitle'),
       body: t('wanted.monitorAuthorsConfirm', {
         count: ids.length,
-        defaultValue_one: 'Monitor {{count}} author from this page? Their other wanted books, including ones on other pages, will then be searched automatically. Authors that are not on this page are not changed.',
-        defaultValue: 'Monitor {{count}} authors from this page? Their other wanted books, including ones on other pages, will then be searched automatically. Authors that are not on this page are not changed.',
+        defaultValue_one: 'Monitor {{count}} author from this page? Their other wanted books, including ones on other pages, are then searched automatically, but only while automatic grabbing is on and only for books that are wanted and monitored. A monitored author also joins the daily profile refresh. Authors that are not on this page are not changed.',
+        defaultValue: 'Monitor {{count}} authors from this page? Their other wanted books, including ones on other pages, are then searched automatically, but only while automatic grabbing is on and only for books that are wanted and monitored. Monitored authors also joins the daily profile refresh. Authors that are not on this page are not changed.',
       }),
       confirmLabel: t('wanted.monitorAuthorsConfirmLabel', 'Monitor'),
     })) return
@@ -314,15 +314,15 @@ export default function WantedPage() {
     try {
       const outcomes = await Promise.allSettled(ids.map(id => api.updateAuthor(id, { monitored: true })))
       const done = outcomes.filter(o => o.status === 'fulfilled').length
-      // A 404 is how the server refuses an author this user may not write, the
-      // same as the author page does: the flag is computed for every author,
-      // the write is checked per owner. Say so instead of "failed".
+      // A 404 means the author is gone or this user may not write it (the
+      // server returns the same 404 for both; the flag is computed for every
+      // author, the write is checked per owner), so the wording covers both.
       const denied = outcomes.filter(o => o.status === 'rejected' && o.reason instanceof ApiError && o.reason.status === 404).length
       const failed = outcomes.length - done - denied
       if (done < outcomes.length) {
         showToast(t('wanted.monitorAuthorsPartial', {
           done, total: outcomes.length, denied, failed,
-          defaultValue: 'Monitored {{done}} of {{total}} authors. {{denied}} not yours to change, {{failed}} failed.',
+          defaultValue: 'Monitored {{done}} of {{total}} authors. {{denied}} not found or not yours to change, {{failed}} failed.',
         }))
       }
       load()
