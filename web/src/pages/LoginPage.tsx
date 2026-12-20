@@ -198,7 +198,7 @@ export function CardShell({ title, subtitle, children }: { title: string; subtit
   return (
     <div className="min-h-screen flex items-center justify-center px-4 bg-slate-50 dark:bg-zinc-950 text-slate-900 dark:text-zinc-100">
       <SkipLink />
-      <main id={MAIN_CONTENT_ID} tabIndex={-1} className="w-full max-w-sm focus:outline-none">
+      <main id={MAIN_CONTENT_ID} tabIndex={-1} className="w-full max-w-sm focus:outline-hidden">
         <div className="mb-6 text-center">
           <div className="flex items-center justify-center gap-2">
             <Logo alt="" className="w-12 h-12 rounded-full" />
