@@ -137,10 +137,11 @@ func CheckSQLiteFile(ctx context.Context, path string) error {
 // A staged file is refused, moved aside to <dbPath>+RestoreFailedSuffix, and
 // startup continues on the untouched live database when it does not survive
 // CheckRestorable (not a sound SQLite file, not a Bindery database, or written
-// by a newer Bindery than this build), or when the API staged it more than
-// MaxPendingRestoreAge ago. Refusing to start would be the wrong call: a bad
-// staged file would then brick the instance, and the live database is by
-// definition still fine, since nothing has written to it.
+// by a newer Bindery than this build), when the API staged it more than
+// MaxPendingRestoreAge ago, or when a non-empty WAL sits beside it. Refusing
+// to start would be the wrong call: a bad staged file would then brick the
+// instance, and the live database is by definition still fine, since nothing
+// has written to it.
 //
 // The database being replaced is kept as <dbPath>+PreRestoreSuffix, with its
 // WAL beside it as <dbPath>+PreRestoreSuffix+"-wal" (the name SQLite looks
@@ -168,20 +169,39 @@ func ApplyPendingRestore(dbPath string) error {
 		return fmt.Errorf("pending restore %q is a directory", pending)
 	}
 
-	meta, hasMeta := readPendingMeta(dbPath, info)
+	meta, state := readPendingMeta(dbPath, info, true)
+	hasMeta := state == noteBound
+	if state == noteFuture {
+		refusePending(dbPath, pending, fmt.Errorf("the note says it was staged at %s, ahead of the clock by more than %s, so its age is unknown",
+			meta.StagedAt.UTC().Format(time.RFC3339), futureStagedSkew))
+		return nil
+	}
 	if !hasMeta {
 		_ = os.Remove(pendingMetaPath(dbPath)) // absent, or left by a different file
 	}
-	if hasMeta && time.Since(meta.StagedAt) > MaxPendingRestoreAge {
+	if hasMeta && pendingNow().Sub(meta.StagedAt) > MaxPendingRestoreAge {
 		refusePending(dbPath, pending, fmt.Errorf("staged %s ago from %q, more than the %s limit",
-			time.Since(meta.StagedAt).Round(time.Hour), meta.Source, MaxPendingRestoreAge))
+			pendingNow().Sub(meta.StagedAt).Round(time.Hour), meta.Source, MaxPendingRestoreAge))
+		return nil
+	}
+
+	if walErr := stagedWALError(pending); walErr != nil {
+		refusePending(dbPath, pending, walErr)
 		return nil
 	}
 
 	// context.Background() rather than a caller-supplied context: this runs
 	// before Open returns, so there is nothing to cancel it from, and a
 	// half-applied restore is worse than a slow one.
-	if _, checkErr := CheckRestorable(context.Background(), pending); checkErr != nil {
+	_, checkErr := CheckRestorable(context.Background(), pending)
+	// Reading a file whose header says WAL mode leaves an empty -wal and an
+	// -shm beside it; nothing in them belongs to the staged file.
+	for _, sfx := range []string{"-wal", "-shm"} {
+		if err := os.Remove(pending + sfx); err != nil && !errors.Is(err, os.ErrNotExist) {
+			slog.Warn("remove sidecar of the staged restore", "path", pending+sfx, "error", err)
+		}
+	}
+	if checkErr != nil {
 		refusePending(dbPath, pending, checkErr)
 		return nil
 	}
@@ -211,16 +231,35 @@ func ApplyPendingRestore(dbPath string) error {
 	return nil
 }
 
-// refusePending moves a staged file to the failed name and logs why.
+// stagedWALError reports a non-empty WAL beside the staged file. Only the main
+// file is installed, so whatever the WAL holds would be lost. Backups Bindery
+// writes are in rollback mode and have none; a file staged by hand can.
+func stagedWALError(pending string) error {
+	info, err := os.Stat(pending + "-wal")
+	if err != nil || info.Size() == 0 {
+		return nil
+	}
+	return fmt.Errorf("%q has a write ahead log beside it (%q), which a restore does not install; "+
+		"checkpoint it into the main file (PRAGMA wal_checkpoint(TRUNCATE)) and stage it again", pending, pending+"-wal")
+}
+
+// refusePending moves a staged file, with any WAL beside it, to the failed name
+// and logs why.
 func refusePending(dbPath, pending string, cause error) {
 	failed := dbPath + RestoreFailedSuffix
 	_ = os.Remove(pendingMetaPath(dbPath))
-	_ = os.Remove(failed)
+	for _, sfx := range []string{"", "-wal", "-shm"} {
+		_ = os.Remove(failed + sfx)
+	}
 	if renameErr := os.Rename(pending, failed); renameErr != nil {
 		slog.Error("pending database restore was refused and could not be moved aside",
 			"pending", pending, "error", cause, "rename_error", renameErr)
 		return
 	}
+	if err := os.Rename(pending+"-wal", failed+"-wal"); err != nil && !errors.Is(err, os.ErrNotExist) {
+		slog.Warn("move the WAL of the refused restore aside", "path", pending+"-wal", "error", err)
+	}
+	_ = os.Remove(pending + "-shm")
 	slog.Error("pending database restore refused; live database left untouched",
 		"pending", pending, "moved_to", failed, "error", cause)
 }
