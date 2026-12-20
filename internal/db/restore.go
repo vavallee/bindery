@@ -168,7 +168,7 @@ func ApplyPendingRestore(dbPath string) error {
 		return fmt.Errorf("pending restore %q is a directory", pending)
 	}
 
-	meta, state := readPendingMeta(dbPath, info)
+	meta, state := readPendingMeta(dbPath, info, true)
 	hasMeta := state == noteBound
 	if state == noteFuture {
 		refusePending(dbPath, pending, fmt.Errorf("the note says it was staged at %s, ahead of the clock by more than %s, so its age is unknown",

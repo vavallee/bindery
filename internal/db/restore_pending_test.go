@@ -1,7 +1,9 @@
 package db
 
 import (
+	"bytes"
 	"context"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"strings"
@@ -431,5 +433,64 @@ func TestStatPendingRestore_StaleNoteBeyondToleranceIsIgnored(t *testing.T) {
 	}
 	if st.Source != "" || !st.ExpiresAt.IsZero() {
 		t.Errorf("status = %+v, want the stale note ignored (hand-staged, no expiry)", st)
+	}
+}
+
+// Each way a note is skipped says why in the log, so an operator who finds the
+// restore did not behave as expected can tell the size mismatch, the drifted
+// time and the future date apart. A status read stays silent.
+func TestApplyPendingRestore_SkippedNoteIsLogged(t *testing.T) {
+	cases := []struct {
+		name  string
+		tweak func(t *testing.T, dbPath, good string)
+		want  string
+	}{
+		{"size mismatch", func(t *testing.T, dbPath, good string) {
+			stageWithMeta(t, dbPath, good, time.Now())
+			f, err := os.OpenFile(PendingRestorePath(dbPath), os.O_APPEND|os.O_WRONLY, 0)
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, _ = f.Write([]byte("x"))
+			_ = f.Close()
+		}, "different size"},
+		{"time drift", func(t *testing.T, dbPath, good string) {
+			stageWithMeta(t, dbPath, good, time.Now())
+			later := time.Now().Add(time.Hour)
+			if err := os.Chtimes(PendingRestorePath(dbPath), later, later); err != nil {
+				t.Fatal(err)
+			}
+		}, "rounding tolerance"},
+		{"future note", func(t *testing.T, dbPath, good string) {
+			stageWithMeta(t, dbPath, good, time.Now().Add(24*time.Hour))
+		}, "dated in the future"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			dbPath := filepath.Join(dir, "bindery.db")
+			migratedDB(t, dbPath, "live")
+			good := filepath.Join(dir, "bindery_20261201_000000.db")
+			migratedDB(t, good, "backup")
+			tc.tweak(t, dbPath, good)
+
+			var buf bytes.Buffer
+			prev := slog.Default()
+			slog.SetDefault(slog.New(slog.NewTextHandler(&buf, nil)))
+			t.Cleanup(func() { slog.SetDefault(prev) })
+
+			if _, err := StatPendingRestore(dbPath); err != nil {
+				t.Fatal(err)
+			}
+			if buf.Len() != 0 {
+				t.Errorf("status read logged %q, want silence", buf.String())
+			}
+			if err := ApplyPendingRestore(dbPath); err != nil {
+				t.Fatal(err)
+			}
+			if !strings.Contains(buf.String(), tc.want) {
+				t.Errorf("log = %q, want it to contain %q", buf.String(), tc.want)
+			}
+		})
 	}
 }
