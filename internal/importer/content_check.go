@@ -709,12 +709,12 @@ func (s *Scanner) checkEbookContent(ctx context.Context, book *models.Book, auth
 	// Kindle files carry the same title and author in their EXTH block
 	// (#3016), so they are compared alongside EPUBs.
 	var epubs []string
-	unjudged := 0
+	var unread []string
 	for _, f := range files {
 		if HasEmbeddedMetadata(f) {
 			epubs = append(epubs, f)
 		} else if unjudgedEbookFormat(f) {
-			unjudged++
+			unread = append(unread, f)
 		}
 	}
 	if len(epubs) == 0 {
@@ -724,6 +724,16 @@ func (s *Scanner) checkEbookContent(ctx context.Context, book *models.Book, auth
 		s.onContentCheck("ebook")
 	}
 	names := s.authorNamesFor(ctx, author)
+	// Unread files whose names plausibly name the book (#4554). Only these may
+	// keep a release whose readable files are definite mismatches.
+	unjudged := 0
+	if mode == contentCheckBlock {
+		for _, f := range unread {
+			if unreadFileNamesTheBook(book, names, f) {
+				unjudged++
+			}
+		}
+	}
 	// The author's other books, read once and only if a file needs them.
 	var catalogue []catalogueBook
 	var catalogueRead bool
@@ -795,15 +805,11 @@ func (s *Scanner) checkEbookContent(ctx context.Context, book *models.Book, auth
 	// A context that ended mid read means the answer is incomplete, and an
 	// incomplete answer never refuses a download (and could not write it down).
 	//
-	// A file the check cannot read (a PDF, a comic archive) has not been shown
-	// to be another book either, so in block mode it keeps the release the way
-	// an agreeing EPUB does (#4554). Warn mode is unchanged: it never refuses,
-	// and it still notes a release whose every readable file disagrees.
-	alternatives := 0
-	if mode == contentCheckBlock {
-		alternatives = unjudged
-	}
-	if ctx.Err() != nil || read == 0 || len(mismatches) < read+alternatives {
+	// A file the check cannot read (a PDF, a comic archive) whose name plausibly
+	// names the book keeps the release the way an agreeing EPUB does (#4554).
+	// Warn mode is unchanged: it never refuses, and it still notes a release
+	// whose every readable file disagrees.
+	if ctx.Err() != nil || read == 0 || len(mismatches) < read+unjudged {
 		res := contentCheckResult{mode: mode}
 		if ctx.Err() == nil {
 			res.verifiedFiles = verifiedFiles
@@ -815,7 +821,7 @@ func (s *Scanner) checkEbookContent(ctx context.Context, book *models.Book, auth
 		// prove it) is left out too, because a file that is not suspected at all
 		// is in the release to take its place (#4553). With no such file the
 		// probable ones are only noted, as before.
-		if ctx.Err() == nil && mode == contentCheckBlock && len(definite)+len(likely) > 0 && read > 0 {
+		if ctx.Err() == nil && mode == contentCheckBlock && read > 0 && (len(definite) > 0 || len(likely) > 0 && len(mismatches) < read) {
 			res.rejectedFiles = map[string]bool{}
 			var listed []map[string]string
 			for _, m := range mismatches {
@@ -826,8 +832,12 @@ func (s *Scanner) checkEbookContent(ctx context.Context, book *models.Book, auth
 			for _, f := range definite {
 				res.rejectedFiles[f] = true
 			}
-			for _, f := range likely {
-				res.rejectedFiles[f] = true
+			// An unread file never stands in for a probable sibling: only a
+			// file that was read and is not suspected does (#4553).
+			if len(mismatches) < read {
+				for _, f := range likely {
+					res.rejectedFiles[f] = true
+				}
 			}
 			res.data = ebookCheckData(safeFileText(book.Title), safeFileText(authorName(author)), listed, len(mismatches), read)
 			res.data["skippedFiles"] = len(res.rejectedFiles)

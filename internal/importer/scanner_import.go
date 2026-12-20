@@ -1386,7 +1386,7 @@ func (s *Scanner) tryImportInternal(ctx context.Context, dl *models.Download, do
 	// are kept, so Match to book still works (#4553).
 	if imported == 0 && failed == 0 && book != nil && len(contentRejected) > 0 {
 		reason := fmt.Sprintf("nothing was imported: %d file(s) look like a different book than %q (import.ebook.content_check is block) "+
-			"and the other file(s) are not allowed by the language or format settings. The files were kept; "+
+			"and the other file(s) were skipped (language or format settings, or already in the library). The files were kept; "+
 			"use Match to book in the Queue or Import from a folder to keep one anyway", len(contentRejected), book.Title)
 		s.recordUnmatchedImportPath(ctx, dl.ID, downloadPath)
 		s.failImport(ctx, dl, models.StateImportBlocked, reason)
