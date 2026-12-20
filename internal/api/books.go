@@ -947,13 +947,21 @@ func (h *BookHandler) DeleteFile(w http.ResponseWriter, r *http.Request) {
 	// WARN log); the book_files row is still deregistered so the orphaned
 	// path stops surfacing in subsequent reads. Returning 500 instead would
 	// strand the row permanently behind a path the user cannot delete.
-	var deletedPaths, keptPaths []string
+	var deletedPaths, keptPaths, folderKept []string
 	for _, p := range toDelete {
-		skipped, err := safeRemoveBookPath(r.Context(), h.roots, h.books, id, p, format, "id", id)
+		skipped, kept, err := safeRemoveBookPathFolder(r.Context(), h.roots, h.books, id, p, format, "id", id)
 		if err != nil {
 			slog.Error("failed to remove book file", "id", id, "path", p, "error", err)
 			writeServerError(w, r, err)
 			return
+		}
+		if kept {
+			// The folder may hold other books and stays whole. The row stays
+			// too, so the book keeps its status and is not searched again
+			// next to the folder it still has (#4555).
+			folderKept = append(folderKept, p)
+			keptPaths = append(keptPaths, p)
+			continue
 		}
 		if !skipped {
 			deletedPaths = append(deletedPaths, p)
@@ -963,6 +971,16 @@ func (h *BookHandler) DeleteFile(w http.ResponseWriter, r *http.Request) {
 		if _, err := h.books.RemoveBookFile(r.Context(), p); err != nil {
 			slog.Warn("failed to deregister book file", "id", id, "path", p, "error", err)
 		}
+	}
+	if len(folderKept) > 0 && len(deletedPaths) == 0 && len(keptPaths) == len(folderKept) {
+		// Nothing was removed and nothing changed: refuse, as the single file
+		// delete does for a path it cannot remove (409), and say why.
+		setFilesKeptHeader(w, len(keptPaths))
+		writeJSON(w, http.StatusConflict, map[string]any{
+			"error": "the files were not removed because their folder may hold other books; the book and its file records are unchanged. Delete the folder on the host, or use Forget this file and adopt each book again.",
+			"kept":  folderKept,
+		})
+		return
 	}
 
 	// Re-load the book to get the refreshed status and file paths.

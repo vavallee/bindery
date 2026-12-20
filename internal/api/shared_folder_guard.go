@@ -34,7 +34,8 @@ import (
 //     than one subfolder;
 //   - it holds any file that is not a book file and not one of this book's
 //     sidecars (see isOwnSidecar), whatever its type: another book's cover, a
-//     scan, an extensionless file, a book in a format Bindery does not track;
+//     scan, an extensionless file, a book in a format Bindery does not track,
+//     the author's or the series' art above a book;
 //   - it cannot be read.
 //
 // Anything uncertain means keep. The cost is stated, not hidden: a book of
@@ -48,6 +49,7 @@ func sharedFolderReason(ctx context.Context, roots *LibraryRoots, dir string) st
 	if resolved, err := filepath.EvalSymlinks(dir); err == nil {
 		dir = resolved // the configured roots are symlink resolved too
 	}
+	authorLevel := false // directly under a root, where the standard layout puts the author
 	for _, r := range roots.Configured(ctx) {
 		r = filepath.Clean(r)
 		if r == "" || r == "." {
@@ -61,6 +63,9 @@ func sharedFolderReason(ctx context.Context, roots *LibraryRoots, dir string) st
 		}
 		if strings.HasPrefix(r, dir+string(filepath.Separator)) {
 			return "it contains the library root " + r
+		}
+		if filepath.Dir(dir) == r {
+			authorLevel = true
 		}
 	}
 
@@ -132,16 +137,14 @@ func sharedFolderReason(ctx context.Context, roots *LibraryRoots, dir string) st
 		return "it holds an audiobook and an ebook with different names"
 	}
 	for _, o := range others {
-		stems := stemsIn[o.dir]
-		if o.dir == dir {
-			// The registered folder's own sidecars may carry its name
-			// ("Audio Only.cue" in "Audio Only") with the tracks in a disc folder.
-			stems = map[string]struct{}{strings.ToLower(filepath.Base(dir)): {}}
-			for k := range stemsIn[dir] {
-				stems[k] = struct{}{}
-			}
-		}
-		if !isOwnSidecar(o.name, stems, holdsBook(stemsIn, o.dir)) {
+		// A fixed cover name is this book's only in a leaf book folder: the
+		// registered folder holds the book file itself and is not directly
+		// under a root, where a folder is the author's. Anywhere above a book
+		// it is the author's or the series' art. A name matching the folder is
+		// never trusted: Jane/Jane.jpg and Dune/Dune.jpg are the author's and
+		// the series' art as often as a book's.
+		leaf := o.dir == dir && top > 0 && !authorLevel
+		if !isOwnSidecar(o.name, stemsIn[o.dir], leaf) {
 			return "it holds a file that is not a book file or this book's cover or metadata: " + o.name
 		}
 	}
@@ -152,12 +155,12 @@ func sharedFolderReason(ctx context.Context, roots *LibraryRoots, dir string) st
 // than the set Bindery tracks: a file in one of these is somebody's audiobook,
 // whether or not Bindery imports it.
 var audioNames = map[string]bool{
-	".mp3": true, ".m4a": true, ".m4b": true, ".m4p": true, ".mp4": true, ".aac": true,
+	".mp3": true, ".m4a": true, ".m4b": true, ".m4p": true, ".aac": true,
 	".flac": true, ".ogg": true, ".oga": true, ".opus": true, ".wma": true, ".wav": true,
 	".wv": true, ".ape": true, ".mpc": true, ".mka": true, ".aiff": true, ".aif": true,
-	".aifc": true, ".aax": true, ".aaxc": true, ".3gp": true, ".webm": true, ".mp2": true,
-	".amr": true, ".dsf": true, ".dff": true, ".tta": true, ".spx": true, ".au": true,
-	".caf": true, ".m4r": true, ".ac3": true, ".dts": true, ".weba": true, ".mogg": true,
+	".aifc": true, ".aax": true, ".aaxc": true, ".mp2": true,
+	".amr": true, ".dsf": true, ".dff": true, ".tta": true, ".spx": true,
+	".ac3": true, ".dts": true, ".weba": true, ".mogg": true,
 }
 
 func isAudioName(name string) bool {
@@ -192,26 +195,14 @@ var sidecarNames = map[string]bool{
 	"metadata.opf": true,
 }
 
-// holdsBook reports whether dir, or a folder below it, holds a counted book
-// file. A cover is accounted for only on the way down to a book: a cover in a
-// sibling folder with no book beside it or below it is not this book's.
-func holdsBook(stemsIn map[string]map[string]struct{}, dir string) bool {
-	for d := range stemsIn {
-		if d == dir || strings.HasPrefix(d, dir+string(filepath.Separator)) {
-			return true
-		}
-	}
-	return false
-}
-
 // isOwnSidecar reports whether name, a file that is not a book file, is this
-// book's cover or metadata: a fixed sidecar name in a folder that holds or
-// leads to a book (onBookPath), or a sidecar extension with a stem in stems,
-// the stems of the book files in the same directory.
-func isOwnSidecar(name string, stems map[string]struct{}, onBookPath bool) bool {
+// book's cover or metadata: a fixed sidecar name in a leaf book folder (leaf),
+// or a sidecar extension with a stem in stems, the stems of the book files in
+// the same directory.
+func isOwnSidecar(name string, stems map[string]struct{}, leaf bool) bool {
 	lower := strings.ToLower(name)
 	if sidecarNames[lower] {
-		return onBookPath
+		return leaf
 	}
 	ext := filepath.Ext(lower)
 	if !sidecarExts[ext] {

@@ -1012,13 +1012,13 @@ func TestBookDeleteFile_AudiobookFolderRemovedWhenAloneInIt(t *testing.T) {
 	h, books, _, author, ctx := bookFixture(t)
 
 	dir := filepath.Join(t.TempDir(), "Test Author", "Audio Only")
-	if err := os.MkdirAll(filepath.Join(dir, "Disc 1"), 0o750); err != nil {
+	if err := os.MkdirAll(dir, 0o750); err != nil {
 		t.Fatal(err)
 	}
 	for _, p := range []string{
 		filepath.Join(dir, "cover.jpg"),
-		filepath.Join(dir, "Audio Only.cue"),
-		filepath.Join(dir, "Disc 1", "01.mp3"),
+		filepath.Join(dir, "01.cue"),
+		filepath.Join(dir, "01.mp3"),
 	} {
 		if err := os.WriteFile(p, []byte("x"), 0o600); err != nil {
 			t.Fatal(err)
