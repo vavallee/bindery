@@ -199,7 +199,13 @@ func StatPendingRestore(dbPath string) (*PendingRestore, error) {
 	}
 	if futureNote {
 		p.Problem = futureNoteProblem
-	} else if p.Problem == "" && !p.ExpiresAt.IsZero() && pendingNow().After(p.ExpiresAt) {
+	}
+	if p.Problem == "" {
+		if walErr := stagedWALError(PendingRestorePath(dbPath)); walErr != nil {
+			p.Problem = walErr.Error()
+		}
+	}
+	if p.Problem == "" && !p.ExpiresAt.IsZero() && pendingNow().After(p.ExpiresAt) {
 		p.Problem = "staged more than " + MaxPendingRestoreAge.String() + " ago"
 	}
 	return p, nil

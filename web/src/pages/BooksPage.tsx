@@ -310,13 +310,13 @@ export default function BooksPage() {
       key: 'title',
       header: t('books.colTitle'),
       sortKey: 'title',
-      className: 'max-w-[18rem] sm:max-w-none',
+      className: 'max-w-[18rem] xl:max-w-[28rem]',
       cell: (book, i) => (
         <Link to={`/book/${book.id}`} state={bookNavState(i)} className="flex items-center gap-2 min-w-0" onClick={e => e.stopPropagation()}>
           <CoverImage loading="lazy" decoding="async" src={book.imageUrl} alt="" className="w-6 h-9 object-cover rounded flex-shrink-0"
             fallback={<CoverPlaceholder id={book.id} title={book.title} size="xs" className="w-6 h-9 rounded flex-shrink-0" />}
           />
-          <span className="text-slate-800 dark:text-zinc-200 truncate">{book.title}</span>
+          <span className="text-slate-800 dark:text-zinc-200 truncate" title={book.title}>{book.title}</span>
         </Link>
       ),
     },
@@ -339,7 +339,7 @@ export default function BooksPage() {
       key: 'year',
       header: t('books.colYear'),
       sortKey: 'year',
-      className: 'text-fg-muted whitespace-nowrap hidden sm:table-cell',
+      className: 'text-fg-muted whitespace-nowrap hidden lg:table-cell',
       cell: book => (calendarYear(book.releaseDate) ?? '—'),
     },
     {
