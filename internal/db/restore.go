@@ -169,13 +169,19 @@ func ApplyPendingRestore(dbPath string) error {
 		return fmt.Errorf("pending restore %q is a directory", pending)
 	}
 
-	meta, hasMeta := readPendingMeta(dbPath, info)
+	meta, state := readPendingMeta(dbPath, info, true)
+	hasMeta := state == noteBound
+	if state == noteFuture {
+		refusePending(dbPath, pending, fmt.Errorf("the note says it was staged at %s, ahead of the clock by more than %s, so its age is unknown",
+			meta.StagedAt.UTC().Format(time.RFC3339), futureStagedSkew))
+		return nil
+	}
 	if !hasMeta {
 		_ = os.Remove(pendingMetaPath(dbPath)) // absent, or left by a different file
 	}
-	if hasMeta && time.Since(meta.StagedAt) > MaxPendingRestoreAge {
+	if hasMeta && pendingNow().Sub(meta.StagedAt) > MaxPendingRestoreAge {
 		refusePending(dbPath, pending, fmt.Errorf("staged %s ago from %q, more than the %s limit",
-			time.Since(meta.StagedAt).Round(time.Hour), meta.Source, MaxPendingRestoreAge))
+			pendingNow().Sub(meta.StagedAt).Round(time.Hour), meta.Source, MaxPendingRestoreAge))
 		return nil
 	}
 
