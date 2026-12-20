@@ -101,6 +101,12 @@ describe('small controls get a 44px hit area on touch screens', () => {
     expect(s).toMatch(/className=\{`touch-target text-xs py-1 \$\{dangerLink\}`\}\s*>\s*\{t\('history\.delete'\)\}/)
   })
 
+  it('the Unmonitor and Search buttons on each Wanted row (#4540)', () => {
+    const s = src('pages/WantedPage.tsx')
+    expect(s).toMatch(/className=\{`touch-target \$\{btn\.ghost\}[^`]*`\}\s*title=\{t\('wanted\.unmonitorHint'\)\}/)
+    expect(s).toMatch(/className=\{`touch-target \$\{btn\.secondary\}[^`]*`\}\s*>\s*\{searchingId === book\.id/)
+  })
+
   it('the series filter chips', () => {
     expect(src('pages/SeriesPage.tsx')).toMatch(/className=\{`touch-target px-3 py-1 rounded-md text-xs font-medium/)
   })

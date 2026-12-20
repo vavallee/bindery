@@ -198,7 +198,16 @@ sweep grabbing their catalogue, and you do not have to get every book right
 first. Searches you start by hand still run, on the book page, from the Wanted
 page, from the author page, from series Fill and when you accept a
 recommendation, so an unmonitored author is still a library you can fetch from
-one book at a time. A Wanted row held back this way says so.
+one book at a time. A Wanted row held back this way says so. When any row on the
+current Wanted page belongs to an unmonitored author, one notice above the list
+says how many, and each such row carries a short "Author not monitored" marker.
+**Monitor N authors** in that notice, after a confirm, turns on monitoring for
+the authors of the rows on that page only (not every page), and **View
+unmonitored authors** opens Authors filtered to them. Monitoring an author also
+adds them to the daily profile refresh. If the server refuses some of those
+authors (they were deleted meanwhile, or, with several users, they are shared
+authors only an admin may change), the message after the click says how many
+were changed and how many were not found or not yours to change.
 
 Turning an author's switch off does not rewrite their books' own switches
 unless you ask it to. Both the author edit dialog and the Authors page bulk
