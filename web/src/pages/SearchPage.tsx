@@ -6,6 +6,8 @@ import { formatBytes } from '../util/format'
 import { useConfirmDialog } from '../components/useConfirmDialog'
 import { grabErrorText, grabWithForceConfirm } from '../util/forceGrab'
 import { primaryFill } from '../components/buttons'
+import Alert from '../components/Alert'
+import { useIsAdmin } from '../auth/AuthContext'
 import ReleaseSwarm from '../components/ReleaseSwarm'
 import { SoulseekBadge, SoulseekDetail, isSoulseek } from '../components/SoulseekRelease'
 import { errorText } from '../util/errorText'
@@ -31,6 +33,20 @@ export default function SearchPage() {
   // right protocol has opted out of this release's media type (book/audiobook
   // eligibility checkboxes) rather than none being enabled at all.
   const [needsEligibleClient, setNeedsEligibleClient] = useState<'ebook' | 'audiobook' | null>(null)
+  // How many indexers are enabled, for the line under the search box. Admins
+  // only: the list is admin only on the server, as for SetupBanner. null until
+  // it is known and after a failed read, which show nothing rather than a
+  // wrong count.
+  const isAdmin = useIsAdmin()
+  const [enabledIndexers, setEnabledIndexers] = useState<number | null>(null)
+  useEffect(() => {
+    if (!isAdmin) return
+    let cancelled = false
+    api.listIndexers()
+      .then(list => { if (!cancelled) setEnabledIndexers(list.filter(i => i.enabled).length) })
+      .catch(() => { if (!cancelled) setEnabledIndexers(null) })
+    return () => { cancelled = true }
+  }, [isAdmin])
   const inputRef = useRef<HTMLInputElement>(null)
   const lastRun = useRef('')
   // Two quick header searches: only the latest one's answer is shown, even
@@ -116,9 +132,10 @@ export default function SearchPage() {
       {confirmDialog}
       <h2 className="text-xl font-bold mb-6">{t('search.heading')}</h2>
 
+      <div className="mb-6">
       <form
         onSubmit={e => { e.preventDefault(); search() }}
-        className="flex gap-2 mb-6"
+        className="flex gap-2"
       >
         <input
           enterKeyHint="search"
@@ -140,6 +157,26 @@ export default function SearchPage() {
           {searching ? t('search.searching') : t('search.submit')}
         </button>
       </form>
+
+      {isAdmin && enabledIndexers !== null && (enabledIndexers > 0 ? (
+        <p className="mt-2 text-xs text-fg-muted">{t('search.indexersEnabled', { count: enabledIndexers })}</p>
+      ) : (
+        <Alert
+          tier="warning"
+          className="mt-3"
+          actions={
+            <Link
+              to="/settings?tab=indexers"
+              className={`inline-block px-3 py-1.5 ${primaryFill} rounded-md text-sm font-medium transition-colors`}
+            >
+              {t('search.noIndexers.action')}
+            </Link>
+          }
+        >
+          {t('search.noIndexers.body')}
+        </Alert>
+      ))}
+      </div>
 
       {error && (
         <div className="mb-4 px-3 py-2 bg-danger-subtle text-danger-strong rounded text-sm">

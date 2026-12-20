@@ -589,6 +589,12 @@
     "searching": "Searching…",
     "noResults": "No results — try a different query or check your indexer configuration.",
     "resultCount": "{{count}} results",
+    "indexersEnabled_one": "{{count}} indexer enabled",
+    "indexersEnabled_other": "{{count}} indexers enabled",
+    "noIndexers": {
+      "body": "No indexer is enabled, so a search has nowhere to look.",
+      "action": "Open Settings, Indexers"
+    },
     "grab": "Grab",
     "grabbing": "Grabbing…",
     "grabbed": "Grabbed",
