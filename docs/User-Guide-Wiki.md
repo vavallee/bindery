@@ -964,6 +964,19 @@ some of the EPUBs are another book and at least one is not, the release is kept 
 the other books are never placed: they stay in the download folder, the log names
 each one, and the History row carries a `contentCheck` object with `skippedFiles`.
 A file the check positively recognises as the book is placed before any other file.
+A file that is only probably another book, because its title is another book of the
+same author in your catalogue but no series positions prove it (a German `Die Tribute
+von Panem` beside `Catching Fire` for a book with no series links), is left out the same
+way when another file of the release is not suspected at all. When every file is
+suspected, or the only file is, the release is noted and imported as before, because
+without series positions a duplicate row of the wanted book looks the same as the next
+book. Add the series to the book to make that case refuse. A release that holds an
+unrelated EPUB beside a PDF, comic archive (CBZ, CBR), FB2, DjVu or LIT file keeps the
+release in `block` mode: the EPUB is left out and the other file imports, because the
+check cannot read those formats and so has not found them to be another book. A plain
+text or RTF file does not count, so an unrelated EPUB beside a readme is still refused.
+If the files that are left are all disallowed by the language or format settings, the
+download is blocked with a message and every file stays in the download folder.
 A creator that names nobody (`.`, `-`, `Unknown`, `Various`, initials or
 punctuation only) does not count as an author that agrees. When a file has such a
 creator and a title sharing no word of four letters or more with the book's title or

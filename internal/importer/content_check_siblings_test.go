@@ -1,0 +1,316 @@
+package importer
+
+import (
+	"bytes"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/vavallee/bindery/internal/models"
+)
+
+// writePDFIn drops a PDF big enough to count as a book into the download folder.
+func (f *contentFixture) writePDFIn(t *testing.T, name string) {
+	t.Helper()
+	data := append([]byte("%PDF-1.4\n"), bytes.Repeat([]byte("0 obj\n"), 2000)...)
+	data = append(data, []byte("%%EOF\n")...)
+	if err := os.WriteFile(filepath.Join(f.dir, name), data, 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func (f *contentFixture) downloadFolderHas(t *testing.T, name string) bool {
+	t.Helper()
+	_, err := os.Stat(filepath.Join(f.dir, name))
+	return err == nil
+}
+
+func (f *contentFixture) libraryHoldsExtension(t *testing.T, ext string) bool {
+	t.Helper()
+	files, err := f.books.ListFiles(t.Context(), f.book.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, bf := range files {
+		if strings.EqualFold(filepath.Ext(bf.Path), ext) {
+			return true
+		}
+	}
+	return false
+}
+
+func skippedFilesOf(t *testing.T, f *contentFixture) any {
+	t.Helper()
+	cc, _ := f.eventData(t, models.HistoryEventBookImported)["contentCheck"].(map[string]any)
+	return cc["skippedFiles"]
+}
+
+// #4553: the book has no series links, so the check cannot say Catching Fire is
+// book 2. It is still a catalogue book of the same author with a title the
+// wanted book does not match, and a sibling file in the release is not shown to
+// be anything else. Block mode places the sibling and leaves Catching Fire.
+func TestEbookContentCheck_SiblingBookLosesToAFileNotShownToBeAnotherBook(t *testing.T) {
+	for _, creator := range []string{"Suzanne Collins", "Collins, Suzanne"} {
+		t.Run(creator, func(t *testing.T) {
+			f := hungerGames(t)
+			f.addCatalogueBook(t, "OL-CC-B2", "Catching Fire")
+			f.writeEpubIn(t, "a_catching_fire.epub", "Catching Fire", creator, "en")
+			f.writeEpubIn(t, "b_panem.epub", "Die Tribute von Panem", creator, "en")
+			f.importDownload(t)
+			f.reloadAssertImported(t)
+			got := f.libraryTitles(t)
+			if len(got) != 1 || got[0] != "Die Tribute von Panem" {
+				t.Fatalf("library holds %v, want only Die Tribute von Panem", got)
+			}
+			if skippedFilesOf(t, f) == nil {
+				t.Error("History does not say a file was left out")
+			}
+			if !f.downloadFolderHas(t, "a_catching_fire.epub") {
+				t.Error("the skipped file was removed from the download folder")
+			}
+		})
+	}
+}
+
+// The wanted book's own file with a subtitle or a series number is a title
+// match, so it wins over a sibling that sorts first.
+func TestEbookContentCheck_SiblingBookLosesToANumberedTitle(t *testing.T) {
+	for _, title := range []string{"The Hunger Games (Book 1)", "The Hunger Games: A Novel"} {
+		f := hungerGames(t)
+		f.addCatalogueBook(t, "OL-CC-B2", "Catching Fire")
+		f.writeEpubIn(t, "a_catching_fire.epub", "Catching Fire", "Suzanne Collins", "en")
+		f.writeEpubIn(t, "b_wanted.epub", title, "Suzanne Collins", "en")
+		f.importDownload(t)
+		f.reloadAssertImported(t)
+		got := f.libraryTitles(t)
+		if len(got) != 1 || got[0] != title {
+			t.Fatalf("library holds %v, want only %q", got, title)
+		}
+	}
+}
+
+// A sibling that is not in the catalogue is not shown to be another book, so
+// nothing is skipped on its account. This is the limit of the rule.
+func TestEbookContentCheck_UnknownSiblingIsNotSkipped(t *testing.T) {
+	f := hungerGames(t)
+	f.writeEpubIn(t, "a_catching_fire.epub", "Catching Fire", "Suzanne Collins", "en")
+	f.writeEpubIn(t, "b_panem.epub", "Die Tribute von Panem", "Suzanne Collins", "en")
+	f.importDownload(t)
+	f.reloadAssertImported(t)
+	if skippedFilesOf(t, f) != nil {
+		t.Error("a file was skipped with no catalogue evidence")
+	}
+}
+
+// Without a competing file the check cannot tell a sibling from a duplicate row
+// of the wanted book in the catalogue, so a lone sibling is noted and imported
+// as before. Series links make this refuse (see the Block tests in
+// content_check_samefauthor_test.go).
+func TestEbookContentCheck_LoneSiblingWithoutSeriesLinksIsOnlyNoted(t *testing.T) {
+	f := hungerGames(t)
+	f.addCatalogueBook(t, "OL-CC-B2", "Catching Fire")
+	f.writeEpubIn(t, "catching_fire.epub", "Catching Fire", "Suzanne Collins", "en")
+	f.importDownload(t)
+	f.reloadAssertImported(t)
+	cc, _ := f.eventData(t, models.HistoryEventBookImported)["contentCheck"].(map[string]any)
+	if cc == nil || cc["uncertain"] != true {
+		t.Errorf("the finding was not noted as uncertain: %v", cc)
+	}
+}
+
+// Two siblings and nothing else: neither is a better candidate, so the release
+// is noted and imported as before.
+func TestEbookContentCheck_TwoSiblingsAreOnlyNoted(t *testing.T) {
+	f := hungerGames(t)
+	f.addCatalogueBook(t, "OL-CC-B2", "Catching Fire")
+	f.addCatalogueBook(t, "OL-CC-B3", "Mockingjay")
+	f.writeEpubIn(t, "a_catching_fire.epub", "Catching Fire", "Suzanne Collins", "en")
+	f.writeEpubIn(t, "b_mockingjay.epub", "Mockingjay", "Suzanne Collins", "en")
+	f.importDownload(t)
+	f.reloadAssertImported(t)
+}
+
+// Warn mode never skips a file.
+func TestEbookContentCheck_WarnDoesNotSkipTheSibling(t *testing.T) {
+	f := newContentFixture(t, "The Hunger Games", "Suzanne Collins")
+	f.addCatalogueBook(t, "OL-CC-B2", "Catching Fire")
+	f.writeEpubIn(t, "a_catching_fire.epub", "Catching Fire", "Suzanne Collins", "en")
+	f.writeEpubIn(t, "b_panem.epub", "Die Tribute von Panem", "Suzanne Collins", "en")
+	f.importDownload(t)
+	f.reloadAssertImported(t)
+	if skippedFilesOf(t, f) != nil {
+		t.Error("warn mode skipped a file")
+	}
+}
+
+// Nothing in the release matches: the sibling and a junk file. The release is
+// refused, the book stays Wanted, and every file is kept.
+func TestEbookContentCheck_SiblingAndJunkOnlyIsRefusedAndKept(t *testing.T) {
+	f := hungerGames(t)
+	f.addCatalogueBook(t, "OL-CC-B2", "Catching Fire")
+	f.writeEpubIn(t, "a_catching_fire.epub", "Catching Fire", "Suzanne Collins", "en")
+	f.writeEpubIn(t, "b_junk.epub", "17 Dämonenstories", ".", "en")
+	f.importDownload(t)
+	dl, book := f.reload(t)
+	if dl.Status != models.StateImportBlocked {
+		t.Fatalf("status = %q (%s), want blocked", dl.Status, dl.ErrorMessage)
+	}
+	if book.Status != models.BookStatusWanted {
+		t.Errorf("book status = %q, want wanted", book.Status)
+	}
+	if n := f.bookFileCount(t); n != 0 {
+		t.Errorf("%d file(s) recorded for a refused download", n)
+	}
+	for _, name := range []string{"a_catching_fire.epub", "b_junk.epub"} {
+		if !f.downloadFolderHas(t, name) {
+			t.Errorf("%s was removed from the download folder", name)
+		}
+	}
+	if !strings.Contains(dl.ErrorMessage, "Dämonenstories") && !strings.Contains(dl.ErrorMessage, "Catching Fire") {
+		t.Errorf("the reason names neither file: %q", dl.ErrorMessage)
+	}
+}
+
+// #4554: the other file of the release is a PDF the check cannot read. It has
+// not been shown to be another book, so the unrelated EPUB is left out and the
+// PDF imports.
+func TestEbookContentCheck_UnrelatedEpubBesideAnUnreadFormatImportsTheOtherFormat(t *testing.T) {
+	for _, name := range []string{"book.pdf", "book.cbz", "book.fb2", "book.djvu"} {
+		t.Run(name, func(t *testing.T) {
+			f := hungerGames(t)
+			f.writeEpubIn(t, "17_Damonenstories.epub", "17 Dämonenstories", ".", "en")
+			f.writePDFIn(t, name)
+			f.importDownload(t)
+			f.reloadAssertImported(t)
+			if f.libraryHoldsExtension(t, ".epub") {
+				t.Error("the unrelated EPUB was placed")
+			}
+			if !f.libraryHoldsExtension(t, filepath.Ext(name)) {
+				t.Errorf("the %s was not imported", filepath.Ext(name))
+			}
+			if skippedFilesOf(t, f) == nil {
+				t.Error("History does not say a file was left out")
+			}
+			if !f.downloadFolderHas(t, "17_Damonenstories.epub") {
+				t.Error("the skipped EPUB was removed from the download folder")
+			}
+		})
+	}
+}
+
+// A Kindle file that names the book already kept the release; this pins it.
+func TestEbookContentCheck_UnrelatedEpubBesideTheRightMobiImportsTheMobi(t *testing.T) {
+	f := hungerGames(t)
+	f.writeEpubIn(t, "17_Damonenstories.epub", "17 Dämonenstories", ".", "en")
+	data := buildMobi(mobiFile{dbName: "hg", fullName: []byte("The Hunger Games"), encoding: 65001,
+		exth: []exthRecord{{typ: 100, val: []byte("Suzanne Collins")}, {typ: 503, val: []byte("The Hunger Games")}}})
+	data = append(data, bytes.Repeat([]byte{0}, 5000)...)
+	if err := os.WriteFile(filepath.Join(f.dir, "book.azw3"), data, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	f.importDownload(t)
+	f.reloadAssertImported(t)
+	if f.libraryHoldsExtension(t, ".epub") {
+		t.Error("the unrelated EPUB was placed")
+	}
+}
+
+// Only an unrelated EPUB: still refused. A plain text file beside it is not a
+// book that could take its place.
+func TestEbookContentCheck_UnrelatedEpubAloneOrBesideTextIsStillRefused(t *testing.T) {
+	for _, extra := range []string{"", "readme.txt", "notes.rtf"} {
+		f := hungerGames(t)
+		f.writeEpubIn(t, "17_Damonenstories.epub", "17 Dämonenstories", ".", "en")
+		if extra != "" {
+			if err := os.WriteFile(filepath.Join(f.dir, extra), bytes.Repeat([]byte("x"), 6000), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		f.importDownload(t)
+		dl, book := f.reload(t)
+		if dl.Status != models.StateImportBlocked {
+			t.Fatalf("%q: status = %q (%s), want blocked", extra, dl.Status, dl.ErrorMessage)
+		}
+		if book.Status != models.BookStatusWanted {
+			t.Errorf("%q: book status = %q, want wanted", extra, book.Status)
+		}
+	}
+}
+
+// The hand off to an external drop folder takes the same decision.
+func TestEbookContentCheck_ExternalDropLeavesTheUnrelatedEpubBesideAPDF(t *testing.T) {
+	f := hungerGames(t)
+	drop := f.externalDrop(t)
+	f.writeEpubIn(t, "17_Damonenstories.epub", "17 Dämonenstories", ".", "en")
+	f.writePDFIn(t, "book.pdf")
+	f.importExternal(t)
+	dl, _ := f.reload(t)
+	if dl.Status != models.StateImportExternal {
+		t.Fatalf("status = %q (%s), want the drop to go ahead", dl.Status, dl.ErrorMessage)
+	}
+	var names []string
+	for _, p := range dropCheckFilesUnder(t, drop) {
+		names = append(names, filepath.Base(p))
+	}
+	if len(names) != 1 || !strings.HasSuffix(names[0], ".pdf") {
+		t.Fatalf("drop folder holds %v, want only the PDF", names)
+	}
+}
+
+// The sibling is left out and the only other file is in a language the profile
+// does not allow, so nothing can be placed. The row must end blocked with a
+// reason and the files kept, not sit in "importing" with no message.
+func TestEbookContentCheck_SiblingLeftOutAndNothingElseAllowedEndsBlocked(t *testing.T) {
+	f := hungerGames(t)
+	f.addCatalogueBook(t, "OL-CC-B2", "Catching Fire")
+	f.writeEpubIn(t, "a_catching_fire.epub", "Catching Fire", "Suzanne Collins", "en")
+	f.writeEpubIn(t, "b_panem.epub", "Die Tribute von Panem", "Suzanne Collins", "de")
+	f.importDownload(t)
+	dl, book := f.reload(t)
+	if dl.Status != models.StateImportBlocked || dl.ErrorMessage == "" {
+		t.Fatalf("status = %q (%q), want blocked with a reason", dl.Status, dl.ErrorMessage)
+	}
+	if book.Status != models.BookStatusWanted {
+		t.Errorf("book status = %q, want wanted", book.Status)
+	}
+	if n := f.bookFileCount(t); n != 0 {
+		t.Errorf("%d file(s) recorded", n)
+	}
+	for _, name := range []string{"a_catching_fire.epub", "b_panem.epub"} {
+		if !f.downloadFolderHas(t, name) {
+			t.Errorf("%s was removed from the download folder", name)
+		}
+	}
+}
+
+// Warn mode never refuses and never skips: an unrelated EPUB beside a PDF still
+// imports as before and the finding is noted.
+func TestEbookContentCheck_WarnKeepsNotingAnUnrelatedEpubBesideAPDF(t *testing.T) {
+	f := newContentFixture(t, "The Hunger Games", "Suzanne Collins")
+	f.writeEpubIn(t, "17_Damonenstories.epub", "17 Dämonenstories", ".", "en")
+	f.writePDFIn(t, "book.pdf")
+	f.importDownload(t)
+	f.reloadAssertImported(t)
+	cc, _ := f.eventData(t, models.HistoryEventBookImported)["contentCheck"].(map[string]any)
+	if cc == nil || cc["mismatches"] == nil {
+		t.Errorf("warn mode did not note the unrelated EPUB: %v", cc)
+	}
+	if skippedFilesOf(t, f) != nil {
+		t.Error("warn mode skipped a file")
+	}
+}
+
+// A probable sibling beside an unreadable format: the PDF is not suspected, so
+// the sibling is left out and the PDF imports.
+func TestEbookContentCheck_SiblingBesideAPDFLeavesTheSibling(t *testing.T) {
+	f := hungerGames(t)
+	f.addCatalogueBook(t, "OL-CC-B2", "Catching Fire")
+	f.writeEpubIn(t, "catching_fire.epub", "Catching Fire", "Suzanne Collins", "en")
+	f.writePDFIn(t, "book.pdf")
+	f.importDownload(t)
+	f.reloadAssertImported(t)
+	if f.libraryHoldsExtension(t, ".epub") || !f.libraryHoldsExtension(t, ".pdf") {
+		t.Error("expected only the PDF to be imported")
+	}
+}

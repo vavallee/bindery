@@ -1380,6 +1380,19 @@ func (s *Scanner) tryImportInternal(ctx context.Context, dl *models.Download, do
 		return
 	}
 
+	// Block mode left files out as other books and the rest were skipped for
+	// another reason (language, format), so nothing was placed and nothing
+	// failed. Without this the row stays "importing" with no message. The files
+	// are kept, so Match to book still works (#4553).
+	if imported == 0 && failed == 0 && book != nil && len(contentRejected) > 0 {
+		reason := fmt.Sprintf("nothing was imported: %d file(s) look like a different book than %q (import.ebook.content_check is block) "+
+			"and the other file(s) are not allowed by the language or format settings. The files were kept; "+
+			"use Match to book in the Queue or Import from a folder to keep one anyway", len(contentRejected), book.Title)
+		s.recordUnmatchedImportPath(ctx, dl.ID, downloadPath)
+		s.failImport(ctx, dl, models.StateImportBlocked, reason)
+		return
+	}
+
 	// Matched nothing — no book resolved and nothing imported. Surface what was
 	// read from the file (parsed filename + embedded EPUB metadata) so the user
 	// can see WHY it didn't match rather than getting a bare "check the release
