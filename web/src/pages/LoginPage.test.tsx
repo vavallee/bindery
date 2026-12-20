@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import LoginPage from './LoginPage'
 import { apiUrl, server } from '../test/msw'
@@ -36,6 +37,7 @@ vi.mock('react-i18next', () => ({
       }
       const strings: Record<string, string> = {
         'login.title': 'Sign in',
+        'nav.skipToContent': 'Skip to content',
         'login.username': 'Username',
         'login.password': 'Password',
         'login.rememberMe': 'Remember me on this device for 30 days',
@@ -154,6 +156,84 @@ describe('LoginPage', () => {
     expect(navigateMock).not.toHaveBeenCalled()
   })
 
+  it('keeps an empty alert region in the form before any error, so a later message is announced and nothing shifts', () => {
+    renderLoginPage()
+
+    const alert = screen.getByRole('alert')
+    expect(alert).toBeEmptyDOMElement()
+    expect(alert.id).not.toBe('')
+    expect(alert.className).toContain('min-h-')
+    expect(screen.getByLabelText('Username')).not.toHaveAttribute('aria-invalid')
+    expect(screen.getByLabelText('Username')).not.toHaveAttribute('aria-describedby')
+    // Between the checkbox and the button, where the message used to be mounted.
+    const button = screen.getByRole('button', { name: 'Sign in' })
+    expect(alert.nextElementSibling).toBe(button)
+  })
+
+  it('announces a failed sign in and marks both fields invalid, pointing at the message', async () => {
+    server.use(
+      http.post(apiUrl('/auth/login'), () => HttpResponse.json({ error: 'bad credentials' }, { status: 401 })),
+    )
+
+    renderLoginPage()
+    const alertBefore = screen.getByRole('alert')
+
+    fireEvent.change(screen.getByLabelText('Username'), { target: { value: 'alice' } })
+    fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'wrong' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Sign in' }))
+
+    const alert = await screen.findByRole('alert')
+    expect(alert).toBe(alertBefore)
+    expect(alert).toHaveTextContent('bad credentials')
+    for (const label of ['Username', 'Password']) {
+      const input = screen.getByLabelText(label)
+      expect(input).toHaveAttribute('aria-invalid', 'true')
+      expect(input).toHaveAttribute('aria-describedby', alert.id)
+    }
+  })
+
+  it('clears the invalid state on the next attempt', async () => {
+    renderLoginPage()
+    const form = screen.getByRole('button', { name: 'Sign in' }).closest('form')
+    if (!form) throw new Error('Login form was not rendered')
+    fireEvent.submit(form)
+    expect(screen.getByLabelText('Username')).toHaveAttribute('aria-invalid', 'true')
+
+    fireEvent.change(screen.getByLabelText('Username'), { target: { value: 'alice' } })
+    fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'secret' } })
+    server.use(http.post(apiUrl('/auth/login'), () => HttpResponse.json({ ok: true, username: 'alice' })))
+    fireEvent.click(screen.getByRole('button', { name: 'Sign in' }))
+    await waitFor(() => expect(navigateMock).toHaveBeenCalled())
+    expect(screen.getByLabelText('Username')).not.toHaveAttribute('aria-invalid')
+    expect(screen.getByRole('alert')).toBeEmptyDOMElement()
+  })
+
+  it('gives the submit button and the Remember me control a 44px hit area on touch screens', () => {
+    renderLoginPage()
+    expect(screen.getByRole('button', { name: 'Sign in' }).className).toContain('touch-target')
+    expect(screen.getByRole('checkbox').closest('label')?.className).toContain('touch-target')
+    expect(screen.getByRole('checkbox')).toBeChecked()
+  })
+
+  it('offers a skip link before the form that moves focus to the main region', async () => {
+    const user = userEvent.setup()
+    renderLoginPage()
+
+    // The username field has autofocus, so the link is one Shift+Tab away: it
+    // comes before every other control in the page order.
+    expect(screen.getByLabelText('Username')).toHaveFocus()
+    await user.tab({ shift: true })
+    const skip = screen.getByRole('link', { name: 'Skip to content' })
+    expect(skip).toHaveFocus()
+    expect(skip).toHaveAttribute('href', '#main-content')
+    const main = screen.getByRole('main')
+    expect(main).toHaveAttribute('id', 'main-content')
+    expect(main).toHaveAttribute('tabindex', '-1')
+
+    await user.keyboard('{Enter}')
+    expect(main).toHaveFocus()
+  })
+
   it('renders OIDC providers with encoded login links, failed ones as a retry', async () => {
     useOidcProviders([
       { id: 'ok/provider', name: 'Company SSO', status: { state: 'ok' } },
@@ -269,7 +349,7 @@ describe('LoginPage', () => {
 
     renderLoginPage()
 
-    const notice = screen.getByRole('alert')
+    const notice = screen.getByText('Sign in is required at this address').closest('[role="alert"]')
     expect(notice).toHaveTextContent('Sign in is required at this address')
     expect(notice).toHaveTextContent('books.example.com')
     expect(notice).toHaveTextContent('BINDERY_ALLOWED_HOSTS')
@@ -287,7 +367,7 @@ describe('LoginPage', () => {
 
     renderLoginPage()
 
-    expect(screen.getByRole('alert')).toHaveTextContent(window.location.host)
+    expect(screen.getByText(/is not local/).closest('[role="alert"]')).toHaveTextContent(window.location.host)
   })
 
   it('shows no host notice when the flag is absent', () => {
@@ -295,6 +375,6 @@ describe('LoginPage', () => {
 
     renderLoginPage()
 
-    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(screen.queryByText('Sign in is required at this address')).not.toBeInTheDocument()
   })
 })

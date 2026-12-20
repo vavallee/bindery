@@ -102,3 +102,11 @@ describe('remaining small controls get a 44px hit area on touch screens', () => 
     expect(src('pages/SeriesPage.tsx')).toContain('<div className="px-4 pb-3 flex items-center gap-3 pointer-coarse:gap-y-5 flex-wrap"')
   })
 })
+
+describe('Sign in controls get a 44px hit area on touch screens (#4540)', () => {
+  it('the submit button and the Remember me label', () => {
+    const s = src('pages/LoginPage.tsx')
+    expect(s).toContain('transition-colors touch-target"')
+    expect(s).toContain('<label className="touch-target flex items-center gap-2 text-sm text-fg-muted">')
+  })
+})
