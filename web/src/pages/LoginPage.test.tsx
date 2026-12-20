@@ -182,9 +182,11 @@ describe('LoginPage', () => {
     fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'wrong' } })
     fireEvent.click(screen.getByRole('button', { name: 'Sign in' }))
 
-    const alert = await screen.findByRole('alert')
+    // The alert region is mounted from the first render, so it exists before the
+    // server answers. Wait for the message, not for the element.
+    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('bad credentials'))
+    const alert = screen.getByRole('alert')
     expect(alert).toBe(alertBefore)
-    expect(alert).toHaveTextContent('bad credentials')
     for (const label of ['Username', 'Password']) {
       const input = screen.getByLabelText(label)
       expect(input).toHaveAttribute('aria-invalid', 'true')
