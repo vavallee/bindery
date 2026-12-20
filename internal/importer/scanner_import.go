@@ -456,12 +456,17 @@ func (s *Scanner) tryImportInternal(ctx context.Context, dl *models.Download, do
 	// stricter check below, and may later remove the file it replaces.
 	var upgrade *ebookUpgrade
 	var upgradeVerifiedFormats []string
+	// Files of a block mode release that are another book while a sibling is
+	// not (#4518). They are left in the download folder, never placed.
+	var contentRejected map[string]bool
+	var contentVerified []string
 	if detectedFormat != models.MediaTypeAudiobook && len(bookFiles) > 0 {
 		upgrade = s.detectEbookUpgrade(ctx, dl, book, author, bookFiles, grabbedForBook)
 	}
 	if detectedFormat != models.MediaTypeAudiobook && len(bookFiles) > 0 && grabbedForBook && book != nil && !isManualImport(ctx) {
 		res := s.checkEbookContent(ctx, book, author, bookFiles)
 		upgradeVerifiedFormats = fileFormats(res.verifiedFiles)
+		contentRejected, contentVerified = res.rejectedFiles, res.verifiedFiles
 		if res.flagged || res.data != nil {
 			// A wrong-book upgrade must never replace a good file, so for an
 			// upgrade any finding refuses the download whatever the mode, an
@@ -1119,7 +1124,13 @@ func (s *Scanner) tryImportInternal(ctx context.Context, dl *models.Download, do
 	ebookRoot := s.effectiveLibraryDir(ctx, author)
 	ebookMode := s.resolveImportMode(configuredMode, downloadPath, ebookRoot)
 	calibreQueued := false
-	for _, srcFile := range orderByBookTitle(book, bookFiles) {
+	placedHere := map[string]string{}
+	for _, srcFile := range verifiedFirst(orderByBookTitle(book, bookFiles), contentVerified) {
+		if contentRejected[srcFile] {
+			slog.Info("skipping a file that looks like a different book (import.ebook.content_check is block); it stays in the download folder",
+				"file", srcFile, "bookID", book.ID, "book", book.Title)
+			continue
+		}
 		if book == nil {
 			// Try to match from filename
 			parsed := ParseFilename(srcFile)
@@ -1177,6 +1188,11 @@ func (s *Scanner) tryImportInternal(ctx context.Context, dl *models.Download, do
 		// imported — count it as imported and move on. Per-file (not
 		// per-download) so a retry of a genuine partial failure still imports
 		// the files that never landed.
+		if first, ok := placedHere[destPath]; ok {
+			slog.Info("not importing a second file of this download: an earlier file already took this destination",
+				"src", srcFile, "dst", destPath, "placed", first)
+			continue
+		}
 		if s.alreadyImportedPath(ctx, book, destPath) {
 			slog.Info("book file already imported — skipping re-import (idempotency guard)",
 				"src", srcFile, "dst", destPath)
@@ -1303,6 +1319,7 @@ func (s *Scanner) tryImportInternal(ctx context.Context, dl *models.Download, do
 		}
 		s.refreshAfterCommit(ctx, book.ID, destPath)
 		imported++
+		placedHere[destPath] = srcFile
 		if !inPlace {
 			importedSrcFiles = append(importedSrcFiles, srcFile)
 		}

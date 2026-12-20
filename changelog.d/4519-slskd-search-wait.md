@@ -1,0 +1,2 @@
+### Fixed
+- **Soulseek searches through slskd no longer time out after 20 seconds and throw their results away.** A search now waits up to 45 seconds for slskd by default, and when the wait runs out Bindery stops the search in slskd and shows the results peers had already sent instead of none. The wait is a new setting, `slskd.search_wait_seconds` in Settings, Advanced, from 5 to 50 seconds. Thanks to DeviantEng for the report.

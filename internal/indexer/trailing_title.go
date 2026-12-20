@@ -242,13 +242,23 @@ type otherTitle struct {
 	// title is that library title's own name, the same book written with its
 	// subtitle, and is not another book.
 	prefixed bool
-	words    []string // ASCII identity words, for a cheap pre-check
+	// siblingNums holds the numbers of the numbered library titles this one
+	// was read off as a subtitle ("A LitRPG Adventure" off "The Primal Hunter
+	// 15: A LitRPG Adventure", #4527); see ownSubtitle.
+	siblingNums []int
+	// standalone is set when the library also holds this title as a book of
+	// its own, or it was not read off a numbered sibling. It is then never
+	// read as the wanted book's own subtitle.
+	standalone bool
+	words      []string // ASCII identity words, for a cheap pre-check
 }
 
 // trailingRules holds the per search state of the trailing title rules.
 type trailingRules struct {
 	posLo, posHi int
 	posKnown     bool
+	// titleNum is the number the wanted title ends in, 0 when it has none.
+	titleNum int
 	// implied is set when the book has no stored position and the rules read
 	// one from the wanted title instead (#4173): "Title, Book 2" is volume 2.
 	// A plain title is not read this way, since it may be any volume. posLo
@@ -515,6 +525,7 @@ func prefixedSuffix(cleaned string, wanted []string) (tail string, ok bool) {
 func newTrailingRules(title string, bc bookContext, wanted ...[]string) *trailingRules {
 	tr := &trailingRules{otherFull: map[string]bool{}, siblingNums: map[int]bool{}, runOn: newRunOnRule(title, bc)}
 	tr.posLo, tr.posHi, tr.posKnown = parsePosition(bc.seriesPosition)
+	tr.titleNum = titleEndNumber(title)
 	if _, n, ok := trailingVolume(title); ok && !tr.posKnown && strings.TrimSpace(bc.seriesPosition) == "" {
 		// The title numbers the book itself ("Corruption Wielder: Book 1"),
 		// so a later number after it is another volume (#4173). Read before
@@ -593,10 +604,12 @@ func newTrailingRules(title string, bc bookContext, wanted ...[]string) *trailin
 			variants = append(variants, rest, primaryTitle(rest))
 		}
 		prefixedTail := ""
+		tailNum, numberedTail := 0, ""
 		if !tr.posKnown && len(wanted) > 0 {
 			if n, tail, ok := siblingTail(cleaned, wanted[0]); ok {
 				tr.siblingNums[n] = true
 				variants = append(variants, tail)
+				tailNum, numberedTail = n, tail
 			} else if tail, ok := prefixedSuffix(cleaned, wanted[0]); ok {
 				// An unnumbered series prefixed sibling (#3382): its suffix is
 				// another book's name, whether or not the standalone row of
@@ -605,6 +618,7 @@ func newTrailingRules(title string, bc bookContext, wanted ...[]string) *trailin
 				prefixedTail = tail
 			}
 		}
+		derived := derivedNumbers(cleaned, tailNum, numberedTail)
 		for _, v := range variants {
 			ident := titleIdentityKeywords(v)
 			if len(ident) < 2 {
@@ -612,11 +626,19 @@ func newTrailingRules(title string, bc bookContext, wanted ...[]string) *trailin
 			}
 			key := strings.Join(ident, " ")
 			isPrefixed := prefixedTail != "" && v == prefixedTail
+			sibNum, isDerived := derived[v]
 			if seen[key] {
 				// The same title also stands as a book of its own: it is
 				// then not only a subtitle.
 				if i, ok := othersAt[key]; ok && !isPrefixed {
 					tr.others[i].prefixed = false
+				}
+				if i, ok := othersAt[key]; ok {
+					if isDerived {
+						tr.others[i].siblingNums = append(tr.others[i].siblingNums, sibNum)
+					} else {
+						tr.others[i].standalone = true
+					}
 				}
 				continue
 			}
@@ -635,7 +657,10 @@ func newTrailingRules(title string, bc bookContext, wanted ...[]string) *trailin
 			if contained {
 				continue
 			}
-			ot := otherTitle{ident: ident, prefixed: isPrefixed}
+			ot := otherTitle{ident: ident, prefixed: isPrefixed, standalone: !isDerived}
+			if isDerived {
+				ot.siblingNums = []int{sibNum}
+			}
 			for _, w := range ident {
 				if isASCII(w) && !isAllDigits(w) && !newznab.IsVolumeMarker(w) {
 					ot.words = append(ot.words, w)
@@ -725,7 +750,7 @@ func (tr *trailingRules) check(raw, n string, idents ...[]string) string {
 		if reason := tr.seriesNumberAfter(toks, k); reason != "" {
 			return reason
 		}
-		if reason := tr.otherTitleInLead(toks[k:], numberBeforeTitle(toks, n, idents...)); reason != "" {
+		if reason := tr.otherTitleInLead(toks[k:], numberBeforeTitle(toks, n, idents...), tr.ownNumberUnlessSet(raw, toks, k)); reason != "" {
 			return reason
 		}
 	}
@@ -964,13 +989,13 @@ func isYearToken(tok string) bool {
 
 // otherTitleIn is signal B. rest is what follows the wanted title.
 func (tr *trailingRules) otherTitleIn(rest []relTok) string {
-	return tr.otherTitleInLead(rest, false)
+	return tr.otherTitleInLead(rest, false, 0)
 }
 
 // otherTitleInLead is otherTitleIn that also knows whether a series number
 // stands before the wanted title, which stops a prefixed sibling's suffix from
 // counting as the sibling's own full title.
-func (tr *trailingRules) otherTitleInLead(rest []relTok, numberedLead bool) string {
+func (tr *trailingRules) otherTitleInLead(rest []relTok, numberedLead bool, own int) string {
 	if len(tr.others) == 0 {
 		return ""
 	}
@@ -998,6 +1023,9 @@ func (tr *trailingRules) otherTitleInLead(rest []relTok, numberedLead bool) stri
 			start := len(strings.Fields(haystack[:loc[0]]))
 			end := len(strings.Fields(haystack[:loc[1]]))
 			if ot.prefixed && !numberedLead && startsRightAfterTitle(rest, start) {
+				continue
+			}
+			if ownSubtitle(ot, rest, start, own) {
 				continue
 			}
 			if !seriesLabel(rest, start, end) {

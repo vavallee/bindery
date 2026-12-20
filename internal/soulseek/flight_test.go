@@ -11,7 +11,7 @@ import (
 
 type funcSearcher func(ctx context.Context, text string) ([]slskd.SearchResponse, error)
 
-func (f funcSearcher) Search(ctx context.Context, text string) ([]slskd.SearchResponse, error) {
+func (f funcSearcher) SearchWithin(ctx context.Context, text string, _ time.Duration) ([]slskd.SearchResponse, error) {
 	return f(ctx, text)
 }
 
@@ -94,4 +94,29 @@ func TestWaiterRetriesWhenTheOwnerWasCancelled(t *testing.T) {
 	if calls.Load() != 2 {
 		t.Errorf("searches = %d, want 2 (the waiter became the owner)", calls.Load())
 	}
+}
+
+func TestSourceBudgetFollowsTheWait(t *testing.T) {
+	var got time.Duration
+	s := (&Source{name: "S", client: waitSearcher(func(_ context.Context, w time.Duration) { got = w })}).WithWait(60 * time.Second)
+	if _, err := s.search(context.Background(), "dune"); err != nil {
+		t.Fatal(err)
+	}
+	if got != 60*time.Second {
+		t.Errorf("client was given %s, want 60s", got)
+	}
+	if s.Budget() <= 60*time.Second {
+		t.Errorf("budget %s leaves no room past the wait for the partial read", s.Budget())
+	}
+	d := &Source{name: "S"}
+	if d.Budget() <= DefaultWait || DefaultWait < 30*time.Second {
+		t.Errorf("default wait %s, budget %s", DefaultWait, d.Budget())
+	}
+}
+
+type waitSearcher func(ctx context.Context, wait time.Duration)
+
+func (f waitSearcher) SearchWithin(ctx context.Context, _ string, wait time.Duration) ([]slskd.SearchResponse, error) {
+	f(ctx, wait)
+	return nil, nil
 }

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/vavallee/bindery/internal/downloader/slskd"
 	"github.com/vavallee/bindery/internal/indexer"
@@ -172,7 +173,7 @@ type fakeSearcher struct {
 	n    int
 }
 
-func (f *fakeSearcher) Search(_ context.Context, text string) ([]slskd.SearchResponse, error) {
+func (f *fakeSearcher) SearchWithin(_ context.Context, text string, _ time.Duration) ([]slskd.SearchResponse, error) {
 	f.text = text
 	f.n++
 	return f.resp, f.err

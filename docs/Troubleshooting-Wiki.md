@@ -65,6 +65,14 @@ Three things drop it:
   series word (`The Dark Tower Series`, Trilogy, Saga, Cycle, Chronicles), and
   one followed by a capital roman numeral (`The Dark Tower III`). A number of
   four digits is a year, not a label.
+  A subtitle that Bindery only read off numbered library books is not counted
+  as another book when at least two library books with different numbers carry
+  it (`The Primal Hunter 14: A LitRPG Adventure` and `The Primal Hunter 15: A
+  LitRPG Adventure` give the shared tagline `A LitRPG Adventure`), the release
+  carries the wanted book's own number right before it (`The Primal Hunter 16: A
+  LitRPG Adventure`), no library book has that number, and the release does not
+  name a box set, omnibus or range. A subtitle on one library book alone stays
+  another book, because it may be that book's own title.
 - **A longer title.** A release whose title carries on past yours with a
   connecting word (of, and, or, in, on, at, to, for, from) and then a title
   word is a different book: `Pride and Prejudice and Zombies` for `Pride and
@@ -1212,6 +1220,29 @@ Two more settings on the same profile drop books by looking at the work's **edit
 Both read the full edition list. Older versions fetched only the first 50 editions of an OpenLibrary work, in an order OpenLibrary does not sort, so a heavily reprinted title whose ISBN or page count happened to sit further down the list was skipped even though it qualified. If either setting is on and books went missing that way, refresh the author again after upgrading.
 
 The skip counts are also in the log (`Settings → Logs`): the `author books synced` line carries `added`, `matched`, `failed`, `total` and one counter per filter, including `skipped_language`, `skipped_junk`, `skipped_media_type`, `skipped_part_books`, `skipped_missing_date`, `skipped_min_pages`, `skipped_missing_isbn` and `skipped_fractional_position`. It is logged at WARN when a filter or a failed write dropped something, and at Info when the only skips were ones you configured on purpose (`skipped_excluded`, `skipped_not_accepted`). Per-book detail (which title, which language) is at DEBUG.
+
+## Numbered books of one title show up as a single book
+
+OpenLibrary lists some sets under one title and keeps the number in the subtitle: the four Super Powereds novels are all titled "Super Powereds", with "Year 2", "Year 3" and "Year 4" as subtitles. Older versions ignored the subtitle, so an author refresh merged the set into one book (#4500). Bindery now adds the subtitle to the title when at least two records under one title carry different numbers, so they arrive as "Super Powereds: Year 2" and so on.
+
+What counts as a number: a number of up to three digits, alone or after Year, Book, Volume, Vol, Part, Episode, Season, Issue, Number or No. Anything else is not a volume and merges into one book as before: a subtitle that describes the book ("A Novel", "Unabridged", "The Complete and Uncut Edition"), an edition number ("Edition 7", "Version 2"), a spelled out number ("Book Two") and a volume word in another language ("Teil 2", "Band 3").
+
+What to expect:
+
+- **A record with no number becomes its own book.** When one record of the set has no numbered subtitle on the work or on its editions, or OpenLibrary fails to return its editions (logged at WARN as `could not read the editions of a record that may be a numbered volume`), it keeps the plain title. Bindery does not guess which volume it is: it is created as a separate "Super Powereds" book beside the numbered ones. If it turns out to be a copy of one of the numbered books, exclude it: unlike a delete, that survives the next refresh.
+- **The first refresh after upgrading can add books.** The rule is the same wherever the titles come from, your library or the catalogue: once one author has at least two differently numbered titles under one main title, the plain title and each numbered title are separate books, and a book in your library no longer stands in for a record on the other side of that line. Before, one book absorbed all of them. On an author that is monitored with **Monitor new items** on, the refresh adds what is now missing:
+  - A book with the plain title, and numbered records in the catalogue: the numbered ones are added beside it. It makes no difference whether your book is linked to the OpenLibrary record with the plain title or has no OpenLibrary link at all (an Audiobookshelf or Calibre import). A "Title" you own with catalogue records "Title: Part 1" and "Title: Part 2" is this case too, when the catalogue has no record with the plain title.
+  - Numbered books, and a record with the plain title in the catalogue: the plain one is added beside them. Books "Title: Part 1" and "Title: Part 2" with a catalogue record "Title" for the whole work go from two books to three.
+
+  Exclude the ones you do not want. An author that is unmonitored or set to *Don't add them*, which is how imports create authors, gets nothing added. A book that an older version already merged is not affected either: see the last point.
+- **An exclusion covers only its own title.** Excluding "Saga: Volume 1" does not keep a record with the plain title "Saga" out, and excluding "Saga" does not keep the numbered books out. Exclude each one you do not want.
+- **Imports are unchanged.** The Calibre and Audiobookshelf imports still match a book by title with the older one sided subtitle rule, so a book with the plain title can still be matched to one numbered book of a set. Check such a match in the import review, or use **Re-bind**.
+- **A book you made by hand is left alone.** A hand made "Super Powereds" still keeps every record of that title out, numbered or not, the same as before. Delete it or use **Re-bind** if you want the numbered books.
+- **"Book N" and "Part N" beside the plain title are still one book.** When the catalogue has a record with the plain title as well as records titled "Book 2" or "Part 2" of it, the numbered ones are treated as parts of the plain one and dropped before anything else looks at them, as in older versions. This is the rule that stops a novel's split printings from showing up as separate books. Sets numbered Year, Volume and the other words above are not affected by it.
+- **A library merged by an older version is not split by upgrading.** The merged book remembers every OpenLibrary record it absorbed, so a refresh keeps resolving all of them to it. To split it:
+  1. Check that the author is monitored and that **Monitor new items** is not *Don't add them*. A refresh adds no books to an author that is unmonitored or set that way, so with either one the delete below leaves you with no book at all until you change it and refresh again.
+  2. Delete the merged book. Its files stay on disk unless you choose to delete them too.
+  3. Refresh the author. The books come back, one per number.
 
 ## Ebooks lost their file extension after Rename files
 
