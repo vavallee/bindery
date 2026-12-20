@@ -260,3 +260,70 @@ func TestApplyPendingRestore_RoundedBindingFallsBackToFileModTime(t *testing.T) 
 		t.Errorf("live marker = %q, want live (expired staging refused)", got)
 	}
 }
+
+// Rounding can move the modification time either way: a file whose timestamp
+// landed a second before the note's binding is still the same file, and the
+// expiry falls back to that earlier modification time.
+func TestStatPendingRestore_RoundedDownBindingStillBinds(t *testing.T) {
+	dir := t.TempDir()
+	dbPath := filepath.Join(dir, "bindery.db")
+	good := filepath.Join(dir, "bindery_20261201_000000.db")
+	migratedDB(t, good, "backup")
+	old := time.Now().Add(-MaxPendingRestoreAge - time.Hour)
+	stage(t, dbPath, good)
+	if err := os.Chtimes(PendingRestorePath(dbPath), old, old); err != nil {
+		t.Fatal(err)
+	}
+	if err := WritePendingRestoreMeta(dbPath, filepath.Base(good), old); err != nil {
+		t.Fatal(err)
+	}
+	rounded := old.Add(-time.Second)
+	if err := os.Chtimes(PendingRestorePath(dbPath), rounded, rounded); err != nil {
+		t.Fatal(err)
+	}
+
+	st, err := StatPendingRestore(dbPath)
+	if err != nil || st == nil {
+		t.Fatalf("StatPendingRestore = %+v, %v", st, err)
+	}
+	if st.Source != filepath.Base(good) {
+		t.Errorf("Source = %q, want the note to still bind", st.Source)
+	}
+	if want := rounded.Add(MaxPendingRestoreAge); !st.ExpiresAt.Equal(want) {
+		t.Errorf("ExpiresAt = %v, want %v (file modification time + max age)", st.ExpiresAt, want)
+	}
+	if st.Problem == "" {
+		t.Errorf("status = %+v, want a problem for the expired staging", st)
+	}
+}
+
+// A note whose binding is off by more than the rounding tolerance describes a
+// different file (a stale note left behind by an earlier staging), so it is
+// ignored and the staged file is treated as hand-staged: no expiry.
+func TestStatPendingRestore_StaleNoteBeyondToleranceIsIgnored(t *testing.T) {
+	dir := t.TempDir()
+	dbPath := filepath.Join(dir, "bindery.db")
+	good := filepath.Join(dir, "bindery_20261201_000000.db")
+	migratedDB(t, good, "backup")
+	old := time.Now().Add(-MaxPendingRestoreAge - time.Hour)
+	stage(t, dbPath, good)
+	if err := os.Chtimes(PendingRestorePath(dbPath), old, old); err != nil {
+		t.Fatal(err)
+	}
+	if err := WritePendingRestoreMeta(dbPath, filepath.Base(good), old); err != nil {
+		t.Fatal(err)
+	}
+	// Same size, but staged well after the note was written.
+	later := old.Add(time.Hour)
+	if err := os.Chtimes(PendingRestorePath(dbPath), later, later); err != nil {
+		t.Fatal(err)
+	}
+
+	st, err := StatPendingRestore(dbPath)
+	if err != nil || st == nil {
+		t.Fatalf("StatPendingRestore = %+v, %v", st, err)
+	}
+	if st.Source != "" || !st.ExpiresAt.IsZero() {
+		t.Errorf("status = %+v, want the stale note ignored (hand-staged, no expiry)", st)
+	}
+}
