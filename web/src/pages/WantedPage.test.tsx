@@ -20,6 +20,7 @@ vi.mock('../api/client', async importOriginal => {
       grab: vi.fn(),
       updateBook: vi.fn(),
       bulkActionWanted: vi.fn(),
+      updateAuthor: vi.fn(),
     },
   }
 })
@@ -34,6 +35,9 @@ vi.mock('react-i18next', () => ({
       if (key === 'bookDetail.filteredHeading') return `Filtered (${String(options?.count)})`
       if (key === 'bookDetail.noResultsFiltered') return `None matched, ${String(options?.count)} filtered.`
       if (key === 'bulkActionBar.selected') return `${String(options?.count)} selected`
+      if (key === 'wanted.unmonitoredAuthorsTitle') return `${String(options?.count)} books are for unmonitored authors`
+      if (key === 'wanted.monitorAuthors') return `Monitor ${String(options?.count)} authors`
+      if (key === 'wanted.monitorAuthorsConfirm') return `Monitor ${String(options?.count)} authors?`
       if (key === 'wanted.upcomingNote') return `Upcoming until ${String(options?.date)}`
 
       const labels: Record<string, string> = {
@@ -72,7 +76,9 @@ vi.mock('react-i18next', () => ({
         'wanted.colFormat': 'Format',
         'wanted.colActions': 'Actions',
         'wanted.authorUnknown': 'Author unknown',
-        'wanted.authorNotMonitored': 'Author not monitored, so this is not searched automatically',
+        'wanted.authorNotMonitored': 'Author not monitored',
+        'wanted.unmonitoredAuthorsBody': 'Bindery does not search for these automatically.',
+        'wanted.viewUnmonitoredAuthors': 'View unmonitored authors',
         'search.autoGrabDisabled': 'No search was run. Automatic grabbing is off.',
       }
       return labels[key] ?? key
@@ -783,21 +789,56 @@ describe('WantedPage — book link nav state (#2548, book side)', () => {
 // so on this page it is indistinguishable from one whose grab is slow. The row
 // says which it is, and only for the rows it applies to.
 describe('WantedPage author monitoring hint', () => {
-  it('explains a row the sweep will not search, and leaves the others alone', async () => {
+  const renderPage = () => render(<MemoryRouter><WantedPage /></MemoryRouter>)
+
+  it('marks only the affected rows, with a short label, and says why once above the list', async () => {
     vi.mocked(api.listWantedPage).mockResolvedValue(pageOf([
       makeBook({ id: 1, title: 'Dune', authorUnmonitored: true }),
       makeBook({ id: 2, title: 'Messiah' }),
+      makeBook({ id: 3, title: 'Children of Dune', authorUnmonitored: true }),
     ]))
-
-    render(
-      <MemoryRouter>
-        <WantedPage />
-      </MemoryRouter>,
-    )
-
+    renderPage()
     await screen.findByText('Dune')
-    const hints = screen.getAllByText('Author not monitored, so this is not searched automatically')
-    expect(hints).toHaveLength(1)
+    expect(screen.getAllByTestId('wanted-author-unmonitored')).toHaveLength(2)
+    expect(screen.queryByText(/not searched automatically/)).not.toBeInTheDocument()
+    const banner = screen.getByTestId('wanted-unmonitored-banner')
+    expect(banner).toHaveTextContent('2 books are for unmonitored authors')
+    expect(within(banner).getByRole('link', { name: 'View unmonitored authors' })).toHaveAttribute('href', '/authors')
+  })
+
+  it('shows no banner when no row is for an unmonitored author', async () => {
+    vi.mocked(api.listWantedPage).mockResolvedValue(pageOf([makeBook({ id: 2, title: 'Messiah' })]))
+    renderPage()
+    await screen.findByText('Messiah')
+    expect(screen.queryByTestId('wanted-unmonitored-banner')).not.toBeInTheDocument()
+  })
+
+  it('the link opens Authors on the unmonitored filter', async () => {
+    vi.mocked(api.listWantedPage).mockResolvedValue(pageOf([makeBook({ id: 1, title: 'Dune', authorUnmonitored: true })]))
+    renderPage()
+    await screen.findByText('Dune')
+    fireEvent.click(screen.getByRole('link', { name: 'View unmonitored authors' }))
+    expect(localStorage.getItem('bindery.filter.authors.monitored')).toBe('unmonitored')
+    localStorage.removeItem('bindery.filter.authors.monitored')
+  })
+
+  it('monitors each distinct author of the rows on the page after a confirm that names the count', async () => {
+    vi.mocked(api.listWantedPage).mockResolvedValue(pageOf([
+      makeBook({ id: 1, title: 'Dune', authorId: 20, authorUnmonitored: true }),
+      makeBook({ id: 2, title: 'Messiah', authorId: 20, authorUnmonitored: true }),
+      makeBook({ id: 3, title: 'Emma', authorId: 21, authorUnmonitored: true }),
+      makeBook({ id: 4, title: 'Persuasion', authorId: 22 }),
+    ]))
+    vi.mocked(api.updateAuthor).mockResolvedValue(author)
+    renderPage()
+    await screen.findByText('Dune')
+    fireEvent.click(screen.getByRole('button', { name: 'Monitor 2 authors' }))
+    expect(api.updateAuthor).not.toHaveBeenCalled()
+    await acceptConfirm()
+    await waitFor(() => expect(api.updateAuthor).toHaveBeenCalledTimes(2))
+    expect(api.updateAuthor).toHaveBeenCalledWith(20, { monitored: true })
+    expect(api.updateAuthor).toHaveBeenCalledWith(21, { monitored: true })
+    await waitFor(() => expect(api.listWantedPage).toHaveBeenCalledTimes(2))
   })
 })
 

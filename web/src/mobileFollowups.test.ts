@@ -77,6 +77,14 @@ describe('remaining small controls get a 44px hit area on touch screens', () => 
     expect(words(classOf(file, content))).toContain('touch-target')
   })
 
+  it('the Wanted banner action and link (#4540)', () => {
+    const s = src('pages/WantedPage.tsx')
+    const at = s.indexOf('data-testid="wanted-monitor-authors"')
+    expect(s.slice(at - 300, at + 300)).toContain('touch-target')
+    const l = s.indexOf('data-testid="wanted-view-unmonitored-authors"')
+    expect(s.slice(l - 300, l + 300)).toContain('touch-target')
+  })
+
   it('the Shortlisted switch on Series', () => {
     const s = src('pages/SeriesPage.tsx')
     const at = s.indexOf("title={t('series.shortlist.hint')}")
