@@ -964,6 +964,54 @@ some of the EPUBs are another book and at least one is not, the release is kept 
 the other books are never placed: they stay in the download folder, the log names
 each one, and the History row carries a `contentCheck` object with `skippedFiles`.
 A file the check positively recognises as the book is placed before any other file.
+A file that is only probably another book, because its title is another book of the
+same author in your catalogue but no series positions prove it (a German `Die Tribute
+von Panem` beside `Catching Fire` for a book with no series links), is left out the same
+way when another file of the release is not suspected at all. When every file is
+suspected, or the only file is, the release is noted and imported as before, because
+without series positions a duplicate row of the wanted book looks the same as the next
+book. Add the series to the book to make that case refuse. A release that holds an
+unrelated EPUB beside a PDF, comic archive (CBZ, CBR), FB2, DjVu or LIT file is kept
+in `block` mode only when that file's NAME is the book's full title, apart from a year, the author's surname and a leading article. The check
+cannot open those formats, so the name is all it has, and the rule is strict. From the
+file name Bindery takes out the author's name (in either order, `Last, First`, or a
+bare surname at either end), words such as `pdf`, `ebook`, `retail`, `scan`, `ocr`,
+`edition` and `by`, a year (unless the title itself has a year in it) and punctuation.
+What is left must equal the book's FULL title or its FULL original title, ignoring
+case, accents, punctuation and a leading `The`, `A` or `An`. Nothing is taken out of
+the title: no subtitle shortcut, no bracket stripping. So `Dune.pdf` and `Frank
+Herbert - Dune (1965).pdf` keep the release for `Dune`, `1984.pdf` for `1984`, and
+`Mistborn The Final Empire.pdf` for `Mistborn: The Final Empire`. These do not, and the
+release is blocked as before: `Dune Messiah.pdf` and `Dune.pdf` for `Dune: House
+Atreides`, `The Hunger Games.pdf` for `The Hunger Games: Catching Fire`, `Mistborn.pdf`
+for `Mistborn: The Hero of Ages`, `Berserk.pdf` for `Berserk (Vol. 1)` or `(Vol. 2)`,
+`Hunger Games Trilogy.pdf`, `Harry Potter and the Prisoner of Azkaban.pdf` for
+`Chamber of Secrets`, `A Court of Wings and Ruin.pdf` for `A Court of Mist and Fury`,
+`Count Zero.pdf` for `Neuromancer`, and `The Sea.pdf` for `By the Sea`. A title that has
+a noise word in it (`By the Sea`, `The Scan`, `Limited Edition`) never matches by name.
+Wrong PDFs that can still import, because the contents are never read: a file named
+exactly like the full title for a different edition or a different book with the same
+title (a bare `Emma.pdf`, `Persuasion.pdf`, `Ulysses.pdf`, `Atonement.pdf` or
+`Matilda.pdf`, whatever the author), `Dune - Herbert.pdf` for Frank Herbert's `Dune`
+when the book is Brian Herbert's (a bare surname cannot tell two Herberts apart), a
+different year (`Dune 2021.pdf`, `Matilda 1996.pdf`) because a
+year is ignored, and `A Man.pdf` for `Man` or `Stand.pdf` for `The Stand` because a
+leading article is ignored. Right PDFs that stay blocked: a book whose title is the
+author's surname (`Stephen King - King.pdf` for `King`, `Harper Lee.pdf` for `Lee`), a
+year in the name when the title already has one (`George Orwell - 1984 (1949).pdf` for
+`1984`), a title with a noise word in it, a US or UK edition name that is not the
+title or original title on record (the other title of Harry Potter's first book), and
+any name that is not the full title: `Mistborn.pdf` for a subtitled title, `The Hunger
+Games (Book 1).pdf`, `Chamber of Secrets.pdf` for `Harry Potter and the Chamber of
+Secrets`, `ACOTAR.pdf`, an ISBN, a translated title with no original title on record,
+or a title that is nothing but punctuation. **Match to book** or setting the check to
+Warn imports it. A sole unread file is not trusted on the release name alone,
+because a release grabbed for a book nearly always carries that book's name. An unread
+file never causes a probable sibling EPUB to be left out; only a readable EPUB that is
+not suspected does. A plain text or RTF file
+does not count, so an unrelated EPUB beside a readme is still refused.
+If the files that are left are all disallowed by the language or format settings, the
+download is blocked with a message and every file stays in the download folder.
 A creator that names nobody (`.`, `-`, `Unknown`, `Various`, initials or
 punctuation only) does not count as an author that agrees. When a file has such a
 creator and a title sharing no word of four letters or more with the book's title or
