@@ -972,23 +972,31 @@ suspected, or the only file is, the release is noted and imported as before, bec
 without series positions a duplicate row of the wanted book looks the same as the next
 book. Add the series to the book to make that case refuse. A release that holds an
 unrelated EPUB beside a PDF, comic archive (CBZ, CBR), FB2, DjVu or LIT file is kept
-in `block` mode only when that file's NAME says it is the book. The check cannot open
-those formats, so the name is all it has, and the rule is strict: after the author's
-name (in either order, or `Last, First`), words such as `pdf`, `ebook`, `retail`,
-`scan`, `ocr` and `edition`, a year and punctuation are taken out, what is left must
-equal the book's title or original title, or the title without its subtitle or
-bracketed series suffix (a leading `The` or `A` is ignored). Any word left over fails
-it, and there is no fuzzy matching. So `Dune.pdf` and `Frank Herbert - Dune (1965).pdf`
-keep the release for `Dune`, while `Dune Messiah.pdf`, `Children of Dune.pdf`,
-`Hunger Games Trilogy.pdf`, `Harry Potter and the Prisoner of Azkaban.pdf` (for
-`Chamber of Secrets`), `A Court of Wings and Ruin.pdf` (for `A Court of Mist and
-Fury`) and `Count Zero.pdf` (for `Neuromancer`) do not, and the release is blocked as
-before. The cost is that a right PDF whose name only approximately fits (`Chamber of
-Secrets.pdf` for `Harry Potter and the Chamber of Secrets`, `ACOTAR.pdf`, an ISBN, a
-translated title with no original title on record) stays blocked, and **Match to
-book** or setting the check to Warn imports it. The remaining way to import a wrong
-PDF is a file named exactly like the wanted book that holds something else, since the
-contents are never read. A sole unread file is not trusted on the release name alone,
+in `block` mode only when that file's NAME is exactly the book's title. The check
+cannot open those formats, so the name is all it has, and the rule is strict. From the
+file name Bindery takes out the author's name (in either order, `Last, First`, or a
+bare surname at either end), words such as `pdf`, `ebook`, `retail`, `scan`, `ocr`,
+`edition` and `by`, a year (unless the title itself has a year in it) and punctuation.
+What is left must equal the book's FULL title or its FULL original title, ignoring
+case, accents, punctuation and a leading `The`, `A` or `An`. Nothing is taken out of
+the title: no subtitle shortcut, no bracket stripping. So `Dune.pdf` and `Frank
+Herbert - Dune (1965).pdf` keep the release for `Dune`, `1984.pdf` for `1984`, and
+`Mistborn The Final Empire.pdf` for `Mistborn: The Final Empire`. These do not, and the
+release is blocked as before: `Dune Messiah.pdf` and `Dune.pdf` for `Dune: House
+Atreides`, `The Hunger Games.pdf` for `The Hunger Games: Catching Fire`, `Mistborn.pdf`
+for `Mistborn: The Hero of Ages`, `Berserk.pdf` for `Berserk (Vol. 1)` or `(Vol. 2)`,
+`Hunger Games Trilogy.pdf`, `Harry Potter and the Prisoner of Azkaban.pdf` for
+`Chamber of Secrets`, `A Court of Wings and Ruin.pdf` for `A Court of Mist and Fury`,
+`Count Zero.pdf` for `Neuromancer`, and `The Sea.pdf` for `By the Sea`. A title that has
+a noise word in it (`By the Sea`, `The Scan`, `Limited Edition`) never matches by name.
+The only wrong PDF that can still import is one named exactly like the full title, for
+a different edition or a different book with the same title, because the contents are
+never read. The cost is on the other side: a right PDF whose name is not exactly the
+title stays blocked, for example `Mistborn.pdf` for a subtitled title, `The Hunger
+Games (Book 1).pdf`, `Chamber of Secrets.pdf` for `Harry Potter and the Chamber of
+Secrets`, `ACOTAR.pdf`, an ISBN, a translated title with no original title on record,
+or a title that is nothing but punctuation. **Match to book** or setting the check to
+Warn imports it. A sole unread file is not trusted on the release name alone,
 because a release grabbed for a book nearly always carries that book's name. An unread
 file never causes a probable sibling EPUB to be left out; only a readable EPUB that is
 not suspected does. A plain text or RTF file
