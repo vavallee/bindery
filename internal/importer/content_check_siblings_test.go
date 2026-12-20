@@ -271,6 +271,9 @@ func TestEbookContentCheck_SiblingLeftOutAndNothingElseAllowedEndsBlocked(t *tes
 	if dl.Status != models.StateImportBlocked || dl.ErrorMessage == "" {
 		t.Fatalf("status = %q (%q), want blocked with a reason", dl.Status, dl.ErrorMessage)
 	}
+	if strings.Contains(dl.ErrorMessage, "already in the library") || !strings.Contains(dl.ErrorMessage, "language or format settings") {
+		t.Errorf("the reason names the wrong cause: %q", dl.ErrorMessage)
+	}
 	if book.Status != models.BookStatusWanted {
 		t.Errorf("book status = %q, want wanted", book.Status)
 	}
@@ -335,7 +338,10 @@ func TestEbookContentCheck_UnreadFileKeepsTheReleaseOnlyWhenItsNameFitsTheBook(t
 		{"Hunger Games.pdf", true},
 		{"Suzanne.Collins.-.The.Hunger.Games.2008.pdf", true},
 		{"hunger_games_(retail).pdf", true},
-		{"Collins - Games.pdf", true},
+		{"Collins, Suzanne - The Hunger Games.pdf", true},
+		{"Collins - Games.pdf", false},
+		{"Hunger Games Trilogy.pdf", false},
+		{"Collins, Suzanne - The Hunger Games 2 - Catching Fire.pdf", false},
 		{"Catching Fire.pdf", false},
 		{"Collins - Catching Fire.pdf", false},
 		{"Mockingjay.pdf", false},
@@ -409,5 +415,68 @@ func TestEbookContentCheck_PDFDoesNotLeaveOutAProbableSiblingBesideADefiniteMism
 	}
 	if len(epubTitles) != 1 || epubTitles[0] != "Catching Fire" {
 		t.Errorf("EPUBs placed = %v, want only the probable sibling Catching Fire", epubTitles)
+	}
+}
+
+// Strict name rule at unit level: the stem, minus the author, format and noise
+// words and a year, must equal the title (or original title, or the title
+// without its subtitle or bracketed suffix). Series siblings must fail it.
+func TestUnreadFileNamesTheBook_IsStrict(t *testing.T) {
+	cases := []struct {
+		title, original, author string
+		file                    string
+		want                    bool
+	}{
+		// The reviewer's wrong-book probes: same series, same author.
+		{"Harry Potter and the Chamber of Secrets", "", "J.K. Rowling", "Harry Potter and the Prisoner of Azkaban.pdf", false},
+		{"Harry Potter and the Chamber of Secrets", "", "J.K. Rowling", "Harry Potter and the Goblet of Fire.pdf", false},
+		{"Harry Potter and the Chamber of Secrets", "", "J.K. Rowling", "Rowling - Harry Potter 03.pdf", false},
+		{"Harry Potter and the Chamber of Secrets", "", "J.K. Rowling", "J.K. Rowling - Harry Potter and the Prisoner of Azkaban.pdf", false},
+		{"A Court of Mist and Fury", "", "Sarah J. Maas", "A Court of Wings and Ruin.pdf", false},
+		{"A Court of Mist and Fury", "", "Sarah J. Maas", "Sarah J. Maas - A Court of Thorns and Roses.pdf", false},
+		{"Dune", "", "Frank Herbert", "Dune Messiah.pdf", false},
+		{"Dune", "", "Frank Herbert", "Children of Dune.pdf", false},
+		{"Dune Messiah", "", "Frank Herbert", "Dune.pdf", false},
+		{"The Hunger Games", "", "Suzanne Collins", "Hunger Games Trilogy.pdf", false},
+		{"Die Verwandlung", "", "Franz Kafka", "Der Prozess.pdf", false},
+		{"Die Verwandlung", "", "Franz Kafka", "Das Schloss.pdf", false},
+		{"Die Verwandlung", "", "Franz Kafka", "Kafka - Der Prozess.pdf", false},
+		{"Neuromancer", "", "William Gibson", "Count Zero.pdf", false},
+		{"Neuromancer", "", "William Gibson", "Gibson, William - Count Zero.pdf", false},
+		{"Neuromancer", "", "William Gibson", "Gibson.pdf", false},
+		{"The Hunger Games", "", "Suzanne Collins", "Die Tribute von Panem.pdf", false},
+		// Names that are the book.
+		{"Harry Potter and the Chamber of Secrets", "", "J.K. Rowling", "Harry Potter and the Chamber of Secrets.pdf", true},
+		{"Harry Potter and the Chamber of Secrets", "", "J.K. Rowling", "Rowling, J.K. - Harry Potter and the Chamber of Secrets (retail).pdf", true},
+		{"Harry Potter and the Chamber of Secrets", "", "J.K. Rowling", "J.K. Rowling - Harry Potter and the Chamber of Secrets.pdf", true},
+		{"A Court of Mist and Fury", "", "Sarah J. Maas", "Sarah J. Maas - A Court of Mist and Fury.pdf", true},
+		{"Dune", "", "Frank Herbert", "Dune.pdf", true},
+		{"Dune", "", "Frank Herbert", "Frank Herbert - Dune (1965).pdf", true},
+		{"Dune", "", "Frank Herbert", "Herbert - Dune.epub.pdf", true},
+		{"Dune (Dune Chronicles, #1)", "", "Frank Herbert", "Dune.pdf", true},
+		{"Die Verwandlung", "", "Franz Kafka", "Kafka - Die Verwandlung.pdf", true},
+		{"Neuromancer", "", "William Gibson", "Neuromancer.pdf", true},
+		{"Dune", "", "Frank Herbert", "Dune - Herbert.pdf", true},
+		{"Dune", "", "Frank Herbert", "Herbert Frank - Dune.pdf", true},
+		{"Gibson Girl", "", "Charles Gibson", "Gibson Girl.pdf", true},
+		{"Dune", "", "Frank Herbert", "Dune 1965.pdf", true},
+		{"Dune", "", "Frank Herbert", "Dune 3000.pdf", false},
+		{"Dune", "", "Frank Herbert", "pdf.pdf", false},
+		{"Mistborn: The Final Empire", "", "Brandon Sanderson", "Mistborn.pdf", true},
+		{"Mistborn: The Final Empire", "", "Brandon Sanderson", "Mistborn The Final Empire OCR.pdf", true},
+		{"The Hunger Games", "", "Suzanne Collins", "hunger games ebook 2008.pdf", true},
+		{"Die Tribute von Panem", "The Hunger Games", "Suzanne Collins", "The Hunger Games.pdf", true},
+		// Approximate names stay refused (the accepted tradeoff).
+		{"Harry Potter and the Chamber of Secrets", "", "J.K. Rowling", "Chamber of Secrets.pdf", false},
+		{"Harry Potter and the Chamber of Secrets", "", "J.K. Rowling", "Harry Potter Chamber of Secrets.pdf", false},
+		{"A Court of Thorns and Roses", "", "Sarah J. Maas", "ACOTAR.pdf", false},
+		{"The Hunger Games", "", "Suzanne Collins", "", false},
+		{"The Hunger Games", "", "Suzanne Collins", "Suzanne Collins.pdf", false},
+	}
+	for _, tc := range cases {
+		book := &models.Book{Title: tc.title, OriginalTitle: tc.original}
+		if got := unreadFileNamesTheBook(book, []string{tc.author}, tc.file); got != tc.want {
+			t.Errorf("%q wanted as %q by %s: got %v, want %v", tc.file, tc.title, tc.author, got, tc.want)
+		}
 	}
 }

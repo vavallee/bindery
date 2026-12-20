@@ -972,19 +972,26 @@ suspected, or the only file is, the release is noted and imported as before, bec
 without series positions a duplicate row of the wanted book looks the same as the next
 book. Add the series to the book to make that case refuse. A release that holds an
 unrelated EPUB beside a PDF, comic archive (CBZ, CBR), FB2, DjVu or LIT file is kept
-in `block` mode only when that file's NAME plausibly names the book: the title whole
-inside the name or close to it (the matching the importer uses to choose a file for a
-book), or the author's name plus a word of four letters or more from the title. The
-check cannot open those formats, so the name is all it has. When the name matches, the
-EPUB is left out and the other file imports. When it does not (`Catching Fire.pdf` for
-`The Hunger Games`, `leseprobe.pdf`, `book.pdf`), the release is blocked as before.
-This still gets some cases wrong. A right PDF with a name that does not fit the book
-stays blocked, and **Match to book** or setting the check to Warn imports it. A wrong
-PDF whose name happens to share the title's words (`Hunger Moon.pdf`) can still
-import as the book, because the contents are never read. A sole unread file is not
-trusted on the release name alone, because a release grabbed for a book nearly always
-carries that book's name. An unread file never causes a probable sibling EPUB to be
-left out; only a readable EPUB that is not suspected does. A plain text or RTF file
+in `block` mode only when that file's NAME says it is the book. The check cannot open
+those formats, so the name is all it has, and the rule is strict: after the author's
+name (in either order, or `Last, First`), words such as `pdf`, `ebook`, `retail`,
+`scan`, `ocr` and `edition`, a year and punctuation are taken out, what is left must
+equal the book's title or original title, or the title without its subtitle or
+bracketed series suffix (a leading `The` or `A` is ignored). Any word left over fails
+it, and there is no fuzzy matching. So `Dune.pdf` and `Frank Herbert - Dune (1965).pdf`
+keep the release for `Dune`, while `Dune Messiah.pdf`, `Children of Dune.pdf`,
+`Hunger Games Trilogy.pdf`, `Harry Potter and the Prisoner of Azkaban.pdf` (for
+`Chamber of Secrets`), `A Court of Wings and Ruin.pdf` (for `A Court of Mist and
+Fury`) and `Count Zero.pdf` (for `Neuromancer`) do not, and the release is blocked as
+before. The cost is that a right PDF whose name only approximately fits (`Chamber of
+Secrets.pdf` for `Harry Potter and the Chamber of Secrets`, `ACOTAR.pdf`, an ISBN, a
+translated title with no original title on record) stays blocked, and **Match to
+book** or setting the check to Warn imports it. The remaining way to import a wrong
+PDF is a file named exactly like the wanted book that holds something else, since the
+contents are never read. A sole unread file is not trusted on the release name alone,
+because a release grabbed for a book nearly always carries that book's name. An unread
+file never causes a probable sibling EPUB to be left out; only a readable EPUB that is
+not suspected does. A plain text or RTF file
 does not count, so an unrelated EPUB beside a readme is still refused.
 If the files that are left are all disallowed by the language or format settings, the
 download is blocked with a message and every file stays in the download folder.
