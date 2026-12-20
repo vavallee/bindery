@@ -248,7 +248,11 @@ func TestPendingRestore_FutureSkewLimit(t *testing.T) {
 		problem bool
 	}{
 		{"inside the limit", futureStagedSkew - time.Second, false},
+		{"exactly at the limit", futureStagedSkew, false},
 		{"past the limit", futureStagedSkew + time.Second, true},
+		{"four minutes, literal", 4 * time.Minute, false},
+		{"six minutes, literal", 6 * time.Minute, true},
+		{"one hour, literal", time.Hour, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			dir := t.TempDir()
@@ -490,6 +494,88 @@ func TestApplyPendingRestore_SkippedNoteIsLogged(t *testing.T) {
 			}
 			if !strings.Contains(buf.String(), tc.want) {
 				t.Errorf("log = %q, want it to contain %q", buf.String(), tc.want)
+			}
+		})
+	}
+}
+
+// The rounding tolerance is 2 seconds, inclusive: 2s binds, a nanosecond more
+// does not (the note is then treated as describing another file).
+func TestPendingRestore_BindingToleranceBoundary(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		drift time.Duration
+		binds bool
+	}{
+		{"1.5s", 1500 * time.Millisecond, true},
+		{"exactly 2s", 2 * time.Second, true},
+		{"2s and 1ns", 2*time.Second + 1, false},
+		{"1 minute", time.Minute, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			dbPath := filepath.Join(dir, "bindery.db")
+			good := filepath.Join(dir, "bindery_20261201_000000.db")
+			migratedDB(t, good, "backup")
+			base := time.Now().Add(-time.Hour)
+			stage(t, dbPath, good)
+			if err := os.Chtimes(PendingRestorePath(dbPath), base, base); err != nil {
+				t.Fatal(err)
+			}
+			if err := WritePendingRestoreMeta(dbPath, filepath.Base(good), base); err != nil {
+				t.Fatal(err)
+			}
+			moved := base.Add(tc.drift)
+			if err := os.Chtimes(PendingRestorePath(dbPath), moved, moved); err != nil {
+				t.Fatal(err)
+			}
+			st, err := StatPendingRestore(dbPath)
+			if err != nil || st == nil {
+				t.Fatalf("StatPendingRestore = %+v, %v", st, err)
+			}
+			if bound := st.Source != ""; bound != tc.binds {
+				t.Errorf("bound = %v, want %v", bound, tc.binds)
+			}
+		})
+	}
+}
+
+// Exactly seven days old is still inside the window, in the status read and at
+// the start; a nanosecond later it is not.
+func TestPendingRestore_ExpiryBoundaryIsExclusive(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		age     time.Duration
+		expired bool
+	}{
+		{"exactly seven days", MaxPendingRestoreAge, false},
+		{"seven days and 1ns", MaxPendingRestoreAge + 1, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			dbPath := filepath.Join(dir, "bindery.db")
+			migratedDB(t, dbPath, "live")
+			good := filepath.Join(dir, "bindery_20261201_000000.db")
+			migratedDB(t, good, "old-backup")
+			stagedAt := time.Now()
+			setPendingClock(t, stagedAt.Add(tc.age))
+			stageWithMeta(t, dbPath, good, stagedAt)
+			st, err := StatPendingRestore(dbPath)
+			if err != nil || st == nil {
+				t.Fatalf("StatPendingRestore = %+v, %v", st, err)
+			}
+			if (st.Problem != "") != tc.expired {
+				t.Errorf("status problem = %q, want expired: %v", st.Problem, tc.expired)
+			}
+			if err := ApplyPendingRestore(dbPath); err != nil {
+				t.Fatal(err)
+			}
+			want := "old-backup"
+			if tc.expired {
+				want = "live"
+			}
+			if got := markerOf(t, dbPath); got != want {
+				t.Errorf("live marker = %q, want %q", got, want)
 			}
 		})
 	}
