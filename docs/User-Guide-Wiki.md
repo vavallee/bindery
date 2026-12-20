@@ -2178,6 +2178,18 @@ desktop can differ. Library, Activity and Settings cannot be hidden.
 
 ---
 
+## Keyboard and screen readers
+
+The app pages, the sign in page and the setup page start with a **Skip to
+content** link. The brief loading screen shown while a page loads does not have
+one. The link stays hidden until it has focus: it is the first Tab stop on the
+app pages, and on the sign in page, where the Username field has focus when the
+page opens, **Shift+Tab** reaches it. Pressing **Enter** on it moves focus to the
+page content, so you do not have to Tab through the header first, and the
+address and the browser history stay as they were. On the sign in page a failed
+attempt is read out by a screen reader, and the Username and Password fields are
+marked invalid and linked to the message.
+
 ## Where settings live
 
 General used to be one long page. It is now four, each with a one line

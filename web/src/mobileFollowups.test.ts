@@ -123,6 +123,14 @@ describe('remaining small controls get a 44px hit area on touch screens', () => 
   })
 })
 
+describe('Sign in controls get a 44px hit area on touch screens (#4540)', () => {
+  it('the submit button and the Remember me label', () => {
+    const s = src('pages/LoginPage.tsx')
+    expect(s).toContain('transition-colors touch-target"')
+    expect(s).toContain('<label className="touch-target flex items-center gap-2 text-sm text-fg-muted">')
+  })
+})
+
 describe('Users and Search controls get a 44px hit area on touch screens (#4540)', () => {
   // The table's wrapper scrolls sideways, so the row buttons grow by padding
   // (text-xs is 16px tall, so py-3.5 makes 44px) and not by the overhang.

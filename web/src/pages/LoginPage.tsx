@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { api, BINDERY_BASE, OidcProvider } from '../api/client'
 import { useAuth } from '../auth/AuthContext'
 import Logo from '../components/Logo'
+import SkipLink, { MAIN_CONTENT_ID } from '../components/SkipLink'
 import { literalInputAttrs } from '../util/inputAttrs'
 
 export default function LoginPage() {
@@ -131,6 +132,8 @@ export default function LoginPage() {
             type="text"
             name="username"
             id="username"
+            aria-invalid={error ? true : undefined}
+            aria-describedby={error ? errorId : undefined}
             autoComplete="username"
             autoFocus
             required
@@ -142,12 +145,14 @@ export default function LoginPage() {
             type="password"
             name="password"
             id="password"
+            aria-invalid={error ? true : undefined}
+            aria-describedby={error ? errorId : undefined}
             autoComplete="current-password"
             required
             className="w-full bg-white dark:bg-zinc-900 border border-slate-300 dark:border-zinc-700 rounded-md px-3 py-2 text-sm"
           />
         </Field>
-        <label className="flex items-center gap-2 text-sm text-fg-muted">
+        <label className="touch-target flex items-center gap-2 text-sm text-fg-muted">
           <input
             type="checkbox"
             name="rememberMe"
@@ -156,13 +161,13 @@ export default function LoginPage() {
           />
           {t('login.rememberMe')}
         </label>
-        {error && (
-          <div className="text-sm text-danger py-1">{error}</div>
-        )}
+        {/* Always mounted so a screen reader announces the text when it
+            arrives, and tall enough for one line so the button stays put. */}
+        <div id={errorId} role="alert" className="min-h-7 py-1 text-sm text-danger">{error}</div>
         <button
           type="submit"
           disabled={submitting}
-          className="w-full bg-link-fill hover:bg-link-fill-hover disabled:opacity-50 disabled:cursor-not-allowed text-on-fill font-medium rounded-md py-2 text-sm transition-colors"
+          className="w-full bg-link-fill hover:bg-link-fill-hover disabled:opacity-50 disabled:cursor-not-allowed text-on-fill font-medium rounded-md py-2.5 text-sm transition-colors touch-target"
         >
           {submitting ? t('login.submitting') : t('login.submit')}
         </button>
@@ -175,6 +180,8 @@ export default function LoginPage() {
     </CardShell>
   )
 }
+
+const errorId = 'login-error'
 
 const providerButtonClass =
   'flex items-center justify-center w-full border border-slate-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 hover:bg-slate-50 dark:hover:bg-zinc-700 rounded-md py-2 text-sm font-medium transition-colors'
@@ -190,7 +197,8 @@ function SsoNotice({ children }: { children: React.ReactNode }) {
 export function CardShell({ title, subtitle, children }: { title: string; subtitle: string; children: React.ReactNode }) {
   return (
     <div className="min-h-screen flex items-center justify-center px-4 bg-slate-50 dark:bg-zinc-950 text-slate-900 dark:text-zinc-100">
-      <main className="w-full max-w-sm">
+      <SkipLink />
+      <main id={MAIN_CONTENT_ID} tabIndex={-1} className="w-full max-w-sm focus:outline-hidden">
         <div className="mb-6 text-center">
           <div className="flex items-center justify-center gap-2">
             <Logo alt="" className="w-12 h-12 rounded-full" />

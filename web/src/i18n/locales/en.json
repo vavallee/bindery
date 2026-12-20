@@ -77,6 +77,7 @@
     "none": "Don’t add them"
   },
   "nav": {
+    "skipToContent": "Skip to content",
     "account": "Account",
     "library": "Library",
     "dashboard": "Dashboard",
