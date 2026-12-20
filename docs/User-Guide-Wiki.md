@@ -2183,6 +2183,11 @@ System. An old link such as `/settings?tab=general#import.mode` still works:
 the setting key in the link decides the tab, so it opens File Naming and lands
 on that field.
 
+Each entry in the Settings sidebar is a real link to `/settings?tab=<name>`.
+You can middle click it, ctrl or cmd click it, or use your browser's copy link
+to open a tab in a new browser tab. A plain click still switches the tab in
+place. On a phone the sidebar is a select, which has no links.
+
 ### Appearance
 
 Appearance has three choices, all kept in your browser rather than on the
