@@ -508,6 +508,32 @@ func TestUnreadFileNamesTheBook_IsStrict(t *testing.T) {
 		{"Hunger Games", "", "Suzanne Collins", "The Hunger Games.pdf", true},
 		{"The Hunger Games", "", "Suzanne Collins", "Hunger Games.pdf", true},
 		{"Die Verwandlung", "", "Franz Kafka", "Die Verwandlung (Kafka).pdf", true},
+		// Leading articles of every kind are normalised, on both sides.
+		{"A Man", "", "Some Author", "Man.pdf", true},
+		{"An Inspector Calls", "", "J.B. Priestley", "Inspector Calls.pdf", true},
+		{"Man", "", "Some Author", "An Man.pdf", true},
+		{"Man", "", "Some Author", "A Man.pdf", true},
+		{"Man", "", "Some Author", "Men.pdf", false},
+		// Years: 1400 to 2100 are taken out of a file name, nothing outside.
+		{"Dune", "", "Frank Herbert", "Dune 1400.pdf", true},
+		{"Dune", "", "Frank Herbert", "Dune 1399.pdf", false},
+		{"Dune", "", "Frank Herbert", "Dune 2100.pdf", true},
+		{"Dune", "", "Frank Herbert", "Dune 2101.pdf", false},
+		// Known limits, pinned so a change is deliberate. Wrong PDFs that import:
+		// a bare title collision whatever the author, the bare surname strip that
+		// cannot tell two Herberts apart, a year that is dropped, an article that
+		// is normalised.
+		{"Emma", "", "Jane Austen", "Emma.pdf", true},
+		{"Persuasion", "", "Jane Austen", "Persuasion.pdf", true},
+		{"Matilda", "", "Roald Dahl", "Matilda 1996.pdf", true},
+		{"Dune", "", "Brian Herbert", "Dune - Herbert.pdf", true},
+		{"Dune", "", "Frank Herbert", "Dune 2021.pdf", true},
+		{"The Stand", "", "Stephen King", "Stand.pdf", true},
+		// Right PDFs wrongly blocked: the surname is the title, or a year the
+		// title already carries is followed by another.
+		{"King", "", "Stephen King", "Stephen King - King.pdf", false},
+		{"Lee", "", "Harper Lee", "Harper Lee.pdf", false},
+		{"1984", "", "George Orwell", "George Orwell - 1984 (1949).pdf", false},
 		// Approximate names stay refused (the accepted tradeoff).
 		{"Harry Potter and the Chamber of Secrets", "", "J.K. Rowling", "Chamber of Secrets.pdf", false},
 		{"Harry Potter and the Chamber of Secrets", "", "J.K. Rowling", "Harry Potter Chamber of Secrets.pdf", false},
@@ -520,6 +546,23 @@ func TestUnreadFileNamesTheBook_IsStrict(t *testing.T) {
 		book := &models.Book{Title: tc.title, OriginalTitle: tc.original}
 		if got := unreadFileNamesTheBook(book, []string{tc.author}, tc.file); got != tc.want {
 			t.Errorf("%q wanted as %q by %s: got %v, want %v", tc.file, tc.title, tc.author, got, tc.want)
+		}
+	}
+}
+
+// Every noise word is taken out of a file name, one row each.
+func TestUnreadFileNamesTheBook_EveryNoiseWordIsIgnored(t *testing.T) {
+	book := &models.Book{Title: "Dune"}
+	for w := range unreadNoiseWords {
+		for _, name := range []string{"Dune " + w + ".pdf", w + " Dune.pdf"} {
+			if !unreadFileNamesTheBook(book, []string{"Frank Herbert"}, name) {
+				t.Errorf("%q is refused for Dune; noise word %q was not ignored", name, w)
+			}
+		}
+	}
+	for _, w := range []string{"pdf", "epub", "ebook", "ebooks", "retail", "scan", "scanned", "ocr", "edition", "ed", "by", "mobi", "azw3", "cbz", "cbr", "fb2", "djvu", "lit"} {
+		if !unreadNoiseWords[w] {
+			t.Errorf("noise word %q is no longer in the list", w)
 		}
 	}
 }

@@ -972,7 +972,7 @@ suspected, or the only file is, the release is noted and imported as before, bec
 without series positions a duplicate row of the wanted book looks the same as the next
 book. Add the series to the book to make that case refuse. A release that holds an
 unrelated EPUB beside a PDF, comic archive (CBZ, CBR), FB2, DjVu or LIT file is kept
-in `block` mode only when that file's NAME is exactly the book's title. The check
+in `block` mode only when that file's NAME is the book's full title, apart from a year, the author's surname and a leading article. The check
 cannot open those formats, so the name is all it has, and the rule is strict. From the
 file name Bindery takes out the author's name (in either order, `Last, First`, or a
 bare surname at either end), words such as `pdf`, `ebook`, `retail`, `scan`, `ocr`,
@@ -989,10 +989,19 @@ for `Mistborn: The Hero of Ages`, `Berserk.pdf` for `Berserk (Vol. 1)` or `(Vol.
 `Chamber of Secrets`, `A Court of Wings and Ruin.pdf` for `A Court of Mist and Fury`,
 `Count Zero.pdf` for `Neuromancer`, and `The Sea.pdf` for `By the Sea`. A title that has
 a noise word in it (`By the Sea`, `The Scan`, `Limited Edition`) never matches by name.
-The only wrong PDF that can still import is one named exactly like the full title, for
-a different edition or a different book with the same title, because the contents are
-never read. The cost is on the other side: a right PDF whose name is not exactly the
-title stays blocked, for example `Mistborn.pdf` for a subtitled title, `The Hunger
+Wrong PDFs that can still import, because the contents are never read: a file named
+exactly like the full title for a different edition or a different book with the same
+title (a bare `Emma.pdf`, `Persuasion.pdf`, `Ulysses.pdf`, `Atonement.pdf` or
+`Matilda.pdf`, whatever the author), `Dune - Herbert.pdf` for Frank Herbert's `Dune`
+when the book is Brian Herbert's (a bare surname cannot tell two Herberts apart), a
+different year (`Dune 2021.pdf`, `Matilda 1996.pdf`) because a
+year is ignored, and `A Man.pdf` for `Man` or `Stand.pdf` for `The Stand` because a
+leading article is ignored. Right PDFs that stay blocked: a book whose title is the
+author's surname (`Stephen King - King.pdf` for `King`, `Harper Lee.pdf` for `Lee`), a
+year in the name when the title already has one (`George Orwell - 1984 (1949).pdf` for
+`1984`), a title with a noise word in it, a US or UK edition name that is not the
+title or original title on record (the other title of Harry Potter's first book), and
+any name that is not the full title: `Mistborn.pdf` for a subtitled title, `The Hunger
 Games (Book 1).pdf`, `Chamber of Secrets.pdf` for `Harry Potter and the Chamber of
 Secrets`, `ACOTAR.pdf`, an ISBN, a translated title with no original title on record,
 or a title that is nothing but punctuation. **Match to book** or setting the check to
