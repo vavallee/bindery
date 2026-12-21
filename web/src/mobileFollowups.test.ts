@@ -159,13 +159,50 @@ describe('every small button gets a 44px hit area on touch screens (#4540)', () 
   it('the shared small and large button sizes carry touch-target', () => {
     const s = buttonsSource
     expect(s).toContain("sm: 'touch-target px-2.5 py-1 text-xs'")
+    expect(s).toContain("smDense: 'px-2.5 py-1 text-xs'")
     expect(s).toContain("lg: 'touch-target px-3 py-2 text-xs'")
   })
 
   // Table cells are left out on purpose: a hit area taller than the row would
-  // overlap its neighbours, and those buttons need a mobile variant first.
-  const small = /text-xs|py-0\.5|py-1\b|\bp-1\b|p-0\.5|px-1\b|text-\[1/
-  function smallButtonsWithoutTouchTarget(): string[] {
+  // overlap its neighbours, and those buttons need a mobile variant first. They
+  // must not carry the class either, so they use btnSize.smDense.
+  const small = /text-xs|py-0\.5|py-1\b|\bp-1\b|p-0\.5|px-1\b|text-\[1|btnSize\.(sm|lg)\b/
+  // The class text of a button: the attribute itself, or, for className={name}
+  // or className={name(...)}, the declaration of name in the same file.
+  function classText(s: string, tag: string): string | null {
+    if (/className=(\{`|")/.test(tag)) return tag
+    const id = /className=\{([A-Za-z_]\w*)(?:\(|\})/.exec(tag)
+    if (!id) return null
+    const decl = new RegExp(`(?:const|let) ${id[1]}\\b[^=]*=`).exec(s)
+    if (!decl) return null
+    const end = s.indexOf('\n\n', decl.index)
+    let text = s.slice(decl.index, end < 0 ? decl.index + 600 : end)
+    // One level of ${name} parts, such as a base class built above it.
+    for (const part of text.matchAll(/\$\{([A-Za-z_]\w*)\}/g)) {
+      const d = new RegExp(`(?:const|let) ${part[1]}\\b[^=]*=`).exec(s)
+      if (d) {
+        const e = s.indexOf('\n\n', d.index)
+        text += s.slice(d.index, e < 0 ? d.index + 600 : e)
+      }
+    }
+    return text
+  }
+
+  // Decided in #4540, each for a reason a class cannot fix. A pair is the file
+  // and a piece of the button's own tag.
+  const exempt: Array<[string, string]> = [
+    // Stacked list rows with no gap: a 44px area would reach into the next row
+    // and a mis-tap would pick the wrong book.
+    ['components/import/BookPicker.tsx', 'onClick={() => onPick(b)}'],
+    ['components/FixMatchModal.tsx', 'onClick={() => chooseTarget(b)}'],
+    ['pages/QueuePage.tsx', 'onMatch(b.id)'],
+    ['pages/import/AdoptionRail.tsx', 'aria-current={active'],
+    // The Import view strip: tabs 4px apart, so the areas would overlap.
+    ['pages/import/ImportPage.tsx', 'id={`import-tab-${v}`}'],
+    // Already had the class before #4540 (#3070): the History row actions.
+    ['pages/HistoryPage.tsx', 'history.'],
+  ]
+  function buttonProblems(): string[] {
     const found: string[] = []
     for (const [file, s] of Object.entries(sources)) {
       for (const m of s.matchAll(/<button\b/g)) {
@@ -178,18 +215,35 @@ describe('every small button gets a 44px hit area on touch screens (#4540)', () 
           else if (c === '>' && depth === 0 && s[k - 1] !== '=') break
         }
         const tag = s.slice(m.index!, k)
-        if (!/className=(\{`|")/.test(tag) || tag.includes('btnSize') || tag.includes('touch-target') || tag.includes('absolute')) continue
-        if (!small.test(tag)) continue
+        if (exempt.some(([f, mark]) => file === `./${f}` && (tag.includes(mark) || s.slice(m.index!, k + 140).includes(mark)))) continue
+        const cls = classText(s, tag)
+        if (cls === null || cls.includes('absolute') || !small.test(cls)) continue
+        const touched = cls.includes('touch-target') || /btnSize\.(sm|lg)\b/.test(cls)
         const pre = s.slice(0, m.index!)
-        if (pre.lastIndexOf('<td') > pre.lastIndexOf('</td>') || pre.lastIndexOf('<th') > pre.lastIndexOf('</th>')) continue
-        found.push(`${file}:${pre.split('\n').length}`)
+        const inCell = pre.lastIndexOf('<td') > pre.lastIndexOf('</td>') || pre.lastIndexOf('<th') > pre.lastIndexOf('</th>')
+        const where = `${file}:${pre.split('\n').length}`
+        if (inCell && touched) found.push(`${where} has the hit area inside a table cell`)
+        if (!inCell && !touched) found.push(`${where} is small and lacks touch-target`)
       }
     }
     return found
   }
 
-  it('no small button outside a table lacks touch-target', () => {
-    expect(smallButtonsWithoutTouchTarget()).toEqual([])
+  it('no small button lacks touch-target and no table cell button carries it', () => {
+    expect(buttonProblems()).toEqual([])
+  })
+
+  // A hit area reaches (44 - width) / 2 past a narrow button, so the confirm
+  // pairs need a wider gap than 8px or Yes would lose area to No.
+  it.each(['ClientsTab', 'NotificationsTab', 'IndexersTab'])('the %s Yes and No pair has no overlapping hit areas', file => {
+    expect(src(`pages/settings/${file}.tsx`)).toContain('gap-1.5 pointer-coarse:gap-7')
+  })
+
+  it('stacked list rows with no gap do not carry the hit area', () => {
+    expect(src('components/import/BookPicker.tsx')).toContain('className={`block w-full text-left')
+    expect(src('components/FixMatchModal.tsx')).toContain('className="block w-full text-left py-2 px-1')
+    expect(src('pages/QueuePage.tsx')).toContain('className="block w-full text-left text-xs px-1 py-0.5')
+    expect(src('pages/import/AdoptionRail.tsx')).toContain('className={`flex w-full items-center gap-2')
   })
 
   it.each([

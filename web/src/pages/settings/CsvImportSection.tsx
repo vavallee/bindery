@@ -12,7 +12,7 @@ const JOB_ERROR_KEYS = {
   failed: 'settings.import.csvFailed',
 }
 
-const secondaryButton = 'px-2 py-1 rounded text-xs font-medium bg-slate-300 dark:bg-zinc-700 text-slate-800 dark:text-zinc-200 hover:bg-slate-400 dark:hover:bg-zinc-600'
+const secondaryButton = 'touch-target px-2 py-1 rounded text-xs font-medium bg-slate-300 dark:bg-zinc-700 text-slate-800 dark:text-zinc-200 hover:bg-slate-400 dark:hover:bg-zinc-600'
 
 export default function CsvImportSection({ renderResult }: {
   renderResult: (r: MigrateResult | undefined, label: string) => ReactNode

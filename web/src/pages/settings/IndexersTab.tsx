@@ -415,7 +415,7 @@ export default function IndexersTab({ indexers, setIndexers, prowlarrInstances, 
                     {indexerTestResults[idx.id]?.testing ? t('common.testing') : t('common.test')}
                   </button>
                   {confirmDeleteIndexer === idx.id ? (
-                    <span className="flex items-center gap-1.5 pointer-coarse:gap-6">
+                    <span className="flex items-center gap-1.5 pointer-coarse:gap-7">
                       <span className="text-xs text-fg-muted">{t('common.delete')}?</span>
                       <button
                         onClick={async () => {

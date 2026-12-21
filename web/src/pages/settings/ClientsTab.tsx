@@ -174,7 +174,7 @@ export default function ClientsTab({ clients, setClients }: Props) {
                     {diagnosing === c.id ? t('settings.clients.diagnose.running') : t('settings.clients.diagnose.button')}
                   </button>
                   {confirmDeleteClient === c.id ? (
-                    <span className="flex items-center gap-1.5">
+                    <span className="flex items-center gap-1.5 pointer-coarse:gap-7">
                       <span className="text-xs text-fg-muted">{t('common.delete')}?</span>
                       <button
                         onClick={async () => {

@@ -960,7 +960,7 @@ export function MatchBookControl({ disabled, onMatch, alreadyMatched = false }: 
             <button
               key={b.id}
               onClick={() => { setOpen(false); onMatch(b.id) }}
-              className="touch-target block w-full text-left text-xs px-1 py-0.5 rounded text-accent-text hover:bg-slate-200 dark:hover:bg-zinc-800"
+              className="block w-full text-left text-xs px-1 py-0.5 rounded text-accent-text hover:bg-slate-200 dark:hover:bg-zinc-800"
             >
               {b.title}{b.author ? ` (${b.author.authorName})` : ''}
             </button>

@@ -183,7 +183,7 @@ export default function FixMatchModal({ sourceBookId, path, format, onClose, onR
                   key={b.id}
                   type="button"
                   onClick={() => chooseTarget(b)}
-                  className="touch-target block w-full text-left py-2 px-1 rounded hover:bg-slate-100 dark:hover:bg-zinc-800"
+                  className="block w-full text-left py-2 px-1 rounded hover:bg-slate-100 dark:hover:bg-zinc-800"
                 >
                   <span className="text-sm font-medium text-slate-900 dark:text-white">{b.title}</span>
                   {b.author?.authorName && (

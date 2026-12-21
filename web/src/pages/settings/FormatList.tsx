@@ -46,7 +46,7 @@ export default function FormatList({
           {items.map((item, i) => (
             <li
               key={item.quality}
-              className="flex items-center gap-2 px-3 py-1.5 rounded border border-slate-200 dark:border-zinc-800 bg-slate-100 dark:bg-zinc-900"
+              className="flex items-center gap-2 pointer-coarse:gap-3 px-3 py-1.5 rounded border border-slate-200 dark:border-zinc-800 bg-slate-100 dark:bg-zinc-900"
             >
               <span className="text-[10px] w-4 text-right text-fg-muted">{i + 1}.</span>
               <label className="touch-target flex items-center gap-2 cursor-pointer text-xs flex-1 min-w-0">
