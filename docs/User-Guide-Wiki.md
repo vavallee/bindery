@@ -2584,10 +2584,16 @@ it. It refuses, and lists the folder, when a library folder that holds missing
 files is itself missing, unreadable or empty (an unmounted share looks exactly
 like a deleted library), and likewise when the first folder below it (for
 example `/books/audio`) is empty or a symlink that leads nowhere, as an
-unmounted drive often is. A first level folder that no longer exists at all is
-listed by name and you must confirm it, because a removed author folder and a
-drive that is not mounted look the same. Each entry is checked again just
-before it is dropped, so a share that goes away mid run stops it, and the
+unmounted drive often is. Some folders are listed for you to confirm instead:
+a first level folder that no longer exists, and one that exists but holds none
+of its tracked files (only `.DS_Store`, `Thumbs.db` or empty folders, which is
+what a mount point or a half synced placeholder looks like). A removed author
+folder and a drive that is not mounted look the same, so the check shows the
+whole list, scrollable, with its count, and the confirm applies to exactly that
+list. A folder that still holds some of its tracked files does not need
+confirming, however many of its other files are missing. Each entry is checked again just
+before it is dropped, so a root or first level folder that goes away or empties
+mid run stops it, and the
 confirm only applies to exactly the entries the check counted. Files outside
 every configured library folder are left alone, and one run handles at most
 5000 files. A network share that hangs, such as a hard mounted NFS, cannot be

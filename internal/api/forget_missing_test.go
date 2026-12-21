@@ -94,7 +94,7 @@ func (f *forgetFixture) apply(format string, authorID int64) *httptest.ResponseR
 	body, err := json.Marshal(map[string]any{
 		"format": format, "authorId": authorID, "dryRun": false,
 		"expectedFiles": dry.Files, "expectedHash": dry.SetHash,
-		"confirmSubfolders": dry.PendingConfirmations,
+		"confirmToken": dry.PendingToken, "confirmCount": dry.PendingCount,
 	})
 	if err != nil {
 		f.t.Fatal(err)

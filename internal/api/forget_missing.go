@@ -64,15 +64,17 @@ type ForgetMissingHandler struct {
 	books   *db.BookRepo
 	history *db.HistoryRepo
 	roots   *LibraryRoots
-	// remove drops one row; a test swaps it to inject a failure.
-	remove func(ctx context.Context, path string) (*models.Book, error)
+	// remove drops one row and refreshes the book; refresh retries just the
+	// refresh. Tests swap them to inject failures.
+	remove  func(ctx context.Context, path string) (*models.Book, error)
+	refresh func(ctx context.Context, bookID int64) error
 }
 
 // NewForgetMissingHandler builds the handler. roots must be the same
 // LibraryRoots the delete handlers use; with a nil roots nothing can be
 // confirmed missing and every request is refused.
 func NewForgetMissingHandler(books *db.BookRepo, history *db.HistoryRepo, roots *LibraryRoots) *ForgetMissingHandler {
-	return &ForgetMissingHandler{books: books, history: history, roots: roots, remove: books.RemoveBookFile}
+	return &ForgetMissingHandler{books: books, history: history, roots: roots, remove: books.RemoveBookFile, refresh: books.RefreshBookStatus}
 }
 
 type forgetMissingRequest struct {
@@ -85,8 +87,10 @@ type forgetMissingRequest struct {
 	// apply only ever does what the person was shown.
 	ExpectedFiles int    `json:"expectedFiles"`
 	ExpectedHash  string `json:"expectedHash"`
-	// ConfirmSubfolders echoes the dry run's PendingConfirmations.
-	ConfirmSubfolders []string `json:"confirmSubfolders"`
+	// ConfirmToken and ConfirmCount echo the dry run's PendingToken and
+	// PendingCount, so a list of any length is confirmed with two fields.
+	ConfirmToken string `json:"confirmToken"`
+	ConfirmCount int    `json:"confirmCount"`
 }
 
 type forgetMissingSample struct {
@@ -117,9 +121,15 @@ type forgetMissingResponse struct {
 	// missing files but are missing, unreadable, empty or a dead symlink.
 	// Any entry blocks an apply.
 	BlockedRoots []string `json:"blockedRoots"`
-	// PendingConfirmations lists immediate subfolders that no longer exist
-	// and whose rows would be forgotten. An apply must echo them back.
+	// PendingConfirmations lists the immediate subfolders the person must
+	// confirm by reading the list: ones that no longer exist, and ones that
+	// exist but hold no tracked file that is still there (a placeholder
+	// mount point with only .DS_Store, Thumbs.db or empty folders).
 	PendingConfirmations []string `json:"pendingConfirmations"`
+	// PendingCount and PendingToken (a hash of the sorted list) are what an
+	// apply sends back; a mismatch is a 409.
+	PendingCount int    `json:"pendingCount"`
+	PendingToken string `json:"pendingToken"`
 	// SetHash identifies the exact rows; an apply must send it back.
 	SetHash string `json:"setHash"`
 	Max     int    `json:"max"`
@@ -152,8 +162,18 @@ func (h *ForgetMissingHandler) Run(w http.ResponseWriter, r *http.Request) {
 		writeServerError(w, r, err)
 		return
 	}
-	roots := h.configuredRoots(ctx)
-	missing, resp, err := h.classify(ctx, roots, cands)
+	all := cands
+	if len(formats) < 2 || req.AuthorID != 0 {
+		// Liveness of a folder is judged on every tracked file under it, not
+		// only the ones this request selects.
+		all, err = h.books.ListForgetCandidates(ctx, []string{models.MediaTypeEbook, models.MediaTypeAudiobook}, 0, auth.ListScopeUserID(ctx))
+		if err != nil {
+			writeServerError(w, r, err)
+			return
+		}
+	}
+	j := newJudge(h.configuredRoots(ctx), all)
+	missing, resp, err := h.classify(ctx, j, cands)
 	if err != nil {
 		writeServerError(w, r, err)
 		return
@@ -179,10 +199,10 @@ func (h *ForgetMissingHandler) Run(w http.ResponseWriter, r *http.Request) {
 		})
 		return
 	}
-	if !sameSet(resp.PendingConfirmations, req.ConfirmSubfolders) {
+	if resp.PendingCount != req.ConfirmCount || resp.PendingToken != req.ConfirmToken {
 		writeJSON(w, http.StatusConflict, map[string]any{
-			"error":                "these folders no longer exist and must be confirmed by name",
-			"pendingConfirmations": resp.PendingConfirmations,
+			"error":        "folders that are gone or hold no file that is still there must be confirmed; run the dry run again",
+			"pendingCount": resp.PendingCount,
 		})
 		return
 	}
@@ -196,7 +216,8 @@ func (h *ForgetMissingHandler) Run(w http.ResponseWriter, r *http.Request) {
 	if forgetMissingClassified != nil {
 		forgetMissingClassified()
 	}
-	h.apply(w, r, roots, missing, resp)
+	j.pending = pendingSet(resp.PendingConfirmations)
+	h.apply(w, r, j, missing, resp)
 }
 
 type forgetGroup struct {
@@ -225,7 +246,7 @@ func groupByBook(missing []db.ForgetCandidate) []*forgetGroup {
 // soon as that book's rows are done, and on the way out of a failure for the
 // rows already dropped, so history and rows never disagree and a rerun
 // continues cleanly.
-func (h *ForgetMissingHandler) apply(w http.ResponseWriter, r *http.Request, roots []string, missing []db.ForgetCandidate, resp forgetMissingResponse) {
+func (h *ForgetMissingHandler) apply(w http.ResponseWriter, r *http.Request, j *judge, missing []db.ForgetCandidate, resp forgetMissingResponse) {
 	ctx := r.Context()
 	groups := groupByBook(missing)
 	before := make(map[int64]string, len(groups))
@@ -262,15 +283,29 @@ func (h *ForgetMissingHandler) apply(w http.ResponseWriter, r *http.Request, roo
 			}
 			// Judge the row again: a share that came back, or one that dropped
 			// since the dry run, must not lose or wrongly lose rows.
-			switch v := judgeRow(roots, c.Path); v.kind {
-			case verdictPresent:
+			v := j.judgeFresh(c.Path)
+			if v.kind == verdictPresent {
 				continue
-			case verdictBlocked, verdictOutside:
+			}
+			if v.kind == verdictBlocked || v.kind == verdictOutside || (v.kind == verdictConfirm && !j.pending[v.where]) {
 				flush()
-				fail(http.StatusConflict, "a library folder became unavailable during the run: "+v.where, nil)
+				fail(http.StatusConflict, "a library folder became unavailable or empty during the run: "+v.where, nil)
 				return
 			}
 			if _, err := h.remove(ctx, c.Path); err != nil {
+				// The row may be gone with only the status refresh failed. Then
+				// the row counts as forgotten, so its history is written, and
+				// the refresh is tried once more so the book does not stay
+				// Imported with no file.
+				if gone, ferr := h.rowGone(ctx, c.Path); ferr == nil && gone {
+					done = append(done, c.Path)
+					if rerr := h.refresh(ctx, g.bookID); rerr != nil {
+						flush()
+						fail(http.StatusInternalServerError, "the file entry was removed but the book status could not be updated", rerr)
+						return
+					}
+					continue
+				}
 				flush()
 				fail(http.StatusInternalServerError, "internal server error", err)
 				return
@@ -282,6 +317,23 @@ func (h *ForgetMissingHandler) apply(w http.ResponseWriter, r *http.Request, roo
 	resp.Files, resp.Books, resp.ReturnedToWanted = files, books, returned
 	slog.Info("forgot missing book files (no on-disk delete)", "files", files, "books", books)
 	writeJSON(w, http.StatusOK, resp)
+}
+
+// rowGone reports whether no book_files row is tracked at path any more.
+func (h *ForgetMissingHandler) rowGone(ctx context.Context, path string) (bool, error) {
+	f, err := h.books.FileByPath(ctx, path)
+	if err != nil {
+		return false, err
+	}
+	return f == nil, nil
+}
+
+func pendingSet(list []string) map[string]bool {
+	m := make(map[string]bool, len(list))
+	for _, p := range list {
+		m[p] = true
+	}
+	return m
 }
 
 func (h *ForgetMissingHandler) configuredRoots(ctx context.Context) []string {
@@ -314,11 +366,11 @@ func (h *ForgetMissingHandler) recordHistory(ctx context.Context, bookID int64, 
 type verdictKind int
 
 const (
-	verdictSafe      verdictKind = iota // gone, and its folders look mounted
-	verdictPresent                      // the file, or a look alike, exists
-	verdictOutside                      // under no configured root
-	verdictBlocked                      // a root or subfolder looks unmounted
-	verdictAbsentSub                    // the immediate subfolder is absent: confirm by name
+	verdictSafe    verdictKind = iota // gone, and its folders look mounted
+	verdictPresent                    // the file, or a look alike, exists
+	verdictOutside                    // under no configured root
+	verdictBlocked                    // a root or subfolder looks unmounted
+	verdictConfirm                    // subfolder absent or holding no live file: confirm
 )
 
 type verdict struct {
@@ -326,39 +378,148 @@ type verdict struct {
 	where string // the root or subfolder the verdict is about
 }
 
-// judgeRow is the single rule the dry run, the apply check and the per row
-// re check all use.
-func judgeRow(roots []string, path string) verdict {
-	if !fileConfirmedGone(path) {
+// judge is the single rule the dry run, the apply check and the per row re
+// check all use. It caches one folded directory listing per parent folder for
+// the whole request (nothing is invalidated within a request, so the cost of a
+// big batch is one listing per folder, not one per file).
+type judge struct {
+	roots []string
+	dirs  map[string]map[string]struct{} // parent -> folded names; nil entry = unreadable
+	// subRows holds every tracked path under each first level subfolder, and
+	// witness a path found alive there, so liveness costs one Lstat per row
+	// check instead of a scan.
+	subRows map[string][]string
+	witness map[string]string
+	noLive  map[string]bool
+	pending map[string]bool // set once the dry run's list is confirmed
+
+	rootOK   map[string]bool
+	subCache map[string]subState
+}
+
+func newJudge(roots []string, all []db.ForgetCandidate) *judge {
+	j := &judge{roots: roots, dirs: map[string]map[string]struct{}{}, subRows: map[string][]string{},
+		witness: map[string]string{}, noLive: map[string]bool{}, rootOK: map[string]bool{}, subCache: map[string]subState{}}
+	for _, c := range all {
+		if root := owningRoot(roots, c.Path); root != "" {
+			if sub := subfolderOf(root, c.Path); sub != "" {
+				j.subRows[sub] = append(j.subRows[sub], c.Path)
+			}
+		}
+	}
+	return j
+}
+
+func (j *judge) judge(path string) verdict      { return j.decide(path, false) }
+func (j *judge) judgeFresh(path string) verdict { return j.decide(path, true) }
+
+// decide: fresh re-examines the root and subfolder health instead of using
+// what the dry run saw.
+func (j *judge) decide(path string, fresh bool) verdict {
+	if !j.fileConfirmedGone(path) {
 		return verdict{kind: verdictPresent}
 	}
-	root := owningRoot(roots, path)
+	root := owningRoot(j.roots, path)
 	if root == "" {
 		return verdict{kind: verdictOutside}
 	}
-	if !rootLooksMounted(root) {
+	ok, seen := j.rootOK[root]
+	if !seen || fresh {
+		ok = rootLooksMounted(root)
+		j.rootOK[root] = ok
+	}
+	if !ok {
 		return verdict{kind: verdictBlocked, where: root}
 	}
 	sub := subfolderOf(root, path)
 	if sub == "" {
 		return verdict{kind: verdictSafe}
 	}
-	switch subfolderState(sub) {
-	case subOK:
-		return verdict{kind: verdictSafe}
+	st, seen := j.subCache[sub]
+	if !seen || fresh {
+		st = subfolderState(sub)
+		j.subCache[sub] = st
+	}
+	switch st {
 	case subAbsent:
-		return verdict{kind: verdictAbsentSub, where: sub}
-	default:
+		return verdict{kind: verdictConfirm, where: sub}
+	case subBlocked:
 		return verdict{kind: verdictBlocked, where: sub}
 	}
+	if !j.subHasLiveRow(sub) {
+		return verdict{kind: verdictConfirm, where: sub}
+	}
+	return verdict{kind: verdictSafe}
 }
 
-// classify applies judgeRow to every candidate, caching the folder checks for
-// the dry run, and works out the counts and the exact status changes.
-func (h *ForgetMissingHandler) classify(ctx context.Context, roots []string, cands []db.ForgetCandidate) ([]db.ForgetCandidate, forgetMissingResponse, error) {
+// subHasLiveRow reports whether some tracked file under the subfolder still
+// exists. A folder that exists but holds none of its tracked files (only
+// .DS_Store, Thumbs.db or empty directories) is as suspect as an absent one.
+func (j *judge) subHasLiveRow(sub string) bool {
+	// A folder found to hold no live row stays that way for the request: a
+	// rescan per row would be quadratic, and a file reappearing only makes the
+	// folder safer.
+	if j.noLive[sub] {
+		return false
+	}
+	if w := j.witness[sub]; w != "" {
+		if _, err := os.Lstat(w); err == nil {
+			return true
+		}
+		delete(j.witness, sub)
+	}
+	for _, p := range j.subRows[sub] {
+		if _, err := os.Lstat(p); err == nil {
+			j.witness[sub] = p
+			return true
+		}
+	}
+	j.noLive[sub] = true
+	return false
+}
+
+// fileConfirmedGone is true only when Lstat reports the path does not exist
+// and no entry in its folder differs from the file name only by case or
+// Unicode normalisation. Any other Lstat error, a dangling symlink and an
+// unreadable folder all keep the row.
+func (j *judge) fileConfirmedGone(path string) bool {
+	if path == "" {
+		return false
+	}
+	if _, err := os.Lstat(path); !os.IsNotExist(err) {
+		return false
+	}
+	dir := filepath.Dir(path)
+	names, cached := j.dirs[dir]
+	if !cached {
+		entries, err := os.ReadDir(dir)
+		if err != nil {
+			if os.IsNotExist(err) {
+				names = map[string]struct{}{}
+			} else {
+				names = nil
+			}
+		} else {
+			names = make(map[string]struct{}, len(entries))
+			for _, e := range entries {
+				names[foldName(e.Name())] = struct{}{}
+			}
+		}
+		j.dirs[dir] = names
+	}
+	if names == nil {
+		return false
+	}
+	_, found := names[foldName(filepath.Base(path))]
+	return !found
+}
+
+func foldName(n string) string { return strings.ToLower(norm.NFC.String(n)) }
+
+// classify applies the judge to every candidate and works out the counts and
+// the exact status changes.
+func (h *ForgetMissingHandler) classify(ctx context.Context, j *judge, cands []db.ForgetCandidate) ([]db.ForgetCandidate, forgetMissingResponse, error) {
 	resp := forgetMissingResponse{Sample: []forgetMissingSample{}, BlockedRoots: []string{}, PendingConfirmations: []string{}}
-	rootOK := map[string]bool{}
-	subSeenState := map[string]subState{}
 	blocked := map[string]bool{}
 	pending := map[string]bool{}
 	var missing []db.ForgetCandidate
@@ -366,37 +527,18 @@ func (h *ForgetMissingHandler) classify(ctx context.Context, roots []string, can
 		if err := ctx.Err(); err != nil {
 			return nil, resp, err
 		}
-		if !fileConfirmedGone(c.Path) {
+		v := j.judge(c.Path)
+		switch v.kind {
+		case verdictPresent:
 			continue
-		}
-		root := owningRoot(roots, c.Path)
-		if root == "" {
+		case verdictOutside:
 			resp.OutsideRoots++
 			continue
-		}
-		ok, seen := rootOK[root]
-		if !seen {
-			ok = rootLooksMounted(root)
-			rootOK[root] = ok
-		}
-		if !ok {
-			blocked[root] = true
+		case verdictBlocked:
+			blocked[v.where] = true
 			continue
-		}
-		if sub := subfolderOf(root, c.Path); sub != "" {
-			st, seen := subSeenState[sub]
-			if !seen {
-				st = subfolderState(sub)
-				subSeenState[sub] = st
-			}
-			switch st {
-			case subOK:
-			case subAbsent:
-				pending[sub] = true
-			default:
-				blocked[sub] = true
-				continue
-			}
+		case verdictConfirm:
+			pending[v.where] = true
 		}
 		missing = append(missing, c)
 		if len(resp.Sample) < forgetMissingSampleSize {
@@ -411,6 +553,12 @@ func (h *ForgetMissingHandler) classify(ctx context.Context, roots []string, can
 	}
 	slices.Sort(resp.BlockedRoots)
 	slices.Sort(resp.PendingConfirmations)
+	resp.PendingCount = len(resp.PendingConfirmations)
+	ps := sha256.New()
+	for _, p := range resp.PendingConfirmations {
+		ps.Write([]byte(p + "\n"))
+	}
+	resp.PendingToken = hex.EncodeToString(ps.Sum(nil))[:24]
 	resp.Files = len(missing)
 	resp.Books, resp.BooksToWanted, resp.BooksToSearch = h.simulate(ctx, missing)
 	ids := make([]int64, len(missing))
@@ -481,37 +629,6 @@ func (h *ForgetMissingHandler) simulate(ctx context.Context, missing []db.Forget
 		}
 	}
 	return len(groups), toWanted, toSearch
-}
-
-func sameSet(a, b []string) bool {
-	x, y := slices.Clone(a), slices.Clone(b)
-	slices.Sort(x)
-	slices.Sort(y)
-	return slices.Equal(x, y)
-}
-
-// fileConfirmedGone is true only when Lstat reports the path does not exist
-// and no entry in its folder differs from the file name only by case or
-// Unicode normalisation. Any other Lstat error, a dangling symlink and an
-// unreadable folder all keep the row.
-func fileConfirmedGone(path string) bool {
-	if path == "" {
-		return false
-	}
-	if _, err := os.Lstat(path); !os.IsNotExist(err) {
-		return false
-	}
-	entries, err := os.ReadDir(filepath.Dir(path))
-	if err != nil {
-		return os.IsNotExist(err)
-	}
-	want := norm.NFC.String(filepath.Base(path))
-	for _, e := range entries {
-		if strings.EqualFold(norm.NFC.String(e.Name()), want) {
-			return false
-		}
-	}
-	return true
 }
 
 // owningRoot returns the deepest configured root that holds path, or "".

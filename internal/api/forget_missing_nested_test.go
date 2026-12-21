@@ -21,6 +21,18 @@ func (f *forgetFixture) audioBook(id string) (*models.Book, string) {
 	return f.book(id, models.MediaTypeAudiobook, 0, map[string]string{"audiobook": p}), p
 }
 
+// liveInAudio tracks a file that exists under root/audio/A, so the first level
+// folder has a live tracked row.
+func (f *forgetFixture) liveInAudio(id string) string {
+	f.t.Helper()
+	p := filepath.Join(f.root, "audio", "A", id+".m4b")
+	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+		f.t.Fatal(err)
+	}
+	f.book(id, models.MediaTypeAudiobook, 0, map[string]string{"audiobook": p}, p)
+	return p
+}
+
 func (f *forgetFixture) mustBlock(format string, b *models.Book, wantBlocked string) {
 	f.t.Helper()
 	dry := decodeForget(f.t, f.call(`{"format":"`+format+`"}`))
@@ -64,9 +76,9 @@ func TestForgetMissingNeedsConfirmationForAnAbsentSubfolder(t *testing.T) {
 	if dry.Files != 1 || len(dry.PendingConfirmations) != 1 || dry.PendingConfirmations[0] != sub {
 		t.Fatalf("dry run = %+v, want 1 file and %s pending", dry, sub)
 	}
-	// Without the echo, and with a wrong name, the apply is refused.
-	for _, confirm := range []string{`[]`, `["/elsewhere"]`} {
-		body := `{"format":"audiobook","dryRun":false,"expectedFiles":1,"expectedHash":"` + dry.SetHash + `","confirmSubfolders":` + confirm + `}`
+	// Without the confirmation, and with a wrong token or count, it is refused.
+	for _, confirm := range []string{`"confirmToken":"","confirmCount":0`, `"confirmToken":"nope","confirmCount":1`, `"confirmToken":"` + dry.PendingToken + `","confirmCount":2`} {
+		body := `{"format":"audiobook","dryRun":false,"expectedFiles":1,"expectedHash":"` + dry.SetHash + `",` + confirm + `}`
 		if rec := f.call(body); rec.Code != http.StatusConflict {
 			t.Fatalf("confirm %s: status %d, want 409", confirm, rec.Code)
 		}
@@ -81,14 +93,8 @@ func TestForgetMissingNeedsConfirmationForAnAbsentSubfolder(t *testing.T) {
 
 func TestForgetMissingForgetsAMissingFileInAHealthySubfolder(t *testing.T) {
 	f := newForgetFixture(t)
-	b, p := f.audioBook("fm-nest-ok")
-	other := filepath.Join(f.root, "audio", "A", "alive.m4b")
-	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(other, []byte("x"), 0o644); err != nil {
-		t.Fatal(err)
-	}
+	b, _ := f.audioBook("fm-nest-ok")
+	f.liveInAudio("alive")
 	dry := decodeForget(t, f.call(`{"format":"audiobook"}`))
 	if dry.Files != 1 || len(dry.BlockedRoots) != 0 || len(dry.PendingConfirmations) != 0 {
 		t.Fatalf("dry run = %+v, want a plain 1 file", dry)
@@ -338,14 +344,8 @@ func TestForgetMissingDeepestRootWins(t *testing.T) {
 // run stops it.
 func TestForgetMissingStopsWhenASubfolderEmptiesMidRun(t *testing.T) {
 	f := newForgetFixture(t)
-	b, p := f.audioBook("fm-sub-drop")
-	alive := filepath.Join(filepath.Dir(p), "alive.m4b")
-	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(alive, []byte("x"), 0o644); err != nil {
-		t.Fatal(err)
-	}
+	b, _ := f.audioBook("fm-sub-drop")
+	f.liveInAudio("alive")
 	forgetMissingClassified = func() {
 		if err := os.RemoveAll(filepath.Join(f.root, "audio", "A")); err != nil {
 			t.Fatal(err)
