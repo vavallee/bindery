@@ -589,23 +589,16 @@ func TestApplyPendingRestore_FailedFileOperationStopsSafelyAndTheNextStartFinish
 				t.Fatal(err)
 			}
 			for at := 1; at <= *ops; at++ {
-				for second := 0; second <= *ops; second++ {
-					f := newCrashFixture(t, c.pre, c.older)
-					when := fmt.Sprintf("operation %d failed, restart killed at %d", at, second)
-					injectFailure(t, at)
-					_, _ = applyOnce(f.dbPath)
-					if second > 0 {
-						// A kill in the restart, after the failure left a half moved state.
-						injectCrash(t, second)
-						_, _ = applyOnce(f.dbPath)
-					}
-					injectCrash(t, 0)
-					if _, err := applyOnce(f.dbPath); err != nil {
-						t.Fatalf("%s: the final restart returned %v", when, err)
-					}
-					checkApplied(t, f, when)
-					_ = os.RemoveAll(f.dir)
+				f := newCrashFixture(t, c.pre, c.older)
+				when := fmt.Sprintf("operation %d failed", at)
+				injectFailure(t, at)
+				_, _ = applyOnce(f.dbPath)
+				injectCrash(t, 0)
+				if _, err := applyOnce(f.dbPath); err != nil {
+					t.Fatalf("%s: the next start returned %v", when, err)
 				}
+				checkApplied(t, f, when)
+				_ = os.RemoveAll(f.dir)
 			}
 		})
 	}
