@@ -74,11 +74,15 @@ Three things drop it:
   name a box set, omnibus or range. A subtitle on one library book alone stays
   another book, because it may be that book's own title.
   The same shared tagline after a dash and no author (`The Primal Hunter 16 -
-  A LitRPG Adventure [M4B]`) is not read as an author either, with the reason
-  `release names a different author for this title` no longer given. Only the
-  shared tagline and release furniture (format, year, a language word such as
-  `English`) may follow the dash. A name, any other word, a tagline held by one
-  library book alone or by none stays an author conflict.
+  A LitRPG Adventure [M4B]`) is kept instead of being refused as a different
+  author, when the wanted title ends in the book's own number, at least two
+  library books with different numbers, all lower than that number, carry the
+  tagline, and the library does not hold the tagline as a book of its own. Only
+  a file format (`M4B`, `M4A`, `MP3`, `EPUB`, `PDF`, `AZW3`, `MOBI`, `FLAC`) or a
+  year from 1900 to the current year may follow the tagline. Anything else,
+  including a name of any length, a number, `Book`, `Part`, `Vol`, `Complete`,
+  `Unabridged`, a language word or a range, still gives the different author
+  reason.
 - **A longer title.** A release whose title carries on past yours with a
   connecting word (of, and, or, in, on, at, to, for, from) and then a title
   word is a different book: `Pride and Prejudice and Zombies` for `Pride and
