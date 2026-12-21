@@ -21,6 +21,7 @@ import { CommitInput, CommitTextarea } from './CommitField'
 import FieldValue from './FieldValue'
 import { fieldValueId } from './fieldValueId'
 import DatabaseCheckSection from './DatabaseCheckSection'
+import ForgetMissingSection from './ForgetMissingSection'
 import { btn, slateFill, primaryFill } from '../../components/buttons'
 import { errorText } from '../../util/errorText'
 import type { GeneralSection } from './generalSections'
@@ -778,6 +779,9 @@ export function GeneralSettings({ sections, onNavigate }: GeneralSettingsProps) 
 
       {/* Database drift check (#3356): read only, runs only on click. Inside the isAdmin block like Storage, so a non admin never sees it. */}
       <DatabaseCheckSection />
+
+      {/* Bulk forget of tracked files that are gone from disk (#4516): dry run first, admin only. */}
+      <ForgetMissingSection />
 
       {/* Library */}
       <section>

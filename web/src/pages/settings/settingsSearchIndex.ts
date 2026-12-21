@@ -37,6 +37,7 @@ export const HEADINGS: HeadingEntry[] = [
   { tab: 'schedules', key: 'settings.general.downloads', adminOnly: true },
   { tab: 'storage', key: 'settings.general.storage', adminOnly: true },
   { tab: 'storage', key: 'settings.general.dbCheck', adminOnly: true },
+  { tab: 'storage', key: 'settings.general.forgetMissing', adminOnly: true },
   { tab: 'storage', key: 'settings.general.library', adminOnly: true },
   { tab: 'schedules', key: 'settings.general.search', adminOnly: true },
   { tab: 'schedules', key: 'settings.general.hardcoverSync', fallback: 'Hardcover list sync', adminOnly: true },
