@@ -2561,6 +2561,21 @@ path. The old entry stays listed under the book's **Files**; **Forget this
 file** clears it without touching the disk. Use **Rename files** rather than
 moving things by hand and it never happens
 ([Restyling files you already have](#restyling-files-you-already-have)).
+
+**Many files were deleted outside Bindery and the books still show as
+imported.** Admins can clear them in one go under **Settings, General, Forget
+missing files** (#4516). Pick ebooks, audiobooks or both and press **Check**:
+Bindery counts the tracked files that no longer exist and shows examples,
+and changes nothing. **Forget** then drops those entries, never deletes
+anything on disk, and returns a book that has no file left to Wanted so a
+monitored search can pick it up. A book that still has the other format keeps
+it. Entries whose file still exists are never touched, and each book gets one
+history entry flagged as forgotten without deleting. It refuses when a library
+folder that holds missing files is itself missing, unreadable or empty (an
+unmounted share looks exactly like a deleted library), so check the mount first.
+Files outside every configured library folder are left alone, and one run
+handles at most 5000 files. The same action is available through
+`POST /api/v1/library/forget-missing`.
 ([troubleshooting](Troubleshooting-Wiki.md))
 
 **I added one book and got the author's whole back catalogue.**

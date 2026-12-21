@@ -1455,6 +1455,7 @@ GET    /api/v1/system/setup-state                 first run checklist state (ind
 POST   /api/v1/library/scan                       start a library scan in the background (admin; 202; {"queued": true} when one is already running)
 GET    /api/v1/library/duplicate-candidates      read-only duplicate title groups across every author, paginated (#2999)
 GET    /api/v1/library/scan/status                summary of the last library scan, paths included (admin)
+POST   /api/v1/library/forget-missing             forget book_files rows whose file is gone, nothing deleted on disk (admin). Body {"format":"ebook|audiobook|both","authorId":0,"dryRun":true,"expectedFiles":0}; dryRun defaults to true and returns files, books, booksLeftEmpty, sample, outsideRoots, blockedRoots; apply needs dryRun false and expectedFiles equal to the dry run's files; 409 when a root holding missing files is missing, unreadable or empty or the count moved; 413 above 5000 files
 GET    /api/v1/library/unmatched                  books the scan could not match, one row per book (admin)
 GET    /api/v1/library/unmatched/summary          pending, ignored and adopted counts plus scan status (admin)
 POST   /api/v1/library/unmatched/{id}/adopt       register the row's files in place against a book (admin)
