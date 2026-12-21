@@ -628,6 +628,21 @@ jobs:
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
+      # `1` follows the newest stable release in major 1. A patch release for
+      # an older minor (a backport) must not move it backwards, and
+      # docker/metadata-action does not compare versions, so decide here.
+      # Only tags of this repository are listed; prereleases (`-rc1`) are
+      # ignored. Outside a `v*` tag push this prints false and is unused.
+      - name: Is this the newest stable release
+        id: newest
+        run: |
+          newest=false
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            top=$(git ls-remote --tags --refs "https://github.com/${GITHUB_REPOSITORY}.git" 'refs/tags/v[0-9]*' \
+              | sed 's|.*refs/tags/||' | grep -v -- '-' | sort -V | tail -1)
+            [[ "$top" == "$GITHUB_REF_NAME" ]] && newest=true
+          fi
+          echo "major=$newest" >> "$GITHUB_OUTPUT"
       - uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
         id: meta
         with:
@@ -649,6 +664,9 @@ jobs:
             type=raw,value=development,enable=${{ github.ref == 'refs/heads/development' }}
             type=semver,pattern={{version}}
             type=semver,pattern=v{{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=semver,pattern=v{{major}}.{{minor}}
+            type=semver,pattern={{major}},enable=${{ steps.newest.outputs.major == 'true' }}
       - name: Derive version
         id: ver
         run: |

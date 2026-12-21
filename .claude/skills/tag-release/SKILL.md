@@ -68,6 +68,7 @@ Read the most recent two `## [vX.Y.Z]` sections in `CHANGELOG.md` before draftin
 - [ ] Every PR merged since `$PREV` is represented (or deliberately skipped — internal-only refactors).
 - [ ] Version bump aligns with SemVer rules above (no surprise majors hidden in minor bumps).
 - [ ] The Upgrading section of `docs/DEPLOYMENT.md` extended if any breaking-change behaviour shipped.
+- [ ] **No upgrade needs operator action first** (rule in `docs/DEPLOYMENT.md`, "What a release asks of you"). Many installs update unattended, so they learn of a required step after the upgrade has run. Check the diff since `$PREV` for each of these: migrations apply on their own; new behaviour that needs a choice ships turned off; a removed or renamed env var or setting still works and logs a warning for at least one release; anything that cannot meet this was called out in its PR, leads the release notes, and leaves data undamaged when the step is skipped. The `Database upgrade` workflow (`.github/workflows/db-upgrade.yml`) already proves migrations apply to an old database; it does not check the other three.
 - [ ] CHANGELOG entry is merged to `main` — the release step reads it at the tagged commit and aborts if missing.
 - [ ] `main` is green (build, backend suite, frontend) at the commit being tagged.
 - [ ] Any known-unverified fix in the release is called out to the maintainer before pushing.
