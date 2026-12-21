@@ -196,10 +196,16 @@ func filterRelevantKeepDropped(results []newznab.SearchResult, title, author str
 
 	derivative := derivativeOfRe(title)
 
+	// conflicts reads the release's dash attribution as a different author,
+	// unless what follows the dash is the series tagline the library shares
+	// (#4527, see trailingRules.dashTaglineIsNotAuthor).
+	conflicts := func(r newznab.SearchResult, t string) bool {
+		return conflictingTitleAuthor(r.Title, t, authorTokenSets) && !rules.dashTaglineIsNotAuthor(r.Title, t)
+	}
 	authorConflict := func(r newznab.SearchResult) bool {
-		return conflictingTitleAuthor(r.Title, title, authorTokenSets) ||
-			conflictingTitleAuthor(r.Title, primaryTitle(title), authorTokenSets) ||
-			(seriesTitle != "" && conflictingTitleAuthor(r.Title, seriesTitle, authorTokenSets))
+		return conflicts(r, title) ||
+			conflicts(r, primaryTitle(title)) ||
+			(seriesTitle != "" && conflicts(r, seriesTitle))
 	}
 
 	// evalFull reads one result against the whole title: whether its keywords

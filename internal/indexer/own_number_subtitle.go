@@ -150,3 +150,64 @@ func distinctCount(nums []int) int {
 	}
 	return len(seen)
 }
+
+// dashTaglineIsNotAuthor reports whether the text after "Title - " in the
+// release is a tagline the library shares and nothing else but release
+// furniture. conflictingTitleAuthor reads that text as the author, so
+// "The Primal Hunter 16 - A LitRPG Adventure [M4B]" was dropped as naming a
+// different author although it names none (#4527).
+//
+// It is exact on purpose. The title in front of the dash must be the whole
+// wanted title. The text after it must start with a tagline that
+// ownSubtitle's evidence accepts (derived from numbered siblings, at least two
+// different numbers, never a book of its own), with only connecting words in
+// front of it, and everything after the tagline must be a token that
+// benignTrailingToken accepts. A name or any ordinary word after the tagline
+// keeps the author conflict.
+func (tr *trailingRules) dashTaglineIsNotAuthor(release, title string) bool {
+	if tr == nil || len(tr.others) == 0 {
+		return false
+	}
+	wanted := foldTitleTokens(NormalizeRelease(title))
+	for _, sep := range []string{" - ", " – ", " — "} {
+		before, after, ok := strings.Cut(release, sep)
+		if !ok || foldTitleTokens(NormalizeRelease(before)) != wanted {
+			continue
+		}
+		attribution := NormalizeRelease(after)
+		for _, ot := range tr.others {
+			if ot.standalone || distinctCount(ot.siblingNums) < 2 {
+				continue
+			}
+			loc := phraseRegex(ot.ident).FindStringIndex(attribution)
+			if loc == nil {
+				continue
+			}
+			if !onlyConnecting(strings.Fields(attribution[:loc[0]])) {
+				continue
+			}
+			benign := true
+			for _, w := range newznab.SigWords(attribution[loc[1]:]) {
+				if !benignTrailingToken(w, nil) {
+					benign = false
+					break
+				}
+			}
+			if benign {
+				return true
+			}
+		}
+		return false
+	}
+	return false
+}
+
+// onlyConnecting reports whether every word is a connecting word.
+func onlyConnecting(words []string) bool {
+	for _, w := range words {
+		if !connectingWords[w] {
+			return false
+		}
+	}
+	return true
+}

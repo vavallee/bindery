@@ -1,0 +1,2 @@
+### Fixed
+- **A release with a dash and a series tagline is no longer refused as another author** (#4527). A release such as `The Primal Hunter 16 - A LitRPG Adventure [M4B]` was dropped as naming a different author, because the text after the dash was read as the author's name. It is now kept when that text is a tagline shared by several volumes in your library, with only format, year or language words after it. A tagline held by a single volume is still refused. Thanks @huepotman for the report.

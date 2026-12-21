@@ -73,6 +73,12 @@ Three things drop it:
   LitRPG Adventure`), no library book has that number, and the release does not
   name a box set, omnibus or range. A subtitle on one library book alone stays
   another book, because it may be that book's own title.
+  The same shared tagline after a dash and no author (`The Primal Hunter 16 -
+  A LitRPG Adventure [M4B]`) is not read as an author either, with the reason
+  `release names a different author for this title` no longer given. Only the
+  shared tagline and release furniture (format, year, a language word such as
+  `English`) may follow the dash. A name, any other word, a tagline held by one
+  library book alone or by none stays an author conflict.
 - **A longer title.** A release whose title carries on past yours with a
   connecting word (of, and, or, in, on, at, to, for, from) and then a title
   word is a different book: `Pride and Prejudice and Zombies` for `Pride and
