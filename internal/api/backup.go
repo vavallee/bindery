@@ -257,6 +257,13 @@ func (h *BackupHandler) Restore(w http.ResponseWriter, r *http.Request) {
 	failed := func(msg string, err error) {
 		slog.Error(msg, "path", srcPath, "pending", pendingPath, "duration_ms", time.Since(start).Milliseconds(), "error", err)
 	}
+	// A log left beside the staging name by an earlier refusal would be read at
+	// the next start as the log of this file.
+	if err := db.ParkPendingRestoreLog(h.dbPath); err != nil {
+		failed("restore staging could not set aside a stray write ahead log", err)
+		writeServerError(w, r, err)
+		return
+	}
 	tmpPath := pendingPath + ".tmp"
 	_ = os.Remove(tmpPath)
 	if err := copyFile(srcPath, tmpPath); err != nil {

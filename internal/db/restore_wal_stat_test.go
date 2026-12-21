@@ -76,35 +76,3 @@ func TestRefuseNonEmptyWAL_UninspectableLogHidesTheServerPath(t *testing.T) {
 		t.Fatalf("got %v", err)
 	}
 }
-
-// When the log of a refused staged file cannot be moved, the pair and its note
-// stay together: a log left behind alone would be taken for the log of the next
-// file staged and refuse a good one.
-func TestRefusePending_LogThatCannotBeMovedKeepsThePairAndTheNote(t *testing.T) {
-	dir := t.TempDir()
-	dbPath := filepath.Join(dir, "bindery.db")
-	migratedDB(t, dbPath, "live-data")
-	stageWithWAL(t, dbPath)
-	pending := PendingRestorePath(dbPath)
-	if err := os.WriteFile(pendingMetaPath(dbPath), []byte("{}"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	renameFile = func(from, to string) error {
-		if strings.HasSuffix(from, "-wal") {
-			return &fs.PathError{Op: "rename", Path: from, Err: errors.New("input/output error")}
-		}
-		return os.Rename(from, to)
-	}
-	t.Cleanup(func() { renameFile = os.Rename })
-
-	refusePending(dbPath, pending, errors.New("test"))
-
-	for _, f := range []string{pending, pending + "-wal", pendingMetaPath(dbPath)} {
-		if _, err := os.Stat(f); err != nil {
-			t.Errorf("%s did not stay: %v", f, err)
-		}
-	}
-	if _, err := os.Stat(dbPath + RestoreFailedSuffix); err == nil {
-		t.Error("the main file was moved without its log")
-	}
-}
