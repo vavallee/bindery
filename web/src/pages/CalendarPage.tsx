@@ -113,7 +113,7 @@ export default function CalendarPage() {
           {!isCurrentMonth && (
             <button
               onClick={goToToday}
-              className="px-3 py-1.5 text-xs text-fg-muted hover:text-slate-900 dark:hover:text-white border border-slate-300 dark:border-zinc-700 rounded transition-colors"
+              className="touch-target px-3 py-1.5 text-xs text-fg-muted hover:text-slate-900 dark:hover:text-white border border-slate-300 dark:border-zinc-700 rounded transition-colors"
             >
               {t('calendar.today')}
             </button>
@@ -121,7 +121,7 @@ export default function CalendarPage() {
           <button
             onClick={prevMonth}
             aria-label={t('calendar.prevMonth')}
-            className="px-3 py-1.5 text-sm text-fg-muted hover:text-slate-900 dark:hover:text-white bg-slate-200 dark:bg-zinc-800 hover:bg-slate-300 dark:hover:bg-zinc-700 rounded transition-colors"
+            className="touch-target px-3 py-1.5 text-sm text-fg-muted hover:text-slate-900 dark:hover:text-white bg-slate-200 dark:bg-zinc-800 hover:bg-slate-300 dark:hover:bg-zinc-700 rounded transition-colors"
           >
             ‹
           </button>
@@ -131,7 +131,7 @@ export default function CalendarPage() {
           <button
             onClick={nextMonth}
             aria-label={t('calendar.nextMonth')}
-            className="px-3 py-1.5 text-sm text-fg-muted hover:text-slate-900 dark:hover:text-white bg-slate-200 dark:bg-zinc-800 hover:bg-slate-300 dark:hover:bg-zinc-700 rounded transition-colors"
+            className="touch-target px-3 py-1.5 text-sm text-fg-muted hover:text-slate-900 dark:hover:text-white bg-slate-200 dark:bg-zinc-800 hover:bg-slate-300 dark:hover:bg-zinc-700 rounded transition-colors"
           >
             ›
           </button>

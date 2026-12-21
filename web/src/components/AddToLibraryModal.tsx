@@ -258,7 +258,7 @@ export default function AddToLibraryModal({ onClose, onAdded, initialQuery, mode
 
   const badgeClass = 'px-2 py-0.5 rounded-full bg-slate-300/70 dark:bg-zinc-700 text-[11px] font-medium text-slate-700 dark:text-zinc-300'
   const openClass = 'px-3 py-1 rounded text-xs font-medium border border-slate-400 dark:border-zinc-600 hover:bg-slate-200 dark:hover:bg-zinc-800'
-  const selectClass = `px-3 py-1 ${primaryFill} disabled:opacity-50 disabled:cursor-not-allowed rounded text-xs font-medium flex-shrink-0`
+  const selectClass = `touch-target px-3 py-1 ${primaryFill} disabled:opacity-50 disabled:cursor-not-allowed rounded text-xs font-medium flex-shrink-0`
 
   // Keys carry the list index as well as the id: providers occasionally return
   // the same record twice, and a duplicate key makes React drop a row.
@@ -445,7 +445,7 @@ export default function AddToLibraryModal({ onClose, onAdded, initialQuery, mode
                 <button
                   type="button"
                   onClick={() => setShowHidden(true)}
-                  className="w-full px-3 py-2 rounded-md border border-slate-300 dark:border-zinc-700 text-xs font-medium text-fg-muted hover:text-slate-900 dark:hover:text-white hover:bg-slate-200/60 dark:hover:bg-zinc-800/60 transition-colors"
+                  className="touch-target w-full px-3 py-2 rounded-md border border-slate-300 dark:border-zinc-700 text-xs font-medium text-fg-muted hover:text-slate-900 dark:hover:text-white hover:bg-slate-200/60 dark:hover:bg-zinc-800/60 transition-colors"
                 >
                   {t('addToLibrary.showHiddenResults', { count: hiddenCount })}
                 </button>

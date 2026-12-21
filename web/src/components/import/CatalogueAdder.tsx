@@ -48,7 +48,7 @@ export default function CatalogueAdder({ initialQuery, asin, onChoose, hint, act
         type="button"
         onClick={() => setOpen(true)}
         aria-expanded={false}
-        className="text-xs text-fg-muted hover:underline"
+        className="touch-target text-xs text-fg-muted hover:underline"
       >
         {t('manualImport.metadataOpen', 'Not in your library? Search metadata')}
       </button>
@@ -108,7 +108,7 @@ export default function CatalogueAdder({ initialQuery, asin, onChoose, hint, act
         <button
           type="button"
           onClick={() => setOpen(false)}
-          className="text-xs text-fg-muted hover:underline"
+          className="touch-target text-xs text-fg-muted hover:underline"
         >
           {t('common.cancel', 'Cancel')}
         </button>
@@ -121,7 +121,7 @@ export default function CatalogueAdder({ initialQuery, asin, onChoose, hint, act
         <button
           type="button"
           onClick={() => { setTerm(initialQuery); void search(initialQuery) }}
-          className="mt-1 text-xs text-accent-text hover:underline"
+          className="touch-target mt-1 text-xs text-accent-text hover:underline"
         >
           {t('manualImport.metadataByTitle', 'Search by title and author instead')}
         </button>

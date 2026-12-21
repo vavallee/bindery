@@ -230,7 +230,7 @@ export default function ApiKeysTab() {
                 <button
                   {...googleGuard.actionProps}
                   onClick={clearGoogleKey}
-                  className="px-3 py-2 bg-slate-300 dark:bg-zinc-700 hover:bg-slate-400 dark:hover:bg-zinc-600 rounded text-xs font-medium disabled:opacity-50"
+                  className="touch-target px-3 py-2 bg-slate-300 dark:bg-zinc-700 hover:bg-slate-400 dark:hover:bg-zinc-600 rounded text-xs font-medium disabled:opacity-50"
                   aria-label={t('settings.general.googleBooksClearKey', 'Clear Google Books API key')}
                 >
                   {t('common.clear', 'Clear')}
@@ -285,7 +285,7 @@ export default function ApiKeysTab() {
                   <button
                     {...hardcoverGuard.actionProps}
                     onClick={clearHardcoverToken}
-                    className="px-3 py-2 bg-slate-300 dark:bg-zinc-700 hover:bg-slate-400 dark:hover:bg-zinc-600 rounded text-xs font-medium disabled:opacity-50"
+                    className="touch-target px-3 py-2 bg-slate-300 dark:bg-zinc-700 hover:bg-slate-400 dark:hover:bg-zinc-600 rounded text-xs font-medium disabled:opacity-50"
                     aria-label={t('settings.general.hardcoverClearToken', 'Clear Hardcover API token')}
                   >
                     {t('common.clear', 'Clear')}
@@ -298,7 +298,7 @@ export default function ApiKeysTab() {
                   onClick={hardcoverTestResult?.testing ? undefined : testHardcover}
                   aria-disabled={hardcoverTestResult?.testing || undefined}
                   disabled={!hardcoverTokenConfigured && !hardcoverToken.trim()}
-                  className="px-3 py-2 bg-slate-300 dark:bg-zinc-700 hover:bg-slate-400 dark:hover:bg-zinc-600 rounded text-xs font-medium disabled:opacity-50 aria-disabled:opacity-50"
+                  className="touch-target px-3 py-2 bg-slate-300 dark:bg-zinc-700 hover:bg-slate-400 dark:hover:bg-zinc-600 rounded text-xs font-medium disabled:opacity-50 aria-disabled:opacity-50"
                   aria-label={t('settings.general.hardcoverTestApi', 'Test Hardcover API')}
                 >
                   {hardcoverTestResult?.testing ? t('common.testing', 'Testing…') : t('common.test', 'Test')}
@@ -366,7 +366,7 @@ export default function ApiKeysTab() {
               </code>
               <button
                 onClick={() => opdsClipboard.copy(window.location.origin + BINDERY_BASE + '/opds')}
-                className={`px-3 py-1.5 ${slateFill} rounded text-xs font-medium flex-shrink-0`}
+                className={`touch-target px-3 py-1.5 ${slateFill} rounded text-xs font-medium flex-shrink-0`}
               >
                 {opdsClipboard.status === 'copied' ? t('common.copied', 'Copied') : t('settings.general.copy')}
               </button>

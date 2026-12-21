@@ -151,14 +151,14 @@ export default function AuthSettings() {
               <button
                 onClick={() => { setShowAdd(false); setEditing(p.id) }}
                 disabled={saving}
-                className="text-xs text-accent-text hover:underline disabled:opacity-50 shrink-0"
+                className="touch-target text-xs text-accent-text hover:underline disabled:opacity-50 shrink-0"
               >
                 {t('common.edit')}
               </button>
               <button
                 onClick={() => remove(p.id)}
                 disabled={saving}
-                className="text-xs text-danger hover:underline disabled:opacity-50 shrink-0"
+                className="touch-target text-xs text-danger hover:underline disabled:opacity-50 shrink-0"
               >
                 {t('common.remove')}
               </button>
@@ -308,7 +308,7 @@ function ProviderForm({
             type="button"
             onClick={copyCallback}
             disabled={!callbackPreview}
-            className="px-2 py-1.5 text-xs rounded border border-slate-300 dark:border-zinc-700 hover:bg-slate-100 dark:hover:bg-zinc-800 disabled:opacity-40 disabled:cursor-not-allowed shrink-0"
+            className="touch-target px-2 py-1.5 text-xs rounded border border-slate-300 dark:border-zinc-700 hover:bg-slate-100 dark:hover:bg-zinc-800 disabled:opacity-40 disabled:cursor-not-allowed shrink-0"
           >
             {callbackClipboard.status === 'copied' ? t('settings.oidc.callbackUrlCopied') : t('settings.oidc.callbackUrlCopy')}
           </button>
@@ -365,13 +365,13 @@ function ProviderForm({
         <p className="text-[11px] text-fg-muted mt-1">{t('settings.oidc.allowedGroupsHint')}</p>
       </div>
       <div className="flex gap-2 justify-end">
-        <button type="button" onClick={onCancel} className="px-3 py-1.5 text-sm text-fg-muted">
+        <button type="button" onClick={onCancel} className="touch-target px-3 py-1.5 text-sm text-fg-muted">
           {t('common.cancel')}
         </button>
         <button
           type="submit"
           disabled={saving || !id || !name || !issuer || !clientId || (secretRequired && !clientSecret.trim())}
-          className={`px-3 py-1.5 ${primaryFill} rounded text-sm font-medium disabled:opacity-50`}
+          className={`touch-target px-3 py-1.5 ${primaryFill} rounded text-sm font-medium disabled:opacity-50`}
         >
           {saving ? t('common.saving') : t(editing ? 'settings.oidc.editSave' : 'settings.oidc.addSave')}
         </button>
@@ -445,7 +445,7 @@ function IssuerField({ value, onChange, fixedBy }: { value: string; onChange: (v
           type="button"
           onClick={test}
           disabled={!value.trim() || result.state === 'probing'}
-          className="px-3 py-1.5 text-xs rounded border border-slate-300 dark:border-zinc-700 hover:bg-slate-100 dark:hover:bg-zinc-800 disabled:opacity-40 disabled:cursor-not-allowed shrink-0"
+          className="touch-target px-3 py-1.5 text-xs rounded border border-slate-300 dark:border-zinc-700 hover:bg-slate-100 dark:hover:bg-zinc-800 disabled:opacity-40 disabled:cursor-not-allowed shrink-0"
         >
           {result.state === 'probing' ? t('settings.oidc.testDiscoveryProbing') : t('settings.oidc.testDiscovery')}
         </button>

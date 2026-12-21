@@ -1302,6 +1302,8 @@ func main() {
 		registerLibraryScanStatusRoute(r, libraryHandler)
 		// Library adoption, admin only (see registerAdoptionRoutes).
 		registerAdoptionRoutes(r, adoptionHandler)
+		// Bulk forget of book_files rows whose file is gone, admin only (#4516).
+		registerForgetMissingRoute(r, api.NewForgetMissingHandler(bookRepo, historyRepo, libraryRoots))
 
 		// Refresh metadata for ALL authors (background job, #863). Per-selection
 		// bulk refresh lives at /author/bulk; this is the "populate everything"

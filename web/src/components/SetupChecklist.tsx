@@ -218,7 +218,7 @@ export default function SetupChecklist() {
 
       <button
         onClick={dismiss}
-        className="ml-auto text-xs text-fg-muted hover:text-slate-900 dark:hover:text-white transition-colors whitespace-nowrap"
+        className="touch-target ml-auto text-xs text-fg-muted hover:text-slate-900 dark:hover:text-white transition-colors whitespace-nowrap"
       >
         {t('common.dismiss', 'Dismiss')}
       </button>

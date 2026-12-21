@@ -81,7 +81,7 @@ function ServerUnavailable({ refresh }: { refresh: () => Promise<void> }) {
         onClick={() => { void retry() }}
         disabled={busy}
         aria-busy={busy}
-        className="rounded px-3 py-1.5 border border-slate-300 dark:border-zinc-700 text-slate-700 dark:text-zinc-300 disabled:opacity-60"
+        className="touch-target rounded px-3 py-1.5 border border-slate-300 dark:border-zinc-700 text-slate-700 dark:text-zinc-300 disabled:opacity-60"
       >
         {busy ? t('common.retrying', 'Retrying…') : t('common.retry', 'Retry')}
       </button>
