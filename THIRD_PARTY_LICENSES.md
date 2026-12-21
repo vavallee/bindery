@@ -90,17 +90,17 @@ does ship is the failure that matters.
 | @babel/runtime | 7.29.7 | MIT |
 | @remix-run/route-pattern | 0.22.1 | MIT |
 | @tailwindcss/forms | 0.5.11 | MIT |
-| @types/react | 19.3.3 | MIT |
+| @types/react | 19.3.4 | MIT |
 | @types/react-dom | 19.3.0 | MIT |
 | cookie-es | 3.1.1 | MIT |
 | csstype | 3.2.3 | MIT |
 | html-parse-stringify | 4.0.1 | MIT |
-| i18next | 27.2.12 | MIT |
+| i18next | 27.2.13 | MIT |
 | i18next-browser-languagedetector | 8.3.1 | MIT |
 | react | 19.3.1 | MIT |
 | react-dom | 19.3.1 | MIT |
 | react-i18next | 18.0.3 | MIT |
-| react-router | 8.5.4 | MIT |
+| react-router | 8.5.5 | MIT |
 | scheduler | 0.28.0 | MIT |
 | tailwindcss | 4.3.5 | MIT |
 | typescript | 6.0.3 | Apache-2.0 |
@@ -1571,7 +1571,7 @@ SOFTWARE.
 <summary>Applies to 2 dependencies</summary>
 
 - npm:@types/react-dom@19.3.0 (LICENSE)
-- npm:@types/react@19.3.3 (LICENSE)
+- npm:@types/react@19.3.4 (LICENSE)
 
 </details>
 
@@ -1717,7 +1717,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### 33. MIT — npm:i18next@27.2.12 (LICENSE)
+### 33. MIT — npm:i18next@27.2.13 (LICENSE)
 
 ```
 The MIT License (MIT)
@@ -1743,7 +1743,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### 34. MIT — npm:react-router@8.5.4 (LICENSE.md)
+### 34. MIT — npm:react-router@8.5.5 (LICENSE.md)
 
 ```
 MIT License
