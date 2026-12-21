@@ -1,0 +1,484 @@
+package db
+
+import (
+	"bytes"
+	"errors"
+	"fmt"
+	"io"
+	"log/slog"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+)
+
+// crashSignal is what the injected file operations panic with to stand for a
+// kill: nothing after that operation runs.
+type crashSignal struct{}
+
+// injectCrash makes the at-th rename or remove (counted together, 1 based) of
+// ApplyPendingRestore not happen and end the call, as a kill would. at 0 only
+// counts. The returned pointer holds the number of operations seen.
+func injectCrash(t *testing.T, at int) *int {
+	t.Helper()
+	ops := new(int)
+	origLog := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(io.Discard, nil)))
+	t.Cleanup(func() { slog.SetDefault(origLog) })
+	origRename, origRemove := os.Rename, os.Remove
+	renameFile = func(a, b string) error {
+		*ops++
+		if *ops == at {
+			panic(crashSignal{})
+		}
+		return origRename(a, b)
+	}
+	removeFile = func(a string) error {
+		*ops++
+		if *ops == at {
+			panic(crashSignal{})
+		}
+		return origRemove(a)
+	}
+	t.Cleanup(func() { renameFile, removeFile = os.Rename, os.Remove })
+	return ops
+}
+
+// applyOnce runs ApplyPendingRestore and reports whether the injected crash hit.
+func applyOnce(dbPath string) (crashed bool, err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			if _, ok := r.(crashSignal); !ok {
+				panic(r)
+			}
+			crashed = true
+		}
+	}()
+	err = ApplyPendingRestore(dbPath)
+	return false, err
+}
+
+// generation tags: a main file holds "MAIN-<tag>" and its log "WAL-<tag>".
+func writeGen(t *testing.T, path, tag string, withWAL bool) {
+	t.Helper()
+	if err := os.WriteFile(path, []byte("MAIN-"+tag), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if withWAL {
+		if err := os.WriteFile(path+"-wal", []byte("WAL-"+tag), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func slurp(path string) (string, bool) {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return "", false
+	}
+	return string(b), true
+}
+
+var (
+	stagedOnce  sync.Once
+	stagedBytes []byte
+)
+
+// stagedFileBytes is a migrated database, built once because the tests below
+// make thousands of copies of it.
+func stagedFileBytes(t *testing.T) []byte {
+	t.Helper()
+	stagedOnce.Do(func() {
+		p := filepath.Join(t.TempDir(), "staged.db")
+		migratedDB(t, p, "staged")
+		stagedBytes, _ = os.ReadFile(p)
+	})
+	if stagedBytes == nil {
+		t.Fatal("could not build the staged file")
+	}
+	return stagedBytes
+}
+
+// crashCases are the kept generations present when the restore starts.
+var crashCases = []struct {
+	name       string
+	pre, older bool
+}{{"first restore", false, false}}
+
+// crashFixture is a database directory with a live database, optionally the
+// two kept generations, and a valid staged restore.
+type crashFixture struct {
+	dir    string
+	dbPath string
+	staged []byte
+	pre    bool
+	older  bool
+}
+
+func newCrashFixture(t *testing.T, pre, older bool) crashFixture {
+	t.Helper()
+	dir, err := os.MkdirTemp("", "bindery-crash-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	f := crashFixture{dir: dir, dbPath: filepath.Join(dir, "bindery.db"), pre: pre, older: older}
+	writeGen(t, f.dbPath, "LIVE", true)
+	if err := os.WriteFile(f.dbPath+"-shm", []byte("SHM"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if pre {
+		writeGen(t, f.dbPath+PreRestoreSuffix, "PRE", true)
+	}
+	if older {
+		writeGen(t, f.dbPath+PreRestoreSuffix+".1", "OLD", true)
+	}
+	f.staged = stagedFileBytes(t)
+	if err := os.WriteFile(PendingRestorePath(f.dbPath), f.staged, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := WritePendingRestoreMeta(f.dbPath, "good.db", time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	return f
+}
+
+// checkNoStrayLogs fails when a log has no main file beside it, or belongs to
+// another main file than the one it sits beside.
+func checkNoStrayLogs(t *testing.T, f crashFixture, when string) {
+	t.Helper()
+	for _, name := range []string{"", PreRestoreSuffix, PreRestoreSuffix + ".1"} {
+		main := f.dbPath + name
+		wal, hasWAL := slurp(main + "-wal")
+		body, hasMain := slurp(main)
+		switch {
+		case hasWAL && !hasMain:
+			t.Errorf("%s: %s-wal has no main file beside it", when, filepath.Base(main))
+		case hasWAL && !bytes.Equal([]byte(body), f.staged) && strings.TrimPrefix(body, "MAIN-") != strings.TrimPrefix(wal, "WAL-"):
+			t.Errorf("%s: %s holds %q beside the log %q of another file", when, filepath.Base(main), body, wal)
+		case hasWAL && bytes.Equal([]byte(body), f.staged):
+			t.Errorf("%s: the restored database has a log beside it: %q", when, wal)
+		}
+	}
+}
+
+// pairExists reports whether a main file holding MAIN-<tag> sits with WAL-<tag>
+// beside it, under any of the three names.
+func pairExists(f crashFixture, tag string) bool {
+	for _, name := range []string{"", PreRestoreSuffix, PreRestoreSuffix + ".1"} {
+		body, ok := slurp(f.dbPath + name)
+		wal, hasWAL := slurp(f.dbPath + name + "-wal")
+		if ok && body == "MAIN-"+tag && hasWAL && wal == "WAL-"+tag {
+			return true
+		}
+	}
+	return false
+}
+
+// checkApplied is the state after a restore that ran to the end.
+func checkApplied(t *testing.T, f crashFixture, when string) {
+	t.Helper()
+	if body, ok := slurp(f.dbPath); !ok || body != string(f.staged) {
+		t.Errorf("%s: the live database is not the staged one (present %v)", when, ok)
+	}
+	if body, _ := slurp(f.dbPath + PreRestoreSuffix); body != "MAIN-LIVE" {
+		t.Errorf("%s: %s holds %q, want the replaced database", when, PreRestoreSuffix, body)
+	}
+	if wal, _ := slurp(f.dbPath + PreRestoreSuffix + "-wal"); wal != "WAL-LIVE" {
+		t.Errorf("%s: the replaced database's log is %q", when, wal)
+	}
+	if f.pre {
+		body, _ := slurp(f.dbPath + PreRestoreSuffix + ".1")
+		wal, _ := slurp(f.dbPath + PreRestoreSuffix + ".1-wal")
+		if body != "MAIN-PRE" || wal != "WAL-PRE" {
+			t.Errorf("%s: the second generation is %q with log %q, want the previous kept copy", when, body, wal)
+		}
+	}
+	for _, p := range []string{"-wal", "-shm", PreRestoreSuffix + "-shm"} {
+		if _, err := os.Stat(f.dbPath + p); err == nil {
+			t.Errorf("%s: %s was left behind", when, p)
+		}
+	}
+	checkNoStrayLogs(t, f, when)
+}
+
+// A kill at any file operation, followed by a restart, must end with the
+// restore applied and every generation beside its own log. The restart may
+// itself be killed once, at any operation.
+func TestApplyPendingRestore_CrashAtEveryStepEndsAppliedAndPaired(t *testing.T) {
+	for _, c := range crashCases {
+		t.Run(c.name, func(t *testing.T) {
+			probe := newCrashFixture(t, c.pre, c.older)
+			ops := injectCrash(t, 0)
+			if _, err := applyOnce(probe.dbPath); err != nil {
+				t.Fatal(err)
+			}
+			total := *ops
+			if total < 3 {
+				t.Fatalf("only %d operations counted", total)
+			}
+			for first := 1; first <= total; first++ {
+				for second := 0; second <= total; second++ {
+					f := newCrashFixture(t, c.pre, c.older)
+					when := fmt.Sprintf("killed at operation %d, restart killed at %d", first, second)
+					injectCrash(t, first)
+					if crashed, err := applyOnce(f.dbPath); err != nil || !crashed {
+						t.Fatalf("%s: crashed=%v err=%v", when, crashed, err)
+					}
+					if second > 0 {
+						injectCrash(t, second)
+						if _, err := applyOnce(f.dbPath); err != nil {
+							t.Fatalf("%s: first restart returned %v", when, err)
+						}
+					}
+					injectCrash(t, 0)
+					if _, err := applyOnce(f.dbPath); err != nil {
+						t.Fatalf("%s: the final restart returned %v", when, err)
+					}
+					checkApplied(t, f, when)
+					_ = os.RemoveAll(f.dir)
+				}
+			}
+		})
+	}
+}
+
+// The same kills, but the restart refuses the staged file (its note has
+// expired by then). The restore does not happen; the live database must be the
+// one that was live, with its own log, and no kept copy may be lost.
+func TestApplyPendingRestore_CrashThenRefusedRestartKeepsEveryDatabase(t *testing.T) {
+	for _, c := range crashCases {
+		t.Run(c.name, func(t *testing.T) {
+			probe := newCrashFixture(t, c.pre, c.older)
+			ops := injectCrash(t, 0)
+			if _, err := applyOnce(probe.dbPath); err != nil {
+				t.Fatal(err)
+			}
+			for at := 1; at <= *ops; at++ {
+				f := newCrashFixture(t, c.pre, c.older)
+				when := fmt.Sprintf("killed at operation %d, expired at restart", at)
+				injectCrash(t, at)
+				if crashed, err := applyOnce(f.dbPath); err != nil || !crashed {
+					t.Fatalf("%s: crashed=%v err=%v", when, crashed, err)
+				}
+				orig := pendingNow
+				pendingNow = func() time.Time { return time.Now().Add(MaxPendingRestoreAge + 24*time.Hour) }
+				injectCrash(t, 0)
+				_, err := applyOnce(f.dbPath)
+				pendingNow = orig
+				if err != nil {
+					t.Fatalf("%s: restart returned %v", when, err)
+				}
+				if body, ok := slurp(f.dbPath); !ok || body != "MAIN-LIVE" {
+					t.Fatalf("%s: live database is %q (present %v), want the one that was live", when, body, ok)
+				}
+				if wal, _ := slurp(f.dbPath + "-wal"); wal != "WAL-LIVE" {
+					t.Errorf("%s: live log is %q", when, wal)
+				}
+				if c.pre && !pairExists(f, "PRE") {
+					t.Errorf("%s: the kept copy PRE was lost or separated from its log", when)
+				}
+				checkNoStrayLogs(t, f, when)
+				_ = os.RemoveAll(f.dir)
+			}
+		})
+	}
+}
+
+// A restore interrupted between setting the live database aside and renaming
+// the staged file in leaves no live database. These are the ways the restart
+// can then go; none may end with an empty database.
+func interrupted(t *testing.T, withOlder bool) (dbPath, dir string) {
+	t.Helper()
+	dir = t.TempDir()
+	dbPath = filepath.Join(dir, "bindery.db")
+	writeGen(t, dbPath+PreRestoreSuffix, "LIVE", true) // the live pair, set aside
+	if withOlder {
+		writeGen(t, dbPath+PreRestoreSuffix+".1", "OLD", true)
+	}
+	return dbPath, dir
+}
+
+func TestApplyPendingRestore_LiveMissingWithExpiredNoteGivesTheDatabaseBack(t *testing.T) {
+	dbPath, dir := interrupted(t, false)
+	good := filepath.Join(dir, "good.db")
+	migratedDB(t, good, "staged")
+	stageWithMeta(t, dbPath, good, time.Now().Add(-MaxPendingRestoreAge-time.Hour))
+	if err := os.WriteFile(dbPath+"-shm", []byte("SHM"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := ApplyPendingRestore(dbPath); err != nil {
+		t.Fatal(err)
+	}
+	if fileExists(dbPath + "-shm") {
+		t.Error("the shared memory file of the interrupted restore was left beside the live database")
+	}
+	if body, ok := slurp(dbPath); !ok || body != "MAIN-LIVE" {
+		t.Fatalf("live database = %q (present %v), want the set aside one back", body, ok)
+	}
+	if wal, _ := slurp(dbPath + "-wal"); wal != "WAL-LIVE" {
+		t.Errorf("live log = %q", wal)
+	}
+	if _, err := os.Stat(dbPath + RestoreFailedSuffix); err != nil {
+		t.Errorf("the expired file was not parked: %v", err)
+	}
+}
+
+func TestApplyPendingRestore_LiveMissingWithRefusedStagedFileGivesTheDatabaseBack(t *testing.T) {
+	cases := map[string]func(t *testing.T, dbPath, good string){
+		"log beside it": func(t *testing.T, dbPath, good string) {
+			stage(t, dbPath, good)
+			if err := os.WriteFile(PendingRestorePath(dbPath)+"-wal", []byte("frames"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		},
+		"dated in the future": func(t *testing.T, dbPath, good string) {
+			stageWithMeta(t, dbPath, good, time.Now().Add(48*time.Hour))
+		},
+		"not a database": func(t *testing.T, dbPath, good string) {
+			if err := os.WriteFile(PendingRestorePath(dbPath), []byte("not sqlite at all"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		},
+	}
+	for name, setup := range cases {
+		t.Run(name, func(t *testing.T) {
+			dbPath, dir := interrupted(t, true)
+			good := filepath.Join(dir, "good.db")
+			migratedDB(t, good, "staged")
+			setup(t, dbPath, good)
+			if err := ApplyPendingRestore(dbPath); err != nil {
+				t.Fatal(err)
+			}
+			if body, ok := slurp(dbPath); !ok || body != "MAIN-LIVE" {
+				t.Fatalf("live database = %q (present %v)", body, ok)
+			}
+			if wal, _ := slurp(dbPath + "-wal"); wal != "WAL-LIVE" {
+				t.Errorf("live log = %q", wal)
+			}
+			if body, _ := slurp(dbPath + PreRestoreSuffix + ".1"); body != "MAIN-OLD" {
+				t.Errorf("older generation = %q, want it untouched", body)
+			}
+		})
+	}
+}
+
+func TestApplyPendingRestore_LiveMissingWithValidStagedFileFinishesAndKeepsGenerations(t *testing.T) {
+	dbPath, dir := interrupted(t, true)
+	good := filepath.Join(dir, "good.db")
+	migratedDB(t, good, "staged")
+	stageWithMeta(t, dbPath, good, time.Now())
+	// The crash left the live log beside the absent live file.
+	if err := os.Rename(dbPath+PreRestoreSuffix+"-wal", dbPath+"-wal"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(dbPath+"-shm", []byte("SHM"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := ApplyPendingRestore(dbPath); err != nil {
+		t.Fatal(err)
+	}
+	if got := markerOf(t, dbPath); got != "staged" {
+		t.Errorf("live marker = %q", got)
+	}
+	if body, _ := slurp(dbPath + PreRestoreSuffix); body != "MAIN-LIVE" {
+		t.Errorf("kept copy = %q", body)
+	}
+	if wal, _ := slurp(dbPath + PreRestoreSuffix + "-wal"); wal != "WAL-LIVE" {
+		t.Errorf("kept log = %q, want the log that sat beside the live file", wal)
+	}
+	if body, _ := slurp(dbPath + PreRestoreSuffix + ".1"); body != "MAIN-OLD" {
+		t.Errorf("older generation = %q", body)
+	}
+	for _, p := range []string{"-wal", "-shm"} {
+		if _, err := os.Stat(dbPath + p); err == nil {
+			t.Errorf("%s left beside the restored database", p)
+		}
+	}
+}
+
+func TestApplyPendingRestore_LiveMissingWithNoStagedFileRefusesAndTouchesNothing(t *testing.T) {
+	dbPath, _ := interrupted(t, true)
+	err := ApplyPendingRestore(dbPath)
+	if err == nil {
+		t.Fatal("expected an error: the live database is missing and a kept copy exists")
+	}
+	if !strings.Contains(err.Error(), dbPath+PreRestoreSuffix) {
+		t.Errorf("the error does not name the kept file: %v", err)
+	}
+	if _, serr := os.Stat(dbPath); serr == nil {
+		t.Error("a live database was created")
+	}
+	if body, _ := slurp(dbPath + PreRestoreSuffix); body != "MAIN-LIVE" {
+		t.Errorf("kept copy = %q", body)
+	}
+	if body, _ := slurp(dbPath + PreRestoreSuffix + ".1"); body != "MAIN-OLD" {
+		t.Errorf("older copy = %q", body)
+	}
+}
+
+func TestOpen_LiveMissingWithAKeptCopyDoesNotCreateAnEmptyDatabase(t *testing.T) {
+	dbPath, _ := interrupted(t, false)
+	d, err := Open(dbPath)
+	if err == nil {
+		d.Close()
+		t.Fatal("Open succeeded on a missing database beside a kept copy")
+	}
+	if _, serr := os.Stat(dbPath); !errors.Is(serr, os.ErrNotExist) {
+		t.Errorf("Open left %s behind (%v)", dbPath, serr)
+	}
+}
+
+// Two logs and one missing database: Bindery cannot tell which one belongs to
+// the kept file, so it stops and touches nothing.
+func TestApplyPendingRestore_LiveMissingWithTwoLogsRefusesAndTouchesNothing(t *testing.T) {
+	dbPath, dir := interrupted(t, false)
+	if err := os.WriteFile(dbPath+"-wal", []byte("WAL-OTHER"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	good := filepath.Join(dir, "good.db")
+	migratedDB(t, good, "staged")
+	stageWithMeta(t, dbPath, good, time.Now())
+	err := ApplyPendingRestore(dbPath)
+	if err == nil {
+		t.Fatal("expected an error")
+	}
+	if !strings.Contains(err.Error(), dbPath+PreRestoreSuffix+"-wal") || !strings.Contains(err.Error(), dbPath+"-wal") {
+		t.Errorf("the error does not name both logs: %v", err)
+	}
+	for path, want := range map[string]string{dbPath + "-wal": "WAL-OTHER", dbPath + PreRestoreSuffix + "-wal": "WAL-LIVE", dbPath + PreRestoreSuffix: "MAIN-LIVE"} {
+		if got, _ := slurp(path); got != want {
+			t.Errorf("%s = %q, want %q", filepath.Base(path), got, want)
+		}
+	}
+	if fileExists(dbPath) {
+		t.Error("a live database appeared")
+	}
+}
+
+// No database, no kept copy, a log left by an earlier crash and a staged file:
+// the log must not end up beside the restored database, and it is kept.
+func TestApplyPendingRestore_StrayLogWithNoDatabaseIsSetAsideNotReplayed(t *testing.T) {
+	dir := t.TempDir()
+	dbPath := filepath.Join(dir, "bindery.db")
+	if err := os.WriteFile(dbPath+"-wal", []byte("WAL-STRAY"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	good := filepath.Join(dir, "good.db")
+	migratedDB(t, good, "staged")
+	stageWithMeta(t, dbPath, good, time.Now())
+	if err := ApplyPendingRestore(dbPath); err != nil {
+		t.Fatal(err)
+	}
+	if got := markerOf(t, dbPath); got != "staged" {
+		t.Errorf("live marker = %q", got)
+	}
+	if fileExists(dbPath + "-wal") {
+		t.Error("the stray log sits beside the restored database")
+	}
+	if got, _ := slurp(dbPath + ".orphan-wal"); got != "WAL-STRAY" {
+		t.Errorf("the stray log was not kept: %q", got)
+	}
+}
