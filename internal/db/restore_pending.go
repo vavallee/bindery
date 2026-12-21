@@ -211,13 +211,27 @@ func StatPendingRestore(dbPath string) (*PendingRestore, error) {
 	return p, nil
 }
 
-// CancelPendingRestore removes the staged file and its note. It reports whether
-// there was one.
+// CancelPendingRestore removes the staged file, its note and the log beside it.
+// It reports whether there was one. With no staged file, a log left behind is
+// set aside (ParkPendingRestoreLog) and false is returned.
 func CancelPendingRestore(dbPath string) (bool, error) {
 	err := os.Remove(PendingRestorePath(dbPath))
 	_ = os.Remove(pendingMetaPath(dbPath))
 	if errors.Is(err, os.ErrNotExist) {
+		// Nothing was staged; a log left behind is set aside, not deleted.
+		if parkErr := ParkPendingRestoreLog(dbPath); parkErr != nil {
+			return false, parkErr
+		}
 		return false, nil
 	}
-	return err == nil, err
+	if err != nil {
+		return false, err
+	}
+	// The log belongs to the file that was just discarded.
+	for _, sfx := range []string{"-wal", "-shm"} {
+		if rmErr := os.Remove(PendingRestorePath(dbPath) + sfx); rmErr != nil && !errors.Is(rmErr, os.ErrNotExist) {
+			return true, rmErr
+		}
+	}
+	return true, nil
 }

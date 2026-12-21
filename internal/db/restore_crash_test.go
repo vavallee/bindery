@@ -640,14 +640,19 @@ func snapshot(t *testing.T, dir string) map[string]string {
 	return out
 }
 
+// lastFailedStat is the path whose stat failStatAt made fail.
+var lastFailedStat string
+
 // failStatAt makes the at-th stat through statFile fail with an error that is
 // not "does not exist", as a network file system can, and counts the calls.
 func failStatAt(t *testing.T, at int) *int {
 	t.Helper()
 	calls := new(int)
+	lastFailedStat = ""
 	statFile = func(name string) (fs.FileInfo, error) {
 		*calls++
 		if *calls == at {
+			lastFailedStat = name
 			return nil, &fs.PathError{Op: "stat", Path: name, Err: errors.New("input/output error")}
 		}
 		return os.Stat(name)
@@ -707,7 +712,43 @@ func TestApplyPendingRestore_StatErrorStopsTheStartBeforeAnythingMoves(t *testin
 				failStatAt(t, at)
 				_, err := applyOnce(f.dbPath)
 				if err == nil {
-					t.Fatalf("stat %d of %d failed and the start went on", at, total)
+					// Only the staged file's own log may end in a refusal instead of
+					// an error. Every other stat, the recovery probes above all, must
+					// stop the start with an error.
+					if lastFailedStat != PendingRestorePath(f.dbPath)+"-wal" {
+						t.Fatalf("stat %d of %d (%s) failed and the start went on", at, total, filepath.Base(lastFailedStat))
+					}
+					// The refusal moves the staged file to the failed name, drops its
+					// note and the pending name, and changes nothing else.
+					// Recovery of an interrupted earlier restore has already run by then and
+					// may have finished it, so the baseline is a fixture that went through
+					// recovery alone, with no failing stat.
+					live := filepath.Base(f.dbPath)
+					statFile = os.Stat
+					control := setup(t)
+					if err := recoverInterruptedRestore(control.dbPath); err != nil {
+						t.Fatal(err)
+					}
+					want := snapshot(t, control.dir)
+					_ = os.RemoveAll(control.dir)
+					delete(want, filepath.Base(PendingRestorePath(f.dbPath)))
+					delete(want, filepath.Base(pendingMetaPath(f.dbPath)))
+					delete(want, filepath.Base(PendingRestorePath(f.dbPath))+"-wal")
+					delete(want, filepath.Base(PendingRestorePath(f.dbPath))+"-shm")
+					want[live+RestoreFailedSuffix] = string(f.staged)
+					after := snapshot(t, f.dir)
+					for n, c := range want {
+						if got, ok := after[n]; !ok || got != c {
+							t.Errorf("stat %d: %s is %q, want %q", at, n, got, c)
+						}
+					}
+					for n := range after {
+						if _, ok := want[n]; !ok {
+							t.Errorf("stat %d: %s appeared", at, n)
+						}
+					}
+					_ = os.RemoveAll(f.dir)
+					continue
 				}
 				if !strings.Contains(err.Error(), "input/output error") {
 					t.Errorf("stat %d: the error does not carry the cause: %v", at, err)
