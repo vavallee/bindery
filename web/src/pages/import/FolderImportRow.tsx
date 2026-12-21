@@ -123,7 +123,7 @@ export default function FolderImportRow({ item, row, result, importing, onPick, 
               <fieldset className="space-y-1">
                 <legend className="text-xs text-fg-muted">{t('manualImport.pickCandidate', 'Pick the correct book')}</legend>
                 {item.candidates.map(c => (
-                  <label key={c.id} className="touch-target flex items-center gap-2 text-xs cursor-pointer">
+                  <label key={c.id} className="flex items-center gap-2 text-xs cursor-pointer">
                     <input
                       type="radio"
                       name={`cand-${item.path}`}

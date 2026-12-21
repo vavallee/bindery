@@ -513,7 +513,7 @@ export default function QueuePage() {
       ) : (
         <div className="space-y-6">
           {queue.length > 0 && (
-            <div className="space-y-2">
+            <div className="space-y-2 pointer-coarse:space-y-4">
               {failedItems.length > 0 && (
                 <div className="flex items-center justify-between gap-2 px-1">
                   <span className="text-xs text-fg-muted">

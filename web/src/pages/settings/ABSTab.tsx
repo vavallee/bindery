@@ -738,7 +738,7 @@ function AudiobookshelfSection() {
                 {t('settings.abs.import.hint', 'Import authors, books, series, and editions from the selected ABS libraries. Shared filesystem paths are reconciled into Bindery ownership automatically; when ABS and Bindery use different mount prefixes, add a path translation above. Non-visible paths stay metadata-only and are counted for manual follow-up.')}
               </p>
             </div>
-            <div className="flex flex-col items-start sm:items-end gap-2 flex-shrink-0 flex-wrap">
+            <div className="flex flex-col items-start sm:items-end gap-2 pointer-coarse:gap-4 flex-shrink-0 flex-wrap">
               <label className="touch-target flex items-center gap-2 text-xs text-fg-muted">
                 <input
                   type="checkbox"

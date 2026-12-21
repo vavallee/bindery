@@ -197,10 +197,14 @@ describe('every small button gets a 44px hit area on touch screens (#4540)', () 
     ['components/FixMatchModal.tsx', 'onClick={() => chooseTarget(b)}'],
     ['pages/QueuePage.tsx', 'onMatch(b.id)'],
     ['pages/import/AdoptionRail.tsx', 'aria-current={active'],
+    // Remove photo has no confirmation and sits right under Change photo.
+    ['pages/AuthorDetailPage.tsx', "changePhoto('remove')"],
     // The Import view strip: tabs 4px apart, so the areas would overlap.
     ['pages/import/ImportPage.tsx', 'id={`import-tab-${v}`}'],
     // Already had the class before #4540 (#3070): the History row actions.
-    ['pages/HistoryPage.tsx', 'history.'],
+    ['pages/HistoryPage.tsx', "t('history.blocklist')"],
+    ['pages/HistoryPage.tsx', "t('history.rejectImport')"],
+    ['pages/HistoryPage.tsx', "t('history.delete')"],
   ]
   function buttonProblems(): string[] {
     const found: string[] = []
@@ -239,6 +243,19 @@ describe('every small button gets a 44px hit area on touch screens (#4540)', () 
     expect(src(`pages/settings/${file}.tsx`)).toContain('gap-1.5 pointer-coarse:gap-7')
   })
 
+  // Only a button is scanned, so these are the labels and links that sit next
+  // to a destructive or choosing control.
+  it('a label above a button does not reach into it', () => {
+    const a = src('pages/AuthorDetailPage.tsx')
+    // Change photo sits directly above Remove photo, which has no confirmation.
+    expect(a).toContain("<label className={`mt-2 block text-center text-xs text-accent-text")
+    expect(a).toContain('className="block w-full text-center text-xs text-slate-600')
+    // Radio candidates 4px apart: a mis-tap would pick the wrong book.
+    expect(src('pages/import/FolderImportRow.tsx')).toContain('<label key={c.id} className="flex items-center gap-2 text-xs cursor-pointer">')
+    expect(src('pages/settings/ABSTab.tsx')).toContain('items-end gap-2 pointer-coarse:gap-4 flex-shrink-0')
+    expect(src('pages/QueuePage.tsx')).toContain('<div className="space-y-2 pointer-coarse:space-y-4">')
+  })
+
   it('stacked list rows with no gap do not carry the hit area', () => {
     expect(src('components/import/BookPicker.tsx')).toContain('className={`block w-full text-left')
     expect(src('components/FixMatchModal.tsx')).toContain('className="block w-full text-left py-2 px-1')
@@ -248,7 +265,6 @@ describe('every small button gets a 44px hit area on touch screens (#4540)', () 
 
   it.each([
     ['pages/QueuePage.tsx', 'flex items-center gap-2 text-xs text-fg-muted cursor-pointer'],
-    ['pages/import/FolderImportRow.tsx', 'flex items-center gap-2 text-xs cursor-pointer'],
     ['pages/import/FolderImportView.tsx', 'ml-auto flex items-center gap-1.5 text-xs text-fg-muted cursor-pointer'],
     ['pages/settings/FormatList.tsx', 'flex items-center gap-2 cursor-pointer text-xs flex-1 min-w-0'],
   ])('the checkbox label in %s', (file, cls) => {
