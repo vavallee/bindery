@@ -126,8 +126,12 @@ export interface ForgetMissingResult {
   outsideRoots: number
   /** Library roots that hold missing files but are missing, unreadable or empty. They block an apply. */
   blockedRoots: string[]
-  /** Subfolders that no longer exist; an apply must echo them back as confirmSubfolders. */
+  /** First level folders to confirm: gone, or holding no tracked file that is still there. */
   pendingConfirmations: string[]
+  /** Sent back as confirmCount on an apply, exactly as returned, also when 0. */
+  pendingCount: number
+  /** Sent back as confirmToken on an apply, exactly as returned, also when the list is empty. */
+  pendingToken: string
   /** Identifies the exact rows; an apply must send it back as expectedHash. */
   setHash: string
   max: number
@@ -203,7 +207,8 @@ export const systemApi = {
     dryRun: boolean
     expectedFiles?: number
     expectedHash?: string
-    confirmSubfolders?: string[]
+    confirmToken?: string
+    confirmCount?: number
   }) =>
     request<ForgetMissingResult>('/library/forget-missing', { method: 'POST', body: JSON.stringify(body) }),
   cleanupDB: (previewToken: string) =>

@@ -44,7 +44,8 @@ export default function ForgetMissingSection() {
         dryRun: false,
         expectedFiles: dry.files,
         expectedHash: dry.setHash,
-        confirmSubfolders: dry.pendingConfirmations,
+        confirmToken: dry.pendingToken,
+        confirmCount: dry.pendingCount,
       }))
       setDry(null)
     } catch (e) {
@@ -112,12 +113,18 @@ export default function ForgetMissingSection() {
             <p role="status" className="text-xs text-warning">
               {t('settings.general.forgetMissingFound', { files: dry.files, books: dry.books, wanted: dry.booksToWanted, search: dry.booksToSearch })}
             </p>
-            <p className="text-xs text-warning">{t('settings.general.forgetMissingSearchWarning', { search: dry.booksToSearch })}</p>
-            {dry.pendingConfirmations.length > 0 && (
-              <div role="alert" className="text-xs text-warning" data-testid="forget-missing-pending">
-                <p>{t('settings.general.forgetMissingPending', { count: dry.pendingConfirmations.length })}</p>
-                <ul className="font-mono break-all">
-                  {dry.pendingConfirmations.slice(0, 20).map(p => <li key={p}>{p}</li>)}
+            {dry.booksToSearch > 0 && (
+              <p className="text-xs text-warning">{t('settings.general.forgetMissingSearchWarning', { search: dry.booksToSearch })}</p>
+            )}
+            {dry.pendingCount > 0 && (
+              <div className="text-xs text-warning" data-testid="forget-missing-pending">
+                <p role="alert">{t('settings.general.forgetMissingPending', { count: dry.pendingCount })}</p>
+                <ul
+                  className="font-mono break-all max-h-48 overflow-y-auto border border-slate-300 dark:border-zinc-700 rounded p-2"
+                  tabIndex={0}
+                  aria-label={t('settings.general.forgetMissingPendingList')}
+                >
+                  {dry.pendingConfirmations.map(p => <li key={p}>{p}</li>)}
                 </ul>
               </div>
             )}

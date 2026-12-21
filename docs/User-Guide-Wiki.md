@@ -2591,7 +2591,10 @@ what a mount point or a half synced placeholder looks like). A removed author
 folder and a drive that is not mounted look the same, so the check shows the
 whole list, scrollable, with its count, and the confirm applies to exactly that
 list. A folder that still holds some of its tracked files does not need
-confirming, however many of its other files are missing. Each entry is checked again just
+confirming, however many of its other files are missing, and a file of either
+format counts: a missing ebook beside an audiobook that is still there is
+forgotten without confirmation. A drive mounted one level deeper, such as
+`Author/ebooks`, is not detected. Each entry is checked again just
 before it is dropped, so a root or first level folder that goes away or empties
 mid run stops it, and the
 confirm only applies to exactly the entries the check counted. Files outside
