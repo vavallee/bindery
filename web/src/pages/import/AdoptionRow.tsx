@@ -100,24 +100,24 @@ const AdoptionRow = forwardRef<HTMLTableRowElement, Props>(function AdoptionRow(
   const onlyIgnore = menu.length === 1 && menu[0].onSelect === onIgnore
   let primary: React.ReactNode
   if (canUndo) {
-    primary = <button type="button" onClick={onUndo} aria-keyshortcuts="u" className={`${btn.secondary} ${btnSize.sm}`}>{t('adoption.undo', 'Undo')}</button>
+    primary = <button type="button" onClick={onUndo} aria-keyshortcuts="u" className={`${btn.secondary} ${btnSize.smDense}`}>{t('adoption.undo', 'Undo')}</button>
   } else if (outcome) {
     primary = null
   } else if (item.state === 'ignored' || item.state === 'adopted') {
     primary = (
-      <button type="button" onClick={onUndo} aria-keyshortcuts="u" className={`${btn.secondary} ${btnSize.sm}`}>
+      <button type="button" onClick={onUndo} aria-keyshortcuts="u" className={`${btn.secondary} ${btnSize.smDense}`}>
         {item.state === 'ignored' ? t('adoption.unignore', 'Unignore') : t('adoption.undo', 'Undo')}
       </button>
     )
   } else if (tooSmall) {
-    primary = <button type="button" onClick={onIgnore} aria-keyshortcuts="i" className={`${btn.secondary} ${btnSize.sm}`}>{t('adoption.ignore', 'Ignore')}</button>
+    primary = <button type="button" onClick={onIgnore} aria-keyshortcuts="i" className={`${btn.secondary} ${btnSize.smDense}`}>{t('adoption.ignore', 'Ignore')}</button>
   } else if (strength === 'strong') {
-    primary = <button type="button" onClick={onConfirm} className={`${btn.primary} ${btnSize.sm}`}>{t('adoption.confirm', 'Confirm')}</button>
+    primary = <button type="button" onClick={onConfirm} className={`${btn.primary} ${btnSize.smDense}`}>{t('adoption.confirm', 'Confirm')}</button>
   } else if (authorFirst) {
-    primary = <button type="button" onClick={() => onAddAuthor(item.parsedAuthor)} className={`${btn.primary} ${btnSize.sm}`}>{t('adoption.addAuthor', 'Add author')}</button>
+    primary = <button type="button" onClick={() => onAddAuthor(item.parsedAuthor)} className={`${btn.primary} ${btnSize.smDense}`}>{t('adoption.addAuthor', 'Add author')}</button>
   } else {
     primary = (
-      <button type="button" onClick={() => onOpen(false)} aria-expanded={expanded} aria-controls={editorId} className={`${btn.secondary} ${btnSize.sm}`}>
+      <button type="button" onClick={() => onOpen(false)} aria-expanded={expanded} aria-controls={editorId} className={`${btn.secondary} ${btnSize.smDense}`}>
         {t('adoption.choose', 'Choose book')}
       </button>
     )
@@ -210,12 +210,12 @@ const AdoptionRow = forwardRef<HTMLTableRowElement, Props>(function AdoptionRow(
         <div className="flex items-center gap-1.5 md:justify-end">
           {primary}
           {onlyIgnore ? (
-            <button type="button" onClick={onIgnore} aria-keyshortcuts="i" className={`${btn.ghost} ${btnSize.sm}`}>
+            <button type="button" onClick={onIgnore} aria-keyshortcuts="i" className={`${btn.ghost} ${btnSize.smDense}`}>
               {t('adoption.ignore', 'Ignore')}
             </button>
           ) : menu.length > 0 && (
             <MoreMenu items={menu} label={t('adoption.more', 'More')} ariaLabel={t('adoption.moreFor', { name, defaultValue: 'More actions for {{name}}' })}
-              buttonClassName={`${btn.ghost} ${btnSize.sm}`} />
+              buttonClassName={`${btn.ghost} ${btnSize.smDense}`} />
           )}
         </div>
       </td>

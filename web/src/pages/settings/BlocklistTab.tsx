@@ -100,7 +100,7 @@ export default function BlocklistTab() {
             <button
               onClick={handleBulkDelete}
               disabled={deleting}
-              className="px-3 py-1.5 bg-danger-fill hover:bg-danger-fill-hover text-on-fill rounded text-xs font-medium transition-colors disabled:opacity-50"
+              className="touch-target px-3 py-1.5 bg-danger-fill hover:bg-danger-fill-hover text-on-fill rounded text-xs font-medium transition-colors disabled:opacity-50"
             >
               {deleting ? t('blocklist.deleting') : t('blocklist.deleteSelected', { count: selected.size })}
             </button>

@@ -67,7 +67,7 @@ function ReleaseRow({
       <button
         onClick={() => onGrab(r)}
         disabled={grabbing !== null}
-        className={`px-3 py-2 ${primaryFill} disabled:opacity-50 rounded text-[11px] font-medium flex-shrink-0`}
+        className={`touch-target px-3 py-2 ${primaryFill} disabled:opacity-50 rounded text-[11px] font-medium flex-shrink-0`}
       >
         {grabbing === r.guid ? t('search.grabbing', 'Grabbing…') : t('search.grab', 'Grab')}
       </button>

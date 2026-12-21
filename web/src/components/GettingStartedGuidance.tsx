@@ -41,7 +41,7 @@ export default function GettingStartedGuidance({ reasonKey, needsIndexer, needsC
         {needsIndexer && (
           <Link
             to="/settings?tab=indexers"
-            className={`inline-block px-3 py-1.5 ${primaryFill} rounded-md text-sm font-medium transition-colors`}
+            className={`touch-target inline-block px-3 py-1.5 ${primaryFill} rounded-md text-sm font-medium transition-colors`}
           >
             {t('gettingStarted.indexers')}
           </Link>
@@ -50,8 +50,8 @@ export default function GettingStartedGuidance({ reasonKey, needsIndexer, needsC
           <Link
             to="/settings?tab=clients"
             className={needsIndexer
-              ? 'inline-block px-3 py-1.5 bg-slate-200 dark:bg-zinc-800 hover:bg-slate-300 dark:hover:bg-zinc-700 text-slate-900 dark:text-white rounded-md text-sm font-medium transition-colors'
-              : `inline-block px-3 py-1.5 ${primaryFill} rounded-md text-sm font-medium transition-colors`}
+              ? 'touch-target inline-block px-3 py-1.5 bg-slate-200 dark:bg-zinc-800 hover:bg-slate-300 dark:hover:bg-zinc-700 text-slate-900 dark:text-white rounded-md text-sm font-medium transition-colors'
+              : `touch-target inline-block px-3 py-1.5 ${primaryFill} rounded-md text-sm font-medium transition-colors`}
           >
             {t('gettingStarted.downloadClients')}
           </Link>

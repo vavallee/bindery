@@ -52,13 +52,13 @@ const AdoptionGroupRow = forwardRef<HTMLTableRowElement, Props>(function Adoptio
       </td>
       <td className={actionCellCls}>
         <div className="flex items-center gap-1.5 md:justify-end">
-          <button type="button" onClick={() => onAddAuthor(group.author)} className={`${btn.primary} ${btnSize.sm}`}>
+          <button type="button" onClick={() => onAddAuthor(group.author)} className={`${btn.primary} ${btnSize.smDense}`}>
             {t('adoption.addAuthor', 'Add author')}
           </button>
           <MoreMenu
             label={t('adoption.more', 'More')}
             ariaLabel={t('adoption.moreFor', { name: group.author, defaultValue: 'More actions for {{name}}' })}
-            buttonClassName={`${btn.ghost} ${btnSize.sm}`}
+            buttonClassName={`${btn.ghost} ${btnSize.smDense}`}
             items={[
               { label: panelLabel, onSelect: onToggle },
               { label: t('adoption.rail.ignore', 'Ignore folder'), onSelect: () => onIgnoreFolder(group.folder) },

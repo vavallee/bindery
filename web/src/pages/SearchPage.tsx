@@ -167,7 +167,7 @@ export default function SearchPage() {
           actions={
             <Link
               to="/settings?tab=indexers"
-              className={`inline-block px-3 py-1.5 ${primaryFill} rounded-md text-sm font-medium transition-colors`}
+              className={`touch-target inline-block px-3 py-1.5 ${primaryFill} rounded-md text-sm font-medium transition-colors`}
             >
               {t('search.noIndexers.action')}
             </Link>
@@ -189,7 +189,7 @@ export default function SearchPage() {
           <p className="mb-2">{t('search.noClient.body')}</p>
           <Link
             to="/settings?tab=clients"
-            className={`inline-block px-3 py-1.5 ${primaryFill} rounded-md text-sm font-medium transition-colors`}
+            className={`touch-target inline-block px-3 py-1.5 ${primaryFill} rounded-md text-sm font-medium transition-colors`}
           >
             {t('search.noClient.action')}
           </Link>
@@ -201,7 +201,7 @@ export default function SearchPage() {
           <p className="mb-2">{t(needsEligibleClient === 'audiobook' ? 'search.noEligibleClient.bodyAudiobooks' : 'search.noEligibleClient.bodyBooks')}</p>
           <Link
             to="/settings?tab=clients"
-            className={`inline-block px-3 py-1.5 ${primaryFill} rounded-md text-sm font-medium transition-colors`}
+            className={`touch-target inline-block px-3 py-1.5 ${primaryFill} rounded-md text-sm font-medium transition-colors`}
           >
             {t('search.noEligibleClient.action')}
           </Link>

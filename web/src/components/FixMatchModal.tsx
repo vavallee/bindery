@@ -209,7 +209,7 @@ export default function FixMatchModal({ sourceBookId, path, format, onClose, onR
               <legend className="text-xs font-medium text-slate-700 dark:text-zinc-300">
                 {t('bookDetail.fixMatch.modeLegend', 'What should happen to the file?')}
               </legend>
-              <label className="flex items-start gap-2 text-xs">
+              <label className="touch-target flex items-start gap-2 text-xs">
                 <input
                   type="radio"
                   name="fix-match-mode"
@@ -230,7 +230,7 @@ export default function FixMatchModal({ sourceBookId, path, format, onClose, onR
                   </span>
                 </span>
               </label>
-              <label className="flex items-start gap-2 text-xs">
+              <label className="touch-target flex items-start gap-2 text-xs">
                 <input
                   type="radio"
                   name="fix-match-mode"
@@ -343,7 +343,7 @@ export default function FixMatchModal({ sourceBookId, path, format, onClose, onR
               type="button"
               onClick={back}
               disabled={submitting}
-              className="px-3 py-1.5 text-xs rounded bg-slate-200 dark:bg-zinc-800 hover:bg-slate-300 dark:hover:bg-zinc-700 disabled:opacity-50"
+              className="touch-target px-3 py-1.5 text-xs rounded bg-slate-200 dark:bg-zinc-800 hover:bg-slate-300 dark:hover:bg-zinc-700 disabled:opacity-50"
             >
               {t('bookDetail.fixMatch.backButton', 'Choose a different book')}
             </button>
@@ -351,7 +351,7 @@ export default function FixMatchModal({ sourceBookId, path, format, onClose, onR
           <button
             type="button"
             onClick={onClose}
-            className="px-3 py-1.5 text-xs rounded bg-slate-200 dark:bg-zinc-800 hover:bg-slate-300 dark:hover:bg-zinc-700"
+            className="touch-target px-3 py-1.5 text-xs rounded bg-slate-200 dark:bg-zinc-800 hover:bg-slate-300 dark:hover:bg-zinc-700"
           >
             {t('common.cancel')}
           </button>
@@ -360,7 +360,7 @@ export default function FixMatchModal({ sourceBookId, path, format, onClose, onR
               type="button"
               onClick={confirmReassign}
               disabled={submitting || (relocate && previewLoading) || previewRefused}
-              className="px-3 py-1.5 text-xs rounded bg-warning-fill text-on-fill hover:bg-warning-fill-hover disabled:opacity-50"
+              className="touch-target px-3 py-1.5 text-xs rounded bg-warning-fill text-on-fill hover:bg-warning-fill-hover disabled:opacity-50"
             >
               {movesOnDisk
                 ? t('bookDetail.fixMatch.confirmButton', 'Move and reassign')

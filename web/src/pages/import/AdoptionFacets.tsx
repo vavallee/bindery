@@ -28,7 +28,7 @@ const AdoptionFacets = forwardRef<HTMLInputElement, Props>(function AdoptionFace
   const formatLabel = (f: string) => (f === 'audiobook' ? t('common.audiobook', 'Audiobook') : t('common.ebook', 'Ebook'))
   const pill = (active: boolean) =>
     `touch-target px-3 py-1 rounded-md text-xs font-medium transition-colors ${active ? 'bg-slate-300 dark:bg-zinc-700 text-slate-900 dark:text-white' : 'text-fg-muted hover:text-slate-900 dark:hover:text-white'}`
-  const chip = 'inline-flex items-center gap-1 px-2 py-1 rounded-full bg-slate-200 dark:bg-zinc-800 text-xs text-slate-700 dark:text-zinc-300 hover:bg-slate-300 dark:hover:bg-zinc-700'
+  const chip = 'touch-target inline-flex items-center gap-1 px-2 py-1 rounded-full bg-slate-200 dark:bg-zinc-800 text-xs text-slate-700 dark:text-zinc-300 hover:bg-slate-300 dark:hover:bg-zinc-700'
 
   return (
     <div className="mb-3 space-y-2">
@@ -59,7 +59,7 @@ const AdoptionFacets = forwardRef<HTMLInputElement, Props>(function AdoptionFace
           ))}
         </div>
       </div>
-      <div className="flex items-center gap-2 flex-wrap">
+      <div className="flex items-center gap-2 pointer-coarse:gap-y-3 flex-wrap">
         <FilterPopover label={t('common.filters', 'Filters')} activeCount={[filters.reason, filters.format].filter(Boolean).length}>
           <FilterGroup
             label={t('adoption.filterReason', 'Why it did not match')}
