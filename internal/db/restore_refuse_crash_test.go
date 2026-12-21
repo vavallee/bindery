@@ -46,17 +46,82 @@ func logsBesideTheirOwnFiles(t *testing.T, dir, when string) {
 	}
 }
 
+type refuseState struct {
+	dbPath     string
+	live       []byte
+	stagedMain []byte
+	stagedWAL  []byte
+	earlier    bool
+}
+
+const (
+	oldFailedMain = "OLD-FAILED-MAIN"
+	oldFailedWAL  = "OLD-FAILED-WAL"
+)
+
 func refuseFixture(t *testing.T) (dbPath string, live []byte) {
+	st := refuseFixtureWith(t, false)
+	return st.dbPath, st.live
+}
+
+func refuseFixtureWith(t *testing.T, earlier bool) refuseState {
 	t.Helper()
 	dir := t.TempDir()
-	dbPath = filepath.Join(dir, "bindery.db")
+	dbPath := filepath.Join(dir, "bindery.db")
 	migratedDB(t, dbPath, "live-data")
 	stageWithWAL(t, dbPath)
 	live, err := os.ReadFile(dbPath)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return dbPath, live
+	st := refuseState{dbPath: dbPath, live: live, earlier: earlier}
+	st.stagedMain, _ = os.ReadFile(PendingRestorePath(dbPath))
+	st.stagedWAL, _ = os.ReadFile(PendingRestorePath(dbPath) + "-wal")
+	if earlier {
+		failed := dbPath + RestoreFailedSuffix
+		if err := os.WriteFile(failed, []byte(oldFailedMain), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(failed+"-wal", []byte(oldFailedWAL), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return st
+}
+
+// logsKeepTheirBytesAndOwners fails when a log's bytes are gone, or when a
+// failed-wal sits beside a failed file it does not belong to (matched by
+// content: the staged log goes with the staged main file, the earlier one with
+// the earlier main file).
+func logsKeepTheirBytesAndOwners(t *testing.T, st refuseState, when string) {
+	t.Helper()
+	dir := filepath.Dir(st.dbPath)
+	entries, _ := os.ReadDir(dir)
+	found := map[string]bool{}
+	for _, e := range entries {
+		n := e.Name()
+		if !strings.HasSuffix(n, "-wal") && !strings.Contains(n, "orphaned-log") {
+			continue
+		}
+		b, _ := os.ReadFile(filepath.Join(dir, n))
+		found[string(b)] = true
+	}
+	if !found[string(st.stagedWAL)] {
+		t.Errorf("%s: the staged log's bytes are gone", when)
+	}
+	if st.earlier && !found[oldFailedWAL] {
+		t.Errorf("%s: the earlier failed log's bytes are gone", when)
+	}
+	failed := st.dbPath + RestoreFailedSuffix
+	if wal, err := os.ReadFile(failed + "-wal"); err == nil {
+		main, _ := os.ReadFile(failed)
+		switch {
+		case string(main) == string(st.stagedMain) && string(wal) != string(st.stagedWAL):
+			t.Errorf("%s: the staged file has a foreign log beside it", when)
+		case string(main) == oldFailedMain && string(wal) != oldFailedWAL:
+			t.Errorf("%s: the earlier failed file has a foreign log beside it", when)
+		}
+	}
 }
 
 // A kill at any file operation of a start that refuses a staged file with a
@@ -64,8 +129,16 @@ func refuseFixture(t *testing.T) (dbPath string, live []byte) {
 // leave no log beside a file that is not its own, and must leave the way clear
 // for a good restore.
 func TestApplyPendingRestore_KillAtEverySeamWhileRefusingALogNeverInstallsTheFile(t *testing.T) {
+	for _, earlier := range []bool{false, true} {
+		t.Run(map[bool]string{false: "first refusal", true: "earlier failed set present"}[earlier], func(t *testing.T) {
+			killAtEverySeam(t, earlier)
+		})
+	}
+}
+
+func killAtEverySeam(t *testing.T, earlier bool) {
 	injectCrash(t, 0)
-	probe, _ := refuseFixture(t)
+	probe := refuseFixtureWith(t, earlier).dbPath
 	count := seamCrash(t, 0)
 	if _, err := applyOnce(probe); err != nil {
 		t.Fatal(err)
@@ -76,7 +149,8 @@ func TestApplyPendingRestore_KillAtEverySeamWhileRefusingALogNeverInstallsTheFil
 		t.Fatalf("only %d seam calls counted", total)
 	}
 	for at := 1; at <= total; at++ {
-		dbPath, live := refuseFixture(t)
+		st := refuseFixtureWith(t, earlier)
+		dbPath, live := st.dbPath, st.live
 		seamCrash(t, at)
 		crashed, err := applyOnce(dbPath)
 		if err != nil || !crashed {
@@ -93,6 +167,7 @@ func TestApplyPendingRestore_KillAtEverySeamWhileRefusingALogNeverInstallsTheFil
 				t.Fatalf("at %d restart %d: the live database changed", at, round)
 			}
 			logsBesideTheirOwnFiles(t, dir, "after restart")
+			logsKeepTheirBytesAndOwners(t, st, "after restart")
 		}
 		if fileExists(PendingRestorePath(dbPath)) {
 			t.Errorf("at %d: the refused file is still pending", at)
@@ -111,6 +186,7 @@ func TestApplyPendingRestore_KillAtEverySeamWhileRefusingALogNeverInstallsTheFil
 			t.Errorf("at %d: a good restore after the kill left marker %q", at, got)
 		}
 		logsBesideTheirOwnFiles(t, dir, "after the good restore")
+		logsKeepTheirBytesAndOwners(t, st, "after the good restore")
 		_ = os.RemoveAll(dir)
 	}
 }
@@ -177,28 +253,47 @@ func TestRefusePending_LogThatCannotBeMovedLeavesNothingToInstall(t *testing.T) 
 	logsBesideTheirOwnFiles(t, filepath.Dir(dbPath), "after the start")
 }
 
-// An earlier failed set is replaced by a rename, never deleted ahead of it: a
-// move that fails leaves it as it was.
-func TestRefusePending_FailedMoveLeavesTheEarlierFailedSetIntact(t *testing.T) {
-	dbPath, _ := refuseFixture(t)
+// A move that fails leaves the earlier failed file as it was and the staged
+// pair together. The earlier failed log is kept, set aside before the move.
+func TestRefusePending_FailedMoveKeepsTheEarlierFailedFileAndAllLogBytes(t *testing.T) {
+	st := refuseFixtureWith(t, true)
+	dbPath := st.dbPath
 	failed := dbPath + RestoreFailedSuffix
-	for sfx, c := range map[string]string{"": "old main", "-wal": "old wal", "-shm": "old shm"} {
-		if err := os.WriteFile(failed+sfx, []byte(c), 0o600); err != nil {
-			t.Fatal(err)
+	renameFile = func(from, to string) error {
+		if from == PendingRestorePath(dbPath) {
+			return &fs.PathError{Op: "rename", Path: from, Err: fs.ErrPermission}
 		}
+		return os.Rename(from, to)
 	}
-	renameFile = func(string, string) error { return &fs.PathError{Op: "rename", Err: fs.ErrPermission} }
 	t.Cleanup(func() { renameFile = os.Rename })
 	refusePending(dbPath, PendingRestorePath(dbPath), os.ErrInvalid)
 	renameFile = os.Rename
 
-	for sfx, c := range map[string]string{"": "old main", "-wal": "old wal", "-shm": "old shm"} {
-		if b, _ := os.ReadFile(failed + sfx); string(b) != c {
-			t.Errorf("earlier failed%s = %q, want %q", sfx, b, c)
-		}
+	if b, _ := os.ReadFile(failed); string(b) != oldFailedMain {
+		t.Errorf("earlier failed file = %q", b)
 	}
 	if !fileExists(PendingRestorePath(dbPath)) || !fileExists(PendingRestorePath(dbPath)+"-wal") {
 		t.Error("the pair did not stay together")
+	}
+	if b, _ := os.ReadFile(dbPath + RestoreOrphanedLogSuffix); string(b) != oldFailedWAL {
+		t.Errorf("earlier failed log not kept: %q", b)
+	}
+}
+
+func TestApplyPendingRestore_FailedLogWithNoFailedFileIsSetAside(t *testing.T) {
+	dbPath := filepath.Join(t.TempDir(), "bindery.db")
+	migratedDB(t, dbPath, "live-data")
+	if err := os.WriteFile(dbPath+RestoreFailedSuffix+"-wal", []byte("lone"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := ApplyPendingRestore(dbPath); err != nil {
+		t.Fatal(err)
+	}
+	if fileExists(dbPath + RestoreFailedSuffix + "-wal") {
+		t.Error("lone failed log stayed")
+	}
+	if b, _ := os.ReadFile(dbPath + RestoreOrphanedLogSuffix); string(b) != "lone" {
+		t.Errorf("not kept: %q", b)
 	}
 }
 
