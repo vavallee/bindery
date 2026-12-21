@@ -2821,7 +2821,7 @@ Bindery runs SQLite in WAL mode, so writing the running database out from under
 its own write-ahead log would replay stale pages over the restored ones.
 The file is copied to `<database>.restore-pending` and swapped in on the **next
 start**, so restart Bindery to finish the restore. A backup that is not a sound
-SQLite database, or has no `schema_migrations`, is rejected with `400`, and one
+SQLite database, has no `schema_migrations`, or has a non-empty `-wal` file beside it in the backups folder (only the main file is staged, so the log would be lost), is rejected with `400`, and one
 made by a newer Bindery than the one running with `409` naming both schema
 versions. Nothing is staged in those cases. The database being replaced is kept
 as `<database>.pre-restore`. A staged restore is discarded if Bindery starts more
