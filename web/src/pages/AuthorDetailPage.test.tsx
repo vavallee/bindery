@@ -397,7 +397,9 @@ describe('AuthorDetailPage', () => {
     vi.mocked(api.uploadAuthorPhoto).mockResolvedValue({ ...author, imageUrl: '/api/v1/images?url=bindery-cover%3Aabc', imageSource: { provider: 'user', url: '' } })
     renderAuthorDetailPage([], 'grid', { imageUrl: '' })
     const input = await screen.findByLabelText('Upload photo')
-    expect(input.closest('label')).toHaveClass('touch-target')
+    // The label sits directly above Remove photo, which has no confirmation, so
+    // its hit area must not reach into that button.
+    expect(input.closest('label')).not.toHaveClass('touch-target')
     fireEvent.change(input, { target: { files: [file] } })
     await waitFor(() => expect(api.uploadAuthorPhoto).toHaveBeenCalledWith(42, file))
     expect(await screen.findByLabelText('Change photo')).toBeInTheDocument()

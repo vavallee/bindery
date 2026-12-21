@@ -64,7 +64,7 @@ export default function NotificationsTab() {
     <div>
       <div className="flex flex-wrap gap-2 justify-between items-center mb-4">
         <h3 className="text-lg font-semibold">{t('settings.notifications.heading')}</h3>
-        <button onClick={() => setShowAddNotification(true)} className={`px-3 py-1.5 ${primaryFill} rounded text-xs font-medium`}>
+        <button onClick={() => setShowAddNotification(true)} className={`touch-target px-3 py-1.5 ${primaryFill} rounded text-xs font-medium`}>
           {t('settings.notifications.addButton')}
         </button>
       </div>
@@ -100,7 +100,7 @@ export default function NotificationsTab() {
                     </div>
                   </div>
                   <div className="flex items-center gap-3 flex-shrink-0">
-                    <button onClick={() => setEditingNotification(editingNotification === n.id ? null : n.id)} className="text-xs text-fg-muted hover:text-slate-900 dark:hover:text-white">{t('common.edit')}</button>
+                    <button onClick={() => setEditingNotification(editingNotification === n.id ? null : n.id)} className="touch-target text-xs text-fg-muted hover:text-slate-900 dark:hover:text-white">{t('common.edit')}</button>
                     <button
                       onClick={async () => {
                         try {
@@ -110,12 +110,12 @@ export default function NotificationsTab() {
                           setNotificationTestResult(prev => ({ ...prev, [n.id]: { ok: false, msg: t('common.connFail', { error: errorText(err, t('common.unknownError', 'Unknown error')) }) } }))
                         }
                       }}
-                      className="text-xs text-fg-muted hover:text-slate-900 dark:hover:text-white"
+                      className="touch-target text-xs text-fg-muted hover:text-slate-900 dark:hover:text-white"
                     >
                       {t('common.test')}
                     </button>
                     {confirmDeleteNotification === n.id ? (
-                      <span className="flex items-center gap-1.5">
+                      <span className="flex items-center gap-1.5 pointer-coarse:gap-7">
                         <span className="text-xs text-fg-muted">{t('common.delete')}?</span>
                         <button
                           onClick={async () => {
@@ -123,12 +123,12 @@ export default function NotificationsTab() {
                             setNotifications(notifications.filter(x => x.id !== n.id))
                             setConfirmDeleteNotification(null)
                           }}
-                          className={`text-xs font-medium ${dangerLink}`}
+                          className={`touch-target text-xs font-medium ${dangerLink}`}
                         >{t('common.yes')}</button>
-                        <button onClick={() => setConfirmDeleteNotification(null)} className="text-xs text-fg-muted hover:text-slate-700 dark:hover:text-zinc-300">{t('common.no')}</button>
+                        <button onClick={() => setConfirmDeleteNotification(null)} className="touch-target text-xs text-fg-muted hover:text-slate-700 dark:hover:text-zinc-300">{t('common.no')}</button>
                       </span>
                     ) : (
-                      <button onClick={() => setConfirmDeleteNotification(n.id)} className={`text-xs ${dangerLink}`}>
+                      <button onClick={() => setConfirmDeleteNotification(n.id)} className={`touch-target text-xs ${dangerLink}`}>
                         {t('common.delete')}
                       </button>
                     )}
@@ -206,7 +206,7 @@ function EditNotificationForm({ notification, onClose, onSaved }: { notification
   }
 
   const toggleCls = (active: boolean) =>
-    `px-3 py-1.5 rounded text-xs font-medium border transition-colors cursor-pointer select-none ${
+    `touch-target px-3 py-1.5 rounded text-xs font-medium border transition-colors cursor-pointer select-none ${
       active
         ? 'bg-row-selected border-accent-ring text-accent-text'
         : 'bg-slate-200 dark:bg-zinc-800 border-slate-300 dark:border-zinc-700 text-fg-muted'
@@ -258,8 +258,8 @@ function EditNotificationForm({ notification, onClose, onSaved }: { notification
         </div>
       )}
       <div className="flex gap-2 justify-end">
-        <button onClick={onClose} className="px-3 py-1.5 text-sm text-fg-muted">{t('common.cancel', 'Cancel')}</button>
-        <button onClick={submit} disabled={saving} className={`px-3 py-1.5 ${primaryFill} disabled:opacity-60 disabled:cursor-not-allowed rounded text-sm font-medium`}>{t('common.save', 'Save')}</button>
+        <button onClick={onClose} className="touch-target px-3 py-1.5 text-sm text-fg-muted">{t('common.cancel', 'Cancel')}</button>
+        <button onClick={submit} disabled={saving} className={`touch-target px-3 py-1.5 ${primaryFill} disabled:opacity-60 disabled:cursor-not-allowed rounded text-sm font-medium`}>{t('common.save', 'Save')}</button>
       </div>
     </div>
   )
@@ -307,7 +307,7 @@ function AddNotificationForm({ onClose, onAdded }: { onClose: () => void; onAdde
   }
 
   const toggleCls = (active: boolean) =>
-    `px-3 py-1.5 rounded text-xs font-medium border transition-colors cursor-pointer select-none ${
+    `touch-target px-3 py-1.5 rounded text-xs font-medium border transition-colors cursor-pointer select-none ${
       active
         ? 'bg-row-selected border-accent-ring text-accent-text'
         : 'bg-slate-200 dark:bg-zinc-800 border-slate-300 dark:border-zinc-700 text-fg-muted'
@@ -359,8 +359,8 @@ function AddNotificationForm({ onClose, onAdded }: { onClose: () => void; onAdde
         </div>
       )}
       <div className="flex gap-2 justify-end">
-        <button onClick={onClose} className="px-3 py-1.5 text-sm text-fg-muted">{t('common.cancel', 'Cancel')}</button>
-        <button onClick={submit} disabled={saving} className={`px-3 py-1.5 ${primaryFill} disabled:opacity-60 disabled:cursor-not-allowed rounded text-sm font-medium`}>{t('common.save', 'Save')}</button>
+        <button onClick={onClose} className="touch-target px-3 py-1.5 text-sm text-fg-muted">{t('common.cancel', 'Cancel')}</button>
+        <button onClick={submit} disabled={saving} className={`touch-target px-3 py-1.5 ${primaryFill} disabled:opacity-60 disabled:cursor-not-allowed rounded text-sm font-medium`}>{t('common.save', 'Save')}</button>
       </div>
     </div>
   )

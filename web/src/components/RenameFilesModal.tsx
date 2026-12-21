@@ -214,7 +214,7 @@ export default function RenameFilesModal({ scope, id, label, onClose, onApplied 
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-1.5 text-sm rounded bg-slate-200 dark:bg-zinc-800 hover:bg-slate-300 dark:hover:bg-zinc-700"
+              className="touch-target px-4 py-1.5 text-sm rounded bg-slate-200 dark:bg-zinc-800 hover:bg-slate-300 dark:hover:bg-zinc-700"
             >
               {applied ? t('common.close', 'Close') : t('common.cancel', 'Cancel')}
             </button>
@@ -223,7 +223,7 @@ export default function RenameFilesModal({ scope, id, label, onClose, onApplied 
                 type="button"
                 onClick={apply}
                 disabled={applying || actionable === 0 || (externalMode && !confirmExternal)}
-                className="px-4 py-1.5 text-sm rounded bg-info-fill hover:bg-info-fill-hover disabled:opacity-40 font-medium text-on-fill"
+                className="touch-target px-4 py-1.5 text-sm rounded bg-info-fill hover:bg-info-fill-hover disabled:opacity-40 font-medium text-on-fill"
               >
                 {applying
                   ? t('renameFiles.renaming', 'Renaming…')

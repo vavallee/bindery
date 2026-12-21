@@ -167,7 +167,7 @@ export default function FileSection({
                           <button
                             type="button"
                             onClick={() => pathCopy.copy(row.path)}
-                            className="shrink-0 text-fg-muted hover:text-slate-700 dark:hover:text-zinc-200 text-xs border border-slate-300 dark:border-zinc-700 rounded px-1.5 py-0.5"
+                            className="touch-target shrink-0 text-fg-muted hover:text-slate-700 dark:hover:text-zinc-200 text-xs border border-slate-300 dark:border-zinc-700 rounded px-1.5 py-0.5"
                             aria-label={t('bookDetail.copyPath')}
                           >
                             <span aria-hidden>⧉</span>{' '}

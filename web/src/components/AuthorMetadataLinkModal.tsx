@@ -211,7 +211,7 @@ export default function AuthorMetadataLinkModal({ author, onClose, onLinked }: P
                   type="button"
                   onClick={() => link(candidate)}
                   disabled={linking !== null}
-                  className={`px-3 py-1.5 ${primaryFill} disabled:opacity-50 rounded text-xs font-medium flex-shrink-0`}
+                  className={`touch-target px-3 py-1.5 ${primaryFill} disabled:opacity-50 rounded text-xs font-medium flex-shrink-0`}
                 >
                   {linking === candidate.foreignAuthorId ? t('authorMetadataLink.linking', 'Linking…') : t('authorMetadataLink.link', 'Link')}
                 </button>

@@ -45,7 +45,7 @@ export default function PendingRestoreNotice() {
       <button
         onClick={cancel}
         disabled={cancelling}
-        className="mt-1 px-3 py-1 text-xs rounded border border-slate-300 dark:border-zinc-600 hover:bg-slate-200 dark:hover:bg-zinc-800 disabled:opacity-50"
+        className="touch-target mt-1 px-3 py-1 text-xs rounded border border-slate-300 dark:border-zinc-600 hover:bg-slate-200 dark:hover:bg-zinc-800 disabled:opacity-50"
       >
         {cancelling ? t('settings.logs.pendingRestore.cancelling') : t('settings.logs.pendingRestore.cancel')}
       </button>

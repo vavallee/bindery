@@ -586,7 +586,7 @@ function HardcoverListsSection({ onNavigate }: { onNavigate?: (tab: string) => v
     <section>
       <div className="flex justify-between items-center mb-2">
         <h3 className="text-base font-semibold text-slate-800 dark:text-zinc-200">{t('settings.import.hardcoverHeading')}</h3>
-        <button onClick={() => loadLists(activePickerToken)} disabled={loadingLists} className="px-3 py-1.5 bg-slate-300 dark:bg-zinc-700 hover:bg-slate-400 dark:hover:bg-zinc-600 disabled:opacity-50 rounded text-xs font-medium">
+        <button onClick={() => loadLists(activePickerToken)} disabled={loadingLists} className="touch-target px-3 py-1.5 bg-slate-300 dark:bg-zinc-700 hover:bg-slate-400 dark:hover:bg-zinc-600 disabled:opacity-50 rounded text-xs font-medium">
           {loadingLists ? t('settings.import.hardcoverListLoading') : t('common.refresh', 'Refresh')}
         </button>
       </div>
@@ -606,7 +606,7 @@ function HardcoverListsSection({ onNavigate }: { onNavigate?: (tab: string) => v
         <button
           onClick={handleLoadOverrideLists}
           disabled={!pickerToken.trim() || loadingLists}
-          className="px-3 py-2 bg-slate-300 dark:bg-zinc-700 hover:bg-slate-400 dark:hover:bg-zinc-600 disabled:opacity-50 rounded text-xs font-medium"
+          className="touch-target px-3 py-2 bg-slate-300 dark:bg-zinc-700 hover:bg-slate-400 dark:hover:bg-zinc-600 disabled:opacity-50 rounded text-xs font-medium"
         >
           {t('settings.import.hardcoverLoadOverride', 'Load token lists')}
         </button>
@@ -614,7 +614,7 @@ function HardcoverListsSection({ onNavigate }: { onNavigate?: (tab: string) => v
           <button
             onClick={handleUseSavedToken}
             disabled={loadingLists}
-            className="px-3 py-2 bg-slate-300 dark:bg-zinc-700 hover:bg-slate-400 dark:hover:bg-zinc-600 disabled:opacity-50 rounded text-xs font-medium"
+            className="touch-target px-3 py-2 bg-slate-300 dark:bg-zinc-700 hover:bg-slate-400 dark:hover:bg-zinc-600 disabled:opacity-50 rounded text-xs font-medium"
           >
             {t('settings.import.hardcoverUseSavedToken', 'Use saved token')}
           </button>
@@ -703,17 +703,17 @@ function HardcoverListsSection({ onNavigate }: { onNavigate?: (tab: string) => v
                       // One sync runs at a time server-side (409 otherwise), so
                       // every row's button is disabled while any sync is in flight.
                       disabled={syncRunning || !il.enabled}
-                      className="text-xs px-2 py-1 rounded bg-slate-200 dark:bg-zinc-800 text-slate-700 dark:text-zinc-300 hover:bg-slate-300 dark:hover:bg-zinc-700 disabled:opacity-50"
+                      className="touch-target text-xs px-2 py-1 rounded bg-slate-200 dark:bg-zinc-800 text-slate-700 dark:text-zinc-300 hover:bg-slate-300 dark:hover:bg-zinc-700 disabled:opacity-50"
                     >
                       {syncRunning && syncProgress?.listId === il.id ? t('settings.import.hardcoverSyncing', 'Syncing…') : t('settings.import.hardcoverSyncNow', 'Sync now')}
                     </button>
                     <button
                       onClick={() => setOverrideOpen(prev => ({ ...prev, [il.id]: !prev[il.id] }))}
-                      className="text-xs px-2 py-1 rounded bg-slate-200 dark:bg-zinc-800 text-slate-700 dark:text-zinc-300 hover:bg-slate-300 dark:hover:bg-zinc-700"
+                      className="touch-target text-xs px-2 py-1 rounded bg-slate-200 dark:bg-zinc-800 text-slate-700 dark:text-zinc-300 hover:bg-slate-300 dark:hover:bg-zinc-700"
                     >
                       {t('settings.import.hardcoverTokenOverride', 'Token override')}
                     </button>
-                    <button onClick={() => handleDelete(il.id)} className="text-xs text-danger hover:underline">{t('common.delete')}</button>
+                    <button onClick={() => handleDelete(il.id)} className="touch-target text-xs text-danger hover:underline">{t('common.delete')}</button>
                   </div>
                 )}
               </div>
@@ -746,7 +746,7 @@ function HardcoverListsSection({ onNavigate }: { onNavigate?: (tab: string) => v
                   <button
                     onClick={() => handleSaveOverride(il)}
                     disabled={busy || !(overrideDraft[il.id] ?? '').trim()}
-                    className={`px-3 py-2 ${primaryFill} disabled:opacity-50 rounded text-xs font-medium`}
+                    className={`touch-target px-3 py-2 ${primaryFill} disabled:opacity-50 rounded text-xs font-medium`}
                   >
                     {t('common.save')}
                   </button>
@@ -754,7 +754,7 @@ function HardcoverListsSection({ onNavigate }: { onNavigate?: (tab: string) => v
                     <button
                       onClick={() => handleClearOverride(il)}
                       disabled={busy}
-                      className="px-3 py-2 bg-slate-300 dark:bg-zinc-700 hover:bg-slate-400 dark:hover:bg-zinc-600 disabled:opacity-50 rounded text-xs font-medium"
+                      className="touch-target px-3 py-2 bg-slate-300 dark:bg-zinc-700 hover:bg-slate-400 dark:hover:bg-zinc-600 disabled:opacity-50 rounded text-xs font-medium"
                     >
                       {t('settings.import.hardcoverClearOverride', 'Clear override')}
                     </button>

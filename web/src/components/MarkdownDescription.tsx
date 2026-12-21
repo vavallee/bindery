@@ -185,7 +185,7 @@ export default function MarkdownDescription({
           aria-controls={contentId}
           aria-expanded={expanded}
           onClick={() => setExpanded(value => !value)}
-          className="mt-1 text-xs font-medium text-slate-600 hover:text-slate-900 dark:text-zinc-400 dark:hover:text-white"
+          className="touch-target mt-1 text-xs font-medium text-slate-600 hover:text-slate-900 dark:text-zinc-400 dark:hover:text-white"
         >
           {expanded ? showLessLabel : showMoreLabel}
         </button>
