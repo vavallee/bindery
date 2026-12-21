@@ -46,6 +46,28 @@ func injectCrash(t *testing.T, at int) *int {
 	return ops
 }
 
+// injectFailure makes the at-th rename or remove return an error and lets every
+// other one through, as a full disk or a permission error would.
+func injectFailure(t *testing.T, at int) {
+	t.Helper()
+	n := 0
+	renameFile = func(a, b string) error {
+		n++
+		if n == at {
+			return errors.New("injected failure")
+		}
+		return os.Rename(a, b)
+	}
+	removeFile = func(a string) error {
+		n++
+		if n == at {
+			return errors.New("injected failure")
+		}
+		return os.Remove(a)
+	}
+	t.Cleanup(func() { renameFile, removeFile = os.Rename, os.Remove })
+}
+
 // applyOnce runs ApplyPendingRestore and reports whether the injected crash hit.
 func applyOnce(dbPath string) (crashed bool, err error) {
 	defer func() {
@@ -553,5 +575,38 @@ func TestApplyPendingRestore_LiveMissingWithADirectoryAsStagedFileRefuses(t *tes
 	}
 	if body, _ := slurp(dbPath + PreRestoreSuffix); body != "MAIN-LIVE" {
 		t.Errorf("kept copy = %q", body)
+	}
+}
+
+// A rename or remove that fails (not a kill) must stop the restore without
+// losing anything, and the next start must finish it.
+func TestApplyPendingRestore_FailedFileOperationStopsSafelyAndTheNextStartFinishes(t *testing.T) {
+	for _, c := range crashCases {
+		t.Run(c.name, func(t *testing.T) {
+			probe := newCrashFixture(t, c.pre, c.older)
+			ops := injectCrash(t, 0)
+			if _, err := applyOnce(probe.dbPath); err != nil {
+				t.Fatal(err)
+			}
+			for at := 1; at <= *ops; at++ {
+				for second := 0; second <= *ops; second++ {
+					f := newCrashFixture(t, c.pre, c.older)
+					when := fmt.Sprintf("operation %d failed, restart killed at %d", at, second)
+					injectFailure(t, at)
+					_, _ = applyOnce(f.dbPath)
+					if second > 0 {
+						// A kill in the restart, after the failure left a half moved state.
+						injectCrash(t, second)
+						_, _ = applyOnce(f.dbPath)
+					}
+					injectCrash(t, 0)
+					if _, err := applyOnce(f.dbPath); err != nil {
+						t.Fatalf("%s: the final restart returned %v", when, err)
+					}
+					checkApplied(t, f, when)
+					_ = os.RemoveAll(f.dir)
+				}
+			}
+		})
 	}
 }
