@@ -215,11 +215,12 @@ func (h *BackupHandler) Restore(w http.ResponseWriter, r *http.Request) {
 	// connect to the restore. db.ApplyPendingRestore re-checks at startup: this
 	// file sits on disk in between and the check there is what keeps a bad
 	// file away from the live database.
+	//
 	// CheckRestorable opens the file with SQLite, which also reads a -wal
 	// beside it, while only the main file is staged. Refuse such a backup so
 	// the state checked is the state staged.
-	if err := db.CheckNoWAL(srcPath); err != nil {
-		slog.Warn("restore refused: backup has a write ahead log beside it", "file", filename, "error", err)
+	if err := db.RefuseNonEmptyWAL(srcPath, filename); err != nil {
+		slog.Warn("restore refused: backup has a write ahead log beside it", "file", filename, "path", srcPath, "error", err)
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 		return
 	}

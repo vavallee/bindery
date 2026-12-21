@@ -258,43 +258,68 @@ func ApplyPendingRestore(dbPath string) error {
 // file is installed, so whatever the WAL holds would be lost. Backups Bindery
 // writes are in rollback mode and have none; a file staged by hand can.
 func stagedWALError(pending string) error {
-	info, err := statFile(pending + "-wal")
+	return walRefusal(pending, pending, "stage it again")
+}
+
+// RefuseNonEmptyWAL is the same check for a file that is about to be staged. It
+// returns an error when a non-empty, or uninspectable, write ahead log sits
+// beside path; a missing or empty log passes. The message names display (the
+// backup's file name, not a server path) and asks to try again, so it can be
+// shown to an admin.
+func RefuseNonEmptyWAL(path, display string) error {
+	return walRefusal(path, display, "try again")
+}
+
+// walRefusal is the one definition of the message. Only fs.ErrNotExist means
+// there is no log: a log that could not be inspected may hold data, so it is
+// refused rather than installed without.
+func walRefusal(path, display, next string) error {
+	info, err := statFile(path + "-wal")
 	if err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
 			return nil
 		}
-		// A log that could not be inspected may hold data: refuse rather than
-		// install the main file without it.
-		return fmt.Errorf("cannot inspect the write ahead log beside %q (%q), refusing it: %w", pending, pending+"-wal", err)
+		// The cause without its path, which display already names.
+		cause := err
+		var pe *fs.PathError
+		if errors.As(err, &pe) {
+			cause = pe.Err
+		}
+		return fmt.Errorf("cannot inspect the write ahead log beside %q (%q), refusing it: %w", display, display+"-wal", cause)
 	}
 	if info.Size() == 0 {
 		return nil
 	}
 	return fmt.Errorf("%q has a write ahead log beside it (%q), which a restore does not install; "+
-		"checkpoint it into the main file (PRAGMA wal_checkpoint(TRUNCATE)) and stage it again", pending, pending+"-wal")
+		"checkpoint it into the main file (PRAGMA wal_checkpoint(TRUNCATE)) or remove the -wal file, and %s",
+		display, display+"-wal", next)
 }
 
-// CheckNoWAL is the check startup runs on a staged file, for a file that is
-// about to be staged: it returns an error naming the path when a non-empty or
-// uninspectable write ahead log sits beside path.
-func CheckNoWAL(path string) error { return stagedWALError(path) }
-
 // refusePending moves a staged file, with any WAL beside it, to the failed name
-// and logs why.
+// and logs why. The log moves first: if it cannot be moved (the same fault that
+// made it unreadable), the pair stays together as it was, with its note, so the
+// next start refuses it again and no log is left behind to be taken for the log
+// of a later staged file.
 func refusePending(dbPath, pending string, cause error) {
 	failed := dbPath + RestoreFailedSuffix
-	_ = os.Remove(pendingMetaPath(dbPath))
 	for _, sfx := range []string{"", "-wal", "-shm"} {
 		_ = os.Remove(failed + sfx)
 	}
-	if renameErr := os.Rename(pending, failed); renameErr != nil {
+	if err := renameFile(pending+"-wal", failed+"-wal"); err != nil && !errors.Is(err, os.ErrNotExist) {
+		slog.Error("pending database restore refused but its write ahead log could not be moved aside, so both stay where they are",
+			"pending", pending, "wal", pending+"-wal", "error", cause, "rename_error", err)
+		return
+	}
+	if renameErr := renameFile(pending, failed); renameErr != nil {
+		// Put the log back beside its file if it moved.
+		if _, statErr := os.Lstat(failed + "-wal"); statErr == nil {
+			_ = renameFile(failed+"-wal", pending+"-wal")
+		}
 		slog.Error("pending database restore was refused and could not be moved aside",
 			"pending", pending, "error", cause, "rename_error", renameErr)
 		return
 	}
-	if err := os.Rename(pending+"-wal", failed+"-wal"); err != nil && !errors.Is(err, os.ErrNotExist) {
-		slog.Warn("move the WAL of the refused restore aside", "path", pending+"-wal", "error", err)
-	}
+	_ = os.Remove(pendingMetaPath(dbPath))
 	_ = os.Remove(pending + "-shm")
 	slog.Error("pending database restore refused; live database left untouched",
 		"pending", pending, "moved_to", failed, "error", cause)

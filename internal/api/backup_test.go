@@ -459,8 +459,11 @@ func TestRestore_RefusesBackupWithAWALBesideIt(t *testing.T) {
 	if rec.Code != http.StatusBadRequest {
 		t.Fatalf("status=%d body=%s, want 400", rec.Code, rec.Body.String())
 	}
-	if !strings.Contains(rec.Body.String(), "write ahead log") || !strings.Contains(rec.Body.String(), walPath) {
-		t.Errorf("body does not carry the startup message naming the log: %s", rec.Body.String())
+	if !strings.Contains(rec.Body.String(), "write ahead log") || !strings.Contains(rec.Body.String(), name+"-wal") {
+		t.Errorf("body does not name the log: %s", rec.Body.String())
+	}
+	if strings.Contains(rec.Body.String(), dataDir) {
+		t.Errorf("body carries a server path: %s", rec.Body.String())
 	}
 	if _, err := os.Stat(db.PendingRestorePath(dbPath)); !os.IsNotExist(err) {
 		t.Fatalf("a refused backup must not be staged, stat err=%v", err)
