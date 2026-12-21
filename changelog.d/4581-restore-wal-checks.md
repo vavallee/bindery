@@ -1,0 +1,2 @@
+### Fixed
+- **Restore now refuses a backup with a write ahead log beside it, and a log that cannot be read** (#4581, #4582). A backup in the backups folder that has a non empty `-wal` file next to it was checked together with that log but staged without it, so what you restored was not what was checked. The restore now answers `400` and names the log. A restore staged by hand whose log cannot be read because of a permission or input/output error is now refused and kept as `.restore-failed`, instead of being installed as if it had no log.

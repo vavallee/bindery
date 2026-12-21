@@ -707,7 +707,17 @@ func TestApplyPendingRestore_StatErrorStopsTheStartBeforeAnythingMoves(t *testin
 				failStatAt(t, at)
 				_, err := applyOnce(f.dbPath)
 				if err == nil {
-					t.Fatalf("stat %d of %d failed and the start went on", at, total)
+					// The one stat that may end in a refusal instead of an error is
+					// the staged file's log: the file is moved to the failed name and
+					// the live database is not touched.
+					live := filepath.Base(f.dbPath)
+					failedName := live + RestoreFailedSuffix
+					after := snapshot(t, f.dir)
+					if after[live] != before[live] || after[failedName] != string(f.staged) || fileExists(PendingRestorePath(f.dbPath)) {
+						t.Fatalf("stat %d of %d failed and the start went on", at, total)
+					}
+					_ = os.RemoveAll(f.dir)
+					continue
 				}
 				if !strings.Contains(err.Error(), "input/output error") {
 					t.Errorf("stat %d: the error does not carry the cause: %v", at, err)

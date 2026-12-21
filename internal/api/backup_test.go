@@ -434,3 +434,35 @@ func TestRestore_RefusesCorruptBackup(t *testing.T) {
 		t.Fatalf("live db body = %q, want %q", body, "row A")
 	}
 }
+
+// CheckRestorable opens the backup with SQLite, which also reads a -wal beside
+// it, while only the main file is staged. A backup with a non empty log must be
+// refused, with the message startup uses, and nothing staged.
+func TestRestore_RefusesBackupWithAWALBesideIt(t *testing.T) {
+	database, dbPath, dataDir := backupTestDB(t)
+	h := NewBackupHandler(database, dbPath, dataDir)
+	created := callCreate(t, h)
+	if created.Code >= 300 {
+		t.Fatalf("create: %d %s", created.Code, created.Body.String())
+	}
+	entries, err := os.ReadDir(filepath.Join(dataDir, "backups"))
+	if err != nil || len(entries) == 0 {
+		t.Fatalf("no backup made: %v", err)
+	}
+	name := entries[0].Name()
+	walPath := filepath.Join(dataDir, "backups", name+"-wal")
+	if err := os.WriteFile(walPath, []byte("frames"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	rec := callRestore(t, h, name)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("status=%d body=%s, want 400", rec.Code, rec.Body.String())
+	}
+	if !strings.Contains(rec.Body.String(), "write ahead log") || !strings.Contains(rec.Body.String(), walPath) {
+		t.Errorf("body does not carry the startup message naming the log: %s", rec.Body.String())
+	}
+	if _, err := os.Stat(db.PendingRestorePath(dbPath)); !os.IsNotExist(err) {
+		t.Fatalf("a refused backup must not be staged, stat err=%v", err)
+	}
+}

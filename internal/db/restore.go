@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"io/fs"
 	"log/slog"
 	"net/url"
 	"os"
@@ -257,13 +258,26 @@ func ApplyPendingRestore(dbPath string) error {
 // file is installed, so whatever the WAL holds would be lost. Backups Bindery
 // writes are in rollback mode and have none; a file staged by hand can.
 func stagedWALError(pending string) error {
-	info, err := os.Stat(pending + "-wal")
-	if err != nil || info.Size() == 0 {
+	info, err := statFile(pending + "-wal")
+	if err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil
+		}
+		// A log that could not be inspected may hold data: refuse rather than
+		// install the main file without it.
+		return fmt.Errorf("cannot inspect the write ahead log beside %q (%q), refusing it: %w", pending, pending+"-wal", err)
+	}
+	if info.Size() == 0 {
 		return nil
 	}
 	return fmt.Errorf("%q has a write ahead log beside it (%q), which a restore does not install; "+
 		"checkpoint it into the main file (PRAGMA wal_checkpoint(TRUNCATE)) and stage it again", pending, pending+"-wal")
 }
+
+// CheckNoWAL is the check startup runs on a staged file, for a file that is
+// about to be staged: it returns an error naming the path when a non-empty or
+// uninspectable write ahead log sits beside path.
+func CheckNoWAL(path string) error { return stagedWALError(path) }
 
 // refusePending moves a staged file, with any WAL beside it, to the failed name
 // and logs why.
