@@ -2561,7 +2561,47 @@ path. The old entry stays listed under the book's **Files**; **Forget this
 file** clears it without touching the disk. Use **Rename files** rather than
 moving things by hand and it never happens
 ([Restyling files you already have](#restyling-files-you-already-have)).
-([troubleshooting](Troubleshooting-Wiki.md))
+
+**Many files were deleted outside Bindery and the books still show as
+imported.** Admins can clear them in one go under **Settings, General, Forget
+missing files** (#4516). Pick ebooks, audiobooks or both and press **Check**:
+Bindery counts the tracked files that no longer exist, shows examples, and
+changes nothing. **Forget** then drops those entries and never deletes
+anything on disk.
+
+Read this before you confirm: a book that then lacks a monitored format goes
+back to **Wanted**, and Bindery searches for every monitored Wanted book and
+may download a replacement. That includes a book with both formats that keeps
+one of them but loses the other. The check tells you how many books return to
+Wanted and how many of those are monitored; unmonitor the ones you do not want
+replaced first. Skipped and excluded books keep their status. Each book gets
+one history entry, written as its entries are dropped.
+
+It fails toward keeping entries. An entry is forgotten only when the file is
+confirmed absent: a file that exists, a dangling symlink, a name that differs
+only in case or Unicode form, and any error other than "not found" all keep
+it. It refuses, and lists the folder, when a library folder that holds missing
+files is itself missing, unreadable or empty (an unmounted share looks exactly
+like a deleted library), and likewise when the first folder below it (for
+example `/books/audio`) is empty or a symlink that leads nowhere, as an
+unmounted drive often is. Some folders are listed for you to confirm instead:
+a first level folder that no longer exists, and one that exists but holds none
+of its tracked files (only `.DS_Store`, `Thumbs.db` or empty folders, which is
+what a mount point or a half synced placeholder looks like). A removed author
+folder and a drive that is not mounted look the same, so the check shows the
+whole list, scrollable, with its count, and the confirm applies to exactly that
+list. A folder that still holds some of its tracked files does not need
+confirming, however many of its other files are missing, and a file of either
+format counts: a missing ebook beside an audiobook that is still there is
+forgotten without confirmation. A drive mounted one level deeper, such as
+`Author/ebooks`, is not detected. Each entry is checked again just
+before it is dropped, so a root or first level folder that goes away or empties
+mid run stops it, and the
+confirm only applies to exactly the entries the check counted. Files outside
+every configured library folder are left alone, and one run handles at most
+5000 files. A network share that hangs, such as a hard mounted NFS, cannot be
+interrupted by Bindery: the request waits until the mount answers. The same
+action is available through `POST /api/v1/library/forget-missing`.
 
 **I added one book and got the author's whole back catalogue.**
 Fixed (#1816). Adding one book adds one book; a refresh only adds

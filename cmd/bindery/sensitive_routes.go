@@ -496,3 +496,19 @@ func registerMetadataProfileRoutes(r chi.Router, h profileRouteHandler) {
 		r.Delete("/metadataprofile/{id}", h.Delete)
 	})
 }
+
+// forgetMissingRouteHandler is the surface registerForgetMissingRoute needs.
+type forgetMissingRouteHandler interface {
+	Run(http.ResponseWriter, *http.Request)
+}
+
+// registerForgetMissingRoute mounts POST /library/forget-missing admin only
+// (#4516). It drops book_files rows across the library, names absolute paths
+// in its dry run and returns books to Wanted, so it is a server operation, not
+// a per user one. POST only, never GET, and the dry run is the default.
+func registerForgetMissingRoute(r chi.Router, h forgetMissingRouteHandler) {
+	r.Group(func(r chi.Router) {
+		r.Use(auth.RequireAdmin)
+		r.Post("/library/forget-missing", h.Run)
+	})
+}
