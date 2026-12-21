@@ -43,6 +43,22 @@ const RestorePendingSuffix = ".restore-pending"
 // file forever.
 const RestoreFailedSuffix = ".restore-failed"
 
+// renameFile and removeFile are the file operations setLiveAside performs. They
+// are variables so a test can stop the process between any two of them, which
+// is what a kill does; nothing else replaces them.
+var (
+	renameFile = os.Rename
+	removeFile = os.Remove
+	statFile   = os.Stat
+	writeFile  = os.WriteFile
+)
+
+// RotatingSuffix is added to PreRestoreSuffix for an empty marker file that
+// exists only while the kept copy is being rotated to .1. A kill during the
+// rotation can leave <db>.pre-restore-wal with no <db>.pre-restore beside it;
+// the marker is what tells that apart from a log left by hand.
+const RotatingSuffix = ".rotating"
+
 // PreRestoreSuffix names the copy of the live database a restore replaced; the one before it has ".1" added.
 const PreRestoreSuffix = ".pre-restore"
 
@@ -154,8 +170,14 @@ func CheckSQLiteFile(ctx context.Context, path string) error {
 // WAL belonging to the database being replaced is never left beside the
 // restored one, which is the corruption this whole path exists to avoid. A
 // crash between setting the live database aside and renaming the staged file
-// leaves no live database and a pending file, and the next start finishes.
+// leaves no live database. recoverInterruptedRestore runs first on every start:
+// with a staged file waiting it puts the set aside database back, and the staged
+// file is then applied or refused on the ordinary rules; with none waiting the
+// start fails naming the kept file, and an empty database is never created.
 func ApplyPendingRestore(dbPath string) error {
+	if err := recoverInterruptedRestore(dbPath); err != nil {
+		return err
+	}
 	pending := PendingRestorePath(dbPath)
 	info, err := os.Stat(pending)
 	if err != nil {
@@ -209,7 +231,7 @@ func ApplyPendingRestore(dbPath string) error {
 	if err := setLiveAside(dbPath); err != nil {
 		return err
 	}
-	if err := os.Rename(pending, dbPath); err != nil {
+	if err := renameFile(pending, dbPath); err != nil {
 		return fmt.Errorf("swap pending restore %q into %q: %w", pending, dbPath, err)
 	}
 	_ = os.Remove(pendingMetaPath(dbPath))
@@ -270,37 +292,76 @@ func refusePending(dbPath, pending string, cause error) {
 // moves to <db>.pre-restore.1, replacing what was there, so restoring a wrong
 // file twice does not delete the original.
 //
+// Each pair moves main file first, then its log, and recoverInterruptedRestore
+// reads what a kill between any two steps leaves behind. After a kill at each
+// step (live is <db>, kept is <db>.pre-restore, older is <db>.pre-restore.1):
+//
+//   - after the rotation marker was written: nothing else changed; the next
+//     start deletes the marker
+//   - while the older copy is deleted, log first: older may lose its log, which
+//     is being deleted anyway, and never keeps a log of another file
+//   - after kept moved to older, before its log: older has no log, kept-wal has
+//     no main file; the next start moves the log beside older
+//   - after the log moved: older is whole, kept is empty, the live pair intact
+//   - after live moved to kept, before its log: no live file, the live log is
+//     still at <db>-wal; the next start moves kept back, or finishes the swap
+//   - after the live log moved: no live file, kept is whole
+//
+// A kill after the rotation also leaves the marker only if it came before its
+// removal, which the next start deletes.
+//
 // The rotation runs only when a pair exists at the pre-restore names, so a
 // repeat after a crash between the rotation and the rename of the live file
 // finds nothing to rotate and cannot delete the older generation.
 func setLiveAside(dbPath string) error {
 	pre := dbPath + PreRestoreSuffix
 	older := pre + ".1"
-	if _, err := os.Stat(dbPath); err == nil {
-		if _, perr := os.Stat(pre); perr == nil {
-			for _, sfx := range []string{"", "-wal", "-shm"} {
-				if err := os.Remove(older + sfx); err != nil && !errors.Is(err, os.ErrNotExist) {
+	marker := pre + RotatingSuffix
+	var pr prober
+	hasLive, hasPre, hasLiveWAL := pr.has(dbPath), pr.has(pre), pr.has(dbPath+"-wal")
+	if pr.err != nil {
+		return pr.err
+	}
+	if hasLive {
+		if hasPre {
+			// The marker says the kill that leaves .pre-restore-wal beside no file
+			// is the rotation's own; see recoverInterruptedRestore.
+			if err := writeFile(marker, nil, 0o600); err != nil {
+				return fmt.Errorf("note the rotation of %q: %w", pre, err)
+			}
+			for _, sfx := range []string{"-shm", "-wal", ""} {
+				if err := removeFile(older + sfx); err != nil && !errors.Is(err, os.ErrNotExist) {
 					return fmt.Errorf("remove the older copy %q: %w", older+sfx, err)
 				}
 			}
-			if err := os.Rename(pre, older); err != nil {
+			if err := renameFile(pre, older); err != nil {
 				return fmt.Errorf("keep %q as %q: %w", pre, older, err)
 			}
-			if err := os.Rename(pre+"-wal", older+"-wal"); err != nil && !errors.Is(err, os.ErrNotExist) {
+			if err := renameFile(pre+"-wal", older+"-wal"); err != nil && !errors.Is(err, os.ErrNotExist) {
 				return fmt.Errorf("keep %q as %q: %w", pre+"-wal", older+"-wal", err)
 			}
-			_ = os.Remove(pre + "-shm")
+			if err := removeFile(pre + "-shm"); err != nil && !errors.Is(err, os.ErrNotExist) {
+				return fmt.Errorf("remove %q: %w", pre+"-shm", err)
+			}
+			if err := removeFile(marker); err != nil && !errors.Is(err, os.ErrNotExist) {
+				return fmt.Errorf("remove %q: %w", marker, err)
+			}
 		}
-		if err := os.Rename(dbPath, pre); err != nil {
+		if err := renameFile(dbPath, pre); err != nil {
 			return fmt.Errorf("keep %q as %q before the restore: %w", dbPath, pre, err)
 		}
-	} else if !errors.Is(err, os.ErrNotExist) {
-		return fmt.Errorf("stat %q: %w", dbPath, err)
+	} else if hasLiveWAL {
+		// No live database, so nothing for this log to belong to: set it aside
+		// under a name SQLite does not read, rather than let it replay onto the
+		// restored file or delete it.
+		if err := renameFile(dbPath+"-wal", dbPath+".orphan-wal"); err != nil {
+			return fmt.Errorf("set aside %q: %w", dbPath+"-wal", err)
+		}
 	}
-	if err := os.Rename(dbPath+"-wal", pre+"-wal"); err != nil && !errors.Is(err, os.ErrNotExist) {
+	if err := renameFile(dbPath+"-wal", pre+"-wal"); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return fmt.Errorf("keep %q as %q before the restore: %w", dbPath+"-wal", pre+"-wal", err)
 	}
-	if err := os.Remove(dbPath + "-shm"); err != nil && !errors.Is(err, os.ErrNotExist) {
+	if err := removeFile(dbPath + "-shm"); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return fmt.Errorf("remove %q before restore: %w", dbPath+"-shm", err)
 	}
 	return nil
