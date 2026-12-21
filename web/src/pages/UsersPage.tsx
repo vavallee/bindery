@@ -225,7 +225,7 @@ export default function UsersPage() {
       <>
         <button
           onClick={() => handleReset(u)}
-          className={`${btnCls} text-xs bg-slate-100 dark:bg-zinc-800 hover:bg-slate-200 dark:hover:bg-zinc-700 text-slate-700 dark:text-zinc-300 pointer-coarse:py-3.5`}
+          className={`touch-target ${btnCls} text-xs bg-slate-100 dark:bg-zinc-800 hover:bg-slate-200 dark:hover:bg-zinc-700 text-slate-700 dark:text-zinc-300 pointer-coarse:py-3.5`}
         >
           {t('users.resetPassword')}
         </button>
@@ -233,7 +233,7 @@ export default function UsersPage() {
           onClick={() => handleDelete(u)}
           disabled={!!blocked}
           title={blocked}
-          className={`${btnCls} text-xs bg-danger-subtle hover:bg-danger-border/40 text-danger-strong pointer-coarse:py-3.5 disabled:opacity-50 disabled:cursor-not-allowed`}
+          className={`touch-target ${btnCls} text-xs bg-danger-subtle hover:bg-danger-border/40 text-danger-strong pointer-coarse:py-3.5 disabled:opacity-50 disabled:cursor-not-allowed`}
         >
           {t('common.delete')}
         </button>

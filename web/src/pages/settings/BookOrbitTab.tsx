@@ -411,10 +411,10 @@ export default function BookOrbitTab() {
         )}
         {(runsOffset > 0 || moreRuns) && (
           <div className="mt-2 flex gap-2">
-            <button onClick={() => loadRuns(Math.max(0, runsOffset - RUNS_PAGE))} disabled={runsOffset === 0} className="text-xs underline disabled:opacity-50 disabled:no-underline">
+            <button onClick={() => loadRuns(Math.max(0, runsOffset - RUNS_PAGE))} disabled={runsOffset === 0} className="touch-target text-xs underline disabled:opacity-50 disabled:no-underline">
               {t('settings.bookorbit.runs.newer')}
             </button>
-            <button onClick={() => loadRuns(runsOffset + RUNS_PAGE)} disabled={!moreRuns} className="text-xs underline disabled:opacity-50 disabled:no-underline">
+            <button onClick={() => loadRuns(runsOffset + RUNS_PAGE)} disabled={!moreRuns} className="touch-target text-xs underline disabled:opacity-50 disabled:no-underline">
               {t('settings.bookorbit.runs.older')}
             </button>
           </div>

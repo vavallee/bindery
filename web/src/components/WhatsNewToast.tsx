@@ -52,7 +52,7 @@ export default function WhatsNewToast({ version }: { version: string }) {
       <button
         onClick={() => setShow(false)}
         aria-label={t('common.dismiss', 'Dismiss')}
-        className="px-1 rounded hover:bg-success-border/40 transition-colors"
+        className="touch-target px-1 rounded hover:bg-success-border/40 transition-colors"
       >
         ✕
       </button>

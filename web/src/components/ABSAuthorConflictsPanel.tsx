@@ -50,7 +50,7 @@ function RelinkButton({
     <button
       onClick={() => relinkAction.onRelink(conflict.localId)}
       disabled={relinking}
-      className={`px-3 py-1.5 ${primaryFill} rounded text-xs font-medium disabled:opacity-50`}
+      className={`touch-target px-3 py-1.5 ${primaryFill} rounded text-xs font-medium disabled:opacity-50`}
     >
       {relinking ? t('absConflicts.relinking', 'Relinking…') : t('absConflicts.relink', 'Attempt upstream relink')}
     </button>
@@ -144,14 +144,14 @@ export default function ABSConflictPanel({
                     <button
                       onClick={() => onResolveConflict(conflict.id, 'abs')}
                       disabled={resolvingConflictId === conflict.id}
-                      className={`px-3 py-1.5 ${slateFill} rounded text-xs font-medium disabled:opacity-50`}
+                      className={`touch-target px-3 py-1.5 ${slateFill} rounded text-xs font-medium disabled:opacity-50`}
                     >
                       {t('absConflicts.useAbs', 'Use ABS')}
                     </button>
                     <button
                       onClick={() => onResolveConflict(conflict.id, 'upstream')}
                       disabled={resolvingConflictId === conflict.id}
-                      className="px-3 py-1.5 bg-info-fill hover:bg-info-fill-hover text-on-fill rounded text-xs font-medium disabled:opacity-50"
+                      className="touch-target px-3 py-1.5 bg-info-fill hover:bg-info-fill-hover text-on-fill rounded text-xs font-medium disabled:opacity-50"
                     >
                       {t('absConflicts.useUpstream', 'Use upstream')}
                     </button>

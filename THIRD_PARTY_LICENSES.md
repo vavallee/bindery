@@ -66,7 +66,7 @@ does ship is the failure that matters.
 | [github.com/prometheus/procfs](https://github.com/prometheus/procfs/blob/v0.22.0/LICENSE) | v0.22.0 | Apache-2.0 | yes |
 | [github.com/remyoudompheng/bigfft](https://github.com/remyoudompheng/bigfft/blob/24d4a6f8daec/LICENSE) | v0.0.0-20230129092748-24d4a6f8daec | BSD-3-Clause | — |
 | [github.com/robfig/cron/v3](https://github.com/robfig/cron/blob/v3.0.1/LICENSE) | v3.0.1 | MIT | — |
-| [golang.org/x/crypto](https://cs.opensource.google/go/x/crypto/+/v0.61.0:LICENSE) | v0.61.0 | BSD-3-Clause | — |
+| [golang.org/x/crypto](https://cs.opensource.google/go/x/crypto/+/v0.62.0:LICENSE) | v0.62.0 | BSD-3-Clause | — |
 | [golang.org/x/oauth2](https://cs.opensource.google/go/x/oauth2/+/v0.38.0:LICENSE) | v0.38.0 | BSD-3-Clause | — |
 | [golang.org/x/sys](https://cs.opensource.google/go/x/sys/+/v0.51.0:LICENSE) | v0.51.0 | BSD-3-Clause | — |
 | [golang.org/x/text](https://cs.opensource.google/go/x/text/+/v0.45.0:LICENSE) | v0.45.0 | BSD-3-Clause | — |
@@ -1051,7 +1051,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 <summary>Applies to 5 dependencies</summary>
 
 - Go standard library and runtime (GOROOT/LICENSE)
-- golang.org/x/crypto@v0.61.0 (LICENSE)
+- golang.org/x/crypto@v0.62.0 (LICENSE)
 - golang.org/x/oauth2@v0.38.0 (LICENSE)
 - golang.org/x/sys@v0.51.0 (LICENSE)
 - golang.org/x/text@v0.45.0 (LICENSE)

@@ -146,8 +146,8 @@ export default function ApproveRequestForm({ request, onApproved, onCancel }: Pr
       </label>
       {error && <p role="alert" className="text-sm text-danger">{error}</p>}
       <div className="flex justify-end gap-2">
-        <button type="button" onClick={onCancel} className="px-3 py-1.5 text-sm text-fg-muted">{t('common.cancel')}</button>
-        <button type="submit" disabled={sending || (isAuthor && !defaults)} className={`px-3 py-1.5 ${primaryFill} disabled:opacity-50 rounded text-sm font-medium`}>
+        <button type="button" onClick={onCancel} className="touch-target px-3 py-1.5 text-sm text-fg-muted">{t('common.cancel')}</button>
+        <button type="submit" disabled={sending || (isAuthor && !defaults)} className={`touch-target px-3 py-1.5 ${primaryFill} disabled:opacity-50 rounded text-sm font-medium`}>
           {sending ? t('requests.admin.approving') : t('requests.admin.confirmApprove')}
         </button>
       </div>

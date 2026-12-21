@@ -112,6 +112,31 @@ export interface DBCleanupPreview {
   expiresAt?: string
 }
 
+/** Body and result of POST /library/forget-missing (#4516). */
+export interface ForgetMissingResult {
+  dryRun: boolean
+  files: number
+  books: number
+  /** Exactly how many books change from imported to wanted. */
+  booksToWanted: number
+  /** Of those, how many are monitored: the scheduler will search for and may download them. */
+  booksToSearch: number
+  returnedToWanted: number
+  sample: { bookId: number; title: string; format: string; path: string }[]
+  outsideRoots: number
+  /** Library roots that hold missing files but are missing, unreadable or empty. They block an apply. */
+  blockedRoots: string[]
+  /** First level folders to confirm: gone, or holding no tracked file that is still there. */
+  pendingConfirmations: string[]
+  /** Sent back as confirmCount on an apply, exactly as returned, also when 0. */
+  pendingCount: number
+  /** Sent back as confirmToken on an apply, exactly as returned, also when the list is empty. */
+  pendingToken: string
+  /** Identifies the exact rows; an apply must send it back as expectedHash. */
+  setHash: string
+  max: number
+}
+
 /** Result of POST /system/db-integrity/cleanup (#3357). */
 export interface DBCleanupResult {
   deleted: number
@@ -175,6 +200,17 @@ export const systemApi = {
   previewDBCleanup: () => request<DBCleanupPreview>('/system/db-integrity/cleanup/preview', { method: 'POST' }),
   /** Deletes and clears the rows the preview described, after taking a backup.
    *  The token binds the request to that preview. */
+  /** Dry run by default: nothing is forgotten until dryRun is false and
+   *  expectedFiles equals the count the dry run returned. Admin only. */
+  forgetMissingFiles: (body: {
+    format: 'ebook' | 'audiobook' | 'both'
+    dryRun: boolean
+    expectedFiles?: number
+    expectedHash?: string
+    confirmToken?: string
+    confirmCount?: number
+  }) =>
+    request<ForgetMissingResult>('/library/forget-missing', { method: 'POST', body: JSON.stringify(body) }),
   cleanupDB: (previewToken: string) =>
     request<DBCleanupResult>('/system/db-integrity/cleanup', {
       method: 'POST',

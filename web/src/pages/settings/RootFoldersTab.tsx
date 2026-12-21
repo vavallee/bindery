@@ -108,7 +108,7 @@ export default function RootFoldersTab() {
                       await setAudiobookDefault('')
                     }
                   }}
-                  className="ml-4 px-3 py-1 text-xs text-danger hover:bg-danger-subtle rounded border border-danger-border flex-shrink-0"
+                  className="touch-target ml-4 px-3 py-1 text-xs text-danger hover:bg-danger-subtle rounded border border-danger-border flex-shrink-0"
                 >
                   {t('common.remove')}
                 </button>

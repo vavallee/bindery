@@ -1455,6 +1455,7 @@ GET    /api/v1/system/setup-state                 first run checklist state (ind
 POST   /api/v1/library/scan                       start a library scan in the background (admin; 202; {"queued": true} when one is already running)
 GET    /api/v1/library/duplicate-candidates      read-only duplicate title groups across every author, paginated (#2999)
 GET    /api/v1/library/scan/status                summary of the last library scan, paths included (admin)
+POST   /api/v1/library/forget-missing             forget book_files rows whose file is gone, nothing deleted on disk (admin). Body {"format":"ebook|audiobook|both","authorId":0,"dryRun":true,"expectedFiles":0,"expectedHash":"","confirmToken":"","confirmCount":0}. dryRun defaults to true and returns files, books, booksToWanted (exactly the books that change from imported to wanted), booksToSearch (the monitored ones, which the scheduler will then search for and may download), sample, outsideRoots, blockedRoots, pendingConfirmations (first level folders that are gone or hold none of their tracked files), pendingCount, pendingToken, setHash. Apply needs dryRun false, expectedFiles and expectedHash equal to the dry run's files and setHash, and confirmCount and confirmToken equal to its pendingCount and pendingToken (a hash of the sorted list, so any number of folders fits). 409 when a root or first level subfolder holding missing files is missing, unreadable, empty or a dead symlink, when the set changed, when confirmations differ, or when a folder drops mid run; 413 above 5000 files; a failure mid run answers with forgottenFiles and forgottenBooks and each forgotten book already has its history entry
 GET    /api/v1/library/unmatched                  books the scan could not match, one row per book (admin)
 GET    /api/v1/library/unmatched/summary          pending, ignored and adopted counts plus scan status (admin)
 POST   /api/v1/library/unmatched/{id}/adopt       register the row's files in place against a book (admin)
@@ -2820,7 +2821,7 @@ Bindery runs SQLite in WAL mode, so writing the running database out from under
 its own write-ahead log would replay stale pages over the restored ones.
 The file is copied to `<database>.restore-pending` and swapped in on the **next
 start**, so restart Bindery to finish the restore. A backup that is not a sound
-SQLite database, or has no `schema_migrations`, is rejected with `400`, and one
+SQLite database, has no `schema_migrations`, or has a non-empty `-wal` file beside it in the backups folder (only the main file is staged, so the log would be lost), is rejected with `400`, and one
 made by a newer Bindery than the one running with `409` naming both schema
 versions. Nothing is staged in those cases. The database being replaced is kept
 as `<database>.pre-restore`. A staged restore is discarded if Bindery starts more

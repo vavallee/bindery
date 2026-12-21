@@ -215,6 +215,15 @@ func (h *BackupHandler) Restore(w http.ResponseWriter, r *http.Request) {
 	// connect to the restore. db.ApplyPendingRestore re-checks at startup: this
 	// file sits on disk in between and the check there is what keeps a bad
 	// file away from the live database.
+	//
+	// CheckRestorable opens the file with SQLite, which also reads a -wal
+	// beside it, while only the main file is staged. Refuse such a backup so
+	// the state checked is the state staged.
+	if err := db.RefuseNonEmptyWAL(srcPath, filename); err != nil {
+		slog.Warn("restore refused: backup has a write ahead log beside it", "file", filename, "path", srcPath, "error", err)
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
+	}
 	if _, err := db.CheckRestorable(r.Context(), srcPath); err != nil {
 		var newer *db.NewerSchemaError
 		switch {
@@ -247,6 +256,13 @@ func (h *BackupHandler) Restore(w http.ResponseWriter, r *http.Request) {
 	slog.Info("database restore staging started", "path", srcPath, "pending", pendingPath)
 	failed := func(msg string, err error) {
 		slog.Error(msg, "path", srcPath, "pending", pendingPath, "duration_ms", time.Since(start).Milliseconds(), "error", err)
+	}
+	// A log left beside the staging name by an earlier refusal would be read at
+	// the next start as the log of this file.
+	if err := db.ParkPendingRestoreLog(h.dbPath); err != nil {
+		failed("restore staging could not set aside a stray write ahead log", err)
+		writeServerError(w, r, err)
+		return
 	}
 	tmpPath := pendingPath + ".tmp"
 	_ = os.Remove(tmpPath)
