@@ -679,7 +679,7 @@ export default function WantedPage() {
                           type="button"
                           onClick={() => grab(r, book)}
                           disabled={grabbingGuid === r.guid || grabbedGuid === r.guid}
-                          className={`px-2 py-2 rounded text-[10px] font-medium flex-shrink-0 touch-manipulation transition-colors disabled:cursor-default ${
+                          className={`touch-target px-2 py-2 rounded text-[10px] font-medium flex-shrink-0 touch-manipulation transition-colors disabled:cursor-default ${
                             grabbedGuid === r.guid
                               ? 'bg-success-fill text-on-fill'
                               : grabbingGuid === r.guid

@@ -205,7 +205,7 @@ export default function GoodreadsImportSection() {
             <button
               type="button"
               onClick={() => void cancel()}
-              className="px-2 py-1 rounded bg-slate-300 dark:bg-zinc-700 hover:bg-slate-400 dark:hover:bg-zinc-600 font-medium"
+              className="touch-target px-2 py-1 rounded bg-slate-300 dark:bg-zinc-700 hover:bg-slate-400 dark:hover:bg-zinc-600 font-medium"
             >
               {t('common.cancel')}
             </button>
@@ -220,7 +220,7 @@ export default function GoodreadsImportSection() {
           <button
             type="button"
             onClick={() => void cancel(true)}
-            className="px-2 py-1 rounded bg-slate-300 dark:bg-zinc-700 text-slate-800 dark:text-zinc-200 font-medium"
+            className="touch-target px-2 py-1 rounded bg-slate-300 dark:bg-zinc-700 text-slate-800 dark:text-zinc-200 font-medium"
           >
             {t('settings.import.goodreadsCancelOther')}
           </button>
@@ -258,7 +258,7 @@ export default function GoodreadsImportSection() {
               </ul>
               <button
                 onClick={downloadUnresolved}
-                className="mt-2 px-2 py-1 rounded bg-slate-200 dark:bg-zinc-800 text-slate-700 dark:text-zinc-300 hover:bg-slate-300 dark:hover:bg-zinc-700"
+                className="touch-target mt-2 px-2 py-1 rounded bg-slate-200 dark:bg-zinc-800 text-slate-700 dark:text-zinc-300 hover:bg-slate-300 dark:hover:bg-zinc-700"
               >
                 {t('settings.import.goodreadsDownloadFailed')}
               </button>
@@ -278,7 +278,7 @@ export default function GoodreadsImportSection() {
               <button
                 onClick={commit}
                 disabled={committing}
-                className={`px-3 py-2 ${primaryFill} rounded text-xs font-medium disabled:opacity-50`}
+                className={`touch-target px-3 py-2 ${primaryFill} rounded text-xs font-medium disabled:opacity-50`}
               >
                 {committing
                   ? t('settings.import.goodreadsCommitting')
@@ -288,7 +288,7 @@ export default function GoodreadsImportSection() {
             <button
               onClick={() => void cancel()}
               disabled={committing}
-              className="px-3 py-2 bg-slate-300 dark:bg-zinc-700 hover:bg-slate-400 dark:hover:bg-zinc-600 rounded text-xs font-medium disabled:opacity-50"
+              className="touch-target px-3 py-2 bg-slate-300 dark:bg-zinc-700 hover:bg-slate-400 dark:hover:bg-zinc-600 rounded text-xs font-medium disabled:opacity-50"
             >
               {t('settings.import.goodreadsCancel')}
             </button>

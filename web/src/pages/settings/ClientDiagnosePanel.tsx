@@ -44,11 +44,11 @@ export default function ClientDiagnosePanel({ result, onClose }: Props) {
           <button
             type="button"
             onClick={() => { void clipboard.copy(buildDiagnoseReport(result)) }}
-            className="text-xs text-fg-muted hover:text-slate-900 dark:hover:text-white"
+            className="touch-target text-xs text-fg-muted hover:text-slate-900 dark:hover:text-white"
           >
             {clipboard.status === 'copied' ? t('settings.clients.diagnose.copied') : t('settings.clients.diagnose.copyReport')}
           </button>
-          <button type="button" onClick={onClose} className="text-xs text-fg-muted hover:text-slate-900 dark:hover:text-white">
+          <button type="button" onClick={onClose} className="touch-target text-xs text-fg-muted hover:text-slate-900 dark:hover:text-white">
             {t('settings.clients.diagnose.close')}
           </button>
         </div>

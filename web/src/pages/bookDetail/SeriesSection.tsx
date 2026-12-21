@@ -48,7 +48,7 @@ export default function SeriesSection({ series, restorable, isAdmin, seriesBusy,
             {isAdmin && (
               <button
                 type="button"
-                className={`${dangerLink} text-xs disabled:opacity-50`}
+                className={`touch-target ${dangerLink} text-xs disabled:opacity-50`}
                 disabled={seriesBusy}
                 onClick={() => onRemove({ id: s.id, title: s.title })}
               >

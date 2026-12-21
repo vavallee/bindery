@@ -187,7 +187,7 @@ export default function LogsTab() {
               // from before setLogFilter, so it would otherwise fetch (and
               // advertise) the previously selected level.
               onClick={() => { setLogFilter(f); fetchLogs(0, { ...filterParams(), level: f !== 'all' ? f : undefined }) }}
-              className={`px-2.5 py-1 rounded font-medium transition-colors ${logFilter === f
+              className={`touch-target px-2.5 py-1 rounded font-medium transition-colors ${logFilter === f
                 ? f === 'error' ? 'bg-danger-fill text-on-fill'
                   : f === 'warn' ? 'bg-warning-fill text-on-fill'
                   : 'bg-slate-700 dark:bg-zinc-600 text-white'
@@ -224,7 +224,7 @@ export default function LogsTab() {
         {/* Auto-refresh toggle */}
         <button
           onClick={() => setLogAutoRefresh(v => !v)}
-          className={`text-xs px-2.5 py-1 rounded border transition-colors ${logAutoRefresh
+          className={`touch-target text-xs px-2.5 py-1 rounded border transition-colors ${logAutoRefresh
             ? 'border-accent-ring text-accent-text'
             : 'border-slate-300 dark:border-zinc-700 text-fg-muted'}`}
         >
@@ -233,7 +233,7 @@ export default function LogsTab() {
 
         <button
           onClick={() => fetchLogs(0)}
-          className="text-xs px-2.5 py-1 rounded border border-slate-300 dark:border-zinc-700 text-fg-muted hover:text-slate-900 dark:hover:text-white"
+          className="touch-target text-xs px-2.5 py-1 rounded border border-slate-300 dark:border-zinc-700 text-fg-muted hover:text-slate-900 dark:hover:text-white"
         >
           {t('common.refresh')}
         </button>
@@ -279,7 +279,7 @@ export default function LogsTab() {
         />
         <button
           onClick={() => fetchLogs(0)}
-          className="px-3 py-1 rounded bg-slate-700 dark:bg-zinc-600 text-white hover:bg-slate-600 dark:hover:bg-zinc-500 text-xs"
+          className="touch-target px-3 py-1 rounded bg-slate-700 dark:bg-zinc-600 text-white hover:bg-slate-600 dark:hover:bg-zinc-500 text-xs"
         >
           {t('common.search')}
         </button>
@@ -288,7 +288,7 @@ export default function LogsTab() {
             setLogFrom(''); setLogTo(''); setLogComponent(''); setLogSearch(''); setLogFilter('all')
             fetchLogs(0, {})
           }}
-          className="px-2 py-1 rounded border border-slate-300 dark:border-zinc-700 text-fg-muted text-xs"
+          className="touch-target px-2 py-1 rounded border border-slate-300 dark:border-zinc-700 text-fg-muted text-xs"
         >
           {t('settings.logs.clearFilters')}
         </button>
@@ -388,7 +388,7 @@ export default function LogsTab() {
         <button
           disabled={logPage === 0}
           onClick={() => fetchLogs(logPage - 1)}
-          className="px-2 py-1 rounded border border-slate-300 dark:border-zinc-700 disabled:opacity-40"
+          className="touch-target px-2 py-1 rounded border border-slate-300 dark:border-zinc-700 disabled:opacity-40"
         >
           ← {t('common.prev')}
         </button>
@@ -396,7 +396,7 @@ export default function LogsTab() {
         <button
           disabled={logEntries.length < logPageSize}
           onClick={() => fetchLogs(logPage + 1)}
-          className="px-2 py-1 rounded border border-slate-300 dark:border-zinc-700 disabled:opacity-40"
+          className="touch-target px-2 py-1 rounded border border-slate-300 dark:border-zinc-700 disabled:opacity-40"
         >
           {t('common.next')} →
         </button>

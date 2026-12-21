@@ -248,7 +248,7 @@ export default function FolderImportView() {
         <p className="text-sm text-fg-muted">
           {t('manualImport.description', 'Scan a folder of files anywhere on disk, match each book to one already in your catalogue, and import it into your library. Matching is against your catalogue, so add the author first if they are not in Bindery yet. A file with no match can be added from a metadata search.')}
         </p>
-        <label className="ml-auto flex items-center gap-1.5 text-xs text-fg-muted cursor-pointer select-none">
+        <label className="touch-target ml-auto flex items-center gap-1.5 text-xs text-fg-muted cursor-pointer select-none">
           <input
             type="checkbox"
             checked={showImported}
