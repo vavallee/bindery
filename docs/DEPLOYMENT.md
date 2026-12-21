@@ -18,10 +18,10 @@ docker run -d \
 
 | Tag | Meaning |
 |-----|---------|
-| `:latest` | Most recent tagged release. Moves when a `v*` release tag is pushed and its image is built, never on a merge to `main`. It is pushed as soon as the tag's image builds, before the release smoke test and binary build finish, so pin `:X.Y.Z` if you want a release that has cleared every step |
+| `:latest` | Most recent tag push. It follows the last `v*` tag built, including a release candidate or a patch release for an older minor, whereas `:X` and `:X.Y` follow the newest stable release of their line. Moves when a `v*` release tag is pushed and its image is built, never on a merge to `main`. It is pushed as soon as the tag's image builds, before the release smoke test and binary build finish, so pin `:X.Y.Z` if you want a release that has cleared every step |
 | `:X.Y.Z` / `:vX.Y.Z` | Specific release, both spellings are published. The Helm chart pins the un-prefixed form |
 | `:X.Y` / `:vX.Y` | Newest patch release of one minor version, for example `:1.57`. Follow it to get bug fixes without new features. A release candidate (`-rc1`) never moves it |
-| `:X` | Newest stable release of one major version, for example `:1`. It takes every new minor version, so it behaves like `:latest` until a version 2 exists. A patch release for an older minor (a backport) does not move it backwards. There is no `:vX` spelling |
+| `:X` | Newest stable release of one major version, for example `:1`, and `:2` once a version 2 exists. A release candidate or a patch release for an older minor (a backport) does not move it. There is no `:vX` spelling |
 | `:edge` | Head of `main`, rebuilt on every merge. Unreleased: it has passed CI but not the release gates |
 | `:development` | Bleeding edge from the `development` branch |
 | `:sha-<hash>` | Per-commit image, published for every branch and tag build. Pin for rollback |
