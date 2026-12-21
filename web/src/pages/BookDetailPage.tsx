@@ -488,7 +488,7 @@ function BookDetailPageInner() {
                 type="button"
                 onClick={enrich}
                 disabled={!book.asin || enriching}
-                className="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded text-sm font-medium disabled:opacity-40"
+                className="touch-target px-3 py-1.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded text-sm font-medium disabled:opacity-40"
                 title={book.asin ? t('bookDetail.enrichHint') : t('bookDetail.enrichHintNoAsin')}
                 aria-describedby={book.asin ? undefined : 'book-enrich-no-asin'}
               >

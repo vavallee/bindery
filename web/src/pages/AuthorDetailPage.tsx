@@ -1099,7 +1099,7 @@ export default function AuthorDetailPage() {
               </div>
             }
           />
-          <label className={`touch-target mt-2 block text-center text-xs text-accent-text hover:underline cursor-pointer has-[:focus-visible]:underline ${uploadingPhoto ? 'opacity-50 pointer-events-none' : ''}`}>
+          <label className={`mt-2 block text-center text-xs text-accent-text hover:underline cursor-pointer has-[:focus-visible]:underline ${uploadingPhoto ? 'opacity-50 pointer-events-none' : ''}`}>
             {uploadingPhoto === 'upload'
               ? t('authorDetail.photo.uploading', 'Uploading…')
               : author.imageUrl ? t('authorDetail.photo.change', 'Change photo') : t('authorDetail.photo.upload', 'Upload photo')}
@@ -1117,7 +1117,7 @@ export default function AuthorDetailPage() {
           {author.imageSource?.provider === 'user' && (
             <button
               type="button"
-              className="touch-target block w-full text-center text-xs text-slate-600 dark:text-zinc-400 hover:underline disabled:opacity-50"
+              className="block w-full text-center text-xs text-slate-600 dark:text-zinc-400 hover:underline disabled:opacity-50"
               disabled={uploadingPhoto !== null}
               onClick={() => { void changePhoto('remove') }}
             >

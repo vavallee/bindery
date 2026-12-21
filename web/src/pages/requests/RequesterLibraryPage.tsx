@@ -124,7 +124,7 @@ export default function RequesterLibraryPage() {
                 <button type="button" disabled={sending} onClick={() => setConfirming(null)} className="text-fg-muted">{t('common.cancel')}</button>
               </div>
             ) : (
-              <button type="button" onClick={() => setConfirming(b.id)} aria-label={t('requests.library.askRemovalLabel', { title: b.title })} className="mt-1 text-xs text-fg-muted hover:text-slate-900 dark:hover:text-white">
+              <button type="button" onClick={() => setConfirming(b.id)} aria-label={t('requests.library.askRemovalLabel', { title: b.title })} className="touch-target mt-1 text-xs text-fg-muted hover:text-slate-900 dark:hover:text-white">
                 {t('requests.library.askRemoval')}
               </button>
             )}

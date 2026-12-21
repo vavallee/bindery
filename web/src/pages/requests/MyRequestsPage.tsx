@@ -83,7 +83,7 @@ export default function MyRequestsPage() {
                     type="button"
                     onClick={() => void withdraw(r)}
                     aria-label={t('requests.mine.withdrawLabel', { title: r.title })}
-                    className="text-xs text-fg-muted hover:text-slate-900 dark:hover:text-white"
+                    className="touch-target text-xs text-fg-muted hover:text-slate-900 dark:hover:text-white"
                   >
                     {t('requests.mine.withdraw')}
                   </button>

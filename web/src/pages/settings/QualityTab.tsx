@@ -60,7 +60,7 @@ export default function QualityTab() {
         <button
           type="button"
           onClick={() => setCreating(true)}
-          className={`px-3 py-1.5 ${primaryFill} rounded text-xs font-medium`}
+          className={`touch-target px-3 py-1.5 ${primaryFill} rounded text-xs font-medium`}
         >
           {t('settings.quality.newProfile')}
         </button>
@@ -231,7 +231,7 @@ function NewAuthorQualityDefaults({ profiles }: { profiles: QualityProfile[] }) 
               type="button"
               onClick={() => { void apply() }}
               disabled={applying}
-              className={`px-3 py-2 ${primaryFill} rounded text-xs font-medium disabled:opacity-50`}
+              className={`touch-target px-3 py-2 ${primaryFill} rounded text-xs font-medium disabled:opacity-50`}
             >
               {t('settings.quality.unsetApply')}
             </button>
@@ -322,7 +322,7 @@ function ProfileRow({
           <button
             type="button"
             onClick={onEdit}
-            className="text-xs text-fg-muted hover:text-slate-900 dark:hover:text-white"
+            className="touch-target text-xs text-fg-muted hover:text-slate-900 dark:hover:text-white"
           >
             {t('common.edit')}
           </button>
@@ -330,7 +330,7 @@ function ProfileRow({
             type="button"
             onClick={handleDelete}
             disabled={deleting}
-            className={`text-xs disabled:opacity-50 ${dangerLink}`}
+            className={`touch-target text-xs disabled:opacity-50 ${dangerLink}`}
           >
             {deleting ? t('common.deleting') : t('common.delete')}
           </button>
@@ -531,14 +531,14 @@ function QualityProfileForm({
           type="button"
           onClick={onClose}
           disabled={saving}
-          className="px-3 py-1.5 text-xs text-fg-muted hover:text-slate-900 dark:hover:text-white disabled:opacity-50"
+          className="touch-target px-3 py-1.5 text-xs text-fg-muted hover:text-slate-900 dark:hover:text-white disabled:opacity-50"
         >
           {t('common.cancel')}
         </button>
         <button
           type="submit"
           disabled={saving || !name.trim()}
-          className={`px-3 py-1.5 ${primaryFill} disabled:opacity-50 rounded text-xs font-medium`}
+          className={`touch-target px-3 py-1.5 ${primaryFill} disabled:opacity-50 rounded text-xs font-medium`}
         >
           {saving ? t('common.saving') : profile ? t('settings.quality.saveChanges') : t('settings.quality.createProfile')}
         </button>
