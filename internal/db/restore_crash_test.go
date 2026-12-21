@@ -105,7 +105,7 @@ func stagedFileBytes(t *testing.T) []byte {
 var crashCases = []struct {
 	name       string
 	pre, older bool
-}{{"first restore", false, false}}
+}{{"first restore", false, false}, {"one kept generation", true, false}, {"two kept generations", true, true}}
 
 // crashFixture is a database directory with a live database, optionally the
 // two kept generations, and a valid staged restore.
@@ -458,6 +458,24 @@ func TestApplyPendingRestore_LiveMissingWithTwoLogsRefusesAndTouchesNothing(t *t
 	}
 }
 
+// A kept log with no kept file beside it, and nothing older to pair it with, is
+// not guessed at.
+func TestApplyPendingRestore_KeptLogWithNoFileAndNoOlderCopyRefuses(t *testing.T) {
+	dir := t.TempDir()
+	dbPath := filepath.Join(dir, "bindery.db")
+	writeGen(t, dbPath, "LIVE", true)
+	if err := os.WriteFile(dbPath+PreRestoreSuffix+"-wal", []byte("WAL-?"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	err := ApplyPendingRestore(dbPath)
+	if err == nil || !strings.Contains(err.Error(), dbPath+PreRestoreSuffix+"-wal") {
+		t.Fatalf("error = %v, want one naming the log", err)
+	}
+	if got, _ := slurp(dbPath + PreRestoreSuffix + "-wal"); got != "WAL-?" {
+		t.Errorf("the log was changed: %q", got)
+	}
+}
+
 // No database, no kept copy, a log left by an earlier crash and a staged file:
 // the log must not end up beside the restored database, and it is kept.
 func TestApplyPendingRestore_StrayLogWithNoDatabaseIsSetAsideNotReplayed(t *testing.T) {
@@ -480,5 +498,60 @@ func TestApplyPendingRestore_StrayLogWithNoDatabaseIsSetAsideNotReplayed(t *test
 	}
 	if got, _ := slurp(dbPath + ".orphan-wal"); got != "WAL-STRAY" {
 		t.Errorf("the stray log was not kept: %q", got)
+	}
+}
+
+// A kill between moving the kept copy to .1 and moving its log leaves the log
+// beside no file. After the restart the log is beside the copy it came from.
+func TestApplyPendingRestore_KeptLogLeftBehindByRotationGoesToItsOwnFile(t *testing.T) {
+	f := newCrashFixture(t, true, true)
+	// Operations: 3 removes of older, rename pre to older is the 4th.
+	injectCrash(t, 5)
+	if crashed, err := applyOnce(f.dbPath); err != nil || !crashed {
+		t.Fatalf("crashed=%v err=%v", crashed, err)
+	}
+	if body, _ := slurp(f.dbPath + PreRestoreSuffix + ".1"); body != "MAIN-PRE" {
+		t.Fatalf("setup: older copy = %q, the kill is not where this test assumes", body)
+	}
+	if got, _ := slurp(f.dbPath + PreRestoreSuffix + "-wal"); got != "WAL-PRE" {
+		t.Fatalf("setup: the log is %q, not left behind", got)
+	}
+	injectCrash(t, 0)
+	if err := ApplyPendingRestore(f.dbPath); err != nil {
+		t.Fatal(err)
+	}
+	checkApplied(t, f, "after the kill between the main file and its log")
+}
+
+// Only the older generation is left: not a state a kill produces, so Bindery
+// stops rather than start empty beside it.
+func TestApplyPendingRestore_LiveMissingWithOnlyTheOlderCopyRefuses(t *testing.T) {
+	dir := t.TempDir()
+	dbPath := filepath.Join(dir, "bindery.db")
+	writeGen(t, dbPath+PreRestoreSuffix+".1", "OLD", true)
+	err := ApplyPendingRestore(dbPath)
+	if err == nil || !strings.Contains(err.Error(), dbPath+PreRestoreSuffix+".1") {
+		t.Fatalf("error = %v, want one naming the older copy", err)
+	}
+	if fileExists(dbPath) {
+		t.Error("a live database was created")
+	}
+}
+
+// A directory at the staged name is not a staged restore, so there is nothing
+// to finish and the kept copy stays where it is.
+func TestApplyPendingRestore_LiveMissingWithADirectoryAsStagedFileRefuses(t *testing.T) {
+	dbPath, _ := interrupted(t, false)
+	if err := os.Mkdir(PendingRestorePath(dbPath), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := ApplyPendingRestore(dbPath); err == nil {
+		t.Fatal("expected an error")
+	}
+	if fileExists(dbPath) {
+		t.Error("a live database was created")
+	}
+	if body, _ := slurp(dbPath + PreRestoreSuffix); body != "MAIN-LIVE" {
+		t.Errorf("kept copy = %q", body)
 	}
 }

@@ -16,16 +16,19 @@ func fileExists(path string) bool {
 // back into a state ApplyPendingRestore and Open can act on. It runs before
 // anything else on every start, and it moves files only; it never deletes one.
 //
-// setLiveAside and ApplyPendingRestore make two kinds of move, and a kill between two of them leaves
+// setLiveAside makes three kinds of move, and a kill between two of them leaves
 // a recognisable state:
 //
-//  1. Setting the live database aside, main file first, then its log: a kill
+//  1. Rotating the kept copy, main file first, then its log: a kill between the
+//     two leaves <db>.pre-restore.1 with no log and <db>.pre-restore-wal beside
+//     no main file. The log is moved to <db>.pre-restore.1-wal, where it belongs.
+//  2. Setting the live database aside, main file first, then its log: a kill
 //     between the two leaves no live database, <db>.pre-restore, and the live
 //     log still at <db>-wal.
-//  2. Moving the staged file in: a kill before it leaves no live database and
+//  3. Moving the staged file in: a kill before it leaves no live database and
 //     the staged file still pending.
 //
-// States 1 and 2 are the same as far as this function can tell: no live
+// States 2 and 3 are the same as far as this function can tell: no live
 // database, a kept copy. If a staged file is waiting, the kept copy is moved
 // back (log first, so a kill during the move leaves state 2 again) and the
 // normal path then decides about the staged file, applying or refusing it on
@@ -39,6 +42,20 @@ func fileExists(path string) bool {
 func recoverInterruptedRestore(dbPath string) error {
 	pre := dbPath + PreRestoreSuffix
 	older := pre + ".1"
+
+	// State 1.
+	if !fileExists(pre) && fileExists(pre+"-wal") {
+		if !fileExists(dbPath) || !fileExists(older) || fileExists(older+"-wal") {
+			return fmt.Errorf("%q has no database file beside it and cannot be matched to %q; "+
+				"Bindery will not guess which database it belongs to. Move it out of the data directory, or "+
+				"rename it to the -wal of the file it came from, and start again", pre+"-wal", older)
+		}
+		if err := renameFile(pre+"-wal", older+"-wal"); err != nil {
+			return fmt.Errorf("finish an interrupted restore: move %q beside %q: %w", pre+"-wal", older, err)
+		}
+		slog.Warn("finished an interrupted restore: moved a write ahead log beside the older kept copy",
+			"log", older+"-wal", "database", older)
+	}
 
 	if fileExists(dbPath) {
 		return nil
@@ -56,7 +73,7 @@ func recoverInterruptedRestore(dbPath string) error {
 		return missingLiveError(dbPath, pre)
 	}
 
-	// States 1 and 2: give the live database back.
+	// States 2 and 3: give the live database back.
 	preWAL, liveWAL := pre+"-wal", dbPath+"-wal"
 	if fileExists(preWAL) {
 		if fileExists(liveWAL) {

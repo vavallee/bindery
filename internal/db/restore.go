@@ -43,9 +43,9 @@ const RestorePendingSuffix = ".restore-pending"
 // file forever.
 const RestoreFailedSuffix = ".restore-failed"
 
-// renameFile and removeFile are the file operations ApplyPendingRestore and
-// setLiveAside perform. They are variables so a test can stop the process
-// between any two of them, which is what a kill does; nothing else replaces them.
+// renameFile and removeFile are the file operations setLiveAside performs. They
+// are variables so a test can stop the process between any two of them, which
+// is what a kill does; nothing else replaces them.
 var (
 	renameFile = os.Rename
 	removeFile = os.Remove
@@ -284,15 +284,28 @@ func refusePending(dbPath, pending string, cause error) {
 // moves to <db>.pre-restore.1, replacing what was there, so restoring a wrong
 // file twice does not delete the original.
 //
+// Each pair moves main file first, then its log, and recoverInterruptedRestore
+// reads what a kill between any two steps leaves behind. After a kill at each
+// step (live is <db>, kept is <db>.pre-restore, older is <db>.pre-restore.1):
+//
+//   - while the older copy is deleted, log first: older may lose its log, which
+//     is being deleted anyway, and never keeps a log of another file
+//   - after kept moved to older, before its log: older has no log, kept-wal has
+//     no main file; the next start moves the log beside older
+//   - after the log moved: older is whole, kept is empty, the live pair intact
+//   - after live moved to kept, before its log: no live file, the live log is
+//     still at <db>-wal; the next start moves kept back, or finishes the swap
+//   - after the live log moved: no live file, kept is whole
+//
 // The rotation runs only when a pair exists at the pre-restore names, so a
 // repeat after a crash between the rotation and the rename of the live file
 // finds nothing to rotate and cannot delete the older generation.
 func setLiveAside(dbPath string) error {
 	pre := dbPath + PreRestoreSuffix
 	older := pre + ".1"
-	if _, err := os.Stat(dbPath); err == nil {
-		if _, perr := os.Stat(pre); perr == nil {
-			for _, sfx := range []string{"", "-wal", "-shm"} {
+	if fileExists(dbPath) {
+		if fileExists(pre) {
+			for _, sfx := range []string{"-shm", "-wal", ""} {
 				if err := removeFile(older + sfx); err != nil && !errors.Is(err, os.ErrNotExist) {
 					return fmt.Errorf("remove the older copy %q: %w", older+sfx, err)
 				}
@@ -303,13 +316,13 @@ func setLiveAside(dbPath string) error {
 			if err := renameFile(pre+"-wal", older+"-wal"); err != nil && !errors.Is(err, os.ErrNotExist) {
 				return fmt.Errorf("keep %q as %q: %w", pre+"-wal", older+"-wal", err)
 			}
-			_ = removeFile(pre + "-shm")
+			if err := removeFile(pre + "-shm"); err != nil && !errors.Is(err, os.ErrNotExist) {
+				return fmt.Errorf("remove %q: %w", pre+"-shm", err)
+			}
 		}
 		if err := renameFile(dbPath, pre); err != nil {
 			return fmt.Errorf("keep %q as %q before the restore: %w", dbPath, pre, err)
 		}
-	} else if !errors.Is(err, os.ErrNotExist) {
-		return fmt.Errorf("stat %q: %w", dbPath, err)
 	} else if fileExists(dbPath + "-wal") {
 		// No live database, so nothing for this log to belong to: set it aside
 		// under a name SQLite does not read, rather than let it replay onto the
