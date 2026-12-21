@@ -540,7 +540,7 @@ export default function QueuePage() {
                 </div>
               )}
               <div className="flex flex-wrap items-center justify-between gap-2 px-1">
-                <label className="flex items-center gap-2 text-xs text-fg-muted cursor-pointer select-none">
+                <label className="touch-target flex items-center gap-2 text-xs text-fg-muted cursor-pointer select-none">
                   <Checkbox
                     checked={allSelected}
                     indeterminate={someSelected}
@@ -714,7 +714,7 @@ export default function QueuePage() {
                         onClick={() => item.book ? handleMatch(item.id, item.book.id) : handleRetryImport(item.id)}
                         disabled={retryingImportIds.has(item.id)}
                         title={t('queue.retryImportHint')}
-                        className="px-3 py-2 text-xs bg-info-fill hover:bg-info-fill-hover text-on-fill disabled:opacity-50 rounded font-medium touch-manipulation"
+                        className="touch-target px-3 py-2 text-xs bg-info-fill hover:bg-info-fill-hover text-on-fill disabled:opacity-50 rounded font-medium touch-manipulation"
                       >
                         {retryingImportIds.has(item.id) ? t('queue.retryingImport') : t('queue.retryImport')}
                       </button>
@@ -724,7 +724,7 @@ export default function QueuePage() {
                         onClick={() => handleRetryDownload(item.id)}
                         disabled={retryingImportIds.has(item.id)}
                         title={t('queue.retryDownloadHint')}
-                        className="px-3 py-2 text-xs bg-info-fill hover:bg-info-fill-hover text-on-fill disabled:opacity-50 rounded font-medium touch-manipulation"
+                        className="touch-target px-3 py-2 text-xs bg-info-fill hover:bg-info-fill-hover text-on-fill disabled:opacity-50 rounded font-medium touch-manipulation"
                       >
                         {retryingImportIds.has(item.id) ? t('queue.retryingDownload') : t('queue.retryDownload')}
                       </button>
@@ -736,7 +736,7 @@ export default function QueuePage() {
                         disabled={retryingImportIds.has(item.id)}
                         aria-label={t('queue.scanLibraryFor', { title: item.title, defaultValue: 'Scan library for {{title}}' })}
                         title={t('queue.scanLibraryHint', 'Runs a library scan so the file the external tool placed is picked up.')}
-                        className="px-3 py-2 text-xs bg-info-fill hover:bg-info-fill-hover text-on-fill disabled:opacity-50 rounded font-medium touch-manipulation"
+                        className="touch-target px-3 py-2 text-xs bg-info-fill hover:bg-info-fill-hover text-on-fill disabled:opacity-50 rounded font-medium touch-manipulation"
                       >
                         {retryingImportIds.has(item.id) ? t('queue.scanningLibrary', 'Scanning…') : t('queue.scanLibrary', 'Scan library')}
                       </button>
@@ -781,13 +781,13 @@ export default function QueuePage() {
                       <button
                         onClick={() => handleGrabPending(item.id)}
                         disabled={grabbingPending !== null}
-                        className={`px-3 py-1.5 text-xs ${primaryFill} disabled:opacity-50 rounded font-medium`}
+                        className={`touch-target px-3 py-1.5 text-xs ${primaryFill} disabled:opacity-50 rounded font-medium`}
                       >
                         {grabbingPending === item.id ? t('queue.pendingGrabbing', 'Grabbing…') : t('queue.pendingGrab', 'Grab Now')}
                       </button>
                       <button
                         onClick={() => handleDismissPending(item.id)}
-                        className="px-3 py-1.5 text-xs text-fg-muted hover:text-danger rounded"
+                        className="touch-target px-3 py-1.5 text-xs text-fg-muted hover:text-danger rounded"
                       >
                         {t('common.dismiss', 'Dismiss')}
                       </button>
@@ -834,14 +834,14 @@ export default function QueuePage() {
               <button
                 onClick={closeDeleteDialog}
                 disabled={deleting}
-                className="px-3 py-2 text-xs rounded font-medium bg-slate-200 dark:bg-zinc-800 hover:bg-slate-300 dark:hover:bg-zinc-700 disabled:opacity-50"
+                className="touch-target px-3 py-2 text-xs rounded font-medium bg-slate-200 dark:bg-zinc-800 hover:bg-slate-300 dark:hover:bg-zinc-700 disabled:opacity-50"
               >
                 {t('queue.removeCancel')}
               </button>
               <button
                 onClick={confirmDelete}
                 disabled={deleting}
-                className="px-3 py-2 text-xs rounded font-medium bg-danger-fill hover:bg-danger-fill-hover text-on-fill disabled:opacity-50"
+                className="touch-target px-3 py-2 text-xs rounded font-medium bg-danger-fill hover:bg-danger-fill-hover text-on-fill disabled:opacity-50"
               >
                 {t('queue.removeConfirm')}
               </button>
@@ -926,7 +926,7 @@ export function MatchBookControl({ disabled, onMatch, alreadyMatched = false }: 
         onClick={() => setOpen(true)}
         disabled={disabled}
         title={t('queue.matchBookHint', 'Attach this download to an existing book and import it')}
-        className="px-3 py-2 text-xs bg-slate-200 dark:bg-zinc-700 hover:bg-slate-300 dark:hover:bg-zinc-600 disabled:opacity-50 rounded font-medium touch-manipulation"
+        className="touch-target px-3 py-2 text-xs bg-slate-200 dark:bg-zinc-700 hover:bg-slate-300 dark:hover:bg-zinc-600 disabled:opacity-50 rounded font-medium touch-manipulation"
       >
         {alreadyMatched ? t('queue.matchBookChange', 'Match to a different book') : t('queue.matchBook', 'Match to book')}
       </button>
@@ -949,7 +949,7 @@ export function MatchBookControl({ disabled, onMatch, alreadyMatched = false }: 
         <button
           onClick={search}
           disabled={searching || !query.trim()}
-          className="px-2 py-1 text-xs bg-slate-200 dark:bg-zinc-700 hover:bg-slate-300 dark:hover:bg-zinc-600 disabled:opacity-50 rounded"
+          className="touch-target px-2 py-1 text-xs bg-slate-200 dark:bg-zinc-700 hover:bg-slate-300 dark:hover:bg-zinc-600 disabled:opacity-50 rounded"
         >
           {searching ? t('queue.matchBookSearching', 'Searching…') : t('queue.matchBookSearchBtn', 'Search')}
         </button>
@@ -960,14 +960,14 @@ export function MatchBookControl({ disabled, onMatch, alreadyMatched = false }: 
             <button
               key={b.id}
               onClick={() => { setOpen(false); onMatch(b.id) }}
-              className="block w-full text-left text-xs px-1 py-0.5 rounded text-accent-text hover:bg-slate-200 dark:hover:bg-zinc-800"
+              className="touch-target block w-full text-left text-xs px-1 py-0.5 rounded text-accent-text hover:bg-slate-200 dark:hover:bg-zinc-800"
             >
               {b.title}{b.author ? ` (${b.author.authorName})` : ''}
             </button>
           ))}
         </div>
       )}
-      <button onClick={() => setOpen(false)} className="text-[10px] text-fg-muted hover:underline">
+      <button onClick={() => setOpen(false)} className="touch-target text-[10px] text-fg-muted hover:underline">
         {t('queue.matchBookCancel', 'Cancel')}
       </button>
     </div>

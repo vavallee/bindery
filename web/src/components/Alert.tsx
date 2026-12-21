@@ -105,7 +105,7 @@ export default function Alert({
               onClick={() => setOpen(o => !o)}
               aria-expanded={open}
               aria-controls={detailsId}
-              className="mt-1 block text-xs underline hover:no-underline"
+              className="touch-target mt-1 block text-xs underline hover:no-underline"
             >
               {detailsLabel ??
                 (open ? t('common.hideDetails', 'Hide details') : t('common.showDetails', 'Show details'))}
@@ -123,7 +123,7 @@ export default function Alert({
             type="button"
             onClick={dismiss}
             aria-label={t('common.dismiss', 'Dismiss')}
-            className={`shrink-0 rounded-md px-2 py-1 leading-none transition-colors ${dismissHoverCls[tier]}`}
+            className={`touch-target shrink-0 rounded-md px-2 py-1 leading-none transition-colors ${dismissHoverCls[tier]}`}
           >
             ✕
           </button>

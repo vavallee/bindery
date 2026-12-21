@@ -572,7 +572,7 @@ export default function MetadataTab() {
       <section>
         <div className="flex justify-between items-center mb-4">
           <h3 className="text-lg font-semibold">{t('settings.metadata.heading')}</h3>
-          <button onClick={() => setCreating(true)} className={`px-3 py-1.5 ${primaryFill} rounded text-xs font-medium`}>
+          <button onClick={() => setCreating(true)} className={`touch-target px-3 py-1.5 ${primaryFill} rounded text-xs font-medium`}>
             {t('settings.metadata.newProfile')}
           </button>
         </div>
@@ -635,7 +635,7 @@ export default function MetadataTab() {
                       </div>
                     </div>
                     <div className="flex items-center gap-3 flex-shrink-0">
-                      <button onClick={() => setEditing(p)} className="text-xs text-fg-muted hover:text-slate-900 dark:hover:text-white">{t('common.edit')}</button>
+                      <button onClick={() => setEditing(p)} className="touch-target text-xs text-fg-muted hover:text-slate-900 dark:hover:text-white">{t('common.edit')}</button>
                       <button
                         onClick={async () => {
                           if (!await confirm({
@@ -653,7 +653,7 @@ export default function MetadataTab() {
                           }
                           reload()
                         }}
-                        className={`text-xs ${dangerLink}`}
+                        className={`touch-target text-xs ${dangerLink}`}
                       >
                         {t('common.delete')}
                       </button>
@@ -751,7 +751,7 @@ function MetadataProfileForm({ profile, onClose, onSaved }: { profile?: Metadata
                 key={l.code}
                 aria-pressed={on}
                 onClick={() => toggleLang(l.code)}
-                className={`text-xs px-2.5 py-1 rounded border transition-colors ${on
+                className={`touch-target text-xs px-2.5 py-1 rounded border transition-colors ${on
                   ? 'bg-row-selected border-accent-ring text-accent-text'
                   : 'bg-slate-200 dark:bg-zinc-800 border-slate-300 dark:border-zinc-700 text-fg-muted hover:border-slate-400 dark:hover:border-zinc-600'}`}
               >
@@ -818,10 +818,10 @@ function MetadataProfileForm({ profile, onClose, onSaved }: { profile?: Metadata
       )}
       {err && <div className="text-xs text-danger">{err}</div>}
       <div className="flex justify-end gap-2">
-        <button type="button" onClick={onClose} className="px-3 py-1.5 text-xs text-fg-muted hover:text-slate-900 dark:hover:text-white">
+        <button type="button" onClick={onClose} className="touch-target px-3 py-1.5 text-xs text-fg-muted hover:text-slate-900 dark:hover:text-white">
           {t('common.cancel')}
         </button>
-        <button type="submit" disabled={saving} className={`px-3 py-1.5 ${primaryFill} disabled:opacity-50 rounded text-xs font-medium`}>
+        <button type="submit" disabled={saving} className={`touch-target px-3 py-1.5 ${primaryFill} disabled:opacity-50 rounded text-xs font-medium`}>
           {saving ? t('common.saving') : profile ? t('settings.metadata.saveChanges') : t('settings.metadata.createProfile')}
         </button>
       </div>

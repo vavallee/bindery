@@ -997,7 +997,7 @@ function CalibreRunsList({
               <button
                 onClick={() => onRollback(run)}
                 disabled={rolledBack || running}
-                className={`px-3 py-1.5 rounded text-xs font-medium text-white disabled:opacity-50 ${
+                className={`touch-target px-3 py-1.5 rounded text-xs font-medium text-white disabled:opacity-50 ${
                   rolledBack ? 'bg-slate-500 cursor-not-allowed' : 'bg-warning-fill hover:bg-warning-fill-hover'
                 }`}
                 title={rolledBack ? t('settings.calibre.runs.rolledBack') : ''}
@@ -1173,7 +1173,7 @@ export function CalibreRollbackModal({
           <button
             onClick={closable ? onClose : undefined}
             disabled={!closable}
-            className="px-3 py-1.5 bg-slate-600 hover:bg-slate-500 rounded text-sm font-medium text-white disabled:opacity-50"
+            className="touch-target px-3 py-1.5 bg-slate-600 hover:bg-slate-500 rounded text-sm font-medium text-white disabled:opacity-50"
           >
             {t('settings.calibre.runs.cancel')}
           </button>
@@ -1181,7 +1181,7 @@ export function CalibreRollbackModal({
             <button
               onClick={apply}
               disabled={applying || previewLoading || !!error || nothingToRollBack}
-              className="px-3 py-1.5 bg-warning-fill hover:bg-warning-fill-hover rounded text-sm font-medium text-on-fill disabled:opacity-50"
+              className="touch-target px-3 py-1.5 bg-warning-fill hover:bg-warning-fill-hover rounded text-sm font-medium text-on-fill disabled:opacity-50"
             >
               {applying ? t('settings.calibre.runs.applying') : t('settings.calibre.runs.applyRollback')}
             </button>
@@ -1329,7 +1329,7 @@ export function CalibreSyncModal({
               delivery queue carries on without the modal. */}
           <button
             onClick={onClose}
-            className="px-3 py-1.5 bg-slate-600 hover:bg-slate-500 rounded text-sm font-medium disabled:opacity-50 text-white"
+            className="touch-target px-3 py-1.5 bg-slate-600 hover:bg-slate-500 rounded text-sm font-medium disabled:opacity-50 text-white"
           >
             {running ? t('settings.calibre.pushAll.closeAndKeepGoing') : t('settings.calibre.pushAll.close')}
           </button>

@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest'
+import buttonsSource from './components/buttons.ts?raw'
 
 // Guards for the second real browser phone audit (#3052). jsdom does no
 // layout and applies no media queries, so what a test can check is the class
@@ -151,5 +152,58 @@ describe('Users and Search controls get a 44px hit area on touch screens (#4540)
 
   it('the Grab button on each result', () => {
     expect(words(classOf('pages/SearchPage.tsx', "\n                    {grabbing === r.guid ? t('search.grabbing') : t('search.grab')}\n                  "))).toContain('touch-target')
+  })
+})
+
+describe('every small button gets a 44px hit area on touch screens (#4540)', () => {
+  it('the shared small and large button sizes carry touch-target', () => {
+    const s = buttonsSource
+    expect(s).toContain("sm: 'touch-target px-2.5 py-1 text-xs'")
+    expect(s).toContain("lg: 'touch-target px-3 py-2 text-xs'")
+  })
+
+  // Table cells are left out on purpose: a hit area taller than the row would
+  // overlap its neighbours, and those buttons need a mobile variant first.
+  const small = /text-xs|py-0\.5|py-1\b|\bp-1\b|p-0\.5|px-1\b|text-\[1/
+  function smallButtonsWithoutTouchTarget(): string[] {
+    const found: string[] = []
+    for (const [file, s] of Object.entries(sources)) {
+      for (const m of s.matchAll(/<button\b/g)) {
+        let depth = 0
+        let k = m.index!
+        for (; k < s.length; k++) {
+          const c = s[k]
+          if (c === '{') depth++
+          else if (c === '}') depth--
+          else if (c === '>' && depth === 0 && s[k - 1] !== '=') break
+        }
+        const tag = s.slice(m.index!, k)
+        if (!/className=(\{`|")/.test(tag) || tag.includes('btnSize') || tag.includes('touch-target') || tag.includes('absolute')) continue
+        if (!small.test(tag)) continue
+        const pre = s.slice(0, m.index!)
+        if (pre.lastIndexOf('<td') > pre.lastIndexOf('</td>') || pre.lastIndexOf('<th') > pre.lastIndexOf('</th>')) continue
+        found.push(`${file}:${pre.split('\n').length}`)
+      }
+    }
+    return found
+  }
+
+  it('no small button outside a table lacks touch-target', () => {
+    expect(smallButtonsWithoutTouchTarget()).toEqual([])
+  })
+
+  it.each([
+    ['pages/QueuePage.tsx', 'flex items-center gap-2 text-xs text-fg-muted cursor-pointer'],
+    ['pages/import/FolderImportRow.tsx', 'flex items-center gap-2 text-xs cursor-pointer'],
+    ['pages/import/FolderImportView.tsx', 'ml-auto flex items-center gap-1.5 text-xs text-fg-muted cursor-pointer'],
+    ['pages/settings/FormatList.tsx', 'flex items-center gap-2 cursor-pointer text-xs flex-1 min-w-0'],
+  ])('the checkbox label in %s', (file, cls) => {
+    expect(src(file)).toContain(`className="touch-target ${cls}`)
+  })
+
+  it('the call to action links on Search, getting started and the setup banner', () => {
+    expect(src('pages/SearchPage.tsx').match(/touch-target inline-block px-3 py-1\.5/g)).toHaveLength(3)
+    expect(src('components/GettingStartedGuidance.tsx').match(/touch-target inline-block px-3 py-1\.5/g)).toHaveLength(3)
+    expect(src('components/SetupBanner.tsx')).toContain('className="touch-target px-3 py-1.5 rounded-md bg-warning-fill')
   })
 })

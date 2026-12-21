@@ -26,7 +26,7 @@ export default function AdoptionRail({ folders, total, activeFolder, onShow }: P
         onClick={onClick}
         aria-current={active ? 'true' : undefined}
         title={title}
-        className={`flex w-full items-center gap-2 whitespace-nowrap rounded-md px-2.5 py-1.5 text-left text-sm transition-colors ${
+        className={`touch-target flex w-full items-center gap-2 whitespace-nowrap rounded-md px-2.5 py-1.5 text-left text-sm transition-colors ${
           active
             ? 'bg-slate-200 dark:bg-zinc-800 text-slate-900 dark:text-white font-medium'
             : 'text-fg-muted hover:bg-slate-200/60 dark:hover:bg-zinc-800/60 hover:text-slate-900 dark:hover:text-white'

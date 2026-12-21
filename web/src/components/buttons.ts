@@ -47,9 +47,9 @@ export const btn = {
 } as const
 
 export const btnSize = {
-  sm: 'px-2.5 py-1 text-xs',
+  sm: 'touch-target px-2.5 py-1 text-xs',
   md: 'px-3 py-1.5 text-sm',
-  lg: 'px-3 py-2 text-xs', // larger touch target (queue row actions)
+  lg: 'touch-target px-3 py-2 text-xs', // larger touch target (queue row actions)
 } as const
 
 // Solid dark grey fill for the neutral action buttons in the Settings tabs

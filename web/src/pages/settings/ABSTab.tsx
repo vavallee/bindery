@@ -739,7 +739,7 @@ function AudiobookshelfSection() {
               </p>
             </div>
             <div className="flex flex-col items-start sm:items-end gap-2 flex-shrink-0 flex-wrap">
-              <label className="flex items-center gap-2 text-xs text-fg-muted">
+              <label className="touch-target flex items-center gap-2 text-xs text-fg-muted">
                 <input
                   type="checkbox"
                   checked={importDryRun}
@@ -914,14 +914,14 @@ function AudiobookshelfSection() {
                       <button
                         onClick={() => previewRollback(run.id)}
                         disabled={rolledBack || rollbackPreviewingRunId === run.id || rollbackApplyingRunId === run.id}
-                        className={`px-3 py-1.5 ${slateFill} rounded text-xs font-medium disabled:opacity-50`}
+                        className={`touch-target px-3 py-1.5 ${slateFill} rounded text-xs font-medium disabled:opacity-50`}
                       >
                         {rollbackPreviewingRunId === run.id ? t('settings.abs.rollback.previewing', 'Previewing…') : t('settings.abs.rollback.preview', 'Preview rollback')}
                       </button>
                       <button
                         onClick={() => applyRollback(run.id)}
                         disabled={rolledBack || rollbackApplyingRunId === run.id || rollbackPreviewingRunId === run.id}
-                        className={`px-3 py-1.5 rounded text-xs font-medium disabled:opacity-50 ${rolledBack ? 'bg-slate-500 text-on-fill cursor-not-allowed' : 'bg-warning-fill hover:bg-warning-fill-hover text-on-fill'}`}
+                        className={`touch-target px-3 py-1.5 rounded text-xs font-medium disabled:opacity-50 ${rolledBack ? 'bg-slate-500 text-on-fill cursor-not-allowed' : 'bg-warning-fill hover:bg-warning-fill-hover text-on-fill'}`}
                       >
                         {rolledBack ? t('settings.abs.rollback.rolledBack', 'Rolled back') : rollbackApplyingRunId === run.id ? t('settings.abs.rollback.applying', 'Rolling back…') : t('settings.abs.rollback.apply', 'Apply rollback')}
                       </button>
@@ -1069,7 +1069,7 @@ function AudiobookshelfSection() {
                         type="button"
                         onClick={() => dismissReviewRun(group.runId as number, group.items.length)}
                         disabled={dismissingRunId === group.runId || reviewActionId !== null}
-                        className="px-2 py-1 bg-warning-fill hover:bg-warning-fill-hover text-on-fill rounded text-[11px] font-medium disabled:opacity-50"
+                        className="touch-target px-2 py-1 bg-warning-fill hover:bg-warning-fill-hover text-on-fill rounded text-[11px] font-medium disabled:opacity-50"
                       >
                         {dismissingRunId === group.runId
                           ? t('settings.abs.review.dismissingRun', { defaultValue: 'Dismissing…' })
@@ -1118,7 +1118,7 @@ function AudiobookshelfSection() {
                         <button
                           onClick={() => searchReviewAuthors(item)}
                           disabled={authorSearchId === item.id}
-                          className={`px-3 py-2 ${slateFill} rounded text-xs font-medium disabled:opacity-50`}
+                          className={`touch-target px-3 py-2 ${slateFill} rounded text-xs font-medium disabled:opacity-50`}
                         >
                           {authorSearchId === item.id ? t('settings.abs.review.searching', 'Searching…') : t('settings.abs.review.searchAuthor', 'Author')}
                         </button>
@@ -1131,7 +1131,7 @@ function AudiobookshelfSection() {
                               type="button"
                               onClick={() => resolveReviewAuthor(item, author)}
                               disabled={reviewActionId === item.id}
-                              className="w-full text-left rounded border border-slate-200 dark:border-zinc-800 bg-white/70 dark:bg-zinc-950/40 px-2 py-1.5 text-xs hover:border-accent-ring disabled:opacity-50"
+                              className="touch-target w-full text-left rounded border border-slate-200 dark:border-zinc-800 bg-white/70 dark:bg-zinc-950/40 px-2 py-1.5 text-xs hover:border-accent-ring disabled:opacity-50"
                             >
                               <span className="block font-medium text-slate-800 dark:text-zinc-200 truncate">{author.authorName}</span>
                               {author.disambiguation && <span className="block text-[11px] text-fg-muted truncate">{author.disambiguation}</span>}
@@ -1151,7 +1151,7 @@ function AudiobookshelfSection() {
                         <button
                           onClick={() => searchReviewBooks(item)}
                           disabled={bookSearchId === item.id}
-                          className={`px-3 py-2 ${slateFill} rounded text-xs font-medium disabled:opacity-50`}
+                          className={`touch-target px-3 py-2 ${slateFill} rounded text-xs font-medium disabled:opacity-50`}
                         >
                           {bookSearchId === item.id ? t('settings.abs.review.searching', 'Searching…') : t('settings.abs.review.searchBook', 'Book')}
                         </button>
@@ -1164,7 +1164,7 @@ function AudiobookshelfSection() {
                               type="button"
                               onClick={() => resolveReviewBook(item, book)}
                               disabled={reviewActionId === item.id}
-                              className="w-full text-left rounded border border-slate-200 dark:border-zinc-800 bg-white/70 dark:bg-zinc-950/40 px-2 py-1.5 text-xs hover:border-accent-ring disabled:opacity-50"
+                              className="touch-target w-full text-left rounded border border-slate-200 dark:border-zinc-800 bg-white/70 dark:bg-zinc-950/40 px-2 py-1.5 text-xs hover:border-accent-ring disabled:opacity-50"
                             >
                               <span className="block font-medium text-slate-800 dark:text-zinc-200 truncate">{book.title}</span>
                               {book.author?.authorName && <span className="block text-[11px] text-fg-muted truncate">{book.author.authorName}</span>}
@@ -1178,14 +1178,14 @@ function AudiobookshelfSection() {
                     <button
                       onClick={() => approveReviewItem(item.id)}
                       disabled={reviewActionId === item.id}
-                      className="px-3 py-1.5 bg-info-fill hover:bg-info-fill-hover text-on-fill rounded text-xs font-medium disabled:opacity-50"
+                      className="touch-target px-3 py-1.5 bg-info-fill hover:bg-info-fill-hover text-on-fill rounded text-xs font-medium disabled:opacity-50"
                     >
                       {reviewActionId === item.id ? t('settings.abs.review.importing', 'Importing…') : t('settings.abs.review.import', 'Import')}
                     </button>
                     <button
                       onClick={() => dismissReviewItem(item.id)}
                       disabled={reviewActionId === item.id}
-                      className={`px-3 py-1.5 ${slateFill} rounded text-xs font-medium disabled:opacity-50`}
+                      className={`touch-target px-3 py-1.5 ${slateFill} rounded text-xs font-medium disabled:opacity-50`}
                     >
                       {t('settings.abs.review.dismiss', 'Dismiss')}
                     </button>

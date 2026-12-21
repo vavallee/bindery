@@ -364,7 +364,7 @@ export function GeneralSettings({ sections, onNavigate }: GeneralSettingsProps) 
                     setSettings(s => ({ ...s, 'import.mode': m }))
                     await autoSave('import.mode', () => api.setSetting('import.mode', m), { value: importModeLabel(m), previous: settings['import.mode'], next: m, revert: to => restoreSetting(setSettings, 'import.mode', to) })
                   }}
-                  className={`px-3 py-1.5 rounded text-xs font-medium border transition-colors ${
+                  className={`touch-target px-3 py-1.5 rounded text-xs font-medium border transition-colors ${
                     importMode === m
                       ? 'bg-accent-fill border-accent-fill text-on-fill'
                       : 'border-slate-300 dark:border-zinc-700 text-fg-muted hover:text-slate-900 dark:hover:text-white'
@@ -1319,15 +1319,15 @@ function SecuritySection({ initialCfg }: { initialCfg: AuthConfig }) {
             <code className="flex-1 min-w-[12rem] bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded px-3 py-2 text-sm font-mono text-slate-700 dark:text-zinc-300 truncate">
               {showKey ? cfg.apiKey : '••••••••••••••••••••••••••••••••'}
             </code>
-            <button onClick={() => setShowKey(s => !s)} className="px-3 py-2 bg-slate-200 dark:bg-zinc-800 hover:bg-slate-300 dark:hover:bg-zinc-700 rounded text-xs font-medium">
+            <button onClick={() => setShowKey(s => !s)} className="touch-target px-3 py-2 bg-slate-200 dark:bg-zinc-800 hover:bg-slate-300 dark:hover:bg-zinc-700 rounded text-xs font-medium">
               {showKey ? t('settings.general.auth.hideKey', 'Hide') : t('settings.general.auth.showKey', 'Show')}
             </button>
-            <button onClick={copyKey} className="px-3 py-2 bg-slate-200 dark:bg-zinc-800 hover:bg-slate-300 dark:hover:bg-zinc-700 rounded text-xs font-medium">
+            <button onClick={copyKey} className="touch-target px-3 py-2 bg-slate-200 dark:bg-zinc-800 hover:bg-slate-300 dark:hover:bg-zinc-700 rounded text-xs font-medium">
               {apiKeyClipboard.status === 'copied' ? t('common.copied', 'Copied') : t('common.copy', 'Copy')}
             </button>
             {/* Outline, not a filled amber button: a destructive, rarely used
                 action should not be the loudest control on the tab. */}
-            <button onClick={regenerate} disabled={regenerating} className={`${btn.danger} px-3 py-2 text-xs`}>
+            <button onClick={regenerate} disabled={regenerating} className={`touch-target ${btn.danger} px-3 py-2 text-xs`}>
               {regenerating ? '...' : t('settings.general.auth.regenerate', 'Regenerate')}
             </button>
           </div>
@@ -1346,7 +1346,7 @@ function SecuritySection({ initialCfg }: { initialCfg: AuthConfig }) {
           <p className="text-xs text-fg-muted mb-2">
             {t('settings.general.auth.sessionSecretHint', 'Signs session cookies. Rotating it generates a new secret while keeping the previous one valid for a rotation window, so existing logins are not dropped immediately. Rotate twice to fully invalidate sessions signed with the old secret.')}
           </p>
-          <button onClick={rotateSessionSecret} disabled={rotatingSecret} className={`${btn.danger} px-3 py-2 text-xs`}>
+          <button onClick={rotateSessionSecret} disabled={rotatingSecret} className={`touch-target ${btn.danger} px-3 py-2 text-xs`}>
             {rotatingSecret ? '...' : t('settings.general.auth.rotateSecret', 'Rotate session secret')}
           </button>
         </div>
@@ -1404,7 +1404,7 @@ function ChangePasswordForm({ username }: { username: string }) {
       <input type="password" autoComplete="new-password" placeholder={t('settings.general.password.confirm', 'Confirm new password')} value={confirmPw} onChange={e => setConfirmPw(e.target.value)} className={inputCls} />
       {error && <div className="text-xs text-danger">{error}</div>}
       {success && <div className="text-xs text-success">{t('settings.general.password.updated', 'Password updated')}</div>}
-      <button type="submit" disabled={submitting || !current || !next} className={`px-3 py-2 ${primaryFill} rounded text-xs font-medium disabled:opacity-50`}>
+      <button type="submit" disabled={submitting || !current || !next} className={`touch-target px-3 py-2 ${primaryFill} rounded text-xs font-medium disabled:opacity-50`}>
         {submitting ? t('settings.general.password.updating', 'Updating…') : t('settings.general.password.change', 'Change password')}
       </button>
     </form>

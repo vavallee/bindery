@@ -27,7 +27,7 @@ export default function BulkNotice({ message, onDismiss }: { message: string | n
         type="button"
         onClick={onDismiss}
         aria-label={t('common.dismiss', 'Dismiss')}
-        className="shrink-0 px-1 leading-none text-warning hover:text-warning-strong cursor-pointer"
+        className="touch-target shrink-0 px-1 leading-none text-warning hover:text-warning-strong cursor-pointer"
       >
         ×
       </button>

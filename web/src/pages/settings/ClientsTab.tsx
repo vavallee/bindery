@@ -131,7 +131,7 @@ export default function ClientsTab({ clients, setClients }: Props) {
     <div>
       <div className="flex justify-between items-center mb-4">
         <h3 className="text-lg font-semibold">{t('settings.clients.heading')}</h3>
-        <button onClick={() => setShowAddClient(true)} className={`px-3 py-1.5 ${primaryFill} rounded text-xs font-medium`}>
+        <button onClick={() => setShowAddClient(true)} className={`touch-target px-3 py-1.5 ${primaryFill} rounded text-xs font-medium`}>
           {t('settings.clients.addButton')}
         </button>
       </div>
@@ -157,11 +157,11 @@ export default function ClientsTab({ clients, setClients }: Props) {
                   </div>
                 </div>
                 <div className="flex items-center gap-3 flex-shrink-0">
-                  <button onClick={() => setEditingClient(editingClient === c.id ? null : c.id)} className="text-xs text-fg-muted hover:text-slate-900 dark:hover:text-white">{t('common.edit')}</button>
+                  <button onClick={() => setEditingClient(editingClient === c.id ? null : c.id)} className="touch-target text-xs text-fg-muted hover:text-slate-900 dark:hover:text-white">{t('common.edit')}</button>
                   <button
                     id={`client-test-${c.id}`}
                     onClick={() => { void runTest(c) }}
-                    className="text-xs text-fg-muted hover:text-slate-900 dark:hover:text-white"
+                    className="touch-target text-xs text-fg-muted hover:text-slate-900 dark:hover:text-white"
                   >
                     {t('common.test')}
                   </button>
@@ -169,7 +169,7 @@ export default function ClientsTab({ clients, setClients }: Props) {
                     onClick={() => { void runDiagnose(c.id) }}
                     disabled={diagnosing === c.id}
                     aria-expanded={!!diagnosis[c.id]?.result}
-                    className="text-xs text-fg-muted hover:text-slate-900 dark:hover:text-white disabled:opacity-50"
+                    className="touch-target text-xs text-fg-muted hover:text-slate-900 dark:hover:text-white disabled:opacity-50"
                   >
                     {diagnosing === c.id ? t('settings.clients.diagnose.running') : t('settings.clients.diagnose.button')}
                   </button>
@@ -182,12 +182,12 @@ export default function ClientsTab({ clients, setClients }: Props) {
                           setClients(clients.filter(x => x.id !== c.id))
                           setConfirmDeleteClient(null)
                         }}
-                        className={`text-xs font-medium ${dangerLink}`}
+                        className={`touch-target text-xs font-medium ${dangerLink}`}
                       >{t('common.yes')}</button>
-                      <button onClick={() => setConfirmDeleteClient(null)} className="text-xs text-fg-muted hover:text-slate-700 dark:hover:text-zinc-300">{t('common.no')}</button>
+                      <button onClick={() => setConfirmDeleteClient(null)} className="touch-target text-xs text-fg-muted hover:text-slate-700 dark:hover:text-zinc-300">{t('common.no')}</button>
                     </span>
                   ) : (
-                    <button onClick={() => setConfirmDeleteClient(c.id)} className={`text-xs ${dangerLink}`}>
+                    <button onClick={() => setConfirmDeleteClient(c.id)} className={`touch-target text-xs ${dangerLink}`}>
                       {t('common.delete')}
                     </button>
                   )}
@@ -587,9 +587,9 @@ function EditClientForm({ client, onClose, onSaved }: { client: DownloadClient; 
         </div>
       )}
       <div className="flex gap-2 justify-end">
-        <button onClick={onClose} className="px-3 py-1.5 text-sm text-fg-muted">{t('common.cancel')}</button>
-        <button onClick={handleTest} disabled={testing || !host} className="px-3 py-1.5 text-sm text-fg-muted hover:text-slate-900 dark:hover:text-white disabled:opacity-50">{testing ? t('common.testing') : t('common.test')}</button>
-        <button onClick={submit} disabled={saving} className={`px-3 py-1.5 ${primaryFill} rounded text-sm font-medium disabled:opacity-50`}>{t('common.save')}</button>
+        <button onClick={onClose} className="touch-target px-3 py-1.5 text-sm text-fg-muted">{t('common.cancel')}</button>
+        <button onClick={handleTest} disabled={testing || !host} className="touch-target px-3 py-1.5 text-sm text-fg-muted hover:text-slate-900 dark:hover:text-white disabled:opacity-50">{testing ? t('common.testing') : t('common.test')}</button>
+        <button onClick={submit} disabled={saving} className={`touch-target px-3 py-1.5 ${primaryFill} rounded text-sm font-medium disabled:opacity-50`}>{t('common.save')}</button>
       </div>
     </div>
   )
@@ -865,9 +865,9 @@ function AddClientForm({ onClose, onAdded }: { onClose: () => void; onAdded: (c:
         </div>
       )}
       <div className="flex gap-2 justify-end">
-        <button onClick={onClose} className="px-3 py-1.5 text-sm text-fg-muted">{t('common.cancel')}</button>
-        <button onClick={handleTest} disabled={testing || !host} className="px-3 py-1.5 text-sm text-fg-muted hover:text-slate-900 dark:hover:text-white disabled:opacity-50">{testing ? t('common.testing') : t('common.test')}</button>
-        <button onClick={submit} disabled={saving} className={`px-3 py-1.5 ${primaryFill} rounded text-sm font-medium disabled:opacity-50`}>{t('common.save')}</button>
+        <button onClick={onClose} className="touch-target px-3 py-1.5 text-sm text-fg-muted">{t('common.cancel')}</button>
+        <button onClick={handleTest} disabled={testing || !host} className="touch-target px-3 py-1.5 text-sm text-fg-muted hover:text-slate-900 dark:hover:text-white disabled:opacity-50">{testing ? t('common.testing') : t('common.test')}</button>
+        <button onClick={submit} disabled={saving} className={`touch-target px-3 py-1.5 ${primaryFill} rounded text-sm font-medium disabled:opacity-50`}>{t('common.save')}</button>
       </div>
     </div>
   )

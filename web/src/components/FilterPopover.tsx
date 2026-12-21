@@ -53,7 +53,7 @@ export function FilterGroup<T extends string>({
               data-value={opt.value}
               aria-label={opt.ariaLabel}
               onClick={() => onChange(opt.value)}
-              className={`flex items-center gap-2 px-2 py-1.5 rounded text-left text-sm transition-colors ${
+              className={`touch-target flex items-center gap-2 px-2 py-1.5 rounded text-left text-sm transition-colors ${
                 active
                   ? 'text-slate-900 dark:text-white font-medium'
                   : 'text-slate-700 dark:text-zinc-300 hover:bg-slate-200 dark:hover:bg-zinc-700'
