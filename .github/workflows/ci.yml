@@ -638,8 +638,10 @@ jobs:
         run: |
           newest=false
           if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            # A failed listing leaves top empty, so `1` is skipped rather than
+            # failing the release image.
             top=$(git ls-remote --tags --refs "https://github.com/${GITHUB_REPOSITORY}.git" 'refs/tags/v[0-9]*' \
-              | sed 's|.*refs/tags/||' | grep -v -- '-' | sort -V | tail -1)
+              | sed 's|.*refs/tags/||' | grep -v -- '-' | sort -V | tail -1) || top=
             [[ "$top" == "$GITHUB_REF_NAME" ]] && newest=true
           fi
           echo "major=$newest" >> "$GITHUB_OUTPUT"
