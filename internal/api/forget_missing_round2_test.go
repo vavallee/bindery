@@ -79,25 +79,15 @@ func TestForgetMissingConfirmationScales(t *testing.T) {
 	for _, n := range []int{1200, 5000} {
 		t.Run(itoa(n), func(t *testing.T) {
 			f := newForgetFixture(t)
+			ids := make([]int64, 0, n)
 			for i := range n {
-				if err := f.books.Create(t.Context(), &models.Book{ForeignID: "fm-scale-" + itoa(i), AuthorID: f.author.ID, Title: "t", SortTitle: "t",
-					Status: models.BookStatusWanted, Monitored: true, MediaType: models.MediaTypeAudiobook}); err != nil {
+				b := &models.Book{ForeignID: "fm-scale-" + itoa(i), AuthorID: f.author.ID, Title: "t", SortTitle: "t",
+					Status: models.BookStatusWanted, Monitored: true, MediaType: models.MediaTypeAudiobook}
+				if err := f.books.Create(t.Context(), b); err != nil {
 					t.Fatal(err)
 				}
+				ids = append(ids, b.ID)
 			}
-			rows, err := f.dbh.QueryContext(t.Context(), `SELECT id FROM books ORDER BY id`)
-			if err != nil {
-				t.Fatal(err)
-			}
-			var ids []int64
-			for rows.Next() {
-				var id int64
-				if err := rows.Scan(&id); err != nil {
-					t.Fatal(err)
-				}
-				ids = append(ids, id)
-			}
-			rows.Close()
 			for i, id := range ids {
 				p := filepath.Join(f.root, "Author-with-a-long-name-"+itoa(i), "Some Book Title", "book.m4b")
 				if err := f.books.AddBookFile(t.Context(), id, "audiobook", p); err != nil {
