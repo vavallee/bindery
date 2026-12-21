@@ -150,8 +150,9 @@ func OpenForMaintenance(ctx context.Context, dbPath string) (*sql.DB, error) {
 			kept += ".1"
 		}
 		return nil, fmt.Errorf("the database %q is missing but %q exists, which is a database set aside by a restore; "+
-			"start Bindery normally so it can finish or undo that restore (or rename %q and its -wal file back to %q), then run this again",
-			dbPath, kept, kept, dbPath)
+			"to check that database, rename %q (and its -wal file) back to %q; if you removed the database on purpose, "+
+			"move %q out of the data directory; then run this again",
+			dbPath, kept, kept, dbPath, kept)
 	}
 	database, err := sql.Open("sqlite", dbPath+connectionPragmaDSN)
 	if err != nil {

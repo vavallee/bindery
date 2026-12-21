@@ -811,3 +811,108 @@ func TestApplyPendingRestore_RotationMarkerDoesNotOverwriteTheOlderCopysLog(t *t
 		t.Errorf("the lone log = %q", got)
 	}
 }
+
+// A marker left by a rotation that did not finish (killed after it was written,
+// then a start that refused the staged file) must not outlive that start while
+// .pre-restore is whole. Otherwise a later hand made undo that removes only
+// .pre-restore leaves a lone log that the marker would let the start pair with
+// .pre-restore.1, a log beside a file it did not come from.
+func TestApplyPendingRestore_StaleRotationMarkerDoesNotPairALogAfterAHandMadeUndo(t *testing.T) {
+	f := newCrashFixture(t, true, true)
+	injectCrash(t, 2) // the marker is written (operation 1); nothing else happened
+	if crashed, err := applyOnce(f.dbPath); err != nil || !crashed {
+		t.Fatalf("crashed=%v err=%v", crashed, err)
+	}
+	marker := f.dbPath + PreRestoreSuffix + RotatingSuffix
+	if !fileExists(marker) {
+		t.Fatal("setup: the marker was not left behind")
+	}
+	// A start that refuses the staged file.
+	orig := pendingNow
+	pendingNow = func() time.Time { return time.Now().Add(MaxPendingRestoreAge + 24*time.Hour) }
+	injectCrash(t, 0)
+	_, err := applyOnce(f.dbPath)
+	pendingNow = orig
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fileExists(marker) {
+		t.Fatal("the marker outlived a start while .pre-restore was whole")
+	}
+	// The undo by hand that removes only the main file of .pre-restore.
+	if err := os.Remove(f.dbPath + PreRestoreSuffix); err != nil {
+		t.Fatal(err)
+	}
+	err = ApplyPendingRestore(f.dbPath)
+	if err == nil {
+		t.Fatal("the lone log was paired with the older copy")
+	}
+	if got, _ := slurp(f.dbPath + PreRestoreSuffix + ".1-wal"); got != "WAL-OLD" {
+		t.Errorf("the older copy's log = %q", got)
+	}
+}
+
+// A marker that cannot be written (no free inode or directory entry) stops the
+// restore before anything moves: the live database stays live, every kept copy
+// stays where it is, and the staged file stays pending.
+func TestApplyPendingRestore_FailedMarkerWriteMovesNothing(t *testing.T) {
+	f := newCrashFixture(t, true, true)
+	before := snapshot(t, f.dir)
+	writeFile = func(string, []byte, os.FileMode) error { return errors.New("no space left on device") }
+	t.Cleanup(func() { writeFile = os.WriteFile })
+	err := ApplyPendingRestore(f.dbPath)
+	if err == nil || !strings.Contains(err.Error(), "no space left") {
+		t.Fatalf("error = %v", err)
+	}
+	after := snapshot(t, f.dir)
+	if len(after) != len(before) {
+		t.Errorf("files before %d, after %d", len(before), len(after))
+	}
+	for n, c := range before {
+		if after[n] != c {
+			t.Errorf("%s changed", n)
+		}
+	}
+	// With room again, the next start finishes.
+	writeFile = os.WriteFile
+	if err := ApplyPendingRestore(f.dbPath); err != nil {
+		t.Fatal(err)
+	}
+	checkApplied(t, f, "after the marker could be written")
+}
+
+func TestOpenForMaintenance_StatErrorCreatesNothing(t *testing.T) {
+	for at := 1; at <= 3; at++ {
+		dir := t.TempDir()
+		dbPath := filepath.Join(dir, "bindery.db")
+		failStatAt(t, at)
+		d, err := OpenForMaintenance(context.Background(), dbPath)
+		if err == nil {
+			d.Close()
+			t.Fatalf("stat %d failed and the open went on", at)
+		}
+		if !strings.Contains(err.Error(), "input/output error") {
+			t.Errorf("stat %d: error does not carry the cause: %v", at, err)
+		}
+		if fileExists(dbPath) {
+			t.Errorf("stat %d: a database was created", at)
+		}
+	}
+}
+
+func TestOpenForMaintenance_LiveMissingBesideOnlyTheOlderCopyRefuses(t *testing.T) {
+	dir := t.TempDir()
+	dbPath := filepath.Join(dir, "bindery.db")
+	writeGen(t, dbPath+PreRestoreSuffix+".1", "OLD", true)
+	d, err := OpenForMaintenance(context.Background(), dbPath)
+	if err == nil {
+		d.Close()
+		t.Fatal("expected an error")
+	}
+	if !strings.Contains(err.Error(), dbPath+PreRestoreSuffix+".1") {
+		t.Errorf("the error does not name the older copy: %v", err)
+	}
+	if fileExists(dbPath) {
+		t.Error("an empty database was created")
+	}
+}

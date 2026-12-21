@@ -99,9 +99,11 @@ func recoverInterruptedRestore(dbPath string) error {
 		slog.Warn("finished an interrupted restore: moved a write ahead log beside the older kept copy",
 			"log", olderWAL, "database", older)
 	}
-	if hasMarker && !hasPreWAL {
-		// The rotation was cut short before it moved anything that matters, or
-		// after it moved everything; either way nothing is left for it to say.
+	if hasMarker && (hasPre || !hasPreWAL) {
+		// A marker only means something while .pre-restore is absent and its log
+		// is alone. With .pre-restore back in place the rotation did not get to
+		// move it, or finished; a marker kept past this start could later let a
+		// log left by a hand made undo be paired with .pre-restore.1.
 		if err := removeFile(marker); err != nil && !errors.Is(err, os.ErrNotExist) {
 			return fmt.Errorf("remove %q: %w", marker, err)
 		}
