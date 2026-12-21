@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"io/fs"
 	"log/slog"
 	"net/url"
 	"os"
@@ -178,11 +179,17 @@ func ApplyPendingRestore(dbPath string) error {
 	if err := recoverInterruptedRestore(dbPath); err != nil {
 		return err
 	}
+	if err := parkFailedLogWithoutFile(dbPath); err != nil {
+		return err
+	}
 	pending := PendingRestorePath(dbPath)
 	info, err := os.Stat(pending)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
 			_ = os.Remove(pendingMetaPath(dbPath)) // a note with no file describes nothing
+			if parkErr := ParkPendingRestoreLog(dbPath); parkErr != nil {
+				slog.Warn("could not set aside a stray staged write ahead log", "error", parkErr)
+			}
 			return nil
 		}
 		return fmt.Errorf("stat pending restore %q: %w", pending, err)
@@ -257,33 +264,132 @@ func ApplyPendingRestore(dbPath string) error {
 // file is installed, so whatever the WAL holds would be lost. Backups Bindery
 // writes are in rollback mode and have none; a file staged by hand can.
 func stagedWALError(pending string) error {
-	info, err := os.Stat(pending + "-wal")
-	if err != nil || info.Size() == 0 {
+	return walRefusal(pending, pending, "stage it again")
+}
+
+// RefuseNonEmptyWAL is the same check for a file that is about to be staged. It
+// returns an error when a non-empty, or uninspectable, write ahead log sits
+// beside path; a missing or empty log passes. The message names display (the
+// backup's file name, not a server path) and asks to try again, so it can be
+// shown to an admin.
+func RefuseNonEmptyWAL(path, display string) error {
+	return walRefusal(path, display, "try again")
+}
+
+// walRefusal is the one definition of the message. Only fs.ErrNotExist means
+// there is no log: a log that could not be inspected may hold data, so it is
+// refused rather than installed without.
+func walRefusal(path, display, next string) error {
+	info, err := statFile(path + "-wal")
+	if err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil
+		}
+		// The cause without its path, which display already names.
+		cause := err
+		var pe *fs.PathError
+		if errors.As(err, &pe) {
+			cause = pe.Err
+		}
+		return fmt.Errorf("cannot inspect the write ahead log beside %q (%q), refusing it: %w", display, display+"-wal", cause)
+	}
+	if info.Size() == 0 {
 		return nil
 	}
 	return fmt.Errorf("%q has a write ahead log beside it (%q), which a restore does not install; "+
-		"checkpoint it into the main file (PRAGMA wal_checkpoint(TRUNCATE)) and stage it again", pending, pending+"-wal")
+		"checkpoint it into the main file (PRAGMA wal_checkpoint(TRUNCATE)) or remove the -wal file, and %s",
+		display, display+"-wal", next)
 }
 
+// RestoreOrphanedLogSuffix names a write ahead log that was found beside the
+// staged restore's name with no staged file to belong to. It is kept, not
+// deleted, and has no -wal ending so nothing mistakes it for a log.
+const RestoreOrphanedLogSuffix = ".restore-orphaned-log"
+
 // refusePending moves a staged file, with any WAL beside it, to the failed name
-// and logs why.
+// and logs why. The main file moves first: once it has, nothing is left that a
+// start could install, whatever happens to its log. A kill or an error before
+// the log has moved leaves a pending log with no pending file, which
+// ParkPendingRestoreLog sets aside on the next start. An earlier failed set is
+// replaced by the rename, never deleted ahead of it, so a move that fails
+// leaves that set as it was.
 func refusePending(dbPath, pending string, cause error) {
 	failed := dbPath + RestoreFailedSuffix
-	_ = os.Remove(pendingMetaPath(dbPath))
-	for _, sfx := range []string{"", "-wal", "-shm"} {
-		_ = os.Remove(failed + sfx)
+	// An earlier refused file's log must not end up beside this file. Set it
+	// aside first (kept, never deleted); a kill after this leaves the earlier
+	// file without a log, not this one with a foreign log.
+	if err := parkLog(dbPath, failed+"-wal"); err != nil {
+		slog.Error("pending database restore was refused but an earlier failed log could not be set aside, so nothing was moved",
+			"pending", pending, "error", cause, "park_error", err)
+		return
 	}
-	if renameErr := os.Rename(pending, failed); renameErr != nil {
+	if renameErr := renameFile(pending, failed); renameErr != nil {
 		slog.Error("pending database restore was refused and could not be moved aside",
 			"pending", pending, "error", cause, "rename_error", renameErr)
 		return
 	}
-	if err := os.Rename(pending+"-wal", failed+"-wal"); err != nil && !errors.Is(err, os.ErrNotExist) {
-		slog.Warn("move the WAL of the refused restore aside", "path", pending+"-wal", "error", err)
+	_ = removeFile(pendingMetaPath(dbPath))
+	if err := renameFile(pending+"-wal", failed+"-wal"); err != nil {
+		if !errors.Is(err, os.ErrNotExist) {
+			slog.Error("refused restore moved aside, but its write ahead log could not follow it; it is set aside at the next start",
+				"wal", pending+"-wal", "error", cause, "rename_error", err)
+		}
 	}
-	_ = os.Remove(pending + "-shm")
+	_ = removeFile(pending + "-shm")
+	_ = removeFile(failed + "-shm")
 	slog.Error("pending database restore refused; live database left untouched",
 		"pending", pending, "moved_to", failed, "error", cause)
+}
+
+// ParkPendingRestoreLog moves a write ahead log named for the staged restore
+// (<pending>-wal) to dbPath+RestoreOrphanedLogSuffix, with a number added when
+// that name is taken. Call it when no staged file is waiting, or before a new
+// one is staged: a log that was left behind (a kill during a refusal, a failed
+// move) would otherwise be read as the log of the next, good, staged file and
+// refuse it. The log is kept, not deleted.
+func ParkPendingRestoreLog(dbPath string) error {
+	if err := parkLog(dbPath, PendingRestorePath(dbPath)+"-wal"); err != nil {
+		return err
+	}
+	_ = removeFile(PendingRestorePath(dbPath) + "-shm")
+	return nil
+}
+
+// parkLog moves the log at wal, if there is one, to a free
+// dbPath+RestoreOrphanedLogSuffix name. It never deletes it.
+func parkLog(dbPath, wal string) error {
+	if _, err := statFile(wal); err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil
+		}
+		return fmt.Errorf("check for a stray write ahead log %q: %w", wal, err)
+	}
+	dest := dbPath + RestoreOrphanedLogSuffix
+	for i := 1; ; i++ {
+		if _, err := statFile(dest); errors.Is(err, fs.ErrNotExist) {
+			break
+		} else if err != nil {
+			return fmt.Errorf("check %q: %w", dest, err)
+		}
+		dest = fmt.Sprintf("%s%s.%d", dbPath, RestoreOrphanedLogSuffix, i)
+	}
+	if err := renameFile(wal, dest); err != nil {
+		return fmt.Errorf("set aside the stray write ahead log %q: %w", wal, err)
+	}
+	slog.Warn("a write ahead log with no file of its own was set aside", "wal", wal, "moved_to", dest)
+	return nil
+}
+
+// parkFailedLogWithoutFile sets aside a .restore-failed-wal that has no
+// .restore-failed beside it: nothing can say which file it belonged to.
+func parkFailedLogWithoutFile(dbPath string) error {
+	failed := dbPath + RestoreFailedSuffix
+	if _, err := statFile(failed); err == nil {
+		return nil
+	} else if !errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("check %q: %w", failed, err)
+	}
+	return parkLog(dbPath, failed+"-wal")
 }
 
 // setLiveAside renames the live database and its WAL to the pre-restore names
