@@ -1,6 +1,10 @@
 package indexer
 
-import "testing"
+import (
+	"strconv"
+	"testing"
+	"time"
+)
 
 const authorReason = "release names a different author for this title"
 
@@ -56,6 +60,13 @@ func TestDashTaglineIsNotAnAuthor(t *testing.T) {
 		{"language English", title, tag + " English [M4B]", two, false, true},
 		{"bare ENG tag", title, tag + " [ENG / M4B]", two, false, true},
 		{"Unabridged", title, tag + " (Unabridged)", two, false, true},
+		{"year in the next year", title, tag + " (" + strconv.Itoa(time.Now().Year()+1) + ")", two, false, true},
+		{"year of this year", title, tag + " (" + strconv.Itoa(time.Now().Year()) + ")", two, true, false},
+		{"format m4a", title, tag + " [M4A]", two, true, false},
+		{"format pdf", title, tag + " [PDF]", two, true, false},
+		{"format azw3", title, tag + " [AZW3]", two, true, false},
+		{"format mobi", title, tag + " [MOBI]", two, true, false},
+		{"format flac", title, tag + " [FLAC]", two, true, false},
 		{"year in the future", title, tag + " (2999)", two, false, true},
 		{"year before 1900", title, tag + " (1899)", two, false, true},
 		{"tagline that is also a book of its own", title, tag + " [M4B]",
@@ -134,12 +145,14 @@ func TestDashTaglineHelperReadings(t *testing.T) {
 }
 
 func TestOnlyFurniture(t *testing.T) {
-	for _, ok := range [][]string{nil, {"m4b"}, {"2024", "mp3", "epub"}, {"1900"}} {
+	now := time.Now().Year()
+	for _, ok := range [][]string{nil, {"m4b"}, {"m4a"}, {"mp3"}, {"epub"}, {"pdf"}, {"azw3"}, {"mobi"}, {"flac"},
+		{"2024", "mp3", "epub"}, {"1900"}, {strconv.Itoa(now)}} {
 		if !onlyFurniture(ok) {
 			t.Errorf("%v should be furniture", ok)
 		}
 	}
-	for _, bad := range [][]string{{"02024"}, {"+2024"}, {"1899"}, {"2999"}, {"20"}, {"m4b", "al", "li"}, {"complete"}, {"17"}} {
+	for _, bad := range [][]string{{"02024"}, {"+2024"}, {"1899"}, {"2999"}, {strconv.Itoa(now + 1)}, {"20"}, {"m4b", "al", "li"}, {"complete"}, {"17"}} {
 		if onlyFurniture(bad) {
 			t.Errorf("%v must not be furniture", bad)
 		}

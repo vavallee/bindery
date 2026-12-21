@@ -82,7 +82,12 @@ Three things drop it:
   year from 1900 to the current year may follow the tagline. Anything else,
   including a name of any length, a number, `Book`, `Part`, `Vol`, `Complete`,
   `Unabridged`, a language word or a range, still gives the different author
-  reason.
+  reason. Because the tagline must be carried by two or more library books
+  numbered below the wanted book, this helps the newest volume of a series and
+  stops helping once a later volume carries the same tagline. Known limit: if
+  the library holds the same book twice under different numbers below the
+  wanted one (`2: Golden Son` and `5: Golden Son`), `Title 7 - Golden Son [M4B]`
+  is kept; the risk is low because the release carries the wanted number.
 - **A longer title.** A release whose title carries on past yours with a
   connecting word (of, and, or, in, on, at, to, for, from) and then a title
   word is a different book: `Pride and Prejudice and Zombies` for `Pride and
