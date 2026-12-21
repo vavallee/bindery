@@ -2,9 +2,11 @@ package db
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -28,6 +30,13 @@ func injectCrash(t *testing.T, at int) *int {
 	slog.SetDefault(slog.New(slog.NewTextHandler(io.Discard, nil)))
 	t.Cleanup(func() { slog.SetDefault(origLog) })
 	origRename, origRemove := os.Rename, os.Remove
+	writeFile = func(name string, data []byte, perm os.FileMode) error {
+		*ops++
+		if *ops == at {
+			panic(crashSignal{})
+		}
+		return os.WriteFile(name, data, perm)
+	}
 	renameFile = func(a, b string) error {
 		*ops++
 		if *ops == at {
@@ -42,7 +51,7 @@ func injectCrash(t *testing.T, at int) *int {
 		}
 		return origRemove(a)
 	}
-	t.Cleanup(func() { renameFile, removeFile = os.Rename, os.Remove })
+	t.Cleanup(func() { renameFile, removeFile, statFile, writeFile = os.Rename, os.Remove, os.Stat, os.WriteFile })
 	return ops
 }
 
@@ -65,7 +74,14 @@ func injectFailure(t *testing.T, at int) {
 		}
 		return os.Remove(a)
 	}
-	t.Cleanup(func() { renameFile, removeFile = os.Rename, os.Remove })
+	writeFile = func(name string, data []byte, perm os.FileMode) error {
+		n++
+		if n == at {
+			return errors.New("injected failure")
+		}
+		return os.WriteFile(name, data, perm)
+	}
+	t.Cleanup(func() { renameFile, removeFile, statFile, writeFile = os.Rename, os.Remove, os.Stat, os.WriteFile })
 }
 
 // applyOnce runs ApplyPendingRestore and reports whether the injected crash hit.
@@ -93,6 +109,11 @@ func writeGen(t *testing.T, path, tag string, withWAL bool) {
 			t.Fatal(err)
 		}
 	}
+}
+
+func fileExists(path string) bool {
+	_, err := os.Stat(path)
+	return err == nil
 }
 
 func slurp(path string) (string, bool) {
@@ -218,7 +239,7 @@ func checkApplied(t *testing.T, f crashFixture, when string) {
 			t.Errorf("%s: the second generation is %q with log %q, want the previous kept copy", when, body, wal)
 		}
 	}
-	for _, p := range []string{"-wal", "-shm", PreRestoreSuffix + "-shm"} {
+	for _, p := range []string{"-wal", "-shm", PreRestoreSuffix + "-shm", PreRestoreSuffix + RotatingSuffix} {
 		if _, err := os.Stat(f.dbPath + p); err == nil {
 			t.Errorf("%s: %s was left behind", when, p)
 		}
@@ -527,8 +548,8 @@ func TestApplyPendingRestore_StrayLogWithNoDatabaseIsSetAsideNotReplayed(t *test
 // beside no file. After the restart the log is beside the copy it came from.
 func TestApplyPendingRestore_KeptLogLeftBehindByRotationGoesToItsOwnFile(t *testing.T) {
 	f := newCrashFixture(t, true, true)
-	// Operations: 3 removes of older, rename pre to older is the 4th.
-	injectCrash(t, 5)
+	// Operations: marker, 3 removes of older, rename pre to older (5th), its log (6th).
+	injectCrash(t, 6)
 	if crashed, err := applyOnce(f.dbPath); err != nil || !crashed {
 		t.Fatalf("crashed=%v err=%v", crashed, err)
 	}
@@ -601,5 +622,192 @@ func TestApplyPendingRestore_FailedFileOperationStopsSafelyAndTheNextStartFinish
 				_ = os.RemoveAll(f.dir)
 			}
 		})
+	}
+}
+
+// snapshot is every file under dir with its content.
+func snapshot(t *testing.T, dir string) map[string]string {
+	t.Helper()
+	out := map[string]string{}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range entries {
+		b, _ := os.ReadFile(filepath.Join(dir, e.Name()))
+		out[e.Name()] = string(b)
+	}
+	return out
+}
+
+// failStatAt makes the at-th stat through statFile fail with an error that is
+// not "does not exist", as a network file system can, and counts the calls.
+func failStatAt(t *testing.T, at int) *int {
+	t.Helper()
+	calls := new(int)
+	statFile = func(name string) (fs.FileInfo, error) {
+		*calls++
+		if *calls == at {
+			return nil, &fs.PathError{Op: "stat", Path: name, Err: errors.New("input/output error")}
+		}
+		return os.Stat(name)
+	}
+	t.Cleanup(func() { statFile = os.Stat })
+	return calls
+}
+
+// recoveryStats is how many stats recoverInterruptedRestore makes; a failure in
+// one of those must leave the directory exactly as it was.
+const recoveryStats = 8
+
+// A stat that fails for any reason but "does not exist" says nothing about
+// whether the file is there. Treating it as missing let a staged file replace a
+// live database that was never kept, and let a kept copy be renamed over a
+// live one. Every stat of the restore path must stop the start with an error and
+// move nothing.
+func TestApplyPendingRestore_StatErrorStopsTheStartBeforeAnythingMoves(t *testing.T) {
+	setups := map[string]func(t *testing.T) crashFixture{
+		"live and one kept generation": func(t *testing.T) crashFixture { return newCrashFixture(t, true, false) },
+		"live and two generations":     func(t *testing.T) crashFixture { return newCrashFixture(t, true, true) },
+		"first restore":                func(t *testing.T) crashFixture { return newCrashFixture(t, false, false) },
+		"interrupted after rotation": func(t *testing.T) crashFixture {
+			f := newCrashFixture(t, true, true)
+			injectCrash(t, 6) // kept moved to older, its log not yet
+			if crashed, err := applyOnce(f.dbPath); err != nil || !crashed {
+				t.Fatalf("crashed=%v err=%v", crashed, err)
+			}
+			return f
+		},
+		"interrupted after the live file was set aside": func(t *testing.T) crashFixture {
+			f := newCrashFixture(t, false, false)
+			injectCrash(t, 1)
+			if crashed, err := applyOnce(f.dbPath); err != nil || !crashed {
+				t.Fatalf("crashed=%v err=%v", crashed, err)
+			}
+			return f
+		},
+	}
+	for name, setup := range setups {
+		t.Run(name, func(t *testing.T) {
+			var f crashFixture
+			injectCrash(t, 0)
+			calls := failStatAt(t, 0)
+			probe := setup(t)
+			*calls = 0
+			if _, err := applyOnce(probe.dbPath); err != nil {
+				t.Fatal(err)
+			}
+			total := *calls
+			if total == 0 {
+				t.Fatal("no stat went through statFile")
+			}
+			for at := 1; at <= total; at++ {
+				f = setup(t)
+				before := snapshot(t, f.dir)
+				failStatAt(t, at)
+				_, err := applyOnce(f.dbPath)
+				if err == nil {
+					t.Fatalf("stat %d of %d failed and the start went on", at, total)
+				}
+				if !strings.Contains(err.Error(), "input/output error") {
+					t.Errorf("stat %d: the error does not carry the cause: %v", at, err)
+				}
+				after := snapshot(t, f.dir)
+				if at <= recoveryStats {
+					for n, c := range before {
+						if after[n] != c {
+							t.Errorf("stat %d: %s changed or went missing before the start stopped", at, n)
+						}
+					}
+					for n := range after {
+						if _, ok := before[n]; !ok {
+							t.Errorf("stat %d: %s appeared before the start stopped", at, n)
+						}
+					}
+				} else {
+					// Recovery may already have moved a log beside its own file; nothing
+					// may be lost.
+					held := map[string]bool{}
+					for _, c := range after {
+						held[c] = true
+					}
+					for n, c := range before {
+						if c != "" && !held[c] {
+							t.Errorf("stat %d: the content of %s is gone", at, n)
+						}
+					}
+				}
+				_ = os.RemoveAll(f.dir)
+			}
+		})
+	}
+}
+
+// db-check and db-repair open the database without ApplyPendingRestore. With
+// the live file missing beside a kept copy they must stop, not create an empty
+// database that the next normal start would then take for the real one.
+func TestOpenForMaintenance_LiveMissingBesideAKeptCopyCreatesNothing(t *testing.T) {
+	dbPath, _ := interrupted(t, false)
+	d, err := OpenForMaintenance(context.Background(), dbPath)
+	if err == nil {
+		d.Close()
+		t.Fatal("expected an error")
+	}
+	if !strings.Contains(err.Error(), dbPath+PreRestoreSuffix) {
+		t.Errorf("the error does not name the kept file: %v", err)
+	}
+	if fileExists(dbPath) {
+		t.Error("an empty database was created")
+	}
+}
+
+// A lone .pre-restore-wal is paired with .pre-restore.1 only after the kill the
+// rotation can suffer, which leaves a marker. Without it (an undo done by hand
+// that left the log behind) the start refuses and keeps everything.
+func TestApplyPendingRestore_LoneKeptLogWithoutTheRotationMarkerIsNotPaired(t *testing.T) {
+	dir := t.TempDir()
+	dbPath := filepath.Join(dir, "bindery.db")
+	writeGen(t, dbPath, "LIVE", true)
+	writeGen(t, dbPath+PreRestoreSuffix+".1", "OLD", false)
+	if err := os.WriteFile(dbPath+PreRestoreSuffix+"-wal", []byte("WAL-LEFTOVER"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	before := snapshot(t, dir)
+	err := ApplyPendingRestore(dbPath)
+	if err == nil || !strings.Contains(err.Error(), dbPath+PreRestoreSuffix+"-wal") {
+		t.Fatalf("error = %v, want one naming the log", err)
+	}
+	after := snapshot(t, dir)
+	if len(after) != len(before) {
+		t.Errorf("files changed: before %v after %v", before, after)
+	}
+	for n, c := range before {
+		if after[n] != c {
+			t.Errorf("%s changed", n)
+		}
+	}
+}
+
+// With the marker, an older copy that already has a log of its own is not
+// given a second one: the start refuses.
+func TestApplyPendingRestore_RotationMarkerDoesNotOverwriteTheOlderCopysLog(t *testing.T) {
+	dir := t.TempDir()
+	dbPath := filepath.Join(dir, "bindery.db")
+	writeGen(t, dbPath, "LIVE", true)
+	writeGen(t, dbPath+PreRestoreSuffix+".1", "OLD", true)
+	if err := os.WriteFile(dbPath+PreRestoreSuffix+"-wal", []byte("WAL-LEFTOVER"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(dbPath+PreRestoreSuffix+RotatingSuffix, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := ApplyPendingRestore(dbPath); err == nil {
+		t.Fatal("expected an error")
+	}
+	if got, _ := slurp(dbPath + PreRestoreSuffix + ".1-wal"); got != "WAL-OLD" {
+		t.Errorf("the older copy's log = %q", got)
+	}
+	if got, _ := slurp(dbPath + PreRestoreSuffix + "-wal"); got != "WAL-LEFTOVER" {
+		t.Errorf("the lone log = %q", got)
 	}
 }

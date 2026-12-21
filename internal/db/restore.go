@@ -49,7 +49,15 @@ const RestoreFailedSuffix = ".restore-failed"
 var (
 	renameFile = os.Rename
 	removeFile = os.Remove
+	statFile   = os.Stat
+	writeFile  = os.WriteFile
 )
+
+// RotatingSuffix is added to PreRestoreSuffix for an empty marker file that
+// exists only while the kept copy is being rotated to .1. A kill during the
+// rotation can leave <db>.pre-restore-wal with no <db>.pre-restore beside it;
+// the marker is what tells that apart from a log left by hand.
+const RotatingSuffix = ".rotating"
 
 // PreRestoreSuffix names the copy of the live database a restore replaced; the one before it has ".1" added.
 const PreRestoreSuffix = ".pre-restore"
@@ -288,6 +296,8 @@ func refusePending(dbPath, pending string, cause error) {
 // reads what a kill between any two steps leaves behind. After a kill at each
 // step (live is <db>, kept is <db>.pre-restore, older is <db>.pre-restore.1):
 //
+//   - after the rotation marker was written: nothing else changed; the next
+//     start deletes the marker
 //   - while the older copy is deleted, log first: older may lose its log, which
 //     is being deleted anyway, and never keeps a log of another file
 //   - after kept moved to older, before its log: older has no log, kept-wal has
@@ -297,14 +307,28 @@ func refusePending(dbPath, pending string, cause error) {
 //     still at <db>-wal; the next start moves kept back, or finishes the swap
 //   - after the live log moved: no live file, kept is whole
 //
+// A kill after the rotation also leaves the marker only if it came before its
+// removal, which the next start deletes.
+//
 // The rotation runs only when a pair exists at the pre-restore names, so a
 // repeat after a crash between the rotation and the rename of the live file
 // finds nothing to rotate and cannot delete the older generation.
 func setLiveAside(dbPath string) error {
 	pre := dbPath + PreRestoreSuffix
 	older := pre + ".1"
-	if fileExists(dbPath) {
-		if fileExists(pre) {
+	marker := pre + RotatingSuffix
+	var pr prober
+	hasLive, hasPre, hasLiveWAL := pr.has(dbPath), pr.has(pre), pr.has(dbPath+"-wal")
+	if pr.err != nil {
+		return pr.err
+	}
+	if hasLive {
+		if hasPre {
+			// The marker says the kill that leaves .pre-restore-wal beside no file
+			// is the rotation's own; see recoverInterruptedRestore.
+			if err := writeFile(marker, nil, 0o600); err != nil {
+				return fmt.Errorf("note the rotation of %q: %w", pre, err)
+			}
 			for _, sfx := range []string{"-shm", "-wal", ""} {
 				if err := removeFile(older + sfx); err != nil && !errors.Is(err, os.ErrNotExist) {
 					return fmt.Errorf("remove the older copy %q: %w", older+sfx, err)
@@ -319,11 +343,14 @@ func setLiveAside(dbPath string) error {
 			if err := removeFile(pre + "-shm"); err != nil && !errors.Is(err, os.ErrNotExist) {
 				return fmt.Errorf("remove %q: %w", pre+"-shm", err)
 			}
+			if err := removeFile(marker); err != nil && !errors.Is(err, os.ErrNotExist) {
+				return fmt.Errorf("remove %q: %w", marker, err)
+			}
 		}
 		if err := renameFile(dbPath, pre); err != nil {
 			return fmt.Errorf("keep %q as %q before the restore: %w", dbPath, pre, err)
 		}
-	} else if fileExists(dbPath + "-wal") {
+	} else if hasLiveWAL {
 		// No live database, so nothing for this log to belong to: set it aside
 		// under a name SQLite does not read, rather than let it replay onto the
 		// restored file or delete it.

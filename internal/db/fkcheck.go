@@ -136,6 +136,23 @@ func OpenForMaintenance(ctx context.Context, dbPath string) (*sql.DB, error) {
 	if err := RejectAFPLockFilesystem("database", dbPath); err != nil {
 		return nil, err
 	}
+	// Opening a missing file creates an empty database, which the next normal
+	// start would take for the real one. A restore that was cut short is
+	// finished or undone by that start, not here.
+	var pr prober
+	hasLive, hasPre, hasOlder := pr.has(dbPath), pr.has(dbPath+PreRestoreSuffix), pr.has(dbPath+PreRestoreSuffix+".1")
+	if pr.err != nil {
+		return nil, pr.err
+	}
+	if !hasLive && (hasPre || hasOlder) {
+		kept := dbPath + PreRestoreSuffix
+		if !hasPre {
+			kept += ".1"
+		}
+		return nil, fmt.Errorf("the database %q is missing but %q exists, which is a database set aside by a restore; "+
+			"start Bindery normally so it can finish or undo that restore (or rename %q and its -wal file back to %q), then run this again",
+			dbPath, kept, kept, dbPath)
+	}
 	database, err := sql.Open("sqlite", dbPath+connectionPragmaDSN)
 	if err != nil {
 		return nil, fmt.Errorf("open database %q: %w", dbPath, err)
