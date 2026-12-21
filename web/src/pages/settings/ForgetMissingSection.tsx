@@ -39,7 +39,13 @@ export default function ForgetMissingSection() {
     setBusy(true)
     setError('')
     try {
-      setDone(await api.forgetMissingFiles({ format, dryRun: false, expectedFiles: dry.files }))
+      setDone(await api.forgetMissingFiles({
+        format,
+        dryRun: false,
+        expectedFiles: dry.files,
+        expectedHash: dry.setHash,
+        confirmSubfolders: dry.pendingConfirmations,
+      }))
       setDry(null)
     } catch (e) {
       // A refused apply (the count moved, a root went away) changed nothing.
@@ -104,8 +110,17 @@ export default function ForgetMissingSection() {
         {dry && !blocked && dry.files > 0 && (
           <div className="space-y-2" data-testid="forget-missing-dry">
             <p role="status" className="text-xs text-warning">
-              {t('settings.general.forgetMissingFound', { files: dry.files, books: dry.books, empty: dry.booksLeftEmpty })}
+              {t('settings.general.forgetMissingFound', { files: dry.files, books: dry.books, wanted: dry.booksToWanted, search: dry.booksToSearch })}
             </p>
+            <p className="text-xs text-warning">{t('settings.general.forgetMissingSearchWarning', { search: dry.booksToSearch })}</p>
+            {dry.pendingConfirmations.length > 0 && (
+              <div role="alert" className="text-xs text-warning" data-testid="forget-missing-pending">
+                <p>{t('settings.general.forgetMissingPending', { count: dry.pendingConfirmations.length })}</p>
+                <ul className="font-mono break-all">
+                  {dry.pendingConfirmations.slice(0, 20).map(p => <li key={p}>{p}</li>)}
+                </ul>
+              </div>
+            )}
             <p className="text-xs text-fg-muted">{t('settings.general.forgetMissingSampleTitle')}</p>
             <ul className="text-xs font-mono break-all text-slate-800 dark:text-zinc-200">
               {dry.sample.map(s => (

@@ -2565,18 +2565,34 @@ moving things by hand and it never happens
 **Many files were deleted outside Bindery and the books still show as
 imported.** Admins can clear them in one go under **Settings, General, Forget
 missing files** (#4516). Pick ebooks, audiobooks or both and press **Check**:
-Bindery counts the tracked files that no longer exist and shows examples,
-and changes nothing. **Forget** then drops those entries, never deletes
-anything on disk, and returns a book that has no file left to Wanted so a
-monitored search can pick it up. A book that still has the other format keeps
-it. Entries whose file still exists are never touched, and each book gets one
-history entry flagged as forgotten without deleting. It refuses when a library
-folder that holds missing files is itself missing, unreadable or empty (an
-unmounted share looks exactly like a deleted library), so check the mount first.
-Files outside every configured library folder are left alone, and one run
-handles at most 5000 files. The same action is available through
-`POST /api/v1/library/forget-missing`.
-([troubleshooting](Troubleshooting-Wiki.md))
+Bindery counts the tracked files that no longer exist, shows examples, and
+changes nothing. **Forget** then drops those entries and never deletes
+anything on disk.
+
+Read this before you confirm: a book that then lacks a monitored format goes
+back to **Wanted**, and Bindery searches for every monitored Wanted book and
+may download a replacement. That includes a book with both formats that keeps
+one of them but loses the other. The check tells you how many books return to
+Wanted and how many of those are monitored; unmonitor the ones you do not want
+replaced first. Skipped and excluded books keep their status. Each book gets
+one history entry, written as its entries are dropped.
+
+It fails toward keeping entries. An entry is forgotten only when the file is
+confirmed absent: a file that exists, a dangling symlink, a name that differs
+only in case or Unicode form, and any error other than "not found" all keep
+it. It refuses, and lists the folder, when a library folder that holds missing
+files is itself missing, unreadable or empty (an unmounted share looks exactly
+like a deleted library), and likewise when the first folder below it (for
+example `/books/audio`) is empty or a symlink that leads nowhere, as an
+unmounted drive often is. A first level folder that no longer exists at all is
+listed by name and you must confirm it, because a removed author folder and a
+drive that is not mounted look the same. Each entry is checked again just
+before it is dropped, so a share that goes away mid run stops it, and the
+confirm only applies to exactly the entries the check counted. Files outside
+every configured library folder are left alone, and one run handles at most
+5000 files. A network share that hangs, such as a hard mounted NFS, cannot be
+interrupted by Bindery: the request waits until the mount answers. The same
+action is available through `POST /api/v1/library/forget-missing`.
 
 **I added one book and got the author's whole back catalogue.**
 Fixed (#1816). Adding one book adds one book; a refresh only adds

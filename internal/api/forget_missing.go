@@ -2,6 +2,8 @@ package api
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -9,17 +11,22 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
+	"strconv"
 	"strings"
+
+	"golang.org/x/text/unicode/norm"
 
 	"github.com/vavallee/bindery/internal/auth"
 	"github.com/vavallee/bindery/internal/db"
 	"github.com/vavallee/bindery/internal/models"
 )
 
-// forgetMissingMaxFiles is the most book_files rows one apply will forget. A
-// larger batch is refused so a mistake cannot empty a big library in one
-// click; the caller narrows it by author or format and runs again.
-const forgetMissingMaxFiles = 5000
+// forgetMissingMax is the most book_files rows one apply will forget. A larger
+// batch is refused so a mistake cannot empty a big library in one click; the
+// caller narrows it by author or format and runs again. A var so a test can
+// pin the boundary without creating thousands of rows.
+var forgetMissingMax = 5000
 
 // forgetMissingClassified is a test seam run after the missing files are
 // chosen and before any row is dropped: the window in which a share can come
@@ -34,24 +41,38 @@ const forgetMissingSampleSize = 20
 // It does what the per book Forget this file button does (deregisterBookFile),
 // for every book_files row whose file is confirmed gone: it drops the row,
 // leaves the disk alone and lets BookRepo.RemoveBookFile recompute the book's
-// status, which returns a book with nothing left to Wanted.
+// status. Books that come back to Wanted and are monitored get searched by the
+// scheduler, so the dry run says how many.
 //
-// The danger is an unmounted share or a failed mount: every file under it
-// then looks gone. A missing file only counts when the library root that
-// holds it can be listed and is not empty. If any root with missing files fails
-// that test the whole apply is refused, so the action never forgets half of a
-// library because one volume was away.
+// The danger is an unmounted share, a failed mount or a dangling symlink:
+// every file under it then looks gone. The action fails toward keeping rows:
+//
+//   - a file counts as gone only when Lstat says it does not exist (any other
+//     error, and a dangling symlink, keep the row) and no sibling that differs
+//     only in case or Unicode normalisation exists;
+//   - the library root that holds it must be a readable, non empty directory;
+//   - so must the immediate subfolder of that root (see subfolderOf): an empty
+//     directory or a symlink that does not resolve blocks the run, and an
+//     absent one needs the person to confirm it by name;
+//   - the apply is refused when any of that holds, and each row is judged
+//     again right before it is dropped.
+//
+// A hung hard mounted network share cannot be interrupted from here: the
+// kernel does not let a blocked stat be cancelled. The run checks the request
+// context between files only.
 type ForgetMissingHandler struct {
 	books   *db.BookRepo
 	history *db.HistoryRepo
 	roots   *LibraryRoots
+	// remove drops one row; a test swaps it to inject a failure.
+	remove func(ctx context.Context, path string) (*models.Book, error)
 }
 
 // NewForgetMissingHandler builds the handler. roots must be the same
 // LibraryRoots the delete handlers use; with a nil roots nothing can be
 // confirmed missing and every request is refused.
 func NewForgetMissingHandler(books *db.BookRepo, history *db.HistoryRepo, roots *LibraryRoots) *ForgetMissingHandler {
-	return &ForgetMissingHandler{books: books, history: history, roots: roots}
+	return &ForgetMissingHandler{books: books, history: history, roots: roots, remove: books.RemoveBookFile}
 }
 
 type forgetMissingRequest struct {
@@ -60,9 +81,12 @@ type forgetMissingRequest struct {
 	AuthorID int64 `json:"authorId"`
 	// DryRun defaults to true when omitted: only an explicit false deletes.
 	DryRun *bool `json:"dryRun"`
-	// ExpectedFiles must equal the file count a dry run reported, so an apply
-	// only ever does what the person confirmed.
-	ExpectedFiles int `json:"expectedFiles"`
+	// ExpectedFiles and ExpectedHash must equal what a dry run reported, so an
+	// apply only ever does what the person was shown.
+	ExpectedFiles int    `json:"expectedFiles"`
+	ExpectedHash  string `json:"expectedHash"`
+	// ConfirmSubfolders echoes the dry run's PendingConfirmations.
+	ConfirmSubfolders []string `json:"confirmSubfolders"`
 }
 
 type forgetMissingSample struct {
@@ -76,20 +100,29 @@ type forgetMissingResponse struct {
 	DryRun bool `json:"dryRun"`
 	Files  int  `json:"files"`
 	Books  int  `json:"books"`
-	// BooksLeftEmpty counts books that keep no file at all after this, and so
-	// return to Wanted if they were Imported (a dry run's estimate).
-	BooksLeftEmpty int `json:"booksLeftEmpty"`
-	// ReturnedToWanted is the number of books whose status actually changed
-	// from imported to wanted. Only set on an apply.
+	// BooksToWanted is exactly the number of books whose status changes from
+	// imported to wanted, including a dual format book that keeps one format
+	// but still needs the other. Skipped and excluded books do not change.
+	BooksToWanted int `json:"booksToWanted"`
+	// BooksToSearch is how many of those are monitored and not excluded: the
+	// scheduler's wanted sweep will search for and may download them.
+	BooksToSearch int `json:"booksToSearch"`
+	// ReturnedToWanted is the number that actually changed. Apply only.
 	ReturnedToWanted int                   `json:"returnedToWanted"`
 	Sample           []forgetMissingSample `json:"sample"`
 	// OutsideRoots counts missing files under no configured root. They are
 	// never forgotten, because nothing vouches that their volume is mounted.
 	OutsideRoots int `json:"outsideRoots"`
-	// BlockedRoots lists configured roots that hold missing files but are
-	// themselves missing, unreadable or empty. Any entry blocks an apply.
+	// BlockedRoots lists library roots and immediate subfolders that hold
+	// missing files but are missing, unreadable, empty or a dead symlink.
+	// Any entry blocks an apply.
 	BlockedRoots []string `json:"blockedRoots"`
-	Max          int      `json:"max"`
+	// PendingConfirmations lists immediate subfolders that no longer exist
+	// and whose rows would be forgotten. An apply must echo them back.
+	PendingConfirmations []string `json:"pendingConfirmations"`
+	// SetHash identifies the exact rows; an apply must send it back.
+	SetHash string `json:"setHash"`
+	Max     int    `json:"max"`
 }
 
 // Run handles POST /library/forget-missing. Admin only (mounted behind
@@ -119,91 +152,143 @@ func (h *ForgetMissingHandler) Run(w http.ResponseWriter, r *http.Request) {
 		writeServerError(w, r, err)
 		return
 	}
-	missing, resp := h.classify(ctx, cands)
+	roots := h.configuredRoots(ctx)
+	missing, resp, err := h.classify(ctx, roots, cands)
+	if err != nil {
+		writeServerError(w, r, err)
+		return
+	}
 	resp.DryRun = dryRun
-	resp.Max = forgetMissingMaxFiles
+	resp.Max = forgetMissingMax
 
 	if dryRun {
 		writeJSON(w, http.StatusOK, resp)
 		return
 	}
 	if len(resp.BlockedRoots) > 0 {
-		resp.Sample = nil
 		writeJSON(w, http.StatusConflict, map[string]any{
-			"error":        "a library root that holds missing files is itself missing, unreadable or empty; check the mount before forgetting anything",
+			"error":        "a library folder that holds missing files is itself missing, unreadable, empty or a dead link; check the mount before forgetting anything",
 			"blockedRoots": resp.BlockedRoots,
 		})
 		return
 	}
-	if len(missing) != req.ExpectedFiles {
+	if len(missing) != req.ExpectedFiles || resp.SetHash != req.ExpectedHash {
 		writeJSON(w, http.StatusConflict, map[string]any{
-			"error": "the number of missing files changed since the dry run; run the dry run again",
+			"error": "the missing files changed since the dry run; run the dry run again",
 			"files": len(missing),
 		})
 		return
 	}
-	if len(missing) > forgetMissingMaxFiles {
+	if !sameSet(resp.PendingConfirmations, req.ConfirmSubfolders) {
+		writeJSON(w, http.StatusConflict, map[string]any{
+			"error":                "these folders no longer exist and must be confirmed by name",
+			"pendingConfirmations": resp.PendingConfirmations,
+		})
+		return
+	}
+	if len(missing) > forgetMissingMax {
 		writeJSON(w, http.StatusRequestEntityTooLarge, map[string]any{
-			"error": fmt.Sprintf("more than %d files; narrow it by author or format and run again", forgetMissingMaxFiles),
+			"error": fmt.Sprintf("more than %d files; narrow it by author or format and run again", forgetMissingMax),
 			"files": len(missing),
 		})
 		return
 	}
-
-	forgotten := make(map[int64][]string)
-	var order []int64
-	titles := make(map[int64]string)
-	owners := make(map[int64]int64)
-
 	if forgetMissingClassified != nil {
 		forgetMissingClassified()
 	}
+	h.apply(w, r, roots, missing, resp)
+}
+
+type forgetGroup struct {
+	bookID int64
+	title  string
+	owner  int64
+	rows   []db.ForgetCandidate
+}
+
+func groupByBook(missing []db.ForgetCandidate) []*forgetGroup {
+	var out []*forgetGroup
+	idx := map[int64]*forgetGroup{}
 	for _, c := range missing {
-		// Look again right before dropping the row: a share that came back
-		// since the dry run must not lose its rows.
-		if db.BookFilePathResolves(c.Path) {
-			continue
+		g := idx[c.BookID]
+		if g == nil {
+			g = &forgetGroup{bookID: c.BookID, title: c.Title, owner: c.OwnerUserID}
+			idx[c.BookID] = g
+			out = append(out, g)
 		}
-		if _, err := h.books.RemoveBookFile(ctx, c.Path); err != nil {
-			slog.Error("forget missing files stopped on an error", "book_id", c.BookID, "path", c.Path, "forgotten_so_far", countForgotten(forgotten), "error", err)
-			writeServerError(w, r, err)
-			return
-		}
-		if _, seen := forgotten[c.BookID]; !seen {
-			order = append(order, c.BookID)
-			titles[c.BookID] = c.Title
-			owners[c.BookID] = c.OwnerUserID
-		}
-		forgotten[c.BookID] = append(forgotten[c.BookID], c.Path)
+		g.rows = append(g.rows, c)
 	}
-	for _, id := range order {
-		h.recordHistory(ctx, id, titles[id], owners[id], forgotten[id])
+	return out
+}
+
+// apply drops the rows one at a time. A book's history event is written as
+// soon as that book's rows are done, and on the way out of a failure for the
+// rows already dropped, so history and rows never disagree and a rerun
+// continues cleanly.
+func (h *ForgetMissingHandler) apply(w http.ResponseWriter, r *http.Request, roots []string, missing []db.ForgetCandidate, resp forgetMissingResponse) {
+	ctx := r.Context()
+	groups := groupByBook(missing)
+	before := make(map[int64]string, len(groups))
+	for _, g := range groups {
+		if b, err := h.books.GetByID(ctx, g.bookID); err == nil && b != nil {
+			before[g.bookID] = b.Status
+		}
 	}
-	resp.Files = countForgotten(forgotten)
-	resp.Books = len(order)
-	resp.ReturnedToWanted = h.countReturned(ctx, order)
-	slog.Info("forgot missing book files (no on-disk delete)", "files", resp.Files, "books", resp.Books, "format", req.Format)
+
+	files, books, returned := 0, 0, 0
+	fail := func(status int, msg string, cause error) {
+		slog.Error("forget missing files stopped", "reason", msg, "forgotten_files", files, "books", books, "error", cause)
+		writeJSON(w, status, map[string]any{"error": msg, "forgottenFiles": files, "forgottenBooks": books})
+	}
+	for _, g := range groups {
+		var done []string
+		flush := func() {
+			if len(done) == 0 {
+				return
+			}
+			h.recordHistory(ctx, g.bookID, g.title, g.owner, done)
+			files += len(done)
+			books++
+			if b, err := h.books.GetByID(ctx, g.bookID); err == nil && b != nil &&
+				before[g.bookID] == models.BookStatusImported && b.Status == models.BookStatusWanted {
+				returned++
+			}
+		}
+		for _, c := range g.rows {
+			if err := ctx.Err(); err != nil {
+				flush()
+				fail(http.StatusServiceUnavailable, "the request was cancelled; run it again to continue", err)
+				return
+			}
+			// Judge the row again: a share that came back, or one that dropped
+			// since the dry run, must not lose or wrongly lose rows.
+			switch v := judgeRow(roots, c.Path); v.kind {
+			case verdictPresent:
+				continue
+			case verdictBlocked, verdictOutside:
+				flush()
+				fail(http.StatusConflict, "a library folder became unavailable during the run: "+v.where, nil)
+				return
+			}
+			if _, err := h.remove(ctx, c.Path); err != nil {
+				flush()
+				fail(http.StatusInternalServerError, "internal server error", err)
+				return
+			}
+			done = append(done, c.Path)
+		}
+		flush()
+	}
+	resp.Files, resp.Books, resp.ReturnedToWanted = files, books, returned
+	slog.Info("forgot missing book files (no on-disk delete)", "files", files, "books", books)
 	writeJSON(w, http.StatusOK, resp)
 }
 
-func countForgotten(m map[int64][]string) int {
-	n := 0
-	for _, p := range m {
-		n += len(p)
+func (h *ForgetMissingHandler) configuredRoots(ctx context.Context) []string {
+	if h.roots == nil {
+		return nil
 	}
-	return n
-}
-
-// countReturned counts how many of the books ended up Wanted.
-func (h *ForgetMissingHandler) countReturned(ctx context.Context, ids []int64) int {
-	n := 0
-	for _, id := range ids {
-		b, err := h.books.GetByID(ctx, id)
-		if err == nil && b != nil && b.Status == models.BookStatusWanted {
-			n++
-		}
-	}
-	return n
+	return h.roots.Configured(ctx)
 }
 
 func (h *ForgetMissingHandler) recordHistory(ctx context.Context, bookID int64, title string, owner int64, paths []string) {
@@ -226,20 +311,62 @@ func (h *ForgetMissingHandler) recordHistory(ctx context.Context, bookID int64, 
 	}
 }
 
-// classify splits the candidates into the rows whose file is confirmed gone
-// and everything else, and fills the counts of the response.
-func (h *ForgetMissingHandler) classify(ctx context.Context, cands []db.ForgetCandidate) ([]db.ForgetCandidate, forgetMissingResponse) {
-	resp := forgetMissingResponse{Sample: []forgetMissingSample{}, BlockedRoots: []string{}}
-	var roots []string
-	if h.roots != nil {
-		roots = h.roots.Configured(ctx)
+type verdictKind int
+
+const (
+	verdictSafe      verdictKind = iota // gone, and its folders look mounted
+	verdictPresent                      // the file, or a look alike, exists
+	verdictOutside                      // under no configured root
+	verdictBlocked                      // a root or subfolder looks unmounted
+	verdictAbsentSub                    // the immediate subfolder is absent: confirm by name
+)
+
+type verdict struct {
+	kind  verdictKind
+	where string // the root or subfolder the verdict is about
+}
+
+// judgeRow is the single rule the dry run, the apply check and the per row
+// re check all use.
+func judgeRow(roots []string, path string) verdict {
+	if !fileConfirmedGone(path) {
+		return verdict{kind: verdictPresent}
 	}
-	health := make(map[string]bool)
-	blocked := make(map[string]bool)
+	root := owningRoot(roots, path)
+	if root == "" {
+		return verdict{kind: verdictOutside}
+	}
+	if !rootLooksMounted(root) {
+		return verdict{kind: verdictBlocked, where: root}
+	}
+	sub := subfolderOf(root, path)
+	if sub == "" {
+		return verdict{kind: verdictSafe}
+	}
+	switch subfolderState(sub) {
+	case subOK:
+		return verdict{kind: verdictSafe}
+	case subAbsent:
+		return verdict{kind: verdictAbsentSub, where: sub}
+	default:
+		return verdict{kind: verdictBlocked, where: sub}
+	}
+}
+
+// classify applies judgeRow to every candidate, caching the folder checks for
+// the dry run, and works out the counts and the exact status changes.
+func (h *ForgetMissingHandler) classify(ctx context.Context, roots []string, cands []db.ForgetCandidate) ([]db.ForgetCandidate, forgetMissingResponse, error) {
+	resp := forgetMissingResponse{Sample: []forgetMissingSample{}, BlockedRoots: []string{}, PendingConfirmations: []string{}}
+	rootOK := map[string]bool{}
+	subSeenState := map[string]subState{}
+	blocked := map[string]bool{}
+	pending := map[string]bool{}
 	var missing []db.ForgetCandidate
-	books := make(map[int64]int)
 	for _, c := range cands {
-		if db.BookFilePathResolves(c.Path) {
+		if err := ctx.Err(); err != nil {
+			return nil, resp, err
+		}
+		if !fileConfirmedGone(c.Path) {
 			continue
 		}
 		root := owningRoot(roots, c.Path)
@@ -247,42 +374,144 @@ func (h *ForgetMissingHandler) classify(ctx context.Context, cands []db.ForgetCa
 			resp.OutsideRoots++
 			continue
 		}
-		ok, seen := health[root]
+		ok, seen := rootOK[root]
 		if !seen {
 			ok = rootLooksMounted(root)
-			health[root] = ok
+			rootOK[root] = ok
 		}
 		if !ok {
 			blocked[root] = true
 			continue
 		}
+		if sub := subfolderOf(root, c.Path); sub != "" {
+			st, seen := subSeenState[sub]
+			if !seen {
+				st = subfolderState(sub)
+				subSeenState[sub] = st
+			}
+			switch st {
+			case subOK:
+			case subAbsent:
+				pending[sub] = true
+			default:
+				blocked[sub] = true
+				continue
+			}
+		}
 		missing = append(missing, c)
-		books[c.BookID]++
 		if len(resp.Sample) < forgetMissingSampleSize {
 			resp.Sample = append(resp.Sample, forgetMissingSample{BookID: c.BookID, Title: c.Title, Format: c.Format, Path: c.Path})
 		}
 	}
-	for root := range blocked {
-		resp.BlockedRoots = append(resp.BlockedRoots, root)
+	for k := range blocked {
+		resp.BlockedRoots = append(resp.BlockedRoots, k)
 	}
+	for k := range pending {
+		resp.PendingConfirmations = append(resp.PendingConfirmations, k)
+	}
+	slices.Sort(resp.BlockedRoots)
+	slices.Sort(resp.PendingConfirmations)
 	resp.Files = len(missing)
-	resp.Books = len(books)
-	// A book is left empty when every row it has is being forgotten. Count the
-	// rows the books hold in total against what is being dropped.
-	if len(books) > 0 {
-		ids := make([]int64, 0, len(books))
-		for id := range books {
-			ids = append(ids, id)
+	resp.Books, resp.BooksToWanted, resp.BooksToSearch = h.simulate(ctx, missing)
+	ids := make([]int64, len(missing))
+	for i, c := range missing {
+		ids[i] = c.FileID
+	}
+	slices.Sort(ids)
+	sum := sha256.New()
+	for _, id := range ids {
+		sum.Write([]byte(strconv.FormatInt(id, 10) + ","))
+	}
+	resp.SetHash = hex.EncodeToString(sum.Sum(nil))[:24]
+	return missing, resp, nil
+}
+
+// simulate reproduces BookRepo.refreshBookStatusOnce for every affected book
+// with the chosen rows removed, so the dry run counts exactly the books that
+// will flip from imported to wanted (a dual format book that keeps one format
+// can still flip, a skipped or excluded book never does). The media type
+// widening refreshBookStatusOnce also does cannot change the outcome here: it
+// only applies when both formats keep a row, and then nothing is needed.
+func (h *ForgetMissingHandler) simulate(ctx context.Context, missing []db.ForgetCandidate) (books, toWanted, toSearch int) {
+	groups := groupByBook(missing)
+	if len(groups) == 0 {
+		return 0, 0, 0
+	}
+	ids := make([]int64, len(groups))
+	for i, g := range groups {
+		ids[i] = g.bookID
+	}
+	all, err := h.books.ListFilesForBooks(ctx, ids)
+	if err != nil {
+		return len(groups), 0, 0
+	}
+	for _, g := range groups {
+		drop := map[int64]bool{}
+		for _, c := range g.rows {
+			drop[c.FileID] = true
 		}
-		if all, err := h.books.ListFilesForBooks(ctx, ids); err == nil {
-			for id, n := range books {
-				if len(all[id]) <= n {
-					resp.BooksLeftEmpty++
-				}
+		var ebook, audio bool
+		for _, f := range all[g.bookID] {
+			if drop[f.ID] {
+				continue
+			}
+			switch f.Format {
+			case models.MediaTypeEbook:
+				ebook = true
+			case models.MediaTypeAudiobook:
+				audio = true
+			}
+		}
+		b, err := h.books.GetByID(ctx, g.bookID)
+		if err != nil || b == nil {
+			continue
+		}
+		b.EbookFilePath, b.AudiobookFilePath = "", ""
+		if ebook {
+			b.EbookFilePath = "x"
+		}
+		if audio {
+			b.AudiobookFilePath = "x"
+		}
+		if b.Status == models.BookStatusImported && (b.NeedsEbook() || b.NeedsAudiobook()) {
+			toWanted++
+			if b.Monitored && !b.Excluded {
+				toSearch++
 			}
 		}
 	}
-	return missing, resp
+	return len(groups), toWanted, toSearch
+}
+
+func sameSet(a, b []string) bool {
+	x, y := slices.Clone(a), slices.Clone(b)
+	slices.Sort(x)
+	slices.Sort(y)
+	return slices.Equal(x, y)
+}
+
+// fileConfirmedGone is true only when Lstat reports the path does not exist
+// and no entry in its folder differs from the file name only by case or
+// Unicode normalisation. Any other Lstat error, a dangling symlink and an
+// unreadable folder all keep the row.
+func fileConfirmedGone(path string) bool {
+	if path == "" {
+		return false
+	}
+	if _, err := os.Lstat(path); !os.IsNotExist(err) {
+		return false
+	}
+	entries, err := os.ReadDir(filepath.Dir(path))
+	if err != nil {
+		return os.IsNotExist(err)
+	}
+	want := norm.NFC.String(filepath.Base(path))
+	for _, e := range entries {
+		if strings.EqualFold(norm.NFC.String(e.Name()), want) {
+			return false
+		}
+	}
+	return true
 }
 
 // owningRoot returns the deepest configured root that holds path, or "".
@@ -301,19 +530,69 @@ func owningRoot(roots []string, path string) string {
 	return best
 }
 
+// subfolderOf returns the immediate subfolder of root that holds path (the
+// first path component below the root), or "" for a file directly in the root.
+// It is the one definition the dry run, the apply and the per row re check
+// share.
+func subfolderOf(root, path string) string {
+	rel, err := filepath.Rel(root, filepath.Clean(path))
+	if err != nil {
+		return ""
+	}
+	first, rest, found := strings.Cut(rel, string(filepath.Separator))
+	if !found || rest == "" {
+		return ""
+	}
+	return filepath.Join(root, first)
+}
+
+type subState int
+
+const (
+	subOK      subState = iota
+	subAbsent           // does not exist: confirm by name
+	subBlocked          // empty, unreadable, a dead symlink or not a directory
+)
+
+// subfolderState looks at an immediate subfolder. A symlink whose target is
+// gone, an empty directory (a mount point whose volume is down) and anything
+// unreadable block; only a plain absence can be confirmed by the person.
+func subfolderState(dir string) subState {
+	info, err := os.Lstat(dir)
+	if os.IsNotExist(err) {
+		return subAbsent
+	}
+	if err != nil {
+		return subBlocked
+	}
+	if info.Mode()&os.ModeSymlink != 0 {
+		if _, err := os.Stat(dir); err != nil {
+			return subBlocked
+		}
+	}
+	return dirHasEntries(dir)
+}
+
+func dirHasEntries(dir string) subState {
+	info, err := os.Stat(dir)
+	if err != nil || !info.IsDir() {
+		return subBlocked
+	}
+	f, err := os.Open(dir)
+	if err != nil {
+		return subBlocked
+	}
+	defer f.Close()
+	names, err := f.Readdirnames(1)
+	if err != nil || len(names) == 0 {
+		return subBlocked
+	}
+	return subOK
+}
+
 // rootLooksMounted reports whether a library root is a readable directory
 // with at least one entry. An unmounted share is usually an empty mount point
 // or a missing directory, and both must stop the action.
 func rootLooksMounted(root string) bool {
-	info, err := os.Stat(root)
-	if err != nil || !info.IsDir() {
-		return false
-	}
-	f, err := os.Open(root)
-	if err != nil {
-		return false
-	}
-	defer f.Close()
-	names, err := f.Readdirnames(1)
-	return err == nil && len(names) > 0
+	return dirHasEntries(root) == subOK
 }

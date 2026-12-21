@@ -15,9 +15,9 @@ vi.mock('../../api/client', async importOriginal => {
 })
 
 const dryResult = (over: Partial<ForgetMissingResult> = {}): ForgetMissingResult => ({
-  dryRun: true, files: 3, books: 2, booksLeftEmpty: 2, returnedToWanted: 0,
+  dryRun: true, files: 3, books: 2, booksToWanted: 2, booksToSearch: 2, returnedToWanted: 0,
   sample: [{ bookId: 1, title: 'Dune', format: 'ebook', path: '/books/dune.epub' }],
-  outsideRoots: 0, blockedRoots: [], max: 5000, ...over,
+  outsideRoots: 0, blockedRoots: [], pendingConfirmations: [], setHash: 'abc', max: 5000, ...over,
 })
 
 describe('ForgetMissingSection', () => {
@@ -25,7 +25,7 @@ describe('ForgetMissingSection', () => {
 
   it('runs a dry run first and confirms with the dry run count', async () => {
     const m = vi.mocked(api.forgetMissingFiles)
-    m.mockResolvedValueOnce(dryResult())
+    m.mockResolvedValueOnce(dryResult({ pendingConfirmations: ['/books/audio'] }))
     m.mockResolvedValueOnce(dryResult({ dryRun: false, returnedToWanted: 2 }))
     render(<ForgetMissingSection />)
 
@@ -35,7 +35,10 @@ describe('ForgetMissingSection', () => {
 
     fireEvent.click(screen.getByText(/forgetMissingConfirm /))
     await waitFor(() => expect(screen.getByTestId('forget-missing-done')).toBeInTheDocument())
-    expect(m).toHaveBeenLastCalledWith({ format: 'ebook', dryRun: false, expectedFiles: 3 })
+    expect(m).toHaveBeenLastCalledWith({ format: 'ebook', dryRun: false, expectedFiles: 3,
+      expectedHash: 'abc',
+      confirmSubfolders: ['/books/audio'],
+    })
   })
 
   it('offers no confirm when a library folder looks unmounted', async () => {

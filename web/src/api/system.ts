@@ -117,13 +117,19 @@ export interface ForgetMissingResult {
   dryRun: boolean
   files: number
   books: number
-  /** Books that keep no file at all and so return to Wanted (a dry run's estimate). */
-  booksLeftEmpty: number
+  /** Exactly how many books change from imported to wanted. */
+  booksToWanted: number
+  /** Of those, how many are monitored: the scheduler will search for and may download them. */
+  booksToSearch: number
   returnedToWanted: number
   sample: { bookId: number; title: string; format: string; path: string }[]
   outsideRoots: number
   /** Library roots that hold missing files but are missing, unreadable or empty. They block an apply. */
   blockedRoots: string[]
+  /** Subfolders that no longer exist; an apply must echo them back as confirmSubfolders. */
+  pendingConfirmations: string[]
+  /** Identifies the exact rows; an apply must send it back as expectedHash. */
+  setHash: string
   max: number
 }
 
@@ -192,7 +198,13 @@ export const systemApi = {
    *  The token binds the request to that preview. */
   /** Dry run by default: nothing is forgotten until dryRun is false and
    *  expectedFiles equals the count the dry run returned. Admin only. */
-  forgetMissingFiles: (body: { format: 'ebook' | 'audiobook' | 'both'; dryRun: boolean; expectedFiles?: number }) =>
+  forgetMissingFiles: (body: {
+    format: 'ebook' | 'audiobook' | 'both'
+    dryRun: boolean
+    expectedFiles?: number
+    expectedHash?: string
+    confirmSubfolders?: string[]
+  }) =>
     request<ForgetMissingResult>('/library/forget-missing', { method: 'POST', body: JSON.stringify(body) }),
   cleanupDB: (previewToken: string) =>
     request<DBCleanupResult>('/system/db-integrity/cleanup', {

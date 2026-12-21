@@ -86,6 +86,22 @@ func (f *forgetFixture) call(body string) *httptest.ResponseRecorder {
 	return rec
 }
 
+// apply runs the dry run, then the apply with everything the dry run asked to
+// have echoed back, as the UI does.
+func (f *forgetFixture) apply(format string, authorID int64) *httptest.ResponseRecorder {
+	f.t.Helper()
+	dry := decodeForget(f.t, f.call(`{"format":"`+format+`","authorId":`+itoa(int(authorID))+`}`))
+	body, err := json.Marshal(map[string]any{
+		"format": format, "authorId": authorID, "dryRun": false,
+		"expectedFiles": dry.Files, "expectedHash": dry.SetHash,
+		"confirmSubfolders": dry.PendingConfirmations,
+	})
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	return f.call(string(body))
+}
+
 func decodeForget(t *testing.T, rec *httptest.ResponseRecorder) forgetMissingResponse {
 	t.Helper()
 	var r forgetMissingResponse
@@ -121,7 +137,7 @@ func TestForgetMissingDryRunChangesNothing(t *testing.T) {
 		t.Fatalf("status %d: %s", rec.Code, rec.Body.String())
 	}
 	got := decodeForget(t, rec)
-	if !got.DryRun || got.Files != 1 || got.Books != 1 || got.BooksLeftEmpty != 1 || len(got.Sample) != 1 {
+	if !got.DryRun || got.Files != 1 || got.Books != 1 || got.BooksToWanted != 1 || got.BooksToSearch != 1 || len(got.Sample) != 1 {
 		t.Fatalf("dry run = %+v", got)
 	}
 	if f.fileCount(b.ID) != 1 {
@@ -139,7 +155,7 @@ func TestForgetMissingForgetsOnlyMissingRowsAndReturnsBookToWanted(t *testing.T)
 		t.Fatalf("fixture books must start imported: %s %s", gone.Status, kept.Status)
 	}
 
-	rec := f.call(`{"format":"ebook","dryRun":false,"expectedFiles":1}`)
+	rec := f.apply("ebook", 0)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status %d: %s", rec.Code, rec.Body.String())
 	}
@@ -172,7 +188,7 @@ func TestForgetMissingFormatChoiceLeavesTheOtherFormat(t *testing.T) {
 	deadAudio := filepath.Join(f.root, "dead-audio")
 	b := f.book("fm-both", models.MediaTypeBoth, 0, map[string]string{"ebook": deadEbook, "audiobook": deadAudio})
 
-	rec := f.call(`{"format":"ebook","dryRun":false,"expectedFiles":1}`)
+	rec := f.apply("ebook", 0)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status %d: %s", rec.Code, rec.Body.String())
 	}
@@ -188,15 +204,17 @@ func TestForgetMissingBookWithOtherFormatOnDiskKeepsIt(t *testing.T) {
 	liveAudio := filepath.Join(f.root, "live.m4b")
 	b := f.book("fm-mixed", models.MediaTypeBoth, 0, map[string]string{"ebook": deadEbook, "audiobook": liveAudio}, liveAudio)
 
-	rec := f.call(`{"format":"both","dryRun":false,"expectedFiles":1}`)
+	rec := f.apply("both", 0)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status %d: %s", rec.Code, rec.Body.String())
 	}
 	if f.fileCount(b.ID) != 1 {
 		t.Fatalf("files = %d, want the audiobook row kept", f.fileCount(b.ID))
 	}
-	if got := decodeForget(t, rec); got.BooksLeftEmpty != 0 {
-		t.Fatalf("booksLeftEmpty = %d, want 0", got.BooksLeftEmpty)
+	// A dual format book that loses its ebook still needs it, so it flips to
+	// Wanted even though the audiobook row stays.
+	if got := decodeForget(t, rec); got.ReturnedToWanted != 1 || f.status(b.ID) != models.BookStatusWanted {
+		t.Fatalf("returnedToWanted = %d status %s, want 1 and wanted", got.ReturnedToWanted, f.status(b.ID))
 	}
 }
 
@@ -221,7 +239,7 @@ func TestForgetMissingRefusesWhenRootIsEmptyOrAbsent(t *testing.T) {
 			if dry.Files != 0 || len(dry.BlockedRoots) != 1 {
 				t.Fatalf("dry run = %+v, want 0 files and the root blocked", dry)
 			}
-			rec := f.call(`{"format":"ebook","dryRun":false,"expectedFiles":0}`)
+			rec := f.apply("ebook", 0)
 			if rec.Code != http.StatusConflict {
 				t.Fatalf("apply status %d, want 409: %s", rec.Code, rec.Body.String())
 			}
@@ -241,7 +259,7 @@ func TestForgetMissingSkipsPathsOutsideEveryRoot(t *testing.T) {
 	if dry.Files != 0 || dry.OutsideRoots != 1 {
 		t.Fatalf("dry run = %+v, want the file counted as outside the roots", dry)
 	}
-	if rec := f.call(`{"format":"ebook","dryRun":false,"expectedFiles":0}`); rec.Code != http.StatusOK {
+	if rec := f.apply("ebook", 0); rec.Code != http.StatusOK {
 		t.Fatalf("apply status %d: %s", rec.Code, rec.Body.String())
 	}
 	if f.fileCount(b.ID) != 1 {
@@ -266,24 +284,31 @@ func TestForgetMissingApplyNeedsTheConfirmedCount(t *testing.T) {
 	}
 }
 
-func TestForgetMissingRefusesALargeBatch(t *testing.T) {
+func TestForgetMissingCapBoundary(t *testing.T) {
+	old := forgetMissingMax
+	forgetMissingMax = 3
+	t.Cleanup(func() { forgetMissingMax = old })
 	f := newForgetFixture(t)
-	for i := range forgetMissingMaxFiles + 1 {
-		b := &models.Book{ForeignID: "fm-big-" + string(rune('a'+i%26)) + itoa(i), AuthorID: f.author.ID, Title: "big", SortTitle: "big",
-			Status: models.BookStatusWanted, Monitored: true, MediaType: models.MediaTypeEbook}
-		if err := f.books.Create(t.Context(), b); err != nil {
-			t.Fatal(err)
-		}
-		if err := f.books.AddBookFile(t.Context(), b.ID, "ebook", filepath.Join(f.root, "gone-"+itoa(i)+".epub")); err != nil {
-			t.Fatal(err)
+	for i := range 4 {
+		f.book("fm-cap-"+itoa(i), models.MediaTypeEbook, 0, map[string]string{"ebook": filepath.Join(f.root, "gone-"+itoa(i)+".epub")})
+		if i == 2 { // exactly the cap is allowed
+			if rec := f.apply("ebook", 0); rec.Code != http.StatusOK {
+				t.Fatalf("exactly %d files: status %d: %s", forgetMissingMax, rec.Code, rec.Body.String())
+			}
+			f.book("fm-cap-more-"+itoa(i), models.MediaTypeEbook, 0, map[string]string{"ebook": filepath.Join(f.root, "more-0.epub")})
+			f.book("fm-cap-more2-"+itoa(i), models.MediaTypeEbook, 0, map[string]string{"ebook": filepath.Join(f.root, "more-1.epub")})
+			f.book("fm-cap-more3-"+itoa(i), models.MediaTypeEbook, 0, map[string]string{"ebook": filepath.Join(f.root, "more-2.epub")})
+			f.book("fm-cap-more4-"+itoa(i), models.MediaTypeEbook, 0, map[string]string{"ebook": filepath.Join(f.root, "more-3.epub")})
+			break
 		}
 	}
-	rec := f.call(`{"format":"ebook","dryRun":false,"expectedFiles":` + itoa(forgetMissingMaxFiles+1) + `}`)
+	// 4 rows now (the first batch was forgotten, so 4 new ones): one over the cap.
+	rec := f.apply("ebook", 0)
 	if rec.Code != http.StatusRequestEntityTooLarge {
-		t.Fatalf("status %d, want 413", rec.Code)
+		t.Fatalf("one over the cap: status %d, want 413: %s", rec.Code, rec.Body.String())
 	}
-	if got := decodeForget(t, f.call(`{"format":"ebook"}`)); got.Files != forgetMissingMaxFiles+1 {
-		t.Fatalf("a refused batch removed rows: %d left", got.Files)
+	if got := decodeForget(t, f.call(`{"format":"ebook"}`)); got.Files != 4 {
+		t.Fatalf("a refused batch removed rows: %d left, want 4", got.Files)
 	}
 }
 
@@ -301,7 +326,7 @@ func TestForgetMissingNarrowsByAuthor(t *testing.T) {
 	if err := f.books.AddBookFile(t.Context(), theirs.ID, "ebook", filepath.Join(f.root, "b.epub")); err != nil {
 		t.Fatal(err)
 	}
-	rec := f.call(`{"format":"ebook","dryRun":false,"expectedFiles":1,"authorId":` + itoa(int(f.author.ID)) + `}`)
+	rec := f.apply("ebook", f.author.ID)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status %d: %s", rec.Code, rec.Body.String())
 	}
@@ -328,7 +353,7 @@ func TestForgetMissingIsScopedToTheCallersBooks(t *testing.T) {
 	own := f.book("fm-own", models.MediaTypeEbook, u7.ID, map[string]string{"ebook": filepath.Join(f.root, "own.epub")})
 	foreign := f.book("fm-foreign", models.MediaTypeEbook, u8.ID, map[string]string{"ebook": filepath.Join(f.root, "foreign.epub")})
 
-	rec := f.call(`{"format":"ebook","dryRun":false,"expectedFiles":1}`)
+	rec := f.apply("ebook", 0)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status %d: %s", rec.Code, rec.Body.String())
 	}
@@ -358,7 +383,7 @@ func TestForgetMissingRechecksTheFileBeforeDroppingTheRow(t *testing.T) {
 	}
 	t.Cleanup(func() { forgetMissingClassified = nil })
 
-	if rec := f.call(`{"format":"ebook","dryRun":false,"expectedFiles":1}`); rec.Code != http.StatusOK {
+	if rec := f.apply("ebook", 0); rec.Code != http.StatusOK {
 		t.Fatalf("status %d: %s", rec.Code, rec.Body.String())
 	}
 	if f.fileCount(b.ID) != 1 {
