@@ -61,7 +61,7 @@ export default function HistorySection({ events, onReject }: { events: HistoryEv
                 type="button"
                 onClick={() => onReject(ev)}
                 title={t('history.rejectImportHint')}
-                className="text-xs text-warning hover:text-warning-strong transition-colors flex-shrink-0"
+                className="touch-target text-xs text-warning hover:text-warning-strong transition-colors flex-shrink-0"
               >
                 {t('history.rejectImport')}
               </button>

@@ -86,13 +86,13 @@ export default function RecommendationCard({ rec, onDismiss, onAdd, onExcludeAut
         <div className="flex items-center gap-1.5 mt-3">
           <button
             onClick={() => onAdd(rec.id)}
-            className={`flex-1 px-2 py-1.5 ${primaryFill} rounded text-xs font-medium transition-colors`}
+            className={`touch-target flex-1 px-2 py-1.5 ${primaryFill} rounded text-xs font-medium transition-colors`}
           >
             {t('discover.addToWanted')}
           </button>
           <button
             onClick={() => onDismiss(rec.id)}
-            className="px-2 py-1.5 bg-slate-200 dark:bg-zinc-800 hover:bg-slate-300 dark:hover:bg-zinc-700 rounded text-xs text-fg-muted transition-colors"
+            className="touch-target px-2 py-1.5 bg-slate-200 dark:bg-zinc-800 hover:bg-slate-300 dark:hover:bg-zinc-700 rounded text-xs text-fg-muted transition-colors"
             aria-label={t('discover.dismiss')}
             title={t('discover.dismiss')}
           >

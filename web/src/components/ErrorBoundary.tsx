@@ -45,20 +45,20 @@ function Fallback({ error, errorInfo, showDetails, inline, onReload, onHome, onT
         <div className="flex flex-wrap gap-2">
           <button
             onClick={onReload}
-            className={`px-3 py-1.5 ${primaryFill} rounded text-xs font-medium`}
+            className={`touch-target px-3 py-1.5 ${primaryFill} rounded text-xs font-medium`}
           >
             {t('errorBoundary.reload', 'Reload')}
           </button>
           <button
             onClick={onHome}
-            className="px-3 py-1.5 bg-slate-300 dark:bg-zinc-700 hover:bg-slate-400 dark:hover:bg-zinc-600 rounded text-xs font-medium"
+            className="touch-target px-3 py-1.5 bg-slate-300 dark:bg-zinc-700 hover:bg-slate-400 dark:hover:bg-zinc-600 rounded text-xs font-medium"
           >
             {t('errorBoundary.home', 'Go home')}
           </button>
           {(error?.stack || errorInfo?.componentStack) && (
             <button
               onClick={onToggleDetails}
-              className="px-3 py-1.5 bg-slate-300 dark:bg-zinc-700 hover:bg-slate-400 dark:hover:bg-zinc-600 rounded text-xs font-medium"
+              className="touch-target px-3 py-1.5 bg-slate-300 dark:bg-zinc-700 hover:bg-slate-400 dark:hover:bg-zinc-600 rounded text-xs font-medium"
               aria-expanded={showDetails}
             >
               {showDetails ? t('errorBoundary.hideDetails', 'Hide details') : t('errorBoundary.showDetails', 'Show details')}

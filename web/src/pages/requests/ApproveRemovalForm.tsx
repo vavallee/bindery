@@ -46,8 +46,8 @@ export default function ApproveRemovalForm({ request, onApproved, onCancel }: Pr
       </label>
       {error && <p role="alert" className="text-sm text-danger">{error}</p>}
       <div className="flex justify-end gap-2">
-        <button type="button" onClick={onCancel} className="px-3 py-1.5 text-sm text-fg-muted">{t('common.cancel')}</button>
-        <button type="submit" disabled={sending} className="px-3 py-1.5 rounded text-sm font-medium bg-danger-fill hover:bg-danger-fill-hover text-on-fill disabled:opacity-50">
+        <button type="button" onClick={onCancel} className="touch-target px-3 py-1.5 text-sm text-fg-muted">{t('common.cancel')}</button>
+        <button type="submit" disabled={sending} className="touch-target px-3 py-1.5 rounded text-sm font-medium bg-danger-fill hover:bg-danger-fill-hover text-on-fill disabled:opacity-50">
           {sending ? t('requests.admin.removing') : t('requests.admin.confirmRemoval')}
         </button>
       </div>

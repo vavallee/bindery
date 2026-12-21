@@ -97,7 +97,7 @@ export default function RequestsPage() {
             role="tab"
             aria-selected={filter === f}
             onClick={() => setFilter(f)}
-            className={`px-3 py-1.5 rounded-md text-sm ${filter === f ? 'bg-slate-200 dark:bg-zinc-800 font-medium' : 'text-fg-muted hover:bg-slate-200/50 dark:hover:bg-zinc-800/50'}`}
+            className={`touch-target px-3 py-1.5 rounded-md text-sm ${filter === f ? 'bg-slate-200 dark:bg-zinc-800 font-medium' : 'text-fg-muted hover:bg-slate-200/50 dark:hover:bg-zinc-800/50'}`}
           >
             {t(`requests.admin.filter.${f}`)}
           </button>
@@ -152,10 +152,10 @@ export default function RequestsPage() {
                   <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${requestStatusClass(r)}`}>{requestStatusLabel(t, r)}</span>
                   {r.status === 'pending' && approving !== r.id && declining !== r.id && (
                     <>
-                      <button type="button" onClick={() => { setApproving(r.id); setDeclining(null) }} aria-label={t('requests.admin.approveLabel', { title: r.title })} className={`px-3 py-1 ${primaryFill} rounded text-xs font-medium`}>
+                      <button type="button" onClick={() => { setApproving(r.id); setDeclining(null) }} aria-label={t('requests.admin.approveLabel', { title: r.title })} className={`touch-target px-3 py-1 ${primaryFill} rounded text-xs font-medium`}>
                         {t('requests.admin.approve')}
                       </button>
-                      <button type="button" onClick={() => { setDeclining(r.id); setApproving(null); setReason('') }} aria-label={t('requests.admin.declineLabel', { title: r.title })} className="px-3 py-1 rounded text-xs font-medium border border-slate-300 dark:border-zinc-700">
+                      <button type="button" onClick={() => { setDeclining(r.id); setApproving(null); setReason('') }} aria-label={t('requests.admin.declineLabel', { title: r.title })} className="touch-target px-3 py-1 rounded text-xs font-medium border border-slate-300 dark:border-zinc-700">
                         {t('requests.admin.decline')}
                       </button>
                     </>
@@ -186,8 +186,8 @@ export default function RequestsPage() {
                       className="mt-1 block w-full bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded-md px-2 py-1.5 text-sm text-slate-900 dark:text-zinc-100"
                     />
                   </label>
-                  <button type="button" onClick={() => setDeclining(null)} className="px-3 py-1.5 text-sm text-fg-muted">{t('common.cancel')}</button>
-                  <button type="submit" className="px-3 py-1.5 rounded text-sm font-medium bg-danger-fill hover:bg-danger-fill-hover text-on-fill">{t('requests.admin.confirmDecline')}</button>
+                  <button type="button" onClick={() => setDeclining(null)} className="touch-target px-3 py-1.5 text-sm text-fg-muted">{t('common.cancel')}</button>
+                  <button type="submit" className="touch-target px-3 py-1.5 rounded text-sm font-medium bg-danger-fill hover:bg-danger-fill-hover text-on-fill">{t('requests.admin.confirmDecline')}</button>
                 </form>
               )}
             </li>

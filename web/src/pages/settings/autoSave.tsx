@@ -51,7 +51,7 @@ function Toast({ msg, onDismiss }: { msg: ToastMessage; onDismiss: (id: number) 
         type="button"
         onClick={() => onDismiss(msg.id)}
         aria-label={t('common.dismiss', 'Dismiss')}
-        className="shrink-0 rounded px-1 leading-none text-white/90 hover:text-white focus-visible:outline-2 focus-visible:outline-white"
+        className="touch-target shrink-0 rounded px-1 leading-none text-white/90 hover:text-white focus-visible:outline-2 focus-visible:outline-white"
       >
         <span aria-hidden="true">×</span>
       </button>

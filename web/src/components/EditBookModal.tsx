@@ -275,7 +275,7 @@ export default function EditBookModal({ book, onClose, onSaved, onSeriesSaved, s
               type="button"
               onClick={unlockAll}
               disabled={saving}
-              className="text-xs px-3 py-2 text-warning hover:underline disabled:opacity-50"
+              className="touch-target text-xs px-3 py-2 text-warning hover:underline disabled:opacity-50"
               title={t('bookDetail.edit.unlockAllHint', 'Let metadata refresh manage every field and the book\'s series again')}
             >
               {t('bookDetail.edit.unlockAll', 'Unlock all fields')}

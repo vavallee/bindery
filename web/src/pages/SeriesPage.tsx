@@ -766,7 +766,7 @@ export default function SeriesPage() {
                   </button>
                   <button
                     onClick={() => setMergeTarget(series)}
-                    className="text-xs px-2.5 py-1 rounded font-medium bg-slate-200 dark:bg-zinc-800 hover:bg-slate-300 dark:hover:bg-zinc-700"
+                    className="touch-target text-xs px-2.5 py-1 rounded font-medium bg-slate-200 dark:bg-zinc-800 hover:bg-slate-300 dark:hover:bg-zinc-700"
                     title={t('series.merge.buttonHint')}
                   >
                     {t('series.merge.button')}
@@ -936,7 +936,7 @@ export default function SeriesPage() {
                           <button
                             onClick={() => fillGaps(series, undefined, fillMediaType[series.id] ?? 'ebook')}
                             disabled={filling === series.id}
-                            className={`text-xs px-2.5 py-1 ${primaryFill} disabled:opacity-50 rounded font-medium`}
+                            className={`touch-target text-xs px-2.5 py-1 ${primaryFill} disabled:opacity-50 rounded font-medium`}
                           >
                             {filling === series.id ? t('series.fill.queuing') : t('series.hardcover.addAll')}
                           </button>
@@ -986,7 +986,7 @@ export default function SeriesPage() {
                               {isAdmin && <button
                                 onClick={() => fillGaps(series, book, fillMediaType[series.id] ?? 'ebook')}
                                 disabled={filling === series.id}
-                                className={`ml-auto text-xs px-2.5 py-1 ${primaryFill} disabled:opacity-50 rounded font-medium flex-shrink-0`}
+                                className={`touch-target ml-auto text-xs px-2.5 py-1 ${primaryFill} disabled:opacity-50 rounded font-medium flex-shrink-0`}
                                 title={t('series.hardcover.addTitle')}
                               >
                                 {filling === series.id ? '…' : t('series.hardcover.add')}

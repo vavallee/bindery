@@ -56,7 +56,7 @@ export default function SearchDebugPanel({ debug, resultCount, defaultOpen }: Pr
             <button
               type="button"
               onClick={copy}
-              className="px-2 py-1 bg-slate-200 dark:bg-zinc-800 hover:bg-slate-300 dark:hover:bg-zinc-700 rounded font-medium"
+              className="touch-target px-2 py-1 bg-slate-200 dark:bg-zinc-800 hover:bg-slate-300 dark:hover:bg-zinc-700 rounded font-medium"
             >
               {debugClipboard.status === 'copied' ? 'Copied!' : 'Copy debug info (JSON)'}
             </button>
