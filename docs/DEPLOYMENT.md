@@ -18,8 +18,10 @@ docker run -d \
 
 | Tag | Meaning |
 |-----|---------|
-| `:latest` | Most recent tagged release. Moves when a `v*` release tag is pushed and its image is built, never on a merge to `main`. It is pushed as soon as the tag's image builds, before the release smoke test and binary build finish, so pin `:X.Y.Z` if you want a release that has cleared every step |
+| `:latest` | Most recent tag push. It follows the last `v*` tag built, including a release candidate or a patch release for an older minor, whereas `:X` and `:X.Y` follow the newest stable release of their line. Moves when a `v*` release tag is pushed and its image is built, never on a merge to `main`. It is pushed as soon as the tag's image builds, before the release smoke test and binary build finish, so pin `:X.Y.Z` if you want a release that has cleared every step |
 | `:X.Y.Z` / `:vX.Y.Z` | Specific release, both spellings are published. The Helm chart pins the un-prefixed form |
+| `:X.Y` / `:vX.Y` | Newest patch release of one minor version, for example `:1.57`. Follow it to get bug fixes without new features. A release candidate (`-rc1`) never moves it |
+| `:X` | Newest stable release of one major version, for example `:1`, and `:2` once a version 2 exists. A release candidate or a patch release for an older minor (a backport) does not move it. There is no `:vX` spelling |
 | `:edge` | Head of `main`, rebuilt on every merge. Unreleased: it has passed CI but not the release gates |
 | `:development` | Bleeding edge from the `development` branch |
 | `:sha-<hash>` | Per-commit image, published for every branch and tag build. Pin for rollback |
@@ -848,6 +850,15 @@ If your instance runs somewhere with unreliable power and you would rather have 
 This has no bearing on backups. Bindery can take them on a schedule (see [Scheduled backups](#scheduled-backups)), or take a copy of `bindery.db` yourself with the instance stopped or via `sqlite3 bindery.db ".backup"`.
 
 ## Upgrading
+
+### What a release asks of you
+
+An upgrade needs nothing from you first. Many installs update on their own (Watchtower, a floating tag, Argo CD), so a release is written to work when nobody has read its notes:
+
+- Migrations apply on their own at startup, after the automatic backup described below.
+- New behaviour that needs a choice ships turned off.
+- A removed or renamed environment variable or setting keeps working, with a warning in the log, for at least one release.
+- If a release cannot meet this, the change is called out in its pull request and listed first in the release notes, and Bindery does not damage data when the step has not been done.
 
 ### What to look for in the log
 
