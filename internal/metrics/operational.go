@@ -95,8 +95,8 @@ func bound(v string, allowed map[string]struct{}) string {
 var (
 	grabsTotal = prometheus.NewCounterVec(prometheus.CounterOpts{
 		Name: "bindery_grabs_total",
-		Help: "Releases sent to a download client, labelled by media type and result (ok|error).",
-	}, []string{"media_type", "result"})
+		Help: "Releases sent to a download client, labelled by media type, source (auto|manual) and result (ok|error).",
+	}, []string{"media_type", "source", "result"})
 
 	downloadClientRequestsTotal = prometheus.NewCounterVec(prometheus.CounterOpts{
 		Name: "bindery_download_client_requests_total",
@@ -157,14 +157,15 @@ func DownloadClientTypeLabel(clientType string) string {
 // IndexerTypeLabel bounds an indexer type to newznab, torznab or other.
 func IndexerTypeLabel(indexerType string) string { return bound(indexerType, indexerTypeLabels) }
 
-// ObserveGrab records one release sent to a download client. A nil err is
-// result ok.
-func ObserveGrab(mediaType string, err error) {
+// ObserveGrab records one release sent to a download client. source is
+// GrabSourceAuto for the scheduler's search and GrabSourceManual for a grab a
+// person asked for; anything else is recorded as other. A nil err is result ok.
+func ObserveGrab(mediaType, source string, err error) {
 	result := ResultOK
 	if err != nil {
 		result = ResultError
 	}
-	grabsTotal.WithLabelValues(MediaTypeLabel(mediaType), bound(result, grabResultLabels)).Inc()
+	grabsTotal.WithLabelValues(MediaTypeLabel(mediaType), GrabSourceLabel(source), bound(result, grabResultLabels)).Inc()
 }
 
 // ObserveImport records one import outcome. result is one of the

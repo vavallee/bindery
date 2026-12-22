@@ -2071,6 +2071,45 @@ book is already in your library, so a refresh no longer adds a second row for
 it. Pairs that already exist are never merged for you. They stay as two rows
 and appear here as a group, and you choose which to exclude.
 
+### Merging two books by hand
+
+When a provider lists one work as two or three separate books (three
+"Mortal Engines" entries that each hold one edition, or a translated title that
+never joined the original), an admin can merge them. There is no button for it
+yet: it is `POST /api/v1/book/{id}/merge` with `{"winnerId": N}`, described in
+the [API reference](API.md). Add `"dryRun": true` first to see what would move
+and whether anything refuses it.
+
+The book you name as the winner stays, with its title, description, language
+and monitored state. The other book's editions, files, history, series
+membership and the rest move onto it, and the other book is deleted. Its
+provider ids are remembered, so a refresh, Add Book or a series fill does not
+bring it back; Add Book answers with the book it was merged into.
+
+Bindery refuses when the books have different authors or belong to different
+users, when both already have files (delete the files of one first), when
+either is excluded, and when both have a language and the languages differ
+(send `"confirmLanguage": true` to merge anyway). Nothing here compares titles
+or proposes a merge: you pick both books.
+
+**A merge cannot be undone.** Bindery keeps a record of the merged book's
+title and ids, and the book's history says who merged it, but the book itself
+is gone.
+
+**What happens to the merged book's ids.** They are dropped: nothing looks the
+book up by them any more, and they are remembered only so the book is not
+created again. A file that carries the merged book's ISBN still finds the
+editions, which moved to the book you kept, but the library scan, manual
+import, drop folder, Calibre and OPDS do not match files by ISBN alone.
+Audiobookshelf does look books up by ISBN or ASIN: when that lookup lands on
+the merged book's id, the import skips linking that item and says so, so the
+merged book does not come back. A book whose only file is an audiobook, merged
+into a book you want as an ebook, stays wanted, as any audiobook only book
+does. If a file path stored only on one of the books is already tracked by a
+third book, the merge is refused until that is fixed. If you use Calibre and the book you kept already has
+a Calibre entry of its own, the other Calibre entry is skipped on every import
+and counted as "merged away" in the import summary.
+
 ## How author names are filed
 
 One value decides the order of the Authors list, the order of the OPDS author
