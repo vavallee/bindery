@@ -246,3 +246,31 @@ func TestMergeBooks_DoesNotRelyOnForeignKeyCascade(t *testing.T) {
 		}
 	}
 }
+
+// The path-taken refusal covers both sides: a legacy path of the winner that a
+// third book tracks would be blanked by the status refresh just as the loser's
+// would be given away (#1358).
+func TestMergeBooks_WinnerLegacyPathTrackedElsewhereIsRefused(t *testing.T) {
+	ctx := context.Background()
+	d, author, w := openTestDB(t)
+	repo := NewBookRepo(d)
+	l := mergeTestBook(t, repo, author.ID, "OL-WT-L", "Loser")
+	third := mergeTestBook(t, repo, author.ID, "OL-WT-T", "Third")
+	mergeExec(t, d, `UPDATE books SET status = 'imported', ebook_file_path = '/lib/w-shared.epub' WHERE id = ?`, w.ID)
+	mergeExec(t, d, `INSERT INTO book_files (book_id, format, path) VALUES (?, 'ebook', '/lib/w-shared.epub')`, third.ID)
+
+	plan, err := repo.MergeBooks(ctx, w.ID, l.ID, BookMergeOptions{DryRun: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var found bool
+	for _, rf := range plan.Refusals {
+		found = found || rf.Code == MergeRefusalPathTaken
+	}
+	if !found {
+		t.Errorf("refusals = %+v, want %s for the winner's path", plan.Refusals, MergeRefusalPathTaken)
+	}
+	if _, err := repo.MergeBooks(ctx, w.ID, l.ID, BookMergeOptions{}); !errors.Is(err, ErrMergeRefused) {
+		t.Errorf("err = %v, want a refusal", err)
+	}
+}

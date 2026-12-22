@@ -29,16 +29,17 @@ func (p *asinMapProvider) SearchBooks(context.Context, string) ([]models.Book, e
 func TestEnrichAudiobook_ASINMapSkipsAMergedAwayWork(t *testing.T) {
 	for _, tc := range []struct {
 		name       string
-		merged     bool
+		merged     string // foreign id of the book merged away, "" for none
 		wantRemap  bool
 		wantStatus int
 	}{
-		{"control: canonical work is free", false, true, http.StatusOK},
-		{"canonical work was merged away", true, false, http.StatusOK},
+		{"control: canonical work is free", "", true, http.StatusOK},
+		{"canonical work was merged away", "OL-IRON", false, http.StatusOK},
+		{"canonical work's Hardcover id was merged away", "hc:iron", false, http.StatusOK},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			provider := &asinMapProvider{stubMetaProvider{name: "openlibrary", getBookByID: map[string]*models.Book{
-				"OL-IRON": {ForeignID: "OL-IRON", Title: "Iron Flame", MetadataProvider: "openlibrary",
+				"OL-IRON": {ForeignID: "OL-IRON", HardcoverForeignID: "hc:iron", Title: "Iron Flame", MetadataProvider: "openlibrary",
 					Author: &models.Author{ForeignID: "OL1A", Name: "Test Author"}},
 			}}}
 			client := &editingAudnexClient{title: "Iron Flame", author: "Test Author"}
@@ -53,10 +54,10 @@ func TestEnrichAudiobook_ASINMapSkipsAMergedAwayWork(t *testing.T) {
 			if err := books.Create(ctx, book); err != nil {
 				t.Fatal(err)
 			}
-			if tc.merged {
+			if tc.merged != "" {
 				winner := &models.Book{ForeignID: "OL-WIN", AuthorID: book.AuthorID, Title: "Winner", SortTitle: "winner",
 					Status: models.BookStatusWanted, MediaType: models.MediaTypeEbook, Genres: []string{}, MetadataProvider: "openlibrary", Monitored: true}
-				loser := &models.Book{ForeignID: "OL-IRON", AuthorID: book.AuthorID, Title: "Iron Flame", SortTitle: "iron flame",
+				loser := &models.Book{ForeignID: tc.merged, AuthorID: book.AuthorID, Title: "Iron Flame", SortTitle: "iron flame",
 					Status: models.BookStatusWanted, MediaType: models.MediaTypeEbook, Genres: []string{}, MetadataProvider: "openlibrary", Monitored: true}
 				for _, b := range []*models.Book{winner, loser} {
 					if err := books.Create(ctx, b); err != nil {
