@@ -207,10 +207,20 @@ func mergeStrings(t *testing.T, d *sql.DB, q string) []string {
 
 func TestMergeBooks_Refusals(t *testing.T) {
 	ctx := context.Background()
+	// One database for every case, each with its own author and books: opening
+	// a database applies every migration, which is slow under the race detector.
+	d, _, _ := openTestDB(t)
+	repo := NewBookRepo(d)
+	n := 0
 	setup := func(t *testing.T) (*sql.DB, *BookRepo, *models.Author, *models.Book, *models.Book) {
-		d, author, a := openTestDB(t)
-		repo := NewBookRepo(d)
-		b := mergeTestBook(t, repo, author.ID, "OL-B-W", "Other")
+		n++
+		author := &models.Author{ForeignID: fmt.Sprintf("OL-RA-%d", n), Name: fmt.Sprintf("Author %d", n),
+			SortName: fmt.Sprintf("Author %d", n), MetadataProvider: "openlibrary", Monitored: true}
+		if err := NewAuthorRepo(d).Create(ctx, author); err != nil {
+			t.Fatal(err)
+		}
+		a := mergeTestBook(t, repo, author.ID, fmt.Sprintf("OL-RA-%d-A", n), "Winner")
+		b := mergeTestBook(t, repo, author.ID, fmt.Sprintf("OL-RA-%d-B", n), "Other")
 		return d, repo, author, a, b
 	}
 	cases := []struct {
@@ -240,13 +250,13 @@ func TestMergeBooks_Refusals(t *testing.T) {
 			return a.ID, b.ID
 		}},
 		{"different owner", MergeRefusalOwner, func(t *testing.T, d *sql.DB, repo *BookRepo, _ *models.Author, a, b *models.Book) (int64, int64) {
-			mergeExec(t, d, `INSERT INTO users (id, username, password_hash) VALUES (7, 'alice', 'x'), (8, 'bob', 'x')`)
+			mergeExec(t, d, `INSERT OR IGNORE INTO users (id, username, password_hash) VALUES (7, 'alice', 'x'), (8, 'bob', 'x')`)
 			mergeExec(t, d, `UPDATE books SET owner_user_id = 7 WHERE id = ?`, a.ID)
 			mergeExec(t, d, `UPDATE books SET owner_user_id = 8 WHERE id = ?`, b.ID)
 			return a.ID, b.ID
 		}},
 		{"owned and unowned", MergeRefusalOwner, func(t *testing.T, d *sql.DB, repo *BookRepo, _ *models.Author, a, b *models.Book) (int64, int64) {
-			mergeExec(t, d, `INSERT INTO users (id, username, password_hash) VALUES (7, 'alice', 'x')`)
+			mergeExec(t, d, `INSERT OR IGNORE INTO users (id, username, password_hash) VALUES (7, 'alice', 'x')`)
 			mergeExec(t, d, `UPDATE books SET owner_user_id = 7 WHERE id = ?`, a.ID)
 			return a.ID, b.ID
 		}},
@@ -265,6 +275,7 @@ func TestMergeBooks_Refusals(t *testing.T) {
 			d, repo, author, a, b := setup(t)
 			w, l := tc.prep(t, d, repo, author, a, b)
 			before := mergeCount(t, d, `SELECT COUNT(*) FROM books`)
+			tombstones := mergeCount(t, d, `SELECT COUNT(*) FROM merged_books`)
 
 			plan, err := repo.MergeBooks(ctx, w, l, BookMergeOptions{})
 			var refused *MergeRefusedError
@@ -283,8 +294,8 @@ func TestMergeBooks_Refusals(t *testing.T) {
 			if got := mergeCount(t, d, `SELECT COUNT(*) FROM books`); got != before {
 				t.Errorf("books %d -> %d, a refused merge changed data", before, got)
 			}
-			if got := mergeCount(t, d, `SELECT COUNT(*) FROM merged_books`); got != 0 {
-				t.Errorf("a refused merge left %d tombstones", got)
+			if got := mergeCount(t, d, `SELECT COUNT(*) FROM merged_books`); got != tombstones {
+				t.Errorf("a refused merge left %d tombstones", got-tombstones)
 			}
 
 			// A dry run reports the same refusal without an error.
