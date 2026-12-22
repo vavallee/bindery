@@ -135,6 +135,26 @@ func TestMergeBooks_LegacyPathShapes(t *testing.T) {
 			t.Errorf("winner has %d files, the untyped path must not become an ebook next to the audiobook", rowCount(w.ID))
 		}
 	})
+	t.Run("a winner path tracked by a third book is refused", func(t *testing.T) {
+		w, l := pair(t)
+		third := mergeTestBook(t, repo, author.ID, "OL-LP-WT-"+string(rune('a'+n)), "Third")
+		legacy(t, w, "/lib/w-shared.epub", "", "")
+		mergeExec(t, d, `INSERT INTO book_files (book_id, format, path) VALUES (?, 'ebook', '/lib/w-shared.epub')`, third.ID)
+		plan, err := repo.MergeBooks(ctx, w.ID, l.ID, BookMergeOptions{DryRun: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var found bool
+		for _, rf := range plan.Refusals {
+			found = found || rf.Code == MergeRefusalPathTaken
+		}
+		if !found {
+			t.Errorf("refusals = %+v, want %s for the winner's path", plan.Refusals, MergeRefusalPathTaken)
+		}
+		if _, err := repo.MergeBooks(ctx, w.ID, l.ID, BookMergeOptions{}); !errors.Is(err, ErrMergeRefused) {
+			t.Errorf("err = %v, want a refusal", err)
+		}
+	})
 	t.Run("both legacy paths is refused", func(t *testing.T) {
 		w, l := pair(t)
 		legacy(t, w, "/lib/w3.epub", "", "")
@@ -244,33 +264,5 @@ func TestMergeBooks_DoesNotRelyOnForeignKeyCascade(t *testing.T) {
 		if n := mergeCount(t, d, "SELECT COUNT(*) FROM "+ref.table+" WHERE "+ref.column+" = ?"+andWhere(ref), loser.ID); n != 0 {
 			t.Errorf("%s.%s: %d rows still name the deleted loser", ref.table, ref.column, n)
 		}
-	}
-}
-
-// The path-taken refusal covers both sides: a legacy path of the winner that a
-// third book tracks would be blanked by the status refresh just as the loser's
-// would be given away (#1358).
-func TestMergeBooks_WinnerLegacyPathTrackedElsewhereIsRefused(t *testing.T) {
-	ctx := context.Background()
-	d, author, w := openTestDB(t)
-	repo := NewBookRepo(d)
-	l := mergeTestBook(t, repo, author.ID, "OL-WT-L", "Loser")
-	third := mergeTestBook(t, repo, author.ID, "OL-WT-T", "Third")
-	mergeExec(t, d, `UPDATE books SET status = 'imported', ebook_file_path = '/lib/w-shared.epub' WHERE id = ?`, w.ID)
-	mergeExec(t, d, `INSERT INTO book_files (book_id, format, path) VALUES (?, 'ebook', '/lib/w-shared.epub')`, third.ID)
-
-	plan, err := repo.MergeBooks(ctx, w.ID, l.ID, BookMergeOptions{DryRun: true})
-	if err != nil {
-		t.Fatal(err)
-	}
-	var found bool
-	for _, rf := range plan.Refusals {
-		found = found || rf.Code == MergeRefusalPathTaken
-	}
-	if !found {
-		t.Errorf("refusals = %+v, want %s for the winner's path", plan.Refusals, MergeRefusalPathTaken)
-	}
-	if _, err := repo.MergeBooks(ctx, w.ID, l.ID, BookMergeOptions{}); !errors.Is(err, ErrMergeRefused) {
-		t.Errorf("err = %v, want a refusal", err)
 	}
 }
