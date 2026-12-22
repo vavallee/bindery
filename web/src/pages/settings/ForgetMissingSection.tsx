@@ -142,7 +142,7 @@ export default function ForgetMissingSection() {
                   type="button"
                   onClick={confirm}
                   disabled={busy}
-                  className="px-3 py-1.5 rounded text-xs font-medium bg-danger-fill-hover hover:bg-danger-fill text-on-fill disabled:opacity-50"
+                  className="touch-target px-3 py-1.5 rounded text-xs font-medium bg-danger-fill-hover hover:bg-danger-fill text-on-fill disabled:opacity-50"
                 >
                   {busy ? t('settings.general.forgetMissingConfirming') : t('settings.general.forgetMissingConfirm', { files: dry.files })}
                 </button>
@@ -150,7 +150,7 @@ export default function ForgetMissingSection() {
                   type="button"
                   onClick={() => setDry(null)}
                   disabled={busy}
-                  className={`px-3 py-1.5 ${slateFill} rounded text-xs font-medium disabled:opacity-50`}
+                  className={`touch-target px-3 py-1.5 ${slateFill} rounded text-xs font-medium disabled:opacity-50`}
                 >
                   {t('settings.general.forgetMissingCancel')}
                 </button>

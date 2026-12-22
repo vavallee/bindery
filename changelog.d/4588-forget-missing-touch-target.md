@@ -1,0 +1,1 @@
+Fixed: the confirm and cancel buttons of the new Forget missing files action in Settings now have the 44px touch hit area, which the touch target check on main flagged after the two changes landed together.
