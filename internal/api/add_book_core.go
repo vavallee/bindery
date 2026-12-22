@@ -261,6 +261,14 @@ func (h *AuthorHandler) addBookCore(ctx context.Context, req addBookParams) (add
 	} else if existing != nil {
 		return addBookResult{}, &bookInLibraryError{Book: existing}
 	}
+	// An id the user merged into another book by hand answers with that book,
+	// the same as an id already in the library (#1358). Creating it again is
+	// what the merge exists to prevent.
+	if merged, err := h.books.MergedWinnerVisibleTo(ctx, req.ForeignBookID, userID); err != nil {
+		return addBookResult{}, err
+	} else if merged != nil {
+		return addBookResult{}, &bookInLibraryError{Book: merged}
+	}
 	if err := h.refuseBookHeldByAnotherUser(ctx, req.ForeignBookID, scopeID); err != nil {
 		return addBookResult{}, err
 	}
@@ -297,6 +305,11 @@ func (h *AuthorHandler) addBookCore(ctx context.Context, req addBookParams) (add
 				return addBookResult{}, err
 			} else if existing != nil {
 				return addBookResult{}, &bookInLibraryError{Book: existing}
+			}
+			if merged, err := h.books.MergedWinnerVisibleTo(ctx, req.ForeignBookID, userID); err != nil {
+				return addBookResult{}, err
+			} else if merged != nil {
+				return addBookResult{}, &bookInLibraryError{Book: merged}
 			}
 			if err := h.refuseBookHeldByAnotherUser(ctx, req.ForeignBookID, scopeID); err != nil {
 				return addBookResult{}, err

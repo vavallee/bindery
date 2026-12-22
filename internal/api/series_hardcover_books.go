@@ -421,6 +421,16 @@ func (h *SeriesHandler) ensureHardcoverCatalogBook(ctx context.Context, series *
 		book.SearchHeldUntil = &until
 	}
 	if err := h.books.Create(ctx, &book); err != nil {
+		// The user merged this entry into another book by hand (#1358). The
+		// series slot belongs to the book it was merged into, so link that one
+		// rather than creating the entry again.
+		if errors.Is(err, db.ErrBookMergedAway) {
+			winner, werr := h.books.MergedWinnerVisibleTo(ctx, book.ForeignID, storedAuthor.OwnerUserID)
+			if werr != nil || winner == nil {
+				return nil, nil
+			}
+			return winner, link(winner)
+		}
 		return nil, err
 	}
 	h.hydrateHardcoverEditions(ctx, &book, format.pinned)

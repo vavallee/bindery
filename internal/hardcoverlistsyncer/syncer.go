@@ -683,6 +683,11 @@ func (s *ListSyncer) syncList(ctx context.Context, il models.ImportList) error {
 		}
 
 		if err := s.books.Create(ctx, &book); err != nil {
+			if errors.Is(err, db.ErrBookMergedAway) {
+				slog.Debug("book was merged into another book, skipping", "title", book.Title)
+				countStat(func(st *SyncStats) { st.Skipped++ })
+				continue
+			}
 			if strings.Contains(err.Error(), "UNIQUE constraint failed") {
 				slog.Debug("book already exists (race)", "title", book.Title)
 				countStat(func(st *SyncStats) { st.Skipped++ })

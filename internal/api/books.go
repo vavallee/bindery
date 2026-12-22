@@ -276,6 +276,8 @@ func (h *BookHandler) tryMapAudiobookMetadataByASIN(ctx context.Context, book *m
 		return false
 	} else if existing != nil && existing.ID != book.ID {
 		return false
+	} else if merged, err := h.books.IsMergedAway(ctx, book.OwnerUserID, target.ForeignID, target.HardcoverForeignID); err != nil || merged {
+		return false // a book merged away by hand must not come back through this rewrite (#1358)
 	}
 	currentAuthor, err := h.authors.GetByID(ctx, book.AuthorID)
 	if err != nil || currentAuthor == nil {

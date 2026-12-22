@@ -139,4 +139,8 @@ const (
 	// and "to". Only emitted on a disagreement — filling a language the
 	// catalogue never had is not a correction.
 	HistoryEventBookLanguageCorrected = "bookLanguageCorrected"
+	// HistoryEventBookMerged records that a book was merged into this one by
+	// hand (#1358). BookID is the winner; Data carries "loserBookId",
+	// "loserTitle", "foreignIds" and "message".
+	HistoryEventBookMerged = "bookMerged"
 )
