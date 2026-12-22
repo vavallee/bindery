@@ -643,7 +643,7 @@ func isSecretSetting(key string) bool {
 		SettingABSAPIKey,
 		SettingHardcoverAPIToken,
 		SettingCalibrePluginAPIKey,
-		SettingGrimmoryAPIKey,
+		SettingGrimmoryAPIKey, SettingMediaServers,
 		SettingGoogleBooksAPIKey,
 		LegacySettingGoogleBooksAPIKey:
 		return true
