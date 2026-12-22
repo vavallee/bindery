@@ -105,7 +105,7 @@ const SettingSlskdSearchWaitSeconds = "slskd.search_wait_seconds"
 
 // slskdSearchWait returns the configured wait, or soulseek.DefaultWait when the
 // setting is absent, unparseable or outside its 5 to 50 second range. A hung slskd delays the
-// result list by the wait plus 10 seconds (the source's 8 second margin and 2
+// result list by the wait plus 13 seconds (the source's 11 second margin and 2
 // seconds of grace), so 45 or less stays under a reverse proxy's usual 60
 // second read timeout and the range above 45 needs a longer one.
 func (h *IndexerHandler) slskdSearchWait(ctx context.Context) time.Duration {
