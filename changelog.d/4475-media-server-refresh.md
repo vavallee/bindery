@@ -1,0 +1,2 @@
+### Added
+- **Bindery can now ask Jellyfin, Emby or Plex to refresh their library after an import.** Add your servers under Settings, Media Servers with a name, the server type, its address and a token, and press Test to check it. After each ebook or audiobook import every enabled server gets one library refresh, and a batch of imports shares a single refresh. A server that is down or turns the token away never fails or slows an import. For Plex you can limit the refresh to one library section.
