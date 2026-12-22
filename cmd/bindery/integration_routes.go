@@ -156,3 +156,22 @@ type calibreDeliveryRouteHandler interface {
 	Reset(http.ResponseWriter, *http.Request)
 	BookState(http.ResponseWriter, *http.Request)
 }
+
+// mediaServersRouteHandler is the /mediaservers surface (#4475).
+type mediaServersRouteHandler interface {
+	List(http.ResponseWriter, *http.Request)
+	Save(http.ResponseWriter, *http.Request)
+	Test(http.ResponseWriter, *http.Request)
+}
+
+// registerMediaServersRoutes mounts /mediaservers, all admin only: the list
+// holds media server tokens (redacted on read) and Test makes the server dial
+// an admin supplied address.
+func registerMediaServersRoutes(r chi.Router, h mediaServersRouteHandler) {
+	r.Group(func(r chi.Router) {
+		r.Use(auth.RequireAdmin)
+		r.Get("/mediaservers", h.List)
+		r.Put("/mediaservers", h.Save)
+		r.Post("/mediaservers/test", h.Test)
+	})
+}

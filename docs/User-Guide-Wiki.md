@@ -759,9 +759,33 @@ later moves only authors you have not created yet. In 1.32.1 and earlier the
 dialog seeded from the first root folder in the list instead of from the
 setting, which made the setting unreachable for authors added that way (#2166);
 correct one from the author's own edit dialog.
+
+**Jellyfin, Emby and Plex refresh.** Settings, Media Servers lists the servers
+Bindery asks to rescan after an import, so a new book shows up without waiting
+for the server's own schedule. Add one entry per server: a name, the type, the
+base URL, and a token (a Jellyfin or Emby API key made in the server's
+dashboard under API Keys, or a Plex token). For Plex you can also give a library
+section number, otherwise every section is refreshed. Test makes one
+authenticated read and refreshes nothing. After an ebook or audiobook import
+each enabled server gets one full library refresh, and a batch of imports within
+30 seconds shares one refresh. Bindery does not wait for the refresh, and a
+server that is down or rejects the token never fails or slows an import; the
+reason is in the log, without the token. The token is stored in plain text in Bindery's
+database, the same way the Audiobookshelf key is, so a backup of the database
+carries it. It is never shown again (the field reads configured, leave blank to
+keep), and changing a server's URL requires entering the token again. Only an
+admin can see or change these entries. Bindery does not follow redirects from
+a media server (the token would travel with it), so use the address the server
+answers on directly, and put no username or password in the URL. Addresses on link-local or cloud
+metadata ranges are refused. The refresh covers the whole library: Bindery does
+not translate paths, so it cannot ask a server to look at one folder. Jellyfin
+refresh was checked against its published API description. Emby and Plex follow
+their documented APIs and were not run against a live server for this release,
+so tell us if one of them answers differently.
+
 After import, Bindery fans out to whatever integrations you enabled: Calibre,
 a CWA ingest folder, Grimmory's BookDrop, an Audiobookshelf library scan,
-webhooks. The three ways of reaching Calibre or CWA are easy to mix up; the
+a Jellyfin, Emby or Plex library refresh, webhooks. The three ways of reaching Calibre or CWA are easy to mix up; the
 [Calibre integration guide](Calibre-Integration-Wiki.md) tells them apart.
 
 **A locked book language is allowed for that book.** When you change a book's
@@ -2460,7 +2484,7 @@ URL, is found by search but the link has nothing to land on until that option is
 set.
 
 Not searchable yet: the profile forms on the Quality tab and the fields of the
-Audiobookshelf, BookOrbit, Grimmory, Import and Notifications tabs, which save
+Audiobookshelf, BookOrbit, Grimmory, Media Servers, Import and Notifications tabs, which save
 through their own forms rather than as stored settings, and rows you created yourself (individual indexers, download
 clients, notification targets). Those are found through their tab or section.
 Non admins are only offered the tabs, sections and settings they can see: the
