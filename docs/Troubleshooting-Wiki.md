@@ -73,6 +73,21 @@ Three things drop it:
   LitRPG Adventure`), no library book has that number, and the release does not
   name a box set, omnibus or range. A subtitle on one library book alone stays
   another book, because it may be that book's own title.
+  The same shared tagline after a dash and no author (`The Primal Hunter 16 -
+  A LitRPG Adventure [M4B]`) is kept instead of being refused as a different
+  author, when the wanted title ends in the book's own number, at least two
+  library books with different numbers, all lower than that number, carry the
+  tagline, and the library does not hold the tagline as a book of its own. Only
+  a file format (`M4B`, `M4A`, `MP3`, `EPUB`, `PDF`, `AZW3`, `MOBI`, `FLAC`) or a
+  year from 1900 to the current year may follow the tagline. Anything else,
+  including a name of any length, a number, `Book`, `Part`, `Vol`, `Complete`,
+  `Unabridged`, a language word or a range, still gives the different author
+  reason. Because the tagline must be carried by two or more library books
+  numbered below the wanted book, this helps the newest volume of a series and
+  stops helping once a later volume carries the same tagline. Known limit: if
+  the library holds the same book twice under different numbers below the
+  wanted one (`2: Golden Son` and `5: Golden Son`), `Title 7 - Golden Son [M4B]`
+  is kept; the risk is low because the release carries the wanted number.
 - **A longer title.** A release whose title carries on past yours with a
   connecting word (of, and, or, in, on, at, to, for, from) and then a title
   word is a different book: `Pride and Prejudice and Zombies` for `Pride and
