@@ -839,6 +839,98 @@ describe('BookDetailPage — search', () => {
       expect(screen.getByText('Filtered (5)')).toBeInTheDocument()
     })
 
+    it('a slow grab finishing does not cancel or clear a search started meanwhile', async () => {
+      let resolveGrab: (d: Download) => void = () => {}
+      const signals: Array<AbortSignal | undefined> = []
+      let phaseOnes = 0
+      vi.mocked(api.getBook).mockResolvedValue(makeBook())
+      vi.mocked(api.listIndexers).mockResolvedValue([makeIndexer()])
+      vi.mocked(api.searchBook).mockImplementation((_id, opts) => {
+        signals.push(opts?.signal)
+        if (opts?.sources === 'only') return new Promise(() => {})
+        phaseOnes += 1
+        return Promise.resolve({ results: [makeResult({ guid: `u${phaseOnes}`, title: `Usenet ${phaseOnes}` })], debug: null, sourcesPending: true })
+      })
+      vi.mocked(api.grab).mockImplementation(() => new Promise(resolve => { resolveGrab = resolve }))
+      renderBookDetailPage()
+      await clickSearch()
+      fireEvent.click(await screen.findByRole('button', { name: 'Grab' }))
+      await clickSearch()
+      await screen.findByText('Usenet 2')
+      await waitFor(() => expect(signals).toHaveLength(4))
+
+      await act(async () => { resolveGrab(makeDownload({ guid: 'u1' })) })
+      expect(signals[3]?.aborted).toBe(false)
+      expect(screen.getByText('Usenet 2')).toBeInTheDocument()
+      expect(screen.getByText(en.searchSources.pending)).toBeInTheDocument()
+    })
+
+    it('a failed grab leaves the pending Soulseek search running', async () => {
+      const signals: Array<AbortSignal | undefined> = []
+      vi.mocked(api.listIndexers).mockResolvedValue([makeIndexer()])
+      vi.mocked(api.searchBook).mockImplementation((_id, opts) => {
+        signals.push(opts?.signal)
+        return opts?.sources === 'only'
+          ? new Promise(() => {})
+          : Promise.resolve({ results: [makeResult({ guid: 'u1', title: 'Usenet Release' })], debug: null, sourcesPending: true })
+      })
+      vi.mocked(api.grab).mockRejectedValue(new Error('no client'))
+      renderBookDetailPage()
+      await clickSearch()
+      fireEvent.click(await screen.findByRole('button', { name: 'Grab' }))
+      await waitFor(() => expect(api.grab).toHaveBeenCalled())
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Grab' })).toBeEnabled())
+      expect(signals[1]?.aborted).toBe(false)
+      expect(screen.getByText('Usenet Release')).toBeInTheDocument()
+      expect(screen.getByText(en.searchSources.pending)).toBeInTheDocument()
+    })
+
+    it('a declined pack confirmation leaves the pending Soulseek search running', async () => {
+      const signals: Array<AbortSignal | undefined> = []
+      vi.mocked(api.listIndexers).mockResolvedValue([makeIndexer()])
+      vi.mocked(api.searchBook).mockImplementation((_id, opts) => {
+        signals.push(opts?.signal)
+        return opts?.sources === 'only'
+          ? new Promise(() => {})
+          : Promise.resolve({ results: [makeResult({ guid: 'p1', title: 'Pack 1-2', approved: false, rejection: 'multi-book pack', pack: 'Pack 1-2' })], debug: null, sourcesPending: true })
+      })
+      renderBookDetailPage()
+      await clickSearch()
+      fireEvent.click(await screen.findByRole('button', { name: 'Grab' }))
+      const dialog = await screen.findByRole('dialog')
+      fireEvent.click(within(dialog).getByRole('button', { name: /cancel/i }))
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+      expect(signals[1]?.aborted).toBe(false)
+      expect(screen.getByText('Pack 1-2')).toBeInTheDocument()
+      expect(screen.getByText(en.searchSources.pending)).toBeInTheDocument()
+    })
+
+    it('keeps the Soulseek rows that came with an error row and still shows the note', async () => {
+      vi.mocked(api.listIndexers).mockResolvedValue([makeIndexer()])
+      vi.mocked(api.searchBook).mockImplementation((_id, opts) => Promise.resolve(opts?.sources === 'only'
+        ? { results: [makeResult({ guid: 'slskd:1', title: 'Peer Release', protocol: 'soulseek' })],
+            debug: { sources: [{ name: 'a', resultCount: 1, durationMs: 1 }, { name: 'b', resultCount: 0, durationMs: 1, error: 'timed out' }] } as unknown as Resp['debug'] }
+        : { results: [makeResult({ guid: 'u1', title: 'Usenet Release' })], debug: null, sourcesPending: true }))
+      renderBookDetailPage()
+      await clickSearch()
+      expect(await screen.findByText('Peer Release')).toBeInTheDocument()
+      expect(within(screen.getByTestId('sources-status')).getByText(en.searchSources.failed)).toBeInTheDocument()
+    })
+
+    it('adds the Soulseek source rows to the search details panel', async () => {
+      const baseDebug = { query: {}, indexers: [], pipeline: { rawCount: 1 }, filters: [], startedAt: '', durationMs: 1 }
+      vi.mocked(api.listIndexers).mockResolvedValue([makeIndexer()])
+      vi.mocked(api.searchBook).mockImplementation((_id, opts) => Promise.resolve(opts?.sources === 'only'
+        ? { results: [], debug: { ...baseDebug, sources: [{ name: 'my slskd', resultCount: 0, durationMs: 5 }] } as unknown as Resp['debug'] }
+        : { results: [makeResult({ guid: 'u1', title: 'Usenet Release' })], debug: baseDebug as unknown as Resp['debug'], sourcesPending: true }))
+      renderBookDetailPage()
+      await clickSearch()
+      await screen.findByText('Usenet Release')
+      fireEvent.click(await screen.findByRole('button', { name: /Search details/ }))
+      expect(await screen.findByText('Sources (1)')).toBeInTheDocument()
+      expect(screen.getByText(/my slskd/)).toBeInTheDocument()
+    })
+
     it('aborts the pending Soulseek search when the page is left', async () => {
       const signals: Array<AbortSignal | undefined> = []
       vi.mocked(api.listIndexers).mockResolvedValue([makeIndexer()])

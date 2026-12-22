@@ -222,6 +222,9 @@ export function useBookSearch({ book, isAdmin, setBook, setEvents, setError, for
 
   const grab = async (r: SearchResult) => {
     if (!book) return
+    // The search this list came from. If the user starts another while the
+    // grab runs, the grab must not cancel it or clear its list.
+    const searchAtGrab = searchAbort.current
     if (r.pack && !await confirmPackGrab(r, forceConfirm, t)) return
     setGrabbing(r.guid)
     setGrabError(null)
@@ -250,14 +253,16 @@ export function useBookSearch({ book, isAdmin, setBook, setEvents, setError, for
       ])
       setBook(b)
       setEvents(h.items)
-      setResults(null)
-      setFiltered([])
-      setFilteredTotal(undefined)
-      // The list is gone, so a Soulseek answer still on its way has nothing to
-      // be added to: cancel it and drop the status line.
-      searchAbort.current?.abort()
-      searchAbort.current = null
-      setSourcesPhase('idle')
+      if (searchAbort.current === searchAtGrab) {
+        setResults(null)
+        setFiltered([])
+        setFilteredTotal(undefined)
+        // The list is gone, so a Soulseek answer still on its way has nothing
+        // to be added to: cancel it and drop the status line.
+        searchAbort.current?.abort()
+        searchAbort.current = null
+        setSourcesPhase('idle')
+      }
     } catch (e) {
       setGrabError(grabErrorText(e, t))
     } finally {

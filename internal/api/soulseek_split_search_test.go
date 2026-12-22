@@ -414,3 +414,30 @@ func TestSearchBook_OnlyPhaseMarksFilteredSoulseekReleases(t *testing.T) {
 		t.Error("the filtered Soulseek release has no filtered mark")
 	}
 }
+
+// Only an enabled slskd client that is enabled for books or audiobooks is a
+// Soulseek source: another client type, or a slskd client enabled for neither,
+// leaves sourcesPending false and sends nothing.
+func TestSearchBook_DeferIgnoresClientsThatAreNotUsableSlskd(t *testing.T) {
+	var requests atomic.Int32
+	h := soulseekSearchHandler(t, false, &requests)
+	srv := slskdSearchServer(t, &requests)
+	host, port := testServerHostPort(t, srv.URL)
+	for _, c := range []models.DownloadClient{
+		{Name: "sab", Type: "sabnzbd", Host: host, Port: port, APIKey: "k", Enabled: true, EnabledForBooks: true, EnabledForAudiobooks: true},
+		{Name: "unused slskd", Type: "slskd", Host: host, Port: port, APIKey: "k", Enabled: true},
+	} {
+		if err := h.clients.Create(context.Background(), &c); err != nil {
+			t.Fatal(err)
+		}
+	}
+	id := splitBook(t, h, "Dune", "Frank Herbert")
+	b := decodeSplit(t, bookSearchAt(h, id, "?sources=defer"))
+	if b.SourcesPending == nil || *b.SourcesPending {
+		t.Errorf("sourcesPending = %v, want false", b.SourcesPending)
+	}
+	decodeSplit(t, bookSearchAt(h, id, "?sources=only"))
+	if n := requests.Load(); n != 0 {
+		t.Errorf("slskd received %d requests from clients that are not usable sources", n)
+	}
+}
