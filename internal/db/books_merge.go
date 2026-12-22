@@ -276,6 +276,16 @@ func (r *BookRepo) applyMerge(ctx context.Context, plan *BookMergePlan, winner, 
 		actor = opts.ActorUserID
 	}
 
+	// A book whose file is only in the legacy path columns has no book_files
+	// row, and the status refresh at the end derives paths from book_files
+	// alone. Give both books their rows first, or the path and the imported
+	// state are lost and the book is searched again with the file on disk.
+	for _, b := range []*models.Book{winner, loser} {
+		if err := r.materializeLegacyFiles(ctx, b); err != nil {
+			return err
+		}
+	}
+
 	// Tombstones first: they need the loser's identifiers, which are dropped
 	// below. One row per distinct id, the primary foreign_id included.
 	ids, err := r.mergeLoserIdentities(ctx, loser)
@@ -351,11 +361,21 @@ func (r *BookRepo) applyMerge(ctx context.Context, plan *BookMergePlan, winner, 
 		return err
 	}
 
+	// The actor goes in the event as well as on the tombstones: the event
+	// stays with the book's history, the tombstones go when the winner does.
+	var actorName string
+	if opts.ActorUserID != 0 {
+		if err := r.exec.QueryRowContext(ctx, `SELECT username FROM users WHERE id = ?`, opts.ActorUserID).Scan(&actorName); err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return fmt.Errorf("look up the user who merged: %w", err)
+		}
+	}
 	data, err := json.Marshal(map[string]any{
-		"loserBookId": loser.ID,
-		"loserTitle":  loser.Title,
-		"foreignIds":  ids,
-		"message":     fmt.Sprintf("Merged %q into this book. This cannot be undone.", loser.Title),
+		"loserBookId":    loser.ID,
+		"loserTitle":     loser.Title,
+		"foreignIds":     ids,
+		"mergedByUserId": opts.ActorUserID,
+		"mergedByName":   actorName,
+		"message":        fmt.Sprintf("Merged %q into this book. This cannot be undone.", loser.Title),
 	})
 	if err != nil {
 		return fmt.Errorf("marshal merge history: %w", err)
@@ -368,6 +388,42 @@ func (r *BookRepo) applyMerge(ctx context.Context, plan *BookMergePlan, winner, 
 		OwnerUserID: winner.OwnerUserID,
 	}
 	return insertHistoryEvent(ctx, r.exec, ev)
+}
+
+// materializeLegacyFiles writes a book_files row for each path the book holds
+// only in ebook_file_path, audiobook_file_path or the untyped file_path, when
+// the book has no book_files rows. file_path counts only when the typed
+// columns are empty, as migration 028 treats it. A path another book already
+// tracks is left alone, since book_files.path is unique.
+func (r *BookRepo) materializeLegacyFiles(ctx context.Context, b *models.Book) error {
+	var rows int
+	if err := r.exec.QueryRowContext(ctx, `SELECT COUNT(*) FROM book_files WHERE book_id = ?`, b.ID).Scan(&rows); err != nil {
+		return fmt.Errorf("count files of book %d: %w", b.ID, err)
+	}
+	if rows > 0 {
+		return nil
+	}
+	var stored struct{ ebook, audio, file string }
+	if err := r.exec.QueryRowContext(ctx,
+		`SELECT COALESCE(ebook_file_path,''), COALESCE(audiobook_file_path,''), COALESCE(file_path,'') FROM books WHERE id = ?`, b.ID).
+		Scan(&stored.ebook, &stored.audio, &stored.file); err != nil {
+		return fmt.Errorf("read stored paths of book %d: %w", b.ID, err)
+	}
+	if stored.ebook == "" && stored.audio == "" {
+		stored.ebook = stored.file
+	}
+	for _, f := range []struct{ format, path string }{
+		{models.MediaTypeEbook, stored.ebook}, {models.MediaTypeAudiobook, stored.audio},
+	} {
+		if f.path == "" {
+			continue
+		}
+		if _, err := r.exec.ExecContext(ctx,
+			`INSERT OR IGNORE INTO book_files (book_id, format, path) VALUES (?, ?, ?)`, b.ID, f.format, f.path); err != nil {
+			return fmt.Errorf("track legacy %s path of book %d: %w", f.format, b.ID, err)
+		}
+	}
+	return nil
 }
 
 // mergeApplyRef performs one mergeRef and returns the rows moved.
@@ -437,7 +493,9 @@ func (r *BookRepo) mergeLoserIdentities(ctx context.Context, loser *models.Book)
 }
 
 // IsMergedAway reports whether any of the foreign ids was merged into another
-// book in the owner's scope (0 is the unowned scope).
+// book in a scope that covers ownerUserID: the shared scope (no owner) covers
+// everyone, and a user's own scope covers that user only. Add Book uses the
+// same rule through MergedWinnerVisibleTo, so the two cannot disagree.
 func (r *BookRepo) IsMergedAway(ctx context.Context, ownerUserID int64, foreignIDs ...string) (bool, error) {
 	for _, id := range foreignIDs {
 		id = strings.TrimSpace(id)
@@ -446,8 +504,8 @@ func (r *BookRepo) IsMergedAway(ctx context.Context, ownerUserID int64, foreignI
 		}
 		var one int
 		err := r.exec.QueryRowContext(ctx,
-			`SELECT 1 FROM merged_books WHERE COALESCE(owner_user_id, 0) = ? AND loser_foreign_id = ? LIMIT 1`,
-			ownerUserID, id).Scan(&one)
+			`SELECT 1 FROM merged_books WHERE loser_foreign_id = ? AND (owner_user_id IS NULL OR owner_user_id = ?) LIMIT 1`,
+			id, ownerUserID).Scan(&one)
 		if errors.Is(err, sql.ErrNoRows) {
 			continue
 		}

@@ -294,6 +294,84 @@ func TestBookMerge_AuthorRefreshDoesNotRecreateTheLoser(t *testing.T) {
 	if n := f.count(`SELECT COUNT(*) FROM books WHERE author_id = ?`, f.author.ID); n != 1 {
 		t.Errorf("author has %d books, want only the winner", n)
 	}
+	if sum := ah.syncSummaries.get(f.author.ID); sum == nil || sum.Failed != 0 {
+		t.Errorf("sync summary = %+v, want the merged work not counted as a failure", sum)
+	}
+}
+
+// Recommendation add for an id the user merged away answers 409, not a 500.
+func TestBookMerge_RecommendationAddAnswersConflict(t *testing.T) {
+	f := covSrNewRecFixture(t)
+	ctx := context.Background()
+	author := &models.Author{ForeignID: "OL-RM-A", Name: "Named Author", SortName: "Author, Named", MetadataProvider: "openlibrary", Monitored: true}
+	if err := f.authors.Create(ctx, author); err != nil {
+		t.Fatal(err)
+	}
+	mk := func(fid, title string) *models.Book {
+		b := &models.Book{ForeignID: fid, AuthorID: author.ID, Title: title, SortTitle: title, Status: models.BookStatusWanted,
+			Monitored: true, MediaType: models.MediaTypeEbook, Genres: []string{}}
+		if err := f.books.Create(ctx, b); err != nil {
+			t.Fatal(err)
+		}
+		return b
+	}
+	winner, loser := mk("OL-RM-W", "Winner"), mk("OL-RM-L", "Loser")
+	if _, err := f.books.MergeBooks(ctx, winner.ID, loser.ID, db.BookMergeOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	rows := f.seed(t, 1, models.RecommendationCandidate{ForeignID: "OL-RM-L", RecType: models.RecTypeAuthorNew, Title: "Loser",
+		AuthorName: "Named Author", MediaType: models.MediaTypeEbook, Score: 1})
+
+	rec := httptest.NewRecorder()
+	f.h.Add(rec, covSrRecRequest(http.MethodPost, "/", "", 1, "", map[string]string{"id": strconv.FormatInt(rows[0].ID, 10)}))
+	if rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "merged") {
+		t.Errorf("status %d body %s, want 409 saying the book was merged", rec.Code, rec.Body.String())
+	}
+	if got, _ := f.books.GetByForeignID(ctx, "OL-RM-L"); got != nil {
+		t.Errorf("the add created the merged book again: %+v", got)
+	}
+}
+
+// The user who merges is recorded on the tombstones and in the history event.
+func TestBookMerge_RecordsTheActor(t *testing.T) {
+	f := newMergeFixture(t)
+	winner := f.book("OL-AC-W", "Winner", 0)
+	loser := f.book("OL-AC-L", "Loser", 0)
+	if rec := f.merge(f.alice.ID, auth.RoleAdmin, loser.ID, winner.ID, ""); rec.Code != http.StatusOK {
+		t.Fatalf("merge: %d %s", rec.Code, rec.Body.String())
+	}
+	if n := f.count(`SELECT COUNT(*) FROM merged_books WHERE merged_by_user_id = ?`, f.alice.ID); n == 0 {
+		t.Error("the tombstone does not name the user who merged")
+	}
+	var data string
+	if err := f.conn.QueryRow(`SELECT data FROM history WHERE book_id = ? AND event_type = 'bookMerged'`, winner.ID).Scan(&data); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(data, `"mergedByName":"alice"`) {
+		t.Errorf("history data %s does not name the user who merged", data)
+	}
+}
+
+// With two users, a merge in the shared scope answers Add Book for both of
+// them with the winner, and Create refuses the id for both (the same rule).
+func TestBookMerge_SharedTombstoneCoversBothUsers(t *testing.T) {
+	f := newMergeFixture(t)
+	auth.SetEnforceTenancyForTests(t, true)
+	winner := f.book("OL-SS-W", "Winner", 0)
+	loser := f.book("OL-SS-L", "Loser", 0)
+	if rec := f.merge(1, auth.RoleAdmin, loser.ID, winner.ID, ""); rec.Code != http.StatusOK {
+		t.Fatalf("merge: %d %s", rec.Code, rec.Body.String())
+	}
+	ctx := context.Background()
+	for _, uid := range []int64{f.alice.ID, f.bob.ID} {
+		if w, err := f.books.MergedWinnerVisibleTo(ctx, "OL-SS-L", uid); err != nil || w == nil || w.ID != winner.ID {
+			t.Errorf("user %d: MergedWinnerVisibleTo = %+v, %v", uid, w, err)
+		}
+		again := &models.Book{ForeignID: "OL-SS-L", AuthorID: f.author.ID, Title: "x", Status: models.BookStatusWanted, MediaType: models.MediaTypeEbook, OwnerUserID: uid}
+		if err := f.books.Create(ctx, again); !errors.Is(err, db.ErrBookMergedAway) {
+			t.Errorf("user %d: Create = %v, want ErrBookMergedAway", uid, err)
+		}
+	}
 }
 
 // Add Book for an id the user merged away answers with the surviving book

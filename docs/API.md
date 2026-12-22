@@ -532,8 +532,24 @@ author refresh, Add Book, series fill or import does not create it again. Add
 Book and a series fill answer with the book it was merged into. The loser's
 title is kept in that record, and the winner gets a `bookMerged` history event.
 
-The whole merge is one transaction: on any failure both books are left as they
-were.
+A book that holds its file only in the older stored path columns (no tracked
+file row) has that path tracked first, so the winner keeps the file and its
+imported state. The whole merge is one transaction: on any failure both books
+are left as they were.
+
+The loser's provider ids are **dropped**, not moved: they stop resolving to a
+book and are recorded as merged away instead. A file or list entry that carries
+one of those ids is not matched onto the winner by that id, and Add Book,
+a series fill and the importers do not create it again. The loser's editions
+move, so an edition lookup by the loser's edition id or ISBN finds the winner.
+Bindery's importers do not match a file by ISBN alone. A Calibre entry whose
+book was merged into a book that already has a different Calibre id cannot be
+linked: the import skips it, counts it in `mergedAway` in the import summary
+and logs one line with that count, not a warning per sync.
+
+A merge in the shared scope (books with no owner) covers every user; a merge of
+one user's books covers that user only. Add Book and every creating path use
+this one rule.
 
 Refused with **409**, with every reason in `plan.refusals` (`code`, `message`):
 
@@ -549,9 +565,10 @@ Refused with **409**, with every reason in `plan.refusals` (`code`, `message`):
 
 A monitored book and an unmonitored one merge; the winner's state is kept.
 
-`"dryRun": true` changes nothing. It answers 200 with `plan` holding `moved`
-(rows per table and column), `tombstonedForeignIds` and `refusals`, whether or
-not the merge would be refused.
+`"dryRun": true` changes nothing. It answers 200 with `merged: false`,
+`dryRun: true`, `undoable: false`, `note` and `plan` holding `moved` (rows per
+table and column), `tombstonedForeignIds` and `refusals`, whether or not the
+merge would be refused.
 
 A successful merge answers 200:
 
@@ -562,7 +579,10 @@ A successful merge answers 200:
 ```
 
 **A merge cannot be undone.** The merge record keeps the loser's title, ids,
-time and the user who merged, for audit, but the loser row itself is gone.
+time and the user who merged, for audit, but the loser row itself is gone. The
+winner's `bookMerged` history event carries the loser's title and ids and the
+id and name of the user who merged (`mergedByUserId`, `mergedByName`), and stays
+with the book's history.
 Deleting the winner afterwards forgets the record, so the loser's ids can be
 fetched again.
 

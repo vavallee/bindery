@@ -2093,7 +2093,16 @@ either is excluded, and when both have a language and the languages differ
 or proposes a merge: you pick both books.
 
 **A merge cannot be undone.** Bindery keeps a record of the merged book's
-title and ids, but the book itself is gone.
+title and ids, and the book's history says who merged it, but the book itself
+is gone.
+
+**What happens to the merged book's ids.** They are dropped: nothing looks the
+book up by them any more, and they are remembered only so the book is not
+created again. A file that carries the merged book's ISBN still finds the
+editions, which moved to the book you kept, but Bindery's importers do not
+match files by ISBN alone. If you use Calibre and the book you kept already has
+a Calibre entry of its own, the other Calibre entry is skipped on every import
+and counted as "merged away" in the import summary.
 
 ## How author names are filed
 

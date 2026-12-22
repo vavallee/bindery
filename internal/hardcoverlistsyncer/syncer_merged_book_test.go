@@ -51,4 +51,7 @@ func TestSyncOne_DoesNotRecreateAMergedBook(t *testing.T) {
 	if got, _ := s.books.GetByForeignID(ctx, "hc:clash"); got != nil {
 		t.Fatalf("the list sync created the merged book again: %+v", got)
 	}
+	if st := s.Progress().Stats; st.Skipped != 1 || st.Failed != 0 || st.Imported != 0 {
+		t.Errorf("stats = %+v, want the merged book counted as skipped, not failed", st)
+	}
 }
