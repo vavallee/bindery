@@ -2440,7 +2440,8 @@ wanted books never uses it.
   then how many files are done. A download is complete only when every file
   arrived. If one file fails, the whole download fails and the rest is cleaned
   up, and you can pick another result. A download that sits queued for 30
-  minutes, or stops receiving bytes for 10 minutes, is cancelled and failed the
+  minutes (change it with `slskd.queue_stall_minutes` in **Settings, Advanced**,
+  5 to 1440 minutes), or stops receiving bytes for 10 minutes, is cancelled and failed the
   same way. Removing it from the Queue cancels it in slskd.
 - Files from peers are checked in block mode when they are imported. An EPUB or
   Kindle file that will not open, one that is a different book, audiobook tags
