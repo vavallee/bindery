@@ -988,12 +988,12 @@ func (h *IndexerHandler) SearchBook(w http.ResponseWriter, r *http.Request) {
 		redactSearchResult(&res)
 		filteredOut[i] = searchDecision{SearchResult: res, Approved: false, Rejection: f.Reason}
 	}
-	h.searchResults.rememberFiltered(filtered)
+	h.searchResults.rememberFiltered(auth.UserIDFromContext(r.Context()), filtered)
 
 	// Every result is grabbable, approved or not: a rejection only labels it.
 	// The registry keeps the raw URL, before the redaction above, so a grab
 	// never depends on the URL the client posts back.
-	h.searchResults.remember(results)
+	h.searchResults.remember(auth.UserIDFromContext(r.Context()), results)
 
 	// Remember the most recent debug payload so the UI can re-fetch it
 	// (e.g. after a page reload) without having to re-run the search.
@@ -1177,7 +1177,7 @@ func (h *IndexerHandler) SearchQuery(w http.ResponseWriter, r *http.Request) {
 
 	results := h.searcher.SearchQuery(h.withSearchSources(r.Context()), idxs, query)
 	// Recorded raw, before the redaction below: see SearchBook.
-	h.searchResults.remember(results)
+	h.searchResults.remember(auth.UserIDFromContext(r.Context()), results)
 	// Strip every credential before returning to the client (see SearchBook).
 	for i := range results {
 		if results[i].MediaType == "" {

@@ -6,7 +6,7 @@ Bindery serves Prometheus metrics at `GET /metrics` in the text exposition forma
 
 `/metrics` is mounted at the router root, ahead of authentication, CSRF and the `X-Requested-With` check. It needs no session and no API key, and Bindery's API key is not accepted there either, because a Prometheus scrape config would otherwise have to carry it. It is served on the same port as the UI and API.
 
-Nothing on the endpoint names a user, a book, a path or a URL, but it does show what Bindery is doing and which download client types you run. If Bindery is reachable from outside your network, keep `/metrics` off the public side: a NetworkPolicy, a firewall rule, or a reverse proxy rule that refuses the path.
+Nothing on the endpoint names a user, a book, a path or a URL, but it does show what Bindery is doing, which download client types you run, and when searches and manual grabs happen. If Bindery is reachable from outside your network, keep `/metrics` off the public side: a NetworkPolicy, a firewall rule, or a reverse proxy rule that refuses the path.
 
 ## Label bounds
 
@@ -78,8 +78,14 @@ A reason the mapping does not know is counted as `other`, which is a signal that
 
 How to read these:
 
-- Drops are not errors. Most drops are right: the corpus behind #3455 had about 7 in 10 of its drops as correct junk removal. A drop count by itself says nothing about false drops.
-- `bindery_grabs_from_filtered_total` is a lower bound on false drops, not a rate. Someone grabbing a release out of Filtered is the best signal available that the filter was wrong, but a person who never opens the Filtered section never overrides anything, and a person may grab a dropped release for a reason other than it being the right book. Read `increase(bindery_grabs_from_filtered_total{stage="relevance"}[30d])` next to `increase(bindery_search_releases_dropped_total{stage="relevance"}[30d])` as "at least this many drops were wrong", never as a percentage of drops.
+- Drops are not errors. Most drops are right: in the corpus behind #3455 (releases from past bug reports, so not a sample of real traffic) about 7 in 10 of the drops were correct junk removal. A drop count by itself says nothing about false drops.
+- `bindery_grabs_from_filtered_total` is a lower bound on false drops, not a rate. Someone grabbing a release out of Filtered is the best signal available that the filter was wrong, but a person who never opens the Filtered section never overrides anything, and a person may grab a dropped release for a reason other than it being the right book.
+  - Do not divide it by `bindery_search_releases_dropped_total`. The drop counter moves with how often anyone searches: a repeated search, a dual-format book (two searches) and every scheduled sweep count the same release again, while a grab happens once. Read the from-filtered counter on its own, as "at least this many drops were wrong in this period".
+  - It can only carry the stages `relevance` and `language`, the two the Filtered section offers. The list is capped at 100 releases per search, so a drop beyond the cap can never be grabbed from it.
+  - Only the grab button on the search page counts. Approving a pending release and retrying a failed download are `manual` grabs but never from Filtered. A forced regrab of a release counts again.
+  - The stage is the one from the grabbing user's own latest search that returned the release, kept on the server. Another user's search cannot change it. Two tabs of one user share it, and the later search wins.
+- Free text searches (the Search page's query box) run the junk and non-book filters but count nothing. `usenet-junk` and `non-book` drops come from book searches only.
+- The series are global: no user, book or indexer label. Anyone who can read `/metrics` can see when searches and manual grabs happen, and that a Rejected words setting is in use (`rejected_word` moves). `/metrics` is unauthenticated as before, so keep it off the public side as the Access section says.
 - Nothing here leaves the install. Bindery's telemetry ping carries no search or filter fields.
 
 ### Imports

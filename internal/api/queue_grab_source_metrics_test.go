@@ -54,13 +54,13 @@ func TestQueueGrab_CountsManualSourceAndGrabsFromFiltered(t *testing.T) {
 
 	manual0, auto0, rel0, lang0 := manual(), auto(), fromFiltered("relevance"), fromFiltered("language")
 
-	reg.remember([]newznab.SearchResult{{GUID: "kept-1", Title: "A Release", NZBURL: srv.URL + "/release.nzb"}})
+	reg.remember(0, []newznab.SearchResult{{GUID: "kept-1", Title: "A Release", NZBURL: srv.URL + "/release.nzb"}})
 	grab("kept-1", nil)
 	if manual()-manual0 != 1 || fromFiltered("relevance")-rel0 != 0 {
 		t.Fatalf("a kept release: manual moved %v, from filtered moved %v", manual()-manual0, fromFiltered("relevance")-rel0)
 	}
 
-	reg.rememberFiltered([]indexer.DroppedRelease{
+	reg.rememberFiltered(0, []indexer.DroppedRelease{
 		{Result: newznab.SearchResult{GUID: "dropped-1", Title: "A Release", NZBURL: srv.URL + "/release.nzb"}, Stage: indexer.StageRelevance, Reason: "x"},
 		{Result: newznab.SearchResult{GUID: "dropped-2", Title: "A Release", NZBURL: srv.URL + "/release.nzb"}, Stage: indexer.StageLanguage, Reason: "x"},
 	})
@@ -82,8 +82,8 @@ func TestQueueGrab_CountsManualSourceAndGrabsFromFiltered(t *testing.T) {
 
 	// A later search keeps the release it once dropped: grabbing it is then an
 	// ordinary grab.
-	reg.rememberFiltered([]indexer.DroppedRelease{{Result: newznab.SearchResult{GUID: "dropped-3", Title: "A Release", NZBURL: srv.URL + "/release.nzb"}, Stage: indexer.StageRelevance}})
-	reg.remember([]newznab.SearchResult{{GUID: "dropped-3", Title: "A Release", NZBURL: srv.URL + "/release.nzb"}})
+	reg.rememberFiltered(0, []indexer.DroppedRelease{{Result: newznab.SearchResult{GUID: "dropped-3", Title: "A Release", NZBURL: srv.URL + "/release.nzb"}, Stage: indexer.StageRelevance}})
+	reg.remember(0, []newznab.SearchResult{{GUID: "dropped-3", Title: "A Release", NZBURL: srv.URL + "/release.nzb"}})
 	grab("dropped-3", nil)
 	if got := fromFiltered("relevance") - rel0; got != 1 {
 		t.Errorf("a release a later search kept still counted from filtered: moved by %v, want it to stay 1", got)

@@ -156,8 +156,8 @@ type grabRequest struct {
 	// strand it. Not part of the request body.
 	ownBook bool
 	// fromFilteredStage is the stage that dropped this release when the
-	// search result registry holds it as a Filtered entry, set by
-	// searchRelease.apply. Server side only, so a client cannot claim it. Not
+	// search result registry marks it as dropped for this user, set by Grab.
+	// Server side only, so a client cannot claim it. Not
 	// part of the request body.
 	fromFilteredStage string
 }
@@ -185,6 +185,9 @@ func (h *QueueHandler) Grab(w http.ResponseWriter, r *http.Request) {
 	// SearchResultRegistry.
 	if rel, ok := h.searchResults.lookup(req.GUID); ok {
 		rel.apply(&req)
+		// The stage is the verdict of this user's own latest search, never the
+		// request's say so and never another user's search.
+		req.fromFilteredStage = h.searchResults.filteredStage(auth.UserIDFromContext(r.Context()), req.GUID)
 	} else if !callerMayPostDownloadURL(r.Context()) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": errReleaseNotSearched.Error()})
 		return
