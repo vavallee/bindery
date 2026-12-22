@@ -27,6 +27,7 @@ import { seriesApi } from './series'
 import { settingsApi } from './settings'
 import { calibreApi } from './calibre'
 import { grimmoryApi } from './grimmory'
+import { mediaServersApi } from './mediaservers'
 import { absApi } from './abs'
 import { bookOrbitApi } from './bookorbit'
 import { importListsApi } from './importlists'
@@ -61,6 +62,7 @@ export type * from './series'
 export type * from './settings'
 export type * from './calibre'
 export type * from './grimmory'
+export type * from './mediaservers'
 export type * from './abs'
 export type * from './bookorbit'
 export type * from './importlists'
@@ -95,6 +97,7 @@ export const api = {
   ...settingsApi,
   ...calibreApi,
   ...grimmoryApi,
+  ...mediaServersApi,
   ...absApi,
   ...bookOrbitApi,
   ...importListsApi,

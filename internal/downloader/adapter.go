@@ -86,6 +86,14 @@ type SendOptions struct {
 	// files land in (slskd.DownloadFolder), so no title or user name reaches
 	// the disk.
 	DownloadID int64
+	// Source says who asked for the grab: metrics.GrabSourceAuto for the
+	// scheduler's search, metrics.GrabSourceManual for a person. It only
+	// labels bindery_grabs_total; an empty value is recorded as other.
+	Source string
+	// FromFilteredStage is the filter stage that dropped the release, set only
+	// for a manual grab taken out of the Filtered section. A grab the client
+	// accepts then also counts in bindery_grabs_from_filtered_total.
+	FromFilteredStage string
 }
 
 // SeedLimits is the set of per-indexer seeding overrides resolved for a grab.
@@ -240,11 +248,14 @@ func TestClient(ctx context.Context, client *models.DownloadClient) error {
 // scheduler's auto grab) come through here, so this one call counts them all.
 func SendDownload(ctx context.Context, client *models.DownloadClient, sourceURL, title string, options ...SendOptions) (*SendResult, error) {
 	res, err := sendDownload(ctx, client, sourceURL, title, options...)
-	var mediaType string
+	var mediaType, source, fromFiltered string
 	if len(options) > 0 {
-		mediaType = options[0].MediaType
+		mediaType, source, fromFiltered = options[0].MediaType, options[0].Source, options[0].FromFilteredStage
 	}
-	metrics.ObserveGrab(mediaType, err)
+	metrics.ObserveGrab(mediaType, source, err)
+	if err == nil && fromFiltered != "" {
+		metrics.ObserveGrabFromFiltered(fromFiltered)
+	}
 	return res, err
 }
 

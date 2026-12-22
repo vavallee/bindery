@@ -12,10 +12,10 @@ import (
 // gauge's value and a histogram's sample count, matches labels exactly, and
 // reads a missing sample or metric as 0.
 func TestValue_ReadsEachMetricType(t *testing.T) {
-	before := Value(t, "bindery_grabs_total", map[string]string{"media_type": "ebook", "result": "ok"})
-	metrics.ObserveGrab("ebook", nil)
-	metrics.ObserveGrab("ebook", nil)
-	if got := Value(t, "bindery_grabs_total", map[string]string{"media_type": "ebook", "result": "ok"}) - before; got != 2 {
+	before := Value(t, "bindery_grabs_total", map[string]string{"media_type": "ebook", "source": "manual", "result": "ok"})
+	metrics.ObserveGrab("ebook", "manual", nil)
+	metrics.ObserveGrab("ebook", "manual", nil)
+	if got := Value(t, "bindery_grabs_total", map[string]string{"media_type": "ebook", "source": "manual", "result": "ok"}) - before; got != 2 {
 		t.Errorf("counter moved by %v, want 2", got)
 	}
 

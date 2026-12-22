@@ -307,7 +307,7 @@ func TestQueueDelete_SoulseekCancelsTransfersAndHonoursOwnership(t *testing.T) {
 	}
 	// A signed in user grabs only what a search returned, so the registry holds it.
 	reg := NewSearchResultRegistry()
-	reg.remember([]newznab.SearchResult{{GUID: "slskd:del", Title: "t", NZBURL: addr, Size: 200, Protocol: "soulseek"}})
+	reg.remember(0, []newznab.SearchResult{{GUID: "slskd:del", Title: "t", NZBURL: addr, Size: 200, Protocol: "soulseek"}})
 	h.WithSearchResults(reg)
 	rec := httptest.NewRecorder()
 	h.Grab(rec, httptest.NewRequest(http.MethodPost, "/queue/grab", slskdGrabBody("slskd:del", "t", slskd.RedactedGrabURL, "")).WithContext(user(alice, "user")))

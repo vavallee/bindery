@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"log/slog"
 	"net/http"
 	"strconv"
@@ -284,6 +285,10 @@ func (h *RecommendationHandler) Add(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if err := h.books.Create(r.Context(), book); err != nil {
+		if errors.Is(err, db.ErrBookMergedAway) {
+			writeJSON(w, http.StatusConflict, map[string]string{"error": "this book was merged into another book"})
+			return
+		}
 		writeServerError(w, r, err)
 		return
 	}

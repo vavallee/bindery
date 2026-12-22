@@ -122,6 +122,7 @@ If you want to keep running Readarr itself, Readarr Redux and Bookshelf are the 
 | [Calibre-Web Automated](https://github.com/crocodilestick/Calibre-Web-Automated) | Web library and reader with Kobo and KOReader sync | Bindery copies each ebook into its ingest folder |
 | [BookOrbit](https://github.com/bookorbit/bookorbit) | Self hosted library for ebooks and audiobooks | Bindery imports an existing BookOrbit library and registers its files as owned, read only ([guide](docs/BookOrbit-Import.md)) |
 | [Grimmory](https://grimmory.org) | Web library for ebooks, comics and audiobooks | Bindery pushes imports to its BookDrop inbox (preview) |
+| [Jellyfin](https://jellyfin.org), [Emby](https://emby.media), [Plex](https://www.plex.tv) | Media servers | Bindery asks each one to refresh its library after every import |
 | [Kavita](https://github.com/Kareadita/Kavita), [Komga](https://github.com/gotson/komga) | Reading servers | Point them at Bindery's ebook folder |
 | [Shelfmark](https://github.com/calibrain/shelfmark) | On demand search and download across many sources | A different shape: Shelfmark for one off finds, Bindery for the authors you follow |
 | [AudioBookRequest](https://github.com/markbeep/AudioBookRequest) | Request front end for audiobooks | Bindery's request API can file a request on a user's behalf |
@@ -133,7 +134,7 @@ If you want to keep running Readarr itself, Readarr Redux and Bookshelf are the 
 Being upfront saves everyone time. These are tracked, and the [roadmap](docs/ROADMAP.md) says what is next:
 
 - **Upgrading an audiobook you already own.** Ebooks can be upgraded to a better format; audiobooks are not searched again once imported.
-- **Grouping editions and translations** of one work under a single book ([#1358](https://github.com/vavallee/bindery/issues/1358)).
+- **A merge dialog for duplicate books, and searching indexers under a merged book's other title** ([#1358](https://github.com/vavallee/bindery/issues/1358)). An admin can already merge two books of one author by hand through the API (`POST /api/v1/book/{id}/merge`, see the API reference); the book page has no button for it yet.
 - **Audio conversion, M4B merging and chapter editing.** Audiobookshelf's M4B encoder covers this well.
 - **A built in reader or player, or reading progress sync.** Audiobookshelf, Calibre-Web Automated, Kavita and Komga do this, and Bindery feeds them.
 - **Shadow libraries, IRC and magazines** are out of scope; see the roadmap's standing answers.
@@ -272,7 +273,7 @@ The full reference, including path remapping, API key seeding, trusted proxies a
 | **Soulseek (opt in)** | slskd 0.26.0 or newer, added as a download client. It is off until you add one. Interactive search then shows Soulseek results and you can grab them by hand; the automatic search never uses Soulseek. The [setup guide](docs/DEPLOYMENT.md#slskd-soulseek) covers the privacy cost |
 | **Indexers** | Newznab and Torznab, with per indexer categories; Prowlarr indexer sync |
 | **Lists and imports** | Hardcover lists (synced), Goodreads CSV, Readarr database, Calibre `metadata.db`, Audiobookshelf, BookOrbit |
-| **Library tools** | Calibre (`calibredb` or the Bindery Bridge plugin), Calibre-Web Automated ingest, Grimmory (preview), a post import drop folder for anything that watches one ([guide](docs/Calibre-Integration-Wiki.md)) |
+| **Library tools** | Calibre (`calibredb` or the Bindery Bridge plugin), Calibre-Web Automated ingest, Grimmory (preview), Jellyfin, Emby and Plex library refresh, a post import drop folder for anything that watches one ([guide](docs/Calibre-Integration-Wiki.md)) |
 | **Notifications** | Webhooks for Apprise, ntfy, Home Assistant, Slack and Discord |
 | **Authentication** | Local accounts, API keys, OIDC, forward auth proxy |
 | **Reading apps** | OPDS 1.2 with search at `/opds/` |

@@ -196,9 +196,16 @@ func filterRelevantKeepDropped(results []newznab.SearchResult, title, author str
 
 	derivative := derivativeOfRe(title)
 
+	// The readings of the title may skip their dash attribution (#4527, see
+	// trailingRules.dashTaglineIsNotAuthor). The series title reading never
+	// does: it carries no book number, so a release naming only the series
+	// stays an author conflict.
+	conflicts := func(r newznab.SearchResult, t string) bool {
+		return conflictingTitleAuthor(r.Title, t, authorTokenSets) && !rules.dashTaglineIsNotAuthor(r.Title, t)
+	}
 	authorConflict := func(r newznab.SearchResult) bool {
-		return conflictingTitleAuthor(r.Title, title, authorTokenSets) ||
-			conflictingTitleAuthor(r.Title, primaryTitle(title), authorTokenSets) ||
+		return conflicts(r, title) ||
+			conflicts(r, primaryTitle(title)) ||
 			(seriesTitle != "" && conflictingTitleAuthor(r.Title, seriesTitle, authorTokenSets))
 	}
 
@@ -256,11 +263,11 @@ func filterRelevantKeepDropped(results []newznab.SearchResult, title, author str
 	for i, r := range results {
 		n := normTitles[i]
 		if authorConflict(r) {
-			dropped = append(dropped, drop(originalOf(i), "release names a different author for this title"))
+			dropped = append(dropped, drop(originalOf(i), reasonDifferentAuthor))
 			continue
 		}
 		if derivative != nil && derivative.MatchString(n) {
-			dropped = append(dropped, drop(originalOf(i), "release is a summary or study guide of this book, not the book"))
+			dropped = append(dropped, drop(originalOf(i), reasonSummaryGuide))
 			continue
 		}
 		// Only insignificant connecting words may separate title keywords.
@@ -308,7 +315,7 @@ func filterRelevantKeepDropped(results []newznab.SearchResult, title, author str
 			filtered = append(filtered, originalOf(i))
 			continue
 		}
-		reason := "title/author keywords did not match release name"
+		reason := reasonKeywordsMismatch
 		if trailing != "" {
 			reason = trailing
 		} else if fullKeywords || primaryKeywords || seriesKeywords {
@@ -316,7 +323,7 @@ func filterRelevantKeepDropped(results []newznab.SearchResult, title, author str
 			// one: other words sit between them, as "12 Rules for Life" inside
 			// "12 More Rules for Life", or a number differs, as "Volume 16"
 			// for "Volume 17".
-			reason = "title words appear, but with other words or numbers among them"
+			reason = reasonWordsBetween
 		}
 		dropped = append(dropped, drop(originalOf(i), reason))
 	}
