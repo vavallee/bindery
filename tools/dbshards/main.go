@@ -58,7 +58,9 @@ func run(args []string, stdout, stderr io.Writer) int {
 	switch {
 	case *list:
 		for _, s := range shards {
-			fmt.Fprintln(stdout, s.Name)
+			if _, err := fmt.Fprintln(stdout, s.Name); err != nil {
+				return 1
+			}
 		}
 		return 0
 	case *name != "":
@@ -66,14 +68,16 @@ func run(args []string, stdout, stderr io.Writer) int {
 			if s.Name != *name {
 				continue
 			}
+			text := s.Pattern
 			if *skip {
-				fmt.Fprintln(stdout, s.Skip)
-			} else {
-				fmt.Fprintln(stdout, s.Pattern)
+				text = s.Skip
+			}
+			if _, err := fmt.Fprintln(stdout, text); err != nil {
+				return 1
 			}
 			return 0
 		}
-		fmt.Fprintf(stderr, "dbshards: unknown shard %q\n", *name)
+		_, _ = fmt.Fprintf(stderr, "dbshards: unknown shard %q\n", *name)
 		return 1
 	default:
 		fs.Usage()
