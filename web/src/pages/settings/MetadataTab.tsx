@@ -219,7 +219,7 @@ export default function MetadataTab() {
               setSettings(s => ({ ...s, 'metadata.primary_provider': next }))
               await autoSave('metadata.primary_provider', () => api.setSetting('metadata.primary_provider', next), { previous: settings['metadata.primary_provider'], next, revert: to => restoreSetting(setSettings, 'metadata.primary_provider', to) })
             }}
-            className="w-full max-w-md bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded-md px-3 py-2 text-sm"
+            className="w-full max-w-md bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded-md px-3 py-2 text-sm pointer-coarse:min-h-11"
           >
             <option value="openlibrary">{t('settings.general.metadataProviderOpenlibrary', 'OpenLibrary (default)')}</option>
             <option value="dnb">{t('settings.general.metadataProviderDnb', 'DNB — Deutsche Nationalbibliothek (German/DACH)')}</option>
@@ -327,7 +327,7 @@ export default function MetadataTab() {
                 setSettings(s => ({ ...s, 'metadata.audnex_region': next }))
                 await autoSave('metadata.audnex_region', () => api.setSetting('metadata.audnex_region', next), { previous: settings['metadata.audnex_region'], next, revert: to => restoreSetting(setSettings, 'metadata.audnex_region', to) })
               }}
-              className="bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded-md px-3 py-2 text-sm"
+              className="bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded-md px-3 py-2 text-sm pointer-coarse:min-h-11"
             >
               {AUDNEX_REGIONS.map(r => (
                 <option key={r.code} value={r.code}>{regionName(r.code, r.name, i18n?.language)} ({r.code})</option>
@@ -358,7 +358,7 @@ export default function MetadataTab() {
                 setSettings(s => ({ ...s, 'default.media_type': next }))
                 await autoSave('default.media_type', () => api.setSetting('default.media_type', next), { previous: settings['default.media_type'], next, revert: to => restoreSetting(setSettings, 'default.media_type', to) })
               }}
-              className="bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded-md px-3 py-2 text-sm"
+              className="bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded-md px-3 py-2 text-sm pointer-coarse:min-h-11"
             >
               <option value="ebook">{t('mediaType.ebook', 'Ebook')}</option>
               <option value="audiobook">{t('mediaType.audiobook', 'Audiobook')}</option>
@@ -400,7 +400,7 @@ export default function MetadataTab() {
                 setSettings(s => ({ ...s, 'author.default_monitor_mode': next }))
                 await autoSave('author.default_monitor_mode', () => api.setSetting('author.default_monitor_mode', next), { previous: settings['author.default_monitor_mode'], next, revert: to => restoreSetting(setSettings, 'author.default_monitor_mode', to) })
               }}
-              className="bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded-md px-3 py-2 text-sm"
+              className="bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded-md px-3 py-2 text-sm pointer-coarse:min-h-11"
             >
               <option value="all">{t('monitorMode.all', 'All books')}</option>
               <option value="future">{t('monitorMode.future', 'Future books only (grows on refresh)')}</option>
@@ -448,7 +448,7 @@ export default function MetadataTab() {
                 setSettings(s => ({ ...s, 'author.default_monitor_new_items': next }))
                 await autoSave('author.default_monitor_new_items', () => api.setSetting('author.default_monitor_new_items', next), { previous: settings['author.default_monitor_new_items'], next, revert: to => restoreSetting(setSettings, 'author.default_monitor_new_items', to) })
               }}
-              className="bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded-md px-3 py-2 text-sm"
+              className="bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded-md px-3 py-2 text-sm pointer-coarse:min-h-11"
             >
               <option value="all">{t('monitorNewItems.all', 'Follow monitor mode')}</option>
               <option value="none">{t('monitorNewItems.none', 'Don’t add them')}</option>
@@ -591,7 +591,7 @@ export default function MetadataTab() {
               id="default-metadata-profile"
               value={effectiveDefaultId}
               onChange={e => { void saveDefaultProfile(e.target.value) }}
-              className="bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded-md px-3 py-2 text-sm"
+              className="bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded-md px-3 py-2 text-sm pointer-coarse:min-h-11"
             >
               {profiles.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
             </select>
@@ -769,7 +769,7 @@ function MetadataProfileForm({ profile, onClose, onSaved }: { profile?: Metadata
         <select id={`${fid}-2`}
           value={unknownLanguageBehavior}
           onChange={e => setUnknownLanguageBehavior(e.target.value as 'pass' | 'fail')}
-          className={inputCls}
+          className={`${inputCls} pointer-coarse:min-h-11`}
         >
           <option value="pass">{t('settings.metadata.formUnknownLanguagePass')}</option>
           <option value="fail">{t('settings.metadata.formUnknownLanguageFail')}</option>

@@ -45,14 +45,14 @@ export default function FolderImportRow({ item, row, result, importing, onPick, 
   return (
     <div className="rounded-lg border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-3">
       <div className="flex items-start gap-3">
-        <input
+        <label className="inline-flex pointer-coarse:-m-3.5 pointer-coarse:p-3.5"><input
           type="checkbox"
-          className="mt-1 touch-target"
+          className="mt-1"
           checked={Boolean(row?.selected)}
           disabled={!matched || Boolean(accepted)}
           onChange={onToggle}
           aria-label={t('manualImport.selectUnit', { name: item.name, defaultValue: `Select ${item.name}` })}
-        />
+        /></label>
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
             <span className="font-medium text-sm truncate">{item.name}</span>

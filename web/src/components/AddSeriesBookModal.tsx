@@ -175,7 +175,7 @@ export default function AddSeriesBookModal({ series, onClose, onLinked }: Props)
                   className="w-full bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded-md px-3 py-2 text-sm"
                 />
               </label>
-              <label className="flex items-center gap-2 text-sm mt-6 pointer-coarse:py-3">
+              <label className="flex items-center gap-2 text-sm mt-6 pointer-coarse:mt-3 pointer-coarse:py-3">
                 <input
                   type="checkbox"
                   checked={primarySeries}

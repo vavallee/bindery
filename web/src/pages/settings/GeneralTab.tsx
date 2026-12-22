@@ -407,7 +407,7 @@ export function GeneralSettings({ sections, onNavigate }: GeneralSettingsProps) 
                 setSettings(s => ({ ...s, 'import.audiobook.mode': v }))
                 await autoSave('import.audiobook.mode', () => api.setSetting('import.audiobook.mode', v), { previous: settings['import.audiobook.mode'], next: v, revert: to => restoreSetting(setSettings, 'import.audiobook.mode', to) })
               }}
-              className={inputCls}
+              className={`${inputCls} pointer-coarse:min-h-11`}
             >
               <option value="">{t('settings.general.audiobookImportModeSame')}</option>
               {(['auto', 'move', 'copy', 'hardlink', 'external'] as const).map(m => (
@@ -457,7 +457,7 @@ export function GeneralSettings({ sections, onNavigate }: GeneralSettingsProps) 
                 setSettings(s => ({ ...s, 'import.ebook.content_check': v }))
                 await autoSave('import.ebook.content_check', () => api.setSetting('import.ebook.content_check', v), { previous: settings['import.ebook.content_check'], next: v, revert: to => restoreSetting(setSettings, 'import.ebook.content_check', to) })
               }}
-              className={inputCls}
+              className={`${inputCls} pointer-coarse:min-h-11`}
             >
               <option value="off">{t('settings.general.contentCheckOff')}</option>
               <option value="warn">{t('settings.general.contentCheckWarn')}</option>
@@ -482,7 +482,7 @@ export function GeneralSettings({ sections, onNavigate }: GeneralSettingsProps) 
                 setSettings(s => ({ ...s, 'import.audiobook.content_check': v }))
                 await autoSave('import.audiobook.content_check', () => api.setSetting('import.audiobook.content_check', v), { previous: settings['import.audiobook.content_check'], next: v, revert: to => restoreSetting(setSettings, 'import.audiobook.content_check', to) })
               }}
-              className={inputCls}
+              className={`${inputCls} pointer-coarse:min-h-11`}
             >
               <option value="off">{t('settings.general.contentCheckOff')}</option>
               <option value="warn">{t('settings.general.contentCheckWarn')}</option>
@@ -550,7 +550,7 @@ export function GeneralSettings({ sections, onNavigate }: GeneralSettingsProps) 
                       setSettings(s => ({ ...s, 'import.drop_layout': v }))
                       await autoSave('import.drop_layout', () => api.setSetting('import.drop_layout', v), { previous: settings['import.drop_layout'], next: v, revert: to => restoreSetting(setSettings, 'import.drop_layout', to) })
                     }}
-                    className={inputCls}
+                    className={`${inputCls} pointer-coarse:min-h-11`}
                   >
                     <option value="flat">{t('settings.general.dropLayoutFlat', 'Flat (file in folder root)')}</option>
                     <option value="templated">{t('settings.general.dropLayoutTemplated', 'Templated ({Author}/{Title}…)')}</option>
@@ -566,7 +566,7 @@ export function GeneralSettings({ sections, onNavigate }: GeneralSettingsProps) 
                       setSettings(s => ({ ...s, 'import.drop_link_mode': v }))
                       await autoSave('import.drop_link_mode', () => api.setSetting('import.drop_link_mode', v), { previous: settings['import.drop_link_mode'], next: v, revert: to => restoreSetting(setSettings, 'import.drop_link_mode', to) })
                     }}
-                    className={inputCls}
+                    className={`${inputCls} pointer-coarse:min-h-11`}
                   >
                     <option value="copy">{t('settings.general.dropLinkCopy', 'Copy')}</option>
                     <option value="hardlink">{t('settings.general.dropLinkHardlink', 'Hardlink (same filesystem)')}</option>
@@ -925,7 +925,7 @@ export function GeneralSettings({ sections, onNavigate }: GeneralSettingsProps) 
                     revert: to => restoreSetting(setSettings, 'search.preferredLanguage', to),
                   })
                 }}
-                className="grow basis-48 min-w-0 bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded px-3 py-2 text-sm"
+                className="grow basis-48 min-w-0 bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded px-3 py-2 text-sm pointer-coarse:min-h-11"
               >
                 <option value="any">{t('settings.general.preferredLanguageAny')}</option>
                 <option value="en">{t('settings.general.preferredLanguageEn')}</option>
@@ -974,7 +974,7 @@ export function GeneralSettings({ sections, onNavigate }: GeneralSettingsProps) 
                 setSettings(s => ({ ...s, 'search.interval': next }))
                 await autoSave('search.interval', () => api.setSetting('search.interval', next), { previous: settings['search.interval'], next, revert: to => restoreSetting(setSettings, 'search.interval', to) })
               }}
-              className="bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded-md px-3 py-2 text-sm"
+              className="bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded-md px-3 py-2 text-sm pointer-coarse:min-h-11"
             >
               <option value="6h">{t('settings.general.interval.hours', { count: 6 })}</option>
               <option value="12h">{t('settings.general.interval.withDefault', { interval: t('settings.general.interval.hours', { count: 12 }) })}</option>
@@ -1012,7 +1012,7 @@ export function GeneralSettings({ sections, onNavigate }: GeneralSettingsProps) 
                 setSettings(s => ({ ...s, 'hardcover.sync_interval': next }))
                 await autoSave('hardcover.sync_interval', () => api.setSetting('hardcover.sync_interval', next), { previous: settings['hardcover.sync_interval'], next, revert: to => restoreSetting(setSettings, 'hardcover.sync_interval', to) })
               }}
-              className="bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded-md px-3 py-2 text-sm"
+              className="bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded-md px-3 py-2 text-sm pointer-coarse:min-h-11"
             >
               <option value="1h">{t('settings.general.interval.hours', { count: 1 })}</option>
               <option value="3h">{t('settings.general.interval.hours', { count: 3 })}</option>
@@ -1057,7 +1057,7 @@ export function GeneralSettings({ sections, onNavigate }: GeneralSettingsProps) 
                 setSettings(s => ({ ...s, 'library.scan_interval': next }))
                 await autoSave('library.scan_interval', () => api.setSetting('library.scan_interval', next), { previous: settings['library.scan_interval'], next, revert: to => restoreSetting(setSettings, 'library.scan_interval', to) })
               }}
-              className="bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded-md px-3 py-2 text-sm"
+              className="bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded-md px-3 py-2 text-sm pointer-coarse:min-h-11"
             >
               <option value="15m">{t('settings.general.interval.minutes', { count: 15 })}</option>
               <option value="30m">{t('settings.general.interval.minutes', { count: 30 })}</option>
@@ -1102,7 +1102,7 @@ export function GeneralSettings({ sections, onNavigate }: GeneralSettingsProps) 
                 setSettings(s => ({ ...s, 'authors.discovery.interval': next }))
                 await autoSave('authors.discovery.interval', () => api.setSetting('authors.discovery.interval', next), { previous: settings['authors.discovery.interval'], next, revert: to => restoreSetting(setSettings, 'authors.discovery.interval', to) })
               }}
-              className="bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded-md px-3 py-2 text-sm"
+              className="bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded-md px-3 py-2 text-sm pointer-coarse:min-h-11"
             >
               <option value="off">{t('settings.general.discoveryOff')}</option>
               <option value="24h">{t('settings.general.discoveryDaily')}</option>
@@ -1139,7 +1139,7 @@ export function GeneralSettings({ sections, onNavigate }: GeneralSettingsProps) 
                 setSettings(s => ({ ...s, 'series.monitoring.interval': next }))
                 await autoSave('series.monitoring.interval', () => api.setSetting('series.monitoring.interval', next), { previous: settings['series.monitoring.interval'], next, revert: to => restoreSetting(setSettings, 'series.monitoring.interval', to) })
               }}
-              className="bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded-md px-3 py-2 text-sm"
+              className="bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded-md px-3 py-2 text-sm pointer-coarse:min-h-11"
             >
               <option value="off">{t('settings.general.discoveryOff')}</option>
               <option value="24h">{t('settings.general.discoveryDaily')}</option>
@@ -1294,7 +1294,7 @@ function SecuritySection({ initialCfg }: { initialCfg: AuthConfig }) {
             value={cfg.mode}
             onChange={e => setMode(e.target.value as AuthStatus['mode'])}
             disabled={savingMode}
-            className="w-full bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded px-3 py-2 text-sm"
+            className="w-full bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded px-3 py-2 text-sm pointer-coarse:min-h-11"
           >
             <option value="enabled">{t('settings.general.auth.modeEnabled', 'Enabled')}</option>
             <option value="local-only">{t('settings.general.auth.modeLocalOnly', 'Local only (bypass for private IPs)')}</option>

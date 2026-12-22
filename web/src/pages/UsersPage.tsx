@@ -391,7 +391,7 @@ export default function UsersPage() {
             <label htmlFor={`${fid}-role`} className="block text-xs font-medium text-fg-muted mb-1">{t('users.fieldRole')}</label>
             <select
               id={`${fid}-role`}
-              className={inputCls}
+              className={`${inputCls} pointer-coarse:min-h-11`}
               value={newRole}
               onChange={e => setNewRole(e.target.value as UserRole)}
             >

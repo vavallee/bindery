@@ -810,7 +810,7 @@ export default function AuthorsPage() {
                   value={bulkMonitorMode}
                   onChange={e => setBulkMonitorMode(e.target.value as AuthorBulkMonitorMode)}
                   disabled={bulkBusy}
-                  className="w-full bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded-md px-3 py-2 text-sm disabled:opacity-50"
+                  className="w-full bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded-md px-3 py-2 text-sm disabled:opacity-50 pointer-coarse:min-h-11"
                 >
                   <option value="all">{t('monitorMode.all', 'All books')}</option>
                   <option value="future">{t('monitorMode.future', 'Future books only (grows on refresh)')}</option>
@@ -827,7 +827,7 @@ export default function AuthorsPage() {
                   value={bulkMonitorNewItems}
                   onChange={e => setBulkMonitorNewItems(e.target.value as MonitorNewItems | '')}
                   disabled={bulkBusy}
-                  className="w-full bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded-md px-3 py-2 text-sm disabled:opacity-50"
+                  className="w-full bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded-md px-3 py-2 text-sm disabled:opacity-50 pointer-coarse:min-h-11"
                 >
                   <option value="">{t('authors.bulkMonitorNewItemsUnchanged', 'Leave unchanged')}</option>
                   <option value="all">{t('monitorNewItems.all', 'Follow monitor mode')}</option>

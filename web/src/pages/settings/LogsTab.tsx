@@ -500,7 +500,7 @@ export default function LogsTab() {
                   setSettings(s => ({ ...s, 'backup.schedule': next }))
                   await autoSave('backup.schedule', () => api.setSetting('backup.schedule', next), { previous: settings['backup.schedule'], next, revert: to => restoreSetting(setSettings, 'backup.schedule', to) })
                 }}
-                className="bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded-md px-3 py-2 text-sm"
+                className="bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded-md px-3 py-2 text-sm pointer-coarse:min-h-11"
               >
                 {scheduleOptions.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
               </select>

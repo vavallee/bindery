@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest'
+import buttonsSource from './components/buttons.ts?raw'
 
 // A static scan for controls that are too short to tap on a touch screen
 // (#4540). mobileFollowups.test.ts scans `<button>`. This file scans the other
@@ -71,9 +72,10 @@ function classText(s: string, tag: string): string {
 const lineOf = (s: string, at: number) => s.slice(0, at).split('\n').length
 
 // Classes that give a control a 44px area on a coarse pointer: the hit area
-// class, taller padding or a minimum height set for coarse pointers, or a fixed
-// height of 44px or more.
-const hitArea = /touch-target|pointer-coarse:(?:min-h-11|py-(?:3|3\.5|4)\b|p-(?:3|3\.5|4)\b)|\bmin-h-11\b|\bh-(?:11|12)\b|btnSize\.(?:sm|md|lg)\b/
+// class, padding or a minimum height that applies only to coarse pointers, or a
+// fixed height of 44px or more with no breakpoint prefix. py-3 and p-3 are 40px
+// around a text-xs line and 44px around a text-sm line.
+const hitArea = /touch-target|pointer-coarse:(?:min-h-11|py-(?:3|3\.5|4)\b|p-(?:3|3\.5|4)\b)|(?<![:\w-])(?:min-h-11|h-11|h-12)\b|btnSize\.(?:sm|md|lg)\b/
 
 // The size markers mobileFollowups.test.ts uses for buttons, so a link and a
 // button of the same classes get the same answer.
@@ -86,11 +88,17 @@ interface Finding {
 }
 
 // An allowlist entry is the file, a piece of the element's own tag, and the
-// reason a class cannot or need not fix it. A reason is required.
+// reason a class cannot or need not fix it. A reason is required. An entry that
+// no longer excuses a finding is stale and fails its own test, so a fix cannot
+// leave a dead exemption behind.
 type Allow = [file: string, mark: string, reason: string]
 
-function allowed(list: Allow[], file: string, s: string, at: number, tag: string): boolean {
-  return list.some(([f, mark]) => file === `./${f}` && (tag.includes(mark) || s.slice(at, at + tag.length + 160).includes(mark)))
+const used = new Set<Allow>()
+
+function allowed(list: Allow[], file: string, tag: string): boolean {
+  const hit = list.find(([f, mark]) => file === `./${f}` && tag.includes(mark))
+  if (hit) used.add(hit)
+  return hit !== undefined
 }
 
 // Text before the tag on the same JSX text run, and after its closing tag, for
@@ -122,13 +130,14 @@ const linkAllow: Allow[] = [
   ['pages/WantedPage.tsx', 'safeHref(r.infoUrl)', 'One item in the dot separated line of release details.'],
   ['pages/bookDetail/SearchResults.tsx', 'safeHref(r.infoUrl)', 'One item in the dot separated line of release details.'],
   ['pages/BookDetailPage.tsx', 'book.bookOrbitUrl', 'One item in the dot separated line of book details.'],
-  // A hit area would be cut off or would reach into the next control.
-  ['components/BookAuthorLink.tsx', '`/book/${book.id}`', 'Inside a truncate paragraph: overflow hidden clips the hit area.'],
-  ['components/BookAuthorLink.tsx', '`/author/${book.authorId}`', 'Inside a truncate paragraph: overflow hidden clips the hit area.'],
-  ['components/dashboard/YearRecap.tsx', 'state={{ seriesId: s.id }}', 'Inside a truncate list item: overflow hidden clips the hit area.'],
-  ['pages/import/AdoptionRow.tsx', '`/book/${item.book.id}`', 'Inside a truncate paragraph: overflow hidden clips the hit area.'],
-  ['components/BulkRelinkPanel.tsx', '`/author/${item.authorId}`', 'Rows of a list 4px apart: the areas would overlap and steal each other taps.'],
-  ['components/RebindModal.tsx', 'addToLibrary.openBook', 'Sits 8px under a selectable candidate row, whose tap it would take.'],
+  // Known gaps, not exemptions: WCAG 2.5.8 does not excuse these, and a class
+  // cannot fix them without a layout change nobody could check in a browser.
+  ['components/BookAuthorLink.tsx', '`/book/${book.id}`', 'Known gap: a standalone link in a truncate paragraph, where overflow hidden would clip a touch-target hit area.'],
+  ['components/BookAuthorLink.tsx', '`/author/${book.authorId}`', 'Known gap: a standalone link in a truncate paragraph, where overflow hidden would clip a touch-target hit area.'],
+  ['components/dashboard/YearRecap.tsx', 'state={{ seriesId: s.id }}', 'Known gap: a standalone link in a truncate list item, where overflow hidden would clip a touch-target hit area.'],
+  ['pages/import/AdoptionRow.tsx', '`/book/${item.book.id}`', 'Known gap: a standalone link in a truncate paragraph, where overflow hidden would clip a touch-target hit area.'],
+  ['components/BulkRelinkPanel.tsx', '`/author/${item.authorId}`', 'Known gap: author links in a list 4px apart, so hit areas would overlap; needs a row layout with real padding.'],
+  ['components/RebindModal.tsx', 'addToLibrary.openBook', 'Known gap: sits 8px under a selectable candidate row whose tap a hit area would take.'],
   // Resolved in another file.
   ['pages/bookDetail/FileSection.tsx', 'actionBtnCls', 'actionBtnCls is btn.secondary plus btnSize.md in bookDetail/styles.ts, and md carries touch-target.'],
 ]
@@ -139,7 +148,6 @@ function linkProblems(): Finding[] {
     for (const m of s.matchAll(/<(?:a|Link|NavLink|summary)\b/g)) {
       const at = m.index!
       const tag = tagAt(s, at)
-      if (allowed(linkAllow, file, s, at, tag)) continue
       const cls = classText(s, tag)
       if (/\bsr-only\b/.test(cls) || hitArea.test(cls)) continue
       const isSummary = tag.startsWith('<summary')
@@ -150,6 +158,7 @@ function linkProblems(): Finding[] {
       // A button look-alike with real padding.
       if (/\b(?:px|p)-\d/.test(cls) && /\bpy-(?:2|2\.5|3|3\.5|4|5|6)\b/.test(cls)) continue
       if (!isSummary && proseAround(s, at, tag)) continue
+      if (allowed(linkAllow, file, tag)) continue
       found.push({
         where: `${file}:${lineOf(s, at)}`,
         kind: isSummary ? 'summary' : 'link',
@@ -160,41 +169,38 @@ function linkProblems(): Finding[] {
   return found
 }
 
-// Selects cannot take the hit area class (a select draws no ::before), so a
-// small one grows with pointer-coarse:min-h-11, as the Pagination selects do.
-const selectAllow: Allow[] = []
-
+// Selects cannot take the hit area class (a select draws no ::before), so each
+// one grows with pointer-coarse:min-h-11, as the Pagination selects do. Every
+// select is checked, not only the text-xs ones: py-2 text-sm is about 38px.
 function selectProblems(): Finding[] {
   const found: Finding[] = []
   for (const [file, s] of Object.entries(sources)) {
     for (const m of s.matchAll(/<select\b/g)) {
       const at = m.index!
       const tag = tagAt(s, at)
-      if (allowed(selectAllow, file, s, at, tag)) continue
-      const cls = classText(s, tag)
-      if (!small.test(cls) || hitArea.test(cls)) continue
+      if (hitArea.test(classText(s, tag))) continue
       found.push({ where: `${file}:${lineOf(s, at)}`, kind: 'select', note: tag.replace(/\s+/g, ' ').slice(0, 90) })
     }
   }
   return found
 }
 
-// A checkbox or radio is 16px. The established fix is the hit area class on the
-// label that wraps it, because a tap on the label's ::before lands on the label
-// and toggles the input. The Checkbox component is the one place an input
-// stands alone, so it is checked for its own wrapper.
-const checkAllow: Allow[] = []
-
+// A checkbox or radio is 16px. The fix is real padding on the label that wraps
+// it (pointer-coarse:py-3 or p-3.5), because a tap on a label's padding lands on
+// the label and toggles the input. The input's own ::before is not relied on:
+// whether every browser draws one on an appearance:none checkbox is untested.
+// The shared Checkbox component draws a bare input, so each use of it must sit
+// in such a label.
 function checkProblems(): Finding[] {
   const found: Finding[] = []
   for (const [file, s] of Object.entries(sources)) {
-    for (const m of s.matchAll(/<input\b/g)) {
+    for (const m of s.matchAll(/<input\b|<Checkbox\b/g)) {
       const at = m.index!
       const tag = tagAt(s, at)
-      if (!/type="(?:checkbox|radio)"/.test(tag)) continue
-      if (allowed(checkAllow, file, s, at, tag)) continue
-      if (hitArea.test(classText(s, tag))) continue
-      // The nearest label that is still open at this input.
+      const isComponent = tag.startsWith('<Checkbox')
+      if (!isComponent && !/type="(?:checkbox|radio)"/.test(tag)) continue
+      // The shared component's own input is judged at each place it is used.
+      if (file === './components/Checkbox.tsx') continue
       const open = s.lastIndexOf('<label', at)
       const closed = s.lastIndexOf('</label>', at)
       const wrapped = open > closed
@@ -202,7 +208,7 @@ function checkProblems(): Finding[] {
       if (hitArea.test(label)) continue
       found.push({
         where: `${file}:${lineOf(s, at)}`,
-        kind: 'checkbox',
+        kind: isComponent ? 'Checkbox' : 'checkbox',
         note: wrapped ? 'inside a label without a hit area' : 'not inside a label',
       })
     }
@@ -211,7 +217,7 @@ function checkProblems(): Finding[] {
 }
 
 // A control styled with a `btn` variant and no size has no padding at all, so
-// it is as tall as its text.
+// it is as tall as its text. Vertical padding of zero does not count.
 function sizelessProblems(): Finding[] {
   const found: Finding[] = []
   for (const [file, s] of Object.entries(sources)) {
@@ -219,7 +225,7 @@ function sizelessProblems(): Finding[] {
       const at = m.index!
       const tag = tagAt(s, at)
       const cls = classText(s, tag)
-      if (!/\bbtn\.\w+/.test(cls) || /btnSize\./.test(cls) || /\bp[xy]?-\d/.test(cls)) continue
+      if (!/\bbtn\.\w+/.test(cls) || /btnSize\./.test(cls) || /(?<![:\w-])p[y]?-(?!0\b)\d/.test(cls)) continue
       found.push({ where: `${file}:${lineOf(s, at)}`, kind: 'sizeless', note: tag.replace(/\s+/g, ' ').slice(0, 90) })
     }
   }
@@ -235,6 +241,12 @@ describe('touch target scan, other element kinds (#4540)', () => {
     expect(byFile(linkProblems())).toEqual([])
   })
 
+  it('every link allowlist entry still excuses a finding', () => {
+    linkProblems()
+    expect(linkAllow.filter(e => !used.has(e)).map(e => `${e[0]} ${e[1]}`)).toEqual([])
+    expect(linkAllow.filter(e => e[2].trim() === '')).toEqual([])
+  })
+
   it('selects', () => {
     expect(byFile(selectProblems())).toEqual([])
   })
@@ -245,5 +257,12 @@ describe('touch target scan, other element kinds (#4540)', () => {
 
   it('a btn variant without a size', () => {
     expect(byFile(sizelessProblems())).toEqual([])
+  })
+
+  // The scan trusts btnSize for the buttons and links that use it.
+  it('the shared button sizes carry the hit area', () => {
+    expect(buttonsSource).toContain("sm: 'touch-target ")
+    expect(buttonsSource).toContain("md: 'touch-target ")
+    expect(buttonsSource).toContain("lg: 'touch-target ")
   })
 })

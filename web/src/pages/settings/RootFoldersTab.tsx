@@ -130,7 +130,7 @@ export default function RootFoldersTab() {
             aria-describedby={fieldValueId('default-root-folder')}
             value={defaultRootFolderId}
             onChange={e => setDefault(e.target.value)}
-            className={inputCls + ' max-w-md'}
+            className={inputCls + ' max-w-md pointer-coarse:min-h-11'}
           >
             <option value="">{t('settings.rootfolders.defaultUnset')}</option>
             {rootFolders.map(rf => (
@@ -152,7 +152,7 @@ export default function RootFoldersTab() {
             aria-describedby={fieldValueId('default-audiobook-root-folder')}
             value={defaultAudiobookRootFolderId}
             onChange={e => setAudiobookDefault(e.target.value)}
-            className={inputCls + ' max-w-md'}
+            className={inputCls + ' max-w-md pointer-coarse:min-h-11'}
           >
             <option value="">{t('settings.rootfolders.audiobookDefaultUnset')}</option>
             {rootFolders.map(rf => (

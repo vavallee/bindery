@@ -94,7 +94,7 @@ export default function DeleteUserDialog({ user, counts, users, busy, onCancel, 
 
           {mode === 'reassign' && (
             <select
-              className={inputCls}
+              className={`${inputCls} pointer-coarse:min-h-11`}
               value={inheritor}
               onChange={e => setInheritor(e.target.value)}
               aria-label={t('users.deleteInheritor')}

@@ -236,7 +236,7 @@ export default function RebindModal({ book, onClose, onSuccess }: Props) {
               <form id="rebind-manual" className="space-y-4" onSubmit={event => { event.preventDefault(); void submit(false) }}>
                 <div>
                   <label htmlFor="rebind-provider" className="mb-1 block text-sm font-medium">{t('bookRebind.provider')}</label>
-                  <select id="rebind-provider" value={provider} onChange={event => { setProvider(event.target.value as typeof provider); setError(null) }} disabled={submitting} className={inputClass}>
+                  <select id="rebind-provider" value={provider} onChange={event => { setProvider(event.target.value as typeof provider); setError(null) }} disabled={submitting} className={`${inputClass} pointer-coarse:min-h-11`}>
                     <option value="openlibrary">OpenLibrary</option>
                     <option value="hardcover">Hardcover</option>
                   </select>

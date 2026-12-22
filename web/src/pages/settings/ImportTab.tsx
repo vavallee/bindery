@@ -240,7 +240,7 @@ function ManualImportSection() {
             <div className="space-y-1">
               <p className="text-sm text-slate-700 dark:text-zinc-300">{t('settings.import.manualImportAmbiguous')}</p>
               <select
-                className={inputCls}
+                className={`${inputCls} pointer-coarse:min-h-11`}
                 value={selectedBook?.id ?? ''}
                 onChange={e => {
                   const id = Number(e.target.value)
@@ -262,7 +262,7 @@ function ManualImportSection() {
             <div className="flex items-center gap-3">
               <div>
                 <label htmlFor={`${fid}-1`} className="block text-xs text-fg-muted mb-1">{t('settings.import.manualImportFormatLabel')}</label>
-                <select id={`${fid}-1`} className={inputCls} value={format} onChange={e => setFormat(e.target.value)}>
+                <select id={`${fid}-1`} className={`${inputCls} pointer-coarse:min-h-11`} value={format} onChange={e => setFormat(e.target.value)}>
                   <option value="">{t('settings.import.manualImportFormatAuto')}</option>
                   <option value="ebook">{t('settings.import.manualImportFormatEbook')}</option>
                   <option value="audiobook">{t('settings.import.manualImportFormatAudiobook')}</option>

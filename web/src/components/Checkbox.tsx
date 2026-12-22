@@ -40,7 +40,7 @@ export default function Checkbox({
       onChange={e => onChange(e.target.checked)}
       aria-label={label}
       title={title ?? label}
-      className={`touch-target ${checkboxClass} ${className}`}
+      className={`${checkboxClass} ${className}`}
     />
   )
 }

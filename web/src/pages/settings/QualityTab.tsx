@@ -204,7 +204,7 @@ function NewAuthorQualityDefaults({ profiles }: { profiles: QualityProfile[] }) 
           aria-describedby={fieldValueId(`${fid}-default`)}
           value={effectiveDefault ?? ''}
           onChange={e => { void saveDefault(e.target.value) }}
-          className="bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded-md px-3 py-2 text-sm"
+          className="bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded-md px-3 py-2 text-sm pointer-coarse:min-h-11"
         >
           <option value="">{t('common.qualityProfileNone')}</option>
           {profiles.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
@@ -222,7 +222,7 @@ function NewAuthorQualityDefaults({ profiles }: { profiles: QualityProfile[] }) 
                 id={`${fid}-apply`}
                 value={chosen.id}
                 onChange={e => setApplyChoice(Number(e.target.value))}
-                className="max-w-full bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded-md px-3 py-2 text-sm text-slate-900 dark:text-zinc-100"
+                className="max-w-full bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded-md px-3 py-2 text-sm text-slate-900 dark:text-zinc-100 pointer-coarse:min-h-11"
               >
                 {profiles.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
               </select>
@@ -457,7 +457,7 @@ function QualityProfileForm({
 
       <div>
         <label htmlFor={`${fid}-2`} className={labelCls}>{t('settings.quality.editionPreference')}</label>
-        <select id={`${fid}-2`} value={editionPref} onChange={e => setEditionPref(e.target.value)} className={inputCls}>
+        <select id={`${fid}-2`} value={editionPref} onChange={e => setEditionPref(e.target.value)} className={`${inputCls} pointer-coarse:min-h-11`}>
           <option value="">{t('settings.quality.editionPrefOff')}</option>
           <option value="prefer_unabridged">{t('settings.quality.editionPrefPrefer')}</option>
           <option value="require_unabridged">{t('settings.quality.editionPrefRequire')}</option>
@@ -496,7 +496,7 @@ function QualityProfileForm({
                 id={`${fid}-cutoff`}
                 value={effectiveCutoff}
                 onChange={e => setCutoff(e.target.value)}
-                className={inputCls}
+                className={`${inputCls} pointer-coarse:min-h-11`}
                 disabled={cutoffOptions.length === 0}
               >
                 {cutoffOptions.length === 0 && (

@@ -115,7 +115,7 @@ export default function MediaServersTab() {
             </div>
             <div>
               <label htmlFor={`${id}-type`} className="block text-xs font-medium mb-1">{t('settings.mediaservers.type', 'Type')}</label>
-              <select id={`${id}-type`} value={r.type} onChange={e => update(r.key, { type: e.target.value as MediaServerType })} className={inputCls}>
+              <select id={`${id}-type`} value={r.type} onChange={e => update(r.key, { type: e.target.value as MediaServerType })} className={`${inputCls} pointer-coarse:min-h-11`}>
                 <option value="jellyfin">Jellyfin</option>
                 <option value="emby">Emby</option>
                 <option value="plex">Plex</option>

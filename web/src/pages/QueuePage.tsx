@@ -582,12 +582,12 @@ export default function QueuePage() {
               )}
               {queuePage.map(item => (
                 <div key={item.id} className={`flex flex-wrap sm:flex-nowrap items-center justify-between p-3 border rounded-lg bg-slate-100 dark:bg-zinc-900 ${selectedIds.has(item.id) ? 'border-accent-ring' : 'border-slate-200 dark:border-zinc-800'}`}>
-                  <Checkbox
+                  <label className="inline-flex pointer-coarse:-m-3.5 pointer-coarse:p-3.5"><Checkbox
                     checked={selectedIds.has(item.id)}
                     onChange={() => toggleSelect(item.id)}
                     label={t('queue.selectItem', { title: item.title, defaultValue: 'Select {{title}}' })}
                     className="mr-3 shrink-0"
-                  />
+                  /></label>
                   <div className="min-w-0 flex-1">
                     <h3 className="font-medium text-sm [overflow-wrap:anywhere] sm:truncate">{item.title}</h3>
                     <BookAuthorLink book={item.book} />
