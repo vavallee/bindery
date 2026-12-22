@@ -303,7 +303,7 @@ function AddAuthorForm({ author, defaults, primaryProvider, onBack, onClose, onA
                 return t(key, { count, latest: monitorLatestCount })
               })()}
             </p>
-            <label className="flex items-start gap-2 text-sm cursor-pointer select-none">
+            <label className="flex items-start gap-2 text-sm cursor-pointer select-none pointer-coarse:py-3">
               <input type="checkbox" checked={searchOnAdd} onChange={e => setSearchOnAdd(e.target.checked)} className="mt-0.5 flex-shrink-0" />
               <span>
                 <span className="font-medium">{t('addToLibrary.author.autoGrabLabel')}</span>
@@ -324,12 +324,12 @@ function AddAuthorForm({ author, defaults, primaryProvider, onBack, onClose, onA
           <div role="alert" className="mt-3 px-3 py-2 bg-danger-subtle border border-danger-border rounded text-sm text-danger-strong">
             <div>{addError}</div>
             {addConflict?.canonicalAuthorId && (
-              <div className="mt-2 flex flex-wrap gap-3 text-xs font-medium">
-                <a href={`${basePath()}/author/${addConflict.canonicalAuthorId}`} className="underline">{t('addToLibrary.author.openExisting')}</a>
+              <div className="mt-2 flex flex-wrap gap-3 pointer-coarse:gap-y-7 text-xs font-medium">
+                <a href={`${basePath()}/author/${addConflict.canonicalAuthorId}`} className="underline inline-block touch-target">{t('addToLibrary.author.openExisting')}</a>
                 {/* A conflict always involves an existing author the user may
                     want to point at a richer provider, regardless of how
                     complete that record is. */}
-                <a href={`${basePath()}/author/${addConflict.canonicalAuthorId}?linkMetadata=1`} className="underline">{t('addToLibrary.author.findMetadata')}</a>
+                <a href={`${basePath()}/author/${addConflict.canonicalAuthorId}?linkMetadata=1`} className="underline inline-block touch-target">{t('addToLibrary.author.findMetadata')}</a>
               </div>
             )}
           </div>

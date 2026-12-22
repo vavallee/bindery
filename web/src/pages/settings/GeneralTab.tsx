@@ -417,7 +417,7 @@ export function GeneralSettings({ sections, onNavigate }: GeneralSettingsProps) 
           </div>
           {['copy', 'hardlink'].includes(audiobookMode) && (
             <div id="import.audiobook.flatten_multi_disc" className="border-t border-slate-200 dark:border-zinc-800 pt-3">
-              <label className="flex items-start gap-2 cursor-pointer">
+              <label className="flex items-start gap-2 cursor-pointer pointer-coarse:py-3">
                 <input
                   type="checkbox"
                   className="mt-0.5"
@@ -600,7 +600,7 @@ export function GeneralSettings({ sections, onNavigate }: GeneralSettingsProps) 
             {sourcesErr && <p className="text-xs text-danger mt-1">{sourcesErr}</p>}
           </div>
           <div id="import.write_opf_sidecar" className="border-t border-slate-200 dark:border-zinc-800 pt-3">
-            <label className="flex items-start gap-2 cursor-pointer">
+            <label className="flex items-start gap-2 cursor-pointer pointer-coarse:py-3">
               <input
                 type="checkbox"
                 className="mt-0.5"
@@ -622,7 +622,7 @@ export function GeneralSettings({ sections, onNavigate }: GeneralSettingsProps) 
             </label>
           </div>
           <div id="import.extract_zip" className="border-t border-slate-200 dark:border-zinc-800 pt-3">
-            <label className="flex items-start gap-2 cursor-pointer">
+            <label className="flex items-start gap-2 cursor-pointer pointer-coarse:py-3">
               <input
                 type="checkbox"
                 className="mt-0.5"
@@ -850,7 +850,7 @@ export function GeneralSettings({ sections, onNavigate }: GeneralSettingsProps) 
               {(lastScan.unmatched_units ?? 0) > 0 && (
                 <p className="mt-2 flex flex-wrap items-center gap-x-2 text-slate-700 dark:text-zinc-300">
                   <span>{t('settings.general.unmatchedUnits', { count: lastScan.unmatched_units, defaultValue: '{{count}} books need a decision.' })}</span>
-                  <a href={`${BINDERY_BASE}/import`} className="font-medium text-accent-text hover:underline">
+                  <a href={`${BINDERY_BASE}/import`} className="font-medium text-accent-text hover:underline inline-block touch-target">
                     {t('settings.general.reviewUnmatched', { count: lastScan.unmatched_units, defaultValue: 'Review {{count}} unmatched books' })}
                   </a>
                 </p>

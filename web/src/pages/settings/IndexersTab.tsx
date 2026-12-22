@@ -83,7 +83,7 @@ function SeedRatioField({ value, onChange, source }: { value: number | null | un
           placeholder={t('settings.indexers.form.seedRatioPlaceholder')}
           className={`${inputCls} flex-1 disabled:opacity-50`}
         />
-        <label className="flex items-center gap-1.5 text-xs text-fg-muted whitespace-nowrap">
+        <label className="flex items-center gap-1.5 text-xs text-fg-muted whitespace-nowrap pointer-coarse:py-3">
           <input type="checkbox" checked={unlimited} onChange={toggleUnlimited} />
           {t('settings.indexers.form.seedRatioUnlimited')}
         </label>
@@ -292,7 +292,7 @@ function FreeleechOnlyField({ value, onChange }: { value: boolean; onChange: (v:
   const { t } = useTranslation()
   return (
     <div>
-      <label className="flex items-center gap-1.5 text-xs text-fg-muted">
+      <label className="flex items-center gap-1.5 text-xs text-fg-muted pointer-coarse:py-3">
         <input type="checkbox" checked={value} onChange={e => onChange(e.target.checked)} />
         {t('settings.indexers.form.freeleechOnly')}
       </label>
@@ -308,7 +308,7 @@ function ParentCategoriesField({ value, onChange }: { value: boolean; onChange: 
   const { t } = useTranslation()
   return (
     <div>
-      <label className="flex items-center gap-1.5 text-xs text-fg-muted">
+      <label className="flex items-center gap-1.5 text-xs text-fg-muted pointer-coarse:py-3">
         <input type="checkbox" checked={value} onChange={e => onChange(e.target.checked)} />
         {t('settings.indexers.form.includeParentCategories')}
       </label>

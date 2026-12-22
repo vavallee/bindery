@@ -754,7 +754,7 @@ export default function AuthorsPage() {
               </p>
             </div>
             <div className="p-4">
-              <label className="flex items-start gap-2 text-sm cursor-pointer select-none">
+              <label className="flex items-start gap-2 text-sm cursor-pointer select-none pointer-coarse:py-3">
                 <input
                   type="checkbox"
                   checked={bulkApplyMonitoringToExisting}
@@ -857,7 +857,7 @@ export default function AuthorsPage() {
                   />
                 </div>
               )}
-              <label className="flex items-start gap-2 text-sm cursor-pointer select-none">
+              <label className="flex items-start gap-2 text-sm cursor-pointer select-none pointer-coarse:py-3">
                 <input
                   type="checkbox"
                   checked={bulkApplyMonitorModeToExisting}

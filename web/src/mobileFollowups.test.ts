@@ -159,6 +159,7 @@ describe('every small button gets a 44px hit area on touch screens (#4540)', () 
   it('the shared small and large button sizes carry touch-target', () => {
     const s = buttonsSource
     expect(s).toContain("sm: 'touch-target px-2.5 py-1 text-xs'")
+    expect(s).toContain("md: 'touch-target px-3 py-1.5 text-sm'")
     expect(s).toContain("smDense: 'px-2.5 py-1 text-xs'")
     expect(s).toContain("lg: 'touch-target px-3 py-2 text-xs'")
   })
@@ -166,7 +167,7 @@ describe('every small button gets a 44px hit area on touch screens (#4540)', () 
   // Table cells are left out on purpose: a hit area taller than the row would
   // overlap its neighbours, and those buttons need a mobile variant first. They
   // must not carry the class either, so they use btnSize.smDense.
-  const small = /text-xs|py-0\.5|py-1\b|\bp-1\b|p-0\.5|px-1\b|text-\[1|btnSize\.(sm|lg)\b/
+  const small = /text-xs|py-0\.5|py-1\b|\bp-1\b|p-0\.5|px-1\b|text-\[1|btnSize\.(sm|md|lg)\b/
   // The class text of a button: the attribute itself, or, for className={name}
   // or className={name(...)}, the declaration of name in the same file.
   function classText(s: string, tag: string): string | null {
@@ -222,7 +223,7 @@ describe('every small button gets a 44px hit area on touch screens (#4540)', () 
         if (exempt.some(([f, mark]) => file === `./${f}` && (tag.includes(mark) || s.slice(m.index!, k + 140).includes(mark)))) continue
         const cls = classText(s, tag)
         if (cls === null || cls.includes('absolute') || !small.test(cls)) continue
-        const touched = cls.includes('touch-target') || /btnSize\.(sm|lg)\b/.test(cls)
+        const touched = cls.includes('touch-target') || /btnSize\.(sm|md|lg)\b/.test(cls)
         const pre = s.slice(0, m.index!)
         const inCell = pre.lastIndexOf('<td') > pre.lastIndexOf('</td>') || pre.lastIndexOf('<th') > pre.lastIndexOf('</th>')
         const where = `${file}:${pre.split('\n').length}`
@@ -251,7 +252,7 @@ describe('every small button gets a 44px hit area on touch screens (#4540)', () 
     expect(a).toContain("<label className={`mt-2 block text-center text-xs text-accent-text")
     expect(a).toContain('className="block w-full text-center text-xs text-slate-600')
     // Radio candidates 4px apart: a mis-tap would pick the wrong book.
-    expect(src('pages/import/FolderImportRow.tsx')).toContain('<label key={c.id} className="flex items-center gap-2 text-xs cursor-pointer">')
+    expect(src('pages/import/FolderImportRow.tsx')).toContain('<label key={c.id} className="flex items-center gap-2 text-xs cursor-pointer pointer-coarse:py-3">')
     expect(src('pages/settings/ABSTab.tsx')).toContain('items-end gap-2 pointer-coarse:gap-4 flex-shrink-0')
     expect(src('pages/QueuePage.tsx')).toContain('<div className="space-y-2 pointer-coarse:space-y-4">')
   })

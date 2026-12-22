@@ -47,7 +47,7 @@ export default function FolderImportRow({ item, row, result, importing, onPick, 
       <div className="flex items-start gap-3">
         <input
           type="checkbox"
-          className="mt-1"
+          className="mt-1 touch-target"
           checked={Boolean(row?.selected)}
           disabled={!matched || Boolean(accepted)}
           onChange={onToggle}
@@ -123,7 +123,7 @@ export default function FolderImportRow({ item, row, result, importing, onPick, 
               <fieldset className="space-y-1">
                 <legend className="text-xs text-fg-muted">{t('manualImport.pickCandidate', 'Pick the correct book')}</legend>
                 {item.candidates.map(c => (
-                  <label key={c.id} className="flex items-center gap-2 text-xs cursor-pointer">
+                  <label key={c.id} className="flex items-center gap-2 text-xs cursor-pointer pointer-coarse:py-3">
                     <input
                       type="radio"
                       name={`cand-${item.path}`}
@@ -174,7 +174,7 @@ export default function FolderImportRow({ item, row, result, importing, onPick, 
             onChange={e => onFormat(e.target.value)}
             disabled={Boolean(accepted)}
             aria-label={t('manualImport.formatLabel', 'Format')}
-            className="text-xs px-2 py-1 rounded border border-slate-300 dark:border-zinc-700 bg-white dark:bg-zinc-950"
+            className="text-xs px-2 py-1 rounded border border-slate-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 pointer-coarse:min-h-11"
           >
             <option value="">{t('manualImport.formatAuto', 'Auto')}</option>
             <option value="ebook">{t('manualImport.formatEbook', 'Ebook')}</option>

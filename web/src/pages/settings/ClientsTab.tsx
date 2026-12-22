@@ -276,7 +276,7 @@ function ProxyAuthFields({ idPrefix, username, setUsername, password, setPasswor
   const labelCls = 'block text-xs text-fg-muted mb-1'
   return (
     <details open={defaultOpen || undefined} className="text-sm">
-      <summary className="cursor-pointer text-xs text-fg-muted">{t('settings.clients.proxyAuthSummary')}</summary>
+      <summary className="cursor-pointer text-xs text-fg-muted pointer-coarse:py-3.5">{t('settings.clients.proxyAuthSummary')}</summary>
       <div className="mt-2 space-y-2">
         <p className="text-xs text-fg-muted">{t('settings.clients.proxyAuthHelp')}</p>
         <div>
@@ -468,7 +468,7 @@ function EditClientForm({ client, onClose, onSaved }: { client: DownloadClient; 
           id={`edit-ssl-${client.id}`}
           checked={useSSL}
           onChange={e => setUseSSL(e.target.checked)}
-          className="rounded border-slate-300 dark:border-zinc-700"
+          className="rounded border-slate-300 dark:border-zinc-700 touch-target"
         />
         <label htmlFor={`edit-ssl-${client.id}`} className={labelCls}>{t('settings.clients.useSsl', 'Use SSL')}</label>
       </div>
@@ -536,11 +536,11 @@ function EditClientForm({ client, onClose, onSaved }: { client: DownloadClient; 
         <label className={labelCls}>{t('settings.clients.eligibilityLabel')}</label>
         <div className="flex gap-4">
           <div className="flex items-center gap-2">
-            <input type="checkbox" id={`edit-eligible-books-${client.id}`} checked={enabledForBooks} onChange={e => setEnabledForBooks(e.target.checked)} className="rounded border-slate-300 dark:border-zinc-700" />
+            <input type="checkbox" id={`edit-eligible-books-${client.id}`} checked={enabledForBooks} onChange={e => setEnabledForBooks(e.target.checked)} className="rounded border-slate-300 dark:border-zinc-700 touch-target" />
             <label htmlFor={`edit-eligible-books-${client.id}`} className="text-sm">{t('settings.clients.enabledForBooks')}</label>
           </div>
           <div className="flex items-center gap-2">
-            <input type="checkbox" id={`edit-eligible-audiobooks-${client.id}`} checked={enabledForAudiobooks} onChange={e => setEnabledForAudiobooks(e.target.checked)} className="rounded border-slate-300 dark:border-zinc-700" />
+            <input type="checkbox" id={`edit-eligible-audiobooks-${client.id}`} checked={enabledForAudiobooks} onChange={e => setEnabledForAudiobooks(e.target.checked)} className="rounded border-slate-300 dark:border-zinc-700 touch-target" />
             <label htmlFor={`edit-eligible-audiobooks-${client.id}`} className="text-sm">{t('settings.clients.enabledForAudiobooks')}</label>
           </div>
         </div>
@@ -566,7 +566,7 @@ function EditClientForm({ client, onClose, onSaved }: { client: DownloadClient; 
               id={`edit-remove-on-import-${client.id}`}
               checked={removeOnImport}
               onChange={e => setRemoveOnImport(e.target.checked)}
-              className="rounded border-slate-300 dark:border-zinc-700"
+              className="rounded border-slate-300 dark:border-zinc-700 touch-target"
             />
             <label htmlFor={`edit-remove-on-import-${client.id}`} className={labelCls}>{t('settings.clients.removeOnImportLabel')}</label>
           </div>
@@ -759,7 +759,7 @@ function AddClientForm({ onClose, onAdded }: { onClose: () => void; onAdded: (c:
           id="add-ssl"
           checked={useSSL}
           onChange={e => setUseSSL(e.target.checked)}
-          className="rounded border-slate-300 dark:border-zinc-700"
+          className="rounded border-slate-300 dark:border-zinc-700 touch-target"
         />
         <label htmlFor="add-ssl" className={labelCls}>{t('settings.clients.useSsl', 'Use SSL')}</label>
       </div>
@@ -814,11 +814,11 @@ function AddClientForm({ onClose, onAdded }: { onClose: () => void; onAdded: (c:
         <label className={labelCls}>{t('settings.clients.eligibilityLabel')}</label>
         <div className="flex gap-4">
           <div className="flex items-center gap-2">
-            <input type="checkbox" id="add-eligible-books" checked={enabledForBooks} onChange={e => setEnabledForBooks(e.target.checked)} className="rounded border-slate-300 dark:border-zinc-700" />
+            <input type="checkbox" id="add-eligible-books" checked={enabledForBooks} onChange={e => setEnabledForBooks(e.target.checked)} className="rounded border-slate-300 dark:border-zinc-700 touch-target" />
             <label htmlFor="add-eligible-books" className="text-sm">{t('settings.clients.enabledForBooks')}</label>
           </div>
           <div className="flex items-center gap-2">
-            <input type="checkbox" id="add-eligible-audiobooks" checked={enabledForAudiobooks} onChange={e => setEnabledForAudiobooks(e.target.checked)} className="rounded border-slate-300 dark:border-zinc-700" />
+            <input type="checkbox" id="add-eligible-audiobooks" checked={enabledForAudiobooks} onChange={e => setEnabledForAudiobooks(e.target.checked)} className="rounded border-slate-300 dark:border-zinc-700 touch-target" />
             <label htmlFor="add-eligible-audiobooks" className="text-sm">{t('settings.clients.enabledForAudiobooks')}</label>
           </div>
         </div>
@@ -844,7 +844,7 @@ function AddClientForm({ onClose, onAdded }: { onClose: () => void; onAdded: (c:
               id="add-remove-on-import"
               checked={removeOnImport}
               onChange={e => setRemoveOnImport(e.target.checked)}
-              className="rounded border-slate-300 dark:border-zinc-700"
+              className="rounded border-slate-300 dark:border-zinc-700 touch-target"
             />
             <label htmlFor="add-remove-on-import" className={labelCls}>{t('settings.clients.removeOnImportLabel')}</label>
           </div>

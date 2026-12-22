@@ -128,7 +128,7 @@ export default function BlocklistTab() {
                       <input
                         type="checkbox"
                         checked={allSelected}
-                        onChange={toggleAll}
+                        onChange={toggleAll} className="touch-target"
                       />
                     </th>
                     <th className="text-left px-4 py-3 text-xs font-medium text-fg-muted uppercase tracking-wider">{t('blocklist.colTitle')}</th>
@@ -145,7 +145,7 @@ export default function BlocklistTab() {
                         <input
                           type="checkbox"
                           checked={selected.has(entry.id)}
-                          onChange={() => toggleSelect(entry.id)}
+                          onChange={() => toggleSelect(entry.id)} className="touch-target"
                         />
                       </td>
                       <td className="px-4 py-3 max-w-xs">
@@ -186,7 +186,7 @@ export default function BlocklistTab() {
               <input
                 type="checkbox"
                 checked={allSelected}
-                onChange={toggleAll}
+                onChange={toggleAll} className="touch-target"
               />
               <span className="text-xs text-fg-muted">{t('blocklist.selectAll')}</span>
             </div>
@@ -200,7 +200,7 @@ export default function BlocklistTab() {
                     type="checkbox"
                     checked={selected.has(entry.id)}
                     onChange={() => toggleSelect(entry.id)}
-                    className="mt-0.5 flex-shrink-0"
+                    className="mt-0.5 flex-shrink-0 touch-target"
                   />
                   <div className="min-w-0 flex-1">
                     <p className="text-sm text-slate-800 dark:text-zinc-200 [overflow-wrap:anywhere]">{entry.title}</p>

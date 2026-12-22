@@ -141,7 +141,7 @@ export default function AddSeriesBookModal({ series, onClose, onLinked }: Props)
                         selected
                           ? 'bg-row-selected ring-1 ring-accent-ring'
                           : 'bg-slate-200/50 dark:bg-zinc-800/50 hover:bg-slate-200 dark:hover:bg-zinc-800'
-                      }`}
+                      } pointer-coarse:py-3`}
                     >
                       <input
                         type="radio"
@@ -175,7 +175,7 @@ export default function AddSeriesBookModal({ series, onClose, onLinked }: Props)
                   className="w-full bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded-md px-3 py-2 text-sm"
                 />
               </label>
-              <label className="flex items-center gap-2 text-sm mt-6">
+              <label className="flex items-center gap-2 text-sm mt-6 pointer-coarse:py-3">
                 <input
                   type="checkbox"
                   checked={primarySeries}

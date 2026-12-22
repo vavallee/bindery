@@ -188,7 +188,7 @@ function AddBookForm({ book, searchedISBN, onBack, onClose, onAdded }: Props) {
             </div>
             {remainingISBNs.length > 0 && (
               <details>
-                <summary className="cursor-pointer select-none text-accent-text hover:underline underline-offset-2">
+                <summary className="cursor-pointer select-none text-accent-text hover:underline underline-offset-2 pointer-coarse:py-3.5">
                   {t('addToLibrary.book.showMoreIdentifiers', { count: remainingISBNs.length })}
                 </summary>
                 <div className="flex flex-wrap gap-x-2 font-mono">
@@ -206,7 +206,7 @@ function AddBookForm({ book, searchedISBN, onBack, onClose, onAdded }: Props) {
               aria-label={t('addToLibrary.book.formatLabel')}
               value={mediaType}
               onChange={e => setMediaType(e.target.value)}
-              className="text-xs bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded px-2 py-1"
+              className="text-xs bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded px-2 py-1 pointer-coarse:min-h-11"
               title={t('addToLibrary.book.formatHint')}
             >
               <option value="">{t('addToLibrary.book.defaultFormat')}</option>
@@ -216,7 +216,7 @@ function AddBookForm({ book, searchedISBN, onBack, onClose, onAdded }: Props) {
             </select>
           </label>
 
-          <label className="flex items-start gap-2 text-sm cursor-pointer select-none">
+          <label className="flex items-start gap-2 text-sm cursor-pointer select-none pointer-coarse:py-3">
             <input
               type="checkbox"
               checked={searchOnAdd}
@@ -235,7 +235,7 @@ function AddBookForm({ book, searchedISBN, onBack, onClose, onAdded }: Props) {
             <div>{addError}</div>
             {addConflict?.existingBookId && (
               <div className="mt-2 text-xs font-medium">
-                <a href={`${basePath()}/book/${addConflict.existingBookId}`} className="underline">{t('addToLibrary.book.openExisting')}</a>
+                <a href={`${basePath()}/book/${addConflict.existingBookId}`} className="underline inline-block touch-target">{t('addToLibrary.book.openExisting')}</a>
               </div>
             )}
           </div>

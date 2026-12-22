@@ -213,7 +213,7 @@ export default function LogsTab() {
               if (res && mounted.current) setLogLevel(l)
             }}
             title={t('settings.logs.runtimeLevelHint', 'Controls which log levels are written to the database')}
-            className="bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded px-2 py-1 text-xs"
+            className="bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded px-2 py-1 text-xs pointer-coarse:min-h-11"
           >
             {['debug', 'info', 'warn', 'error'].map(l => (
               <option key={l} value={l}>{l.toUpperCase()}</option>
@@ -300,7 +300,7 @@ export default function LogsTab() {
           download
           data-testid="download-logs"
           title={t('settings.logs.downloadHint')}
-          className="px-2 py-1 rounded border border-slate-300 dark:border-zinc-700 text-fg-muted text-xs hover:text-slate-900 dark:hover:text-white"
+          className="px-2 py-1 rounded border border-slate-300 dark:border-zinc-700 text-fg-muted text-xs hover:text-slate-900 dark:hover:text-white inline-block touch-target"
         >
           ⬇ {t('settings.logs.download')}
         </a>

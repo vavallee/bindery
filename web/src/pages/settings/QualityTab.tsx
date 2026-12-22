@@ -478,7 +478,7 @@ function QualityProfileForm({
       </div>
 
       <div className="space-y-2">
-        <label className="flex items-center gap-2 cursor-pointer text-xs">
+        <label className="flex items-center gap-2 cursor-pointer text-xs pointer-coarse:py-3">
           <input
             type="checkbox"
             checked={upgradeAllowed}
@@ -509,7 +509,7 @@ function QualityProfileForm({
               <p className="text-[11px] text-fg-muted mt-1">{t('settings.quality.formCutoffHint')}</p>
             </div>
             <div>
-              <label className="flex items-center gap-2 cursor-pointer text-xs">
+              <label className="flex items-center gap-2 cursor-pointer text-xs pointer-coarse:py-3">
                 <input
                   type="checkbox"
                   checked={removeReplaced}

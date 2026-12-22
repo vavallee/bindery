@@ -105,7 +105,7 @@ export default function MediaServersTab() {
         const result = testResults[r.key]
         return (
           <div key={r.key} className="space-y-3 p-3 border border-slate-200 dark:border-zinc-800 rounded">
-            <label className="flex items-center gap-3 cursor-pointer">
+            <label className="flex items-center gap-3 cursor-pointer pointer-coarse:py-3">
               <input type="checkbox" checked={r.enabled} onChange={e => update(r.key, { enabled: e.target.checked })} className="w-4 h-4" />
               <span className="text-sm font-medium">{t('settings.mediaservers.enabled', 'Enabled')}</span>
             </label>

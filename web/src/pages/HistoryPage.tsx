@@ -5,7 +5,7 @@ import { api, HistoryEvent } from '../api/client'
 import BookAuthorLink from '../components/BookAuthorLink'
 import Pagination from '../components/Pagination'
 import { useServerPagination } from '../components/usePagination'
-import { btn, dangerLink } from '../components/buttons'
+import { btn, btnSize, dangerLink } from '../components/buttons'
 import { formatBytes } from '../util/format'
 import { SkeletonRows } from '../components/Skeleton'
 import EmptyState from '../components/EmptyState'
@@ -261,7 +261,7 @@ export default function HistoryPage() {
           aria-label={t('history.colType')}
           value={typeFilter}
           onChange={e => handleFilterChange(e.target.value)}
-          className="bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded px-3 py-1.5 text-sm text-slate-800 dark:text-zinc-200"
+          className="bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded px-3 py-1.5 text-sm text-slate-800 dark:text-zinc-200 pointer-coarse:min-h-11"
         >
           <option value="">{t('history.allEventTypes')}</option>
           {eventTypes.map(et => (
@@ -276,14 +276,14 @@ export default function HistoryPage() {
         <EmptyState
           title={t('history.loadFailed', 'Could not load history')}
           hint={loadError}
-          action={<button type="button" onClick={load} className={btn.secondary}>{t('common.retry', 'Retry')}</button>}
+          action={<button type="button" onClick={load} className={`${btn.secondary} ${btnSize.md}`}>{t('common.retry', 'Retry')}</button>}
         />
       ) : events.length === 0 && typeFilter ? (
         // The filter hides every event, which is not an empty history.
         <EmptyState
           variant="no-match"
           title={t('history.noMatch', { type: eventLabel(typeFilter), defaultValue: 'No {{type}} events' })}
-          action={<button type="button" onClick={() => handleFilterChange('')} className={btn.secondary}>{t('common.clearFilter', 'Clear filter')}</button>}
+          action={<button type="button" onClick={() => handleFilterChange('')} className={`${btn.secondary} ${btnSize.md}`}>{t('common.clearFilter', 'Clear filter')}</button>}
         />
       ) : events.length === 0 ? (
         <EmptyState title={t('history.empty')} hint={t('history.emptyHint')} />

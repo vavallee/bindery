@@ -269,7 +269,7 @@ export default function MetadataTab() {
             {ENRICHER_ROWS.map(row => {
               const isPrimary = row.name === effectivePrimary
               return (
-                <label key={row.name} className="flex items-start gap-2 text-sm text-slate-800 dark:text-zinc-200">
+                <label key={row.name} className="flex items-start gap-2 text-sm text-slate-800 dark:text-zinc-200 pointer-coarse:py-3">
                   <input
                     type="checkbox"
                     className="mt-1"
@@ -296,7 +296,7 @@ export default function MetadataTab() {
           </h4>
           <div className="space-y-2">
             {AUDIOBOOK_SOURCE_ROWS.map(row => (
-              <label key={row.name} className="flex items-start gap-2 text-sm text-slate-800 dark:text-zinc-200">
+              <label key={row.name} className="flex items-start gap-2 text-sm text-slate-800 dark:text-zinc-200 pointer-coarse:py-3">
                 <input
                   type="checkbox"
                   className="mt-1"
@@ -365,7 +365,7 @@ export default function MetadataTab() {
               <option value="both">{t('mediaType.both', 'Both')}</option>
             </select>
             {(settings['default.media_type'] ?? 'ebook') !== 'both' && (
-              <label id="default.media_type_strict" className="mt-3 flex items-start gap-2 text-sm text-slate-800 dark:text-zinc-200">
+              <label id="default.media_type_strict" className="mt-3 flex items-start gap-2 text-sm text-slate-800 dark:text-zinc-200 pointer-coarse:py-3">
                 <input
                   type="checkbox"
                   className="mt-0.5"
@@ -454,7 +454,7 @@ export default function MetadataTab() {
               <option value="none">{t('monitorNewItems.none', 'Don’t add them')}</option>
             </select>
           </div>
-          <label id="author.monitor_on_book_add" className="flex items-start gap-2 text-sm text-slate-800 dark:text-zinc-200">
+          <label id="author.monitor_on_book_add" className="flex items-start gap-2 text-sm text-slate-800 dark:text-zinc-200 pointer-coarse:py-3">
             <input
               type="checkbox"
               className="mt-0.5"
@@ -794,19 +794,19 @@ function MetadataProfileForm({ profile, onClose, onSaved }: { profile?: Metadata
         </p>
       )}
       <div className="flex flex-wrap gap-4 text-xs">
-        <label className="flex items-center gap-2 cursor-pointer">
+        <label className="flex items-center gap-2 cursor-pointer pointer-coarse:py-3">
           <input type="checkbox" checked={skipMissingDate} onChange={e => setSkipMissingDate(e.target.checked)} />
           {t('settings.metadata.formSkipMissingDate')}
         </label>
-        <label className="flex items-center gap-2 cursor-pointer">
+        <label className="flex items-center gap-2 cursor-pointer pointer-coarse:py-3">
           <input type="checkbox" checked={skipMissingIsbn} onChange={e => setSkipMissingIsbn(e.target.checked)} />
           {t('settings.metadata.formSkipMissingIsbn')}
         </label>
-        <label className="flex items-center gap-2 cursor-pointer">
+        <label className="flex items-center gap-2 cursor-pointer pointer-coarse:py-3">
           <input type="checkbox" checked={skipPartBooks} onChange={e => setSkipPartBooks(e.target.checked)} />
           {t('settings.metadata.formSkipPartBooks')}
         </label>
-        <label className="flex items-center gap-2 cursor-pointer">
+        <label className="flex items-center gap-2 cursor-pointer pointer-coarse:py-3">
           <input type="checkbox" checked={skipFractionalSeriesPositions} onChange={e => setSkipFractionalSeriesPositions(e.target.checked)} />
           {t('settings.metadata.formSkipFractionalSeriesPositions')}
         </label>

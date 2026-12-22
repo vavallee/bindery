@@ -574,7 +574,7 @@ export default function QueuePage() {
                         ? t('queue.viewActiveEmpty', 'No downloads in progress')
                         : t('queue.viewStateEmpty', 'No downloads in this state')}
                   action={
-                    <button type="button" onClick={() => setStatusView('')} className={btn.secondary}>
+                    <button type="button" onClick={() => setStatusView('')} className={`${btn.secondary} ${btnSize.md}`}>
                       {t('queue.viewShowAll', 'Show all')}
                     </button>
                   }
@@ -644,7 +644,7 @@ export default function QueuePage() {
                         {summarizeError(item.errorMessage)}
                         {item.errorMessage.length > ERROR_SUMMARY_LEN && (
                           <details className="mt-1">
-                            <summary className="cursor-pointer text-fg-muted hover:text-slate-900 dark:hover:text-white">
+                            <summary className="cursor-pointer text-fg-muted hover:text-slate-900 dark:hover:text-white pointer-coarse:py-3.5">
                               {t('queue.errorDetails', 'Show full error')}
                             </summary>
                             <pre className="mt-1 max-h-48 overflow-auto whitespace-pre-wrap text-[10px] text-fg-muted">
@@ -816,7 +816,7 @@ export default function QueuePage() {
             <p className="text-sm text-fg-muted break-words">
               {t('queue.removeBody', { title: deleteTarget.title })}
             </p>
-            <label className="mt-4 flex items-start gap-2 cursor-pointer">
+            <label className="mt-4 flex items-start gap-2 cursor-pointer pointer-coarse:py-3">
               <input
                 type="checkbox"
                 checked={deleteFiles}
@@ -985,7 +985,7 @@ function QueueRemoveOptions({ initial, onChange }: { initial: RemoveOptions; onC
   const [deleteFiles, setDeleteFiles] = useState(initial.deleteFiles)
   return (
     <div className="mt-3 space-y-2 text-sm">
-      <label className="flex items-center gap-2 cursor-pointer select-none">
+      <label className="flex items-center gap-2 cursor-pointer select-none pointer-coarse:py-3">
         <input
           type="checkbox"
           checked={unmonitor}
@@ -994,7 +994,7 @@ function QueueRemoveOptions({ initial, onChange }: { initial: RemoveOptions; onC
         />
         {t('queue.alsoUnmonitor', 'Also stop monitoring these books')}
       </label>
-      <label className="flex items-center gap-2 cursor-pointer select-none">
+      <label className="flex items-center gap-2 cursor-pointer select-none pointer-coarse:py-3">
         <input
           type="checkbox"
           checked={deleteFiles}

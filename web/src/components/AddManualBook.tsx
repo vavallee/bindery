@@ -126,7 +126,7 @@ export default function AddManualBook({ initialTitle, initialAuthor, onBack, onC
             aria-label={t('addToLibrary.book.formatLabel')}
             value={mediaType}
             onChange={e => setMediaType(e.target.value)}
-            className="text-xs bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded px-2 py-1"
+            className="text-xs bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded px-2 py-1 pointer-coarse:min-h-11"
           >
             <option value="">{t('addToLibrary.book.defaultFormat')}</option>
             <option value="ebook">{t('common.ebook')}</option>
@@ -135,7 +135,7 @@ export default function AddManualBook({ initialTitle, initialAuthor, onBack, onC
           </select>
         </label>
 
-        <label className="flex items-start gap-2 text-sm cursor-pointer select-none">
+        <label className="flex items-start gap-2 text-sm cursor-pointer select-none pointer-coarse:py-3">
           <input
             type="checkbox"
             checked={searchOnAdd}
@@ -153,7 +153,7 @@ export default function AddManualBook({ initialTitle, initialAuthor, onBack, onC
             <div>{addError}</div>
             {addConflict?.existingBookId && (
               <div className="mt-2 text-xs font-medium">
-                <a href={`${basePath()}/book/${addConflict.existingBookId}`} className="underline">{t('addToLibrary.book.openExisting')}</a>
+                <a href={`${basePath()}/book/${addConflict.existingBookId}`} className="underline inline-block touch-target">{t('addToLibrary.book.openExisting')}</a>
               </div>
             )}
           </div>

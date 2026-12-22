@@ -629,7 +629,7 @@ export default function SeriesPage() {
         <EmptyState
           title={t('series.loadFailed', 'Could not load series')}
           hint={loadError}
-          action={<button type="button" onClick={() => { setLoading(true); setLoadAttempt(n => n + 1) }} className={btn.secondary}>{t('common.retry', 'Retry')}</button>}
+          action={<button type="button" onClick={() => { setLoading(true); setLoadAttempt(n => n + 1) }} className={`${btn.secondary} ${btnSize.md}`}>{t('common.retry', 'Retry')}</button>}
         />
       ) : seriesList.length === 0 ? (
         <EmptyState title={t('series.emptyTitle')} hint={t('series.emptyHint')} />
@@ -926,7 +926,7 @@ export default function SeriesPage() {
                             value={fillMediaType[series.id] ?? 'ebook'}
                             onChange={e => setFillMediaType(prev => ({ ...prev, [series.id]: e.target.value as MediaType }))}
                             disabled={filling === series.id}
-                            className="text-xs bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded px-2 py-1 disabled:opacity-50"
+                            className="text-xs bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded px-2 py-1 disabled:opacity-50 pointer-coarse:min-h-11"
                             title={t('series.hardcover.formatTitle')}
                           >
                             <option value="ebook">📖 {t('common.ebook')}</option>
@@ -1007,7 +1007,7 @@ export default function SeriesPage() {
                         check. */}
                     {diff && diff.covered.length > 0 && (
                       <details className="px-4 pb-4">
-                        <summary className="cursor-pointer select-none text-xs text-fg-muted hover:text-slate-900 dark:hover:text-white">
+                        <summary className="cursor-pointer select-none text-xs text-fg-muted hover:text-slate-900 dark:hover:text-white pointer-coarse:py-3.5">
                           {t('series.hardcover.coveredSection', { count: diff.covered.length })}
                         </summary>
                         <div className="mt-2 space-y-2">

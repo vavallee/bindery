@@ -587,7 +587,7 @@ export default function WantedPage() {
                       <select
                         value={book.mediaType || 'ebook'}
                         onChange={e => changeMediaType(book, e.target.value as 'ebook' | 'audiobook' | 'both')}
-                        className="w-full bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded text-[11px] px-1.5 py-0.5"
+                        className="w-full bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded text-[11px] px-1.5 py-0.5 pointer-coarse:min-h-11"
                         aria-label={t('wanted.changeFormat', { title: book.title })}
                         title={t('wanted.changeFormat', { title: book.title })}
                       >

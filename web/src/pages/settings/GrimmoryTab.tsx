@@ -121,7 +121,7 @@ export default function GrimmoryTab() {
         </p>
       </div>
 
-      <label className="flex items-center gap-3 cursor-pointer">
+      <label className="flex items-center gap-3 cursor-pointer pointer-coarse:py-3">
         <input
           type="checkbox"
           checked={draft.enabled}

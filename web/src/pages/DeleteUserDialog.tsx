@@ -79,7 +79,7 @@ export default function DeleteUserDialog({ user, counts, users, busy, onCancel, 
         </div>
 
         <div className="space-y-3">
-          <label className="flex items-start gap-2 text-sm">
+          <label className="flex items-start gap-2 text-sm pointer-coarse:py-3">
             <input
               type="radio"
               className="mt-1"
@@ -106,7 +106,7 @@ export default function DeleteUserDialog({ user, counts, users, busy, onCancel, 
             </select>
           )}
 
-          <label className="flex items-start gap-2 text-sm">
+          <label className="flex items-start gap-2 text-sm pointer-coarse:py-3">
             <input
               type="radio"
               className="mt-1"

@@ -324,7 +324,7 @@ export default function EditAuthorModal({ author, onClose, onSaved }: Props) {
                     <FieldValue for={`${fid}-series`} value={(author.monitoredSeriesIds ?? []).length > 0 ? t('settings.currentValue.seriesSelected', '{{count}} series selected', { count: (author.monitoredSeriesIds ?? []).length }) : ''} />
                     <div role="group" aria-label={t('editAuthorModal.monitoredSeries', 'Monitored series')} aria-describedby={fieldValueId(`${fid}-series`)} className="max-h-48 overflow-y-auto border border-slate-300 dark:border-zinc-700 rounded-md p-2 bg-slate-50 dark:bg-zinc-950">
                       {authorSeries.map(s => (
-                        <label key={s.id} className="flex items-start gap-2 text-sm py-1 cursor-pointer select-none">
+                        <label key={s.id} className="flex items-start gap-2 text-sm py-1 cursor-pointer select-none pointer-coarse:py-3">
                           <input
                             type="checkbox"
                             checked={selectedSet.has(s.id)}
@@ -369,7 +369,7 @@ export default function EditAuthorModal({ author, onClose, onSaved }: Props) {
                   />
                 </div>
               )}
-              <label className="flex items-start gap-2 text-sm mb-3 cursor-pointer select-none">
+              <label className="flex items-start gap-2 text-sm mb-3 cursor-pointer select-none pointer-coarse:py-3">
                 <input
                   type="checkbox"
                   checked={applyMonitorModeToExisting}
