@@ -14,6 +14,7 @@ package main
 import (
 	"flag"
 	"fmt"
+	"io"
 	"os"
 )
 
@@ -40,30 +41,42 @@ var shards = []shard{
 }
 
 func main() {
-	name := flag.String("shard", "", "print the -run pattern for this shard")
-	skip := flag.Bool("skip", false, "with -shard, print the -skip pattern instead of -run")
-	list := flag.Bool("list", false, "print all shard names")
-	flag.Parse()
+	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr))
+}
+
+// run is main without the process globals so the tests can drive it. It
+// returns the exit status.
+func run(args []string, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet("dbshards", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	name := fs.String("shard", "", "print the -run pattern for this shard")
+	skip := fs.Bool("skip", false, "with -shard, print the -skip pattern instead of -run")
+	list := fs.Bool("list", false, "print all shard names")
+	if err := fs.Parse(args); err != nil {
+		return 2
+	}
 	switch {
 	case *list:
 		for _, s := range shards {
-			fmt.Println(s.Name)
+			fmt.Fprintln(stdout, s.Name)
 		}
+		return 0
 	case *name != "":
 		for _, s := range shards {
-			if s.Name == *name {
-				if *skip {
-					fmt.Println(s.Skip)
-				} else {
-					fmt.Println(s.Pattern)
-				}
-				return
+			if s.Name != *name {
+				continue
 			}
+			if *skip {
+				fmt.Fprintln(stdout, s.Skip)
+			} else {
+				fmt.Fprintln(stdout, s.Pattern)
+			}
+			return 0
 		}
-		fmt.Fprintf(os.Stderr, "dbshards: unknown shard %q\n", *name)
-		os.Exit(1)
+		fmt.Fprintf(stderr, "dbshards: unknown shard %q\n", *name)
+		return 1
 	default:
-		flag.Usage()
-		os.Exit(2)
+		fs.Usage()
+		return 2
 	}
 }

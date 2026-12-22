@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"go/ast"
 	"go/parser"
 	"go/token"
@@ -89,5 +90,29 @@ func TestShardNamesAreUnique(t *testing.T) {
 			t.Errorf("duplicate shard name %q", s.Name)
 		}
 		seen[s.Name] = true
+	}
+}
+
+func TestRunPrintsPatternsAndRejectsBadInput(t *testing.T) {
+	var out, errb bytes.Buffer
+	if code := run([]string{"-list"}, &out, &errb); code != 0 || strings.Count(out.String(), "\n") != len(shards) {
+		t.Fatalf("-list: code %d, output %q", code, out.String())
+	}
+	out.Reset()
+	if code := run([]string{"-shard", shards[1].Name}, &out, &errb); code != 0 || strings.TrimSpace(out.String()) != shards[1].Pattern {
+		t.Fatalf("-shard: code %d, output %q", code, out.String())
+	}
+	out.Reset()
+	if code := run([]string{"-shard", shards[1].Name, "-skip"}, &out, &errb); code != 0 || strings.TrimSpace(out.String()) != shards[1].Skip {
+		t.Fatalf("-shard -skip: code %d, output %q", code, out.String())
+	}
+	if code := run([]string{"-shard", "nope"}, &out, &errb); code != 1 {
+		t.Fatalf("unknown shard: code %d", code)
+	}
+	if code := run(nil, &out, &errb); code != 2 {
+		t.Fatalf("no arguments: code %d", code)
+	}
+	if code := run([]string{"-bogus"}, &out, &errb); code != 2 {
+		t.Fatalf("bad flag: code %d", code)
 	}
 }
