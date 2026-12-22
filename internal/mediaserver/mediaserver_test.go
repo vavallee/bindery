@@ -234,8 +234,8 @@ func TestRedirectToMetadataRefused(t *testing.T) {
 	}))
 	defer srv.Close()
 	err := NewClient().Refresh(context.Background(), Server{Type: TypeEmby, BaseURL: srv.URL, Token: secret})
-	if err == nil || !strings.Contains(err.Error(), "link-local") {
-		t.Fatalf("err = %v, want the link-local refusal", err)
+	if err == nil || !strings.Contains(err.Error(), "redirected") {
+		t.Fatalf("err = %v, want the redirect refusal", err)
 	}
 	if strings.Contains(err.Error(), secret) {
 		t.Error("error leaks token")
@@ -308,5 +308,136 @@ func TestStoreRoundTripAndBadRow(t *testing.T) {
 func TestDefaultClientHasBoundedTimeout(t *testing.T) {
 	if got := NewClient().http.Timeout; got <= 0 || got > 15*time.Second {
 		t.Fatalf("client timeout = %v, want a bound of at most 15s", got)
+	}
+}
+
+// A refresh call to the configured server has no legitimate redirect. The
+// client must not follow one, so no token reaches a second origin (review of
+// #4595: X-Emby-Token and X-Plex-Token were forwarded).
+func TestRedirectIsNotFollowedAndSendsNoTokenElsewhere(t *testing.T) {
+	for _, typ := range []string{TypeJellyfin, TypeEmby, TypePlex} {
+		for _, op := range []string{"refresh", "test", "plexlist"} {
+			if op == "plexlist" && typ != TypePlex {
+				continue
+			}
+			t.Run(typ+"/"+op, func(t *testing.T) {
+				other := &rec{}
+				second := httptest.NewServer(other.handler(func(w http.ResponseWriter, _ *http.Request) {}))
+				defer second.Close()
+				first := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					http.Redirect(w, r, second.URL+"/landing?X-Plex-Token=x", http.StatusTemporaryRedirect)
+				}))
+				defer first.Close()
+				s := Server{ID: "a", Name: "n", Type: typ, BaseURL: first.URL, Token: secret, Enabled: true}
+				var err error
+				c := NewClient()
+				switch op {
+				case "refresh":
+					err = c.Refresh(context.Background(), s)
+				case "test":
+					_, err = c.Test(context.Background(), s)
+				case "plexlist":
+					_, err = c.plexSectionIDs(context.Background(), s)
+				}
+				if err == nil {
+					t.Fatal("a redirect must be an error")
+				}
+				if other.count() != 0 {
+					t.Fatalf("second server received %d requests, headers %v", other.count(), other.reqs[0].Header)
+				}
+				for _, bad := range []string{secret, "landing", "X-Plex-Token"} {
+					if strings.Contains(err.Error(), bad) {
+						t.Errorf("error %q must carry only the Location host, found %q", err, bad)
+					}
+				}
+				if !strings.Contains(err.Error(), "redirect") {
+					t.Errorf("error %q should tell the admin the server redirected", err)
+				}
+			})
+		}
+	}
+}
+
+// The address policy is checked again inside the client, not only at save time.
+func TestClientRefusesForbiddenAddressBeforeAnyRequest(t *testing.T) {
+	err := NewClient().Refresh(context.Background(), Server{Type: TypeEmby, BaseURL: "http://169.254.169.254", Token: "t"})
+	if err == nil || err.Error() != "the media server address is not allowed" {
+		t.Fatalf("err = %v, want the re-validation refusal", err)
+	}
+}
+
+type panicClient struct{ calls atomic.Int32 }
+
+func (p *panicClient) Refresh(context.Context, Server) error {
+	if p.calls.Add(1) == 1 {
+		panic("boom")
+	}
+	return nil
+}
+
+func TestPanickingClientDoesNotCrashAndLaterRefreshesRun(t *testing.T) {
+	pc := &panicClient{}
+	srv := []Server{{ID: "a", Name: "n", Enabled: true}}
+	r := NewRefresher(func(context.Context) []Server { return srv }, pc, time.Millisecond)
+	r.Notify(context.Background())
+	r.wg.Wait()
+	r.Notify(context.Background())
+	r.wg.Wait()
+	if pc.calls.Load() != 2 {
+		t.Fatalf("calls = %d, want 2: the second refresh must still run", pc.calls.Load())
+	}
+}
+
+func TestPanickingLoadDoesNotPanicNotifyOrFire(t *testing.T) {
+	var n atomic.Int32
+	f := &fakeClient{}
+	r := NewRefresher(func(context.Context) []Server {
+		if n.Add(1) == 1 {
+			panic("load boom")
+		}
+		return []Server{{ID: "a", Enabled: true}}
+	}, f, time.Millisecond)
+	r.Notify(context.Background()) // first load panics inside Notify
+	r.Notify(context.Background())
+	r.wg.Wait()
+	if f.n("a") != 1 {
+		t.Fatalf("calls = %d, want 1 after the panicking load", f.n("a"))
+	}
+	// A load that panics when the timer fires.
+	var m atomic.Int32
+	r2 := NewRefresher(func(context.Context) []Server {
+		if m.Add(1) == 2 {
+			panic("fire load boom")
+		}
+		return []Server{{ID: "b", Enabled: true}}
+	}, f, time.Millisecond)
+	r2.Notify(context.Background())
+	r2.wg.Wait()
+	r2.Notify(context.Background())
+	r2.wg.Wait()
+	if f.n("b") != 1 {
+		t.Fatalf("b calls = %d, want 1", f.n("b"))
+	}
+}
+
+func TestServerDisabledDuringWindowIsNotRefreshed(t *testing.T) {
+	f := &fakeClient{}
+	var disabled atomic.Bool
+	r := NewRefresher(func(context.Context) []Server {
+		return []Server{{ID: "a", Enabled: !disabled.Load()}}
+	}, f, 50*time.Millisecond)
+	r.Notify(context.Background())
+	disabled.Store(true)
+	r.wg.Wait()
+	if f.n("a") != 0 {
+		t.Fatalf("a disabled server was refreshed %d times", f.n("a"))
+	}
+}
+
+func TestValidateRejectsUserinfo(t *testing.T) {
+	s := Server{Name: "n", Type: TypeEmby, BaseURL: "http://user:pw@192.168.1.5:8096", Token: "t"}
+	err := s.Validate()
+	if err == nil || strings.Contains(err.Error(), "pw") {
+		t.Fatalf("err = %v, want a refusal that does not echo the password", err)
 	}
 }

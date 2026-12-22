@@ -45,12 +45,14 @@ type Client struct {
 }
 
 // NewClient returns a Client that dials directly with the service address
-// policy on the dial and on every redirect hop.
+// policy. It never follows a redirect: a call to the configured server has no
+// legitimate one, and following would forward the token header to whatever
+// host the answer names.
 func NewClient() *Client {
 	return &Client{http: &http.Client{
 		Timeout:       requestTimeout,
 		Transport:     httpsec.DirectGuardedTransport(httpsec.PolicyService),
-		CheckRedirect: httpsec.RedirectGuard(httpsec.PolicyService),
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}}
 }
 
@@ -85,7 +87,20 @@ func (c *Client) do(ctx context.Context, s Server, method, path string, query ur
 	if err != nil {
 		return nil, httpsec.RedactURLError(err)
 	}
+	if resp.StatusCode >= 300 && resp.StatusCode < 400 {
+		defer func() { _ = resp.Body.Close() }()
+		return nil, redirectErr(s, resp)
+	}
 	return resp, nil
+}
+
+// redirectErr names the host the server redirected to and nothing else: no
+// path, no query, which can carry text the server chose.
+func redirectErr(s Server, resp *http.Response) error {
+	if u, err := url.Parse(resp.Header.Get("Location")); err == nil && u.Host != "" {
+		return fmt.Errorf("%s redirected to %s; Bindery does not follow redirects, so use the address the server answers on directly", s.Type, u.Host)
+	}
+	return fmt.Errorf("%s redirected; Bindery does not follow redirects, so use the address the server answers on directly", s.Type)
 }
 
 func statusErr(s Server, resp *http.Response) error {

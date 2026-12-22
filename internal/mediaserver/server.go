@@ -12,6 +12,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/url"
 	"regexp"
 	"strings"
 
@@ -68,6 +69,9 @@ func (s *Server) Validate() error {
 	}
 	if !ValidType(s.Type) {
 		return fmt.Errorf("type must be %s, %s or %s", TypeJellyfin, TypeEmby, TypePlex)
+	}
+	if pu, perr := url.Parse(strings.TrimSpace(s.BaseURL)); perr == nil && pu.User != nil {
+		return errors.New("the server URL must not contain a username or password")
 	}
 	u, err := httpsec.ValidateServiceBaseURL(s.BaseURL, "the media server")
 	if err != nil {

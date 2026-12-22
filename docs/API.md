@@ -2723,8 +2723,8 @@ GET    /api/v1/abs/review                         items waiting for review (admi
 POST   /api/v1/abs/review/dismiss-run/{runID}     dismiss the review items of one import run (admin)
 GET    /api/v1/abs/conflicts                      import conflicts (admin); POST /abs/conflicts/{id}/resolve settles one
 GET    /api/v1/grimmory/config                    Grimmory connection (admin); PUT saves it (changing the base URL without a new API key or password clears the saved ones, so they are never sent to the new address), POST /grimmory/test probes it
-GET    /api/v1/mediaservers                       Jellyfin, Emby and Plex servers refreshed after an import (admin); tokens are never returned, only `tokenConfigured`. PUT replaces the whole list (an entry with a known `id` and no `token` keeps its saved token, but moving its `baseUrl` without a new token is refused so the token is never sent to the new address; at most 10 servers), POST /mediaservers/test probes one with an authenticated read and refreshes nothing
 POST   /api/v1/grimmory/sync                      push imported books to Grimmory (admin); GET /grimmory/sync/status shows progress
+GET    /api/v1/mediaservers                       Jellyfin, Emby and Plex servers refreshed after an import (admin); tokens are never returned, only `tokenConfigured`. PUT replaces the whole list (an entry with a known `id` and no `token` keeps its saved token, but moving its `baseUrl` without a new token is refused so the token is never sent to the new address; at most 10 servers), POST /mediaservers/test probes one with an authenticated read and refreshes nothing. A base URL with a username or password is refused, and redirects from the server are not followed
 GET    /api/v1/calibre/runs                       recorded Calibre import runs (admin); POST /calibre/runs/{runID}/rollback undoes one, GET .../rollback/preview shows it first
 ```
 

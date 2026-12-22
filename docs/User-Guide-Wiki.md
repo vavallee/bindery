@@ -759,6 +759,7 @@ later moves only authors you have not created yet. In 1.32.1 and earlier the
 dialog seeded from the first root folder in the list instead of from the
 setting, which made the setting unreachable for authors added that way (#2166);
 correct one from the author's own edit dialog.
+
 **Jellyfin, Emby and Plex refresh.** Settings, Media Servers lists the servers
 Bindery asks to rescan after an import, so a new book shows up without waiting
 for the server's own schedule. Add one entry per server: a name, the type, the
@@ -769,10 +770,13 @@ authenticated read and refreshes nothing. After an ebook or audiobook import
 each enabled server gets one full library refresh, and a batch of imports within
 30 seconds shares one refresh. Bindery does not wait for the refresh, and a
 server that is down or rejects the token never fails or slows an import; the
-reason is in the log, without the token. The token is stored in Bindery's
-database, is never shown again (the field reads configured, leave blank to
+reason is in the log, without the token. The token is stored in plain text in Bindery's
+database, the same way the Audiobookshelf key is, so a backup of the database
+carries it. It is never shown again (the field reads configured, leave blank to
 keep), and changing a server's URL requires entering the token again. Only an
-admin can see or change these entries. Addresses on link-local or cloud
+admin can see or change these entries. Bindery does not follow redirects from
+a media server (the token would travel with it), so use the address the server
+answers on directly, and put no username or password in the URL. Addresses on link-local or cloud
 metadata ranges are refused. The refresh covers the whole library: Bindery does
 not translate paths, so it cannot ask a server to look at one folder. Jellyfin
 refresh was checked against its published API description. Emby and Plex follow

@@ -47,7 +47,7 @@ func (r *Refresher) Notify(ctx context.Context) {
 	if r == nil {
 		return
 	}
-	servers := r.load(ctx)
+	servers := r.safeLoad(ctx)
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if r.closed {
@@ -66,8 +66,27 @@ func (r *Refresher) Notify(ctx context.Context) {
 	}
 }
 
+// safeLoad runs the loader and turns a panic into an empty list, so a bad
+// settings row can never reach the importer or the timer goroutine.
+func (r *Refresher) safeLoad(ctx context.Context) (servers []Server) {
+	defer func() {
+		if rec := recover(); rec != nil {
+			slog.Error("mediaserver: loading the server list panicked", "panic", rec)
+			servers = nil
+		}
+	}()
+	return r.load(ctx)
+}
+
 func (r *Refresher) fire(id string) {
 	defer r.wg.Done()
+	// A panic here would end the whole process: nothing above a timer
+	// goroutine can catch it.
+	defer func() {
+		if rec := recover(); rec != nil {
+			slog.Error("mediaserver: library refresh panicked", "panic", rec)
+		}
+	}()
 	r.mu.Lock()
 	delete(r.pending, id)
 	closed := r.closed
@@ -78,7 +97,7 @@ func (r *Refresher) fire(id string) {
 	// Re-read so a server removed or disabled during the window is skipped.
 	ctx, cancel := context.WithTimeout(context.Background(), requestTimeout*3)
 	defer cancel()
-	for _, s := range r.load(ctx) {
+	for _, s := range r.safeLoad(ctx) {
 		if s.ID != id || !s.Enabled {
 			continue
 		}
