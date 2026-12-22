@@ -8,7 +8,6 @@ import (
 	"io"
 	"net/http"
 	"net/url"
-	"strings"
 	"time"
 
 	"github.com/vavallee/bindery/internal/httpsec"
@@ -58,7 +57,13 @@ func NewClient() *Client {
 // do sends one request. The returned error never contains the token: the
 // token is only ever in a header, and URL errors are scrubbed.
 func (c *Client) do(ctx context.Context, s Server, method, path string, query url.Values) (*http.Response, error) {
-	target := strings.TrimRight(s.BaseURL, "/") + path
+	// Validate again at the request site: the address policy is enforced on
+	// every call, not only when the list was saved.
+	base, err := httpsec.ValidateServiceBaseURL(s.BaseURL, "the media server")
+	if err != nil {
+		return nil, errors.New("the media server address is not allowed")
+	}
+	target := base + path
 	if len(query) > 0 {
 		target += "?" + query.Encode()
 	}
