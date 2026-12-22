@@ -3703,6 +3703,10 @@
     "dramatized": "Dramatized",
     "full_cast": "Full cast"
   },
+  "searchSources": {
+    "pending": "Still searching Soulseek. Its results will be added below the ones shown.",
+    "failed": "The Soulseek search failed. The results above are complete without it."
+  },
   "bookDetail": {
     "back": "← Books",
     "nav": {
