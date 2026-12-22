@@ -80,6 +80,8 @@ function serve(opts: {
   dryConfirmed?: BookMergeResult
   // A merge that never answers, to look at the dialog while it is in flight.
   hang?: boolean
+  // Holds a request until the returned promise settles, and answers it with `answer` when given.
+  hold?: (body: Record<string, unknown>) => { until: Promise<void>; answer?: BookMergeResult } | undefined
   merge?: { status: number; body: JsonBodyType }
   books?: Book[]
 } = {}): Calls {
@@ -97,6 +99,11 @@ function serve(opts: {
     http.post(apiUrl('/book/1/merge'), async ({ request }) => {
       const body = await request.json() as Record<string, unknown>
       calls.merges.push(body)
+      const held = opts.hold?.(body)
+      if (held) {
+        await held.until
+        if (held.answer) return HttpResponse.json(held.answer)
+      }
       if (body.dryRun) {
         if (body.confirmLanguage && opts.dryConfirmed) return HttpResponse.json(opts.dryConfirmed)
         const dry = opts.dry ?? dryResult()
@@ -509,5 +516,128 @@ describe('MergeBookModal', () => {
       await user.keyboard(' ')
       expect(mergeButton()).toBeEnabled()
     })
+  })
+
+  describe('the second dry run, after the language is confirmed', () => {
+    const refusal = { code: 'different_language', message: 'x', confirmable: true }
+    const first = () => dryResult({ refusals: [refusal] })
+    const ack = () => screen.getByRole('checkbox', { name: /I understand/ })
+    const langBox = () => screen.findByRole('checkbox', { name: /same book in different languages/ })
+
+    it('uses its own refusals: another reason blocks the merge and nothing is claimed about counts', async () => {
+      serve({
+        dry: first(),
+        dryConfirmed: dryResult({ refusals: [refusal, { code: 'both_have_files', message: 'y' }] }),
+      })
+      render(<Harness onMerged={vi.fn()} />)
+      await pickWinner()
+      fireEvent.click(await langBox())
+      expect(await screen.findByText(/Both books have files/)).toBeInTheDocument()
+      expect(screen.queryByText(/Nothing else is linked/)).toBeNull()
+      expect(ack()).toBeDisabled()
+      expect(mergeButton()).toBeDisabled()
+    })
+
+    it('keeps Merge disabled while the counts are still being fetched', async () => {
+      let release!: () => void
+      const until = new Promise<void>(r => { release = r })
+      serve({
+        dry: first(),
+        dryConfirmed: dryResult({ refusals: [refusal], moved: [{ table: 'editions.book_id', rows: 2 }] }),
+        hold: body => (body.confirmLanguage && body.dryRun ? { until } : undefined),
+      })
+      render(<Harness onMerged={vi.fn()} />)
+      await pickWinner()
+      fireEvent.click(await langBox())
+      fireEvent.click(ack())
+      expect(mergeButton()).toBeDisabled()
+      release()
+      expect(await screen.findByText('2 editions')).toBeInTheDocument()
+      expect(mergeButton()).toBeEnabled()
+    })
+
+    it('keeps Merge disabled when the counts could not be fetched and offers a retry', async () => {
+      let fail = true
+      server.use(
+        http.post(apiUrl('/book/1/merge'), async ({ request }) => {
+          const body = await request.json() as Record<string, unknown>
+          if (body.confirmLanguage && body.dryRun) {
+            if (fail) return HttpResponse.json({ error: 'sql: boom' }, { status: 500 })
+            return HttpResponse.json(dryResult({ refusals: [refusal], moved: [{ table: 'editions.book_id', rows: 2 }] }))
+          }
+          return HttpResponse.json(first())
+        }),
+        http.get(apiUrl('/book'), () => HttpResponse.json({ items: [winnerBook], total: 1 })),
+      )
+      render(<Harness onMerged={vi.fn()} />)
+      await pickWinner()
+      fireEvent.click(await langBox())
+      fireEvent.click(ack())
+      expect(await screen.findByText(/Could not check what would move/)).toBeInTheDocument()
+      expect(mergeButton()).toBeDisabled()
+      fail = false
+      fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+      expect(await screen.findByText('2 editions')).toBeInTheDocument()
+      expect(mergeButton()).toBeEnabled()
+    })
+
+    it('ignores an answer that arrives after the tick was removed', async () => {
+      let release!: () => void
+      const until = new Promise<void>(r => { release = r })
+      serve({
+        dry: first(),
+        hold: body => (body.confirmLanguage && body.dryRun
+          ? { until, answer: dryResult({ refusals: [refusal, { code: 'both_have_files', message: 'y' }] }) }
+          : undefined),
+      })
+      render(<Harness onMerged={vi.fn()} />)
+      await pickWinner()
+      const box = await langBox()
+      fireEvent.click(box)
+      fireEvent.click(box)
+      release()
+      await new Promise(r => setTimeout(r, 50))
+      expect(screen.queryByText(/Both books have files/)).toBeNull()
+      expect(screen.getByText(/shown once you confirm the language/)).toBeInTheDocument()
+    })
+
+    it('clears the language tick after a 409 as well', async () => {
+      serve({
+        dry: first(),
+        dryConfirmed: dryResult({ refusals: [refusal], moved: [{ table: 'editions.book_id', rows: 2 }] }),
+        merge: {
+          status: 409,
+          body: { error: 'book merge refused', merged: false, plan: { winnerId: 2, loserId: 1, refusals: [refusal, { code: 'both_have_files', message: 'y' }] } },
+        },
+      })
+      render(<Harness onMerged={vi.fn()} />)
+      await pickWinner()
+      fireEvent.click(await langBox())
+      fireEvent.click(ack())
+      await waitFor(() => expect(mergeButton()).toBeEnabled())
+      fireEvent.click(mergeButton())
+      expect(await screen.findByText(/Both books have files/)).toBeInTheDocument()
+      expect(await langBox()).not.toBeChecked()
+    })
+  })
+
+  it('ignores a dry run answer that arrives after another book was chosen', async () => {
+    let release!: () => void
+    const until = new Promise<void>(r => { release = r })
+    serve({
+      hold: body => (body.winnerId === 2 && body.dryRun
+        ? { until, answer: dryResult({ refusals: [{ code: 'both_have_files', message: 'y' }] }) }
+        : undefined),
+    })
+    render(<Harness onMerged={vi.fn()} />)
+    await pickWinner()
+    fireEvent.click(screen.getByRole('button', { name: 'Choose another book' }))
+    fireEvent.click(await screen.findByRole('radio', { name: /Predator/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Check this merge' }))
+    expect(await screen.findByText(/“Predator’s Gold” stays/)).toBeInTheDocument()
+    release()
+    await new Promise(r => setTimeout(r, 50))
+    expect(screen.queryByText(/Both books have files/)).toBeNull()
+    expect(screen.getByText(/“Predator’s Gold” stays/)).toBeInTheDocument()
   })
 })

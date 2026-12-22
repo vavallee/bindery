@@ -91,7 +91,8 @@ export default function MergeBookModal({ book, onClose, onMerged }: Props) {
   const [confirmLanguage, setConfirmLanguage] = useState(false)
   // The counts for a merge that goes ahead only come back from a dry run that
   // is not refused, so once the language is confirmed it is asked again.
-  const [confirmedCounts, setConfirmedCounts] = useState<{ pending: boolean; moved?: BookMergeMoved[] } | null>(null)
+  const [confirmedCounts, setConfirmedCounts] = useState<{ status: 'pending' | 'failed' | 'ready'; moved?: BookMergeMoved[] } | null>(null)
+  const [countsAttempt, setCountsAttempt] = useState(0)
   const [acknowledged, setAcknowledged] = useState(false)
   const [merging, setMerging] = useState(false)
   const [error, setError] = useState('')
@@ -132,16 +133,27 @@ export default function MergeBookModal({ book, onClose, onMerged }: Props) {
   useEffect(() => {
     if (!winner || !confirmLanguage || !languageOnly) { setConfirmedCounts(null); return }
     let cancelled = false
-    setConfirmedCounts({ pending: true })
+    setConfirmedCounts({ status: 'pending' })
     api.mergeBook(book.id, { winnerId: winner.id, confirmLanguage: true, dryRun: true })
-      .then(result => { if (!cancelled) setConfirmedCounts({ pending: false, moved: result.plan.moved }) })
+      .then(result => {
+        if (cancelled) return
+        // The answer is checked for refusals of its own: if the state changed
+        // since the first dry run and another reason now stands, that plan
+        // replaces the old one and blocks the merge.
+        if ((result.plan.refusals ?? []).some(r => !r.confirmable)) {
+          setConfirmedCounts(null)
+          setDry({ state: 'ready', result })
+          return
+        }
+        setConfirmedCounts({ status: 'ready', moved: result.plan.moved })
+      })
       .catch(err => {
         if (cancelled) return
-        setConfirmedCounts(null)
+        setConfirmedCounts({ status: 'failed' })
         setError(failureText(err, t, 'mergeBook.checkFailed'))
       })
     return () => { cancelled = true }
-  }, [book.id, winner, confirmLanguage, languageOnly, t])
+  }, [book.id, winner, confirmLanguage, languageOnly, countsAttempt, t])
 
   const choose = () => {
     const picked = candidates?.find(b => b.id === pickedId)
@@ -162,9 +174,12 @@ export default function MergeBookModal({ book, onClose, onMerged }: Props) {
   const refusals: BookMergeRefusal[] = dry.state === 'ready' ? dry.result.plan.refusals ?? [] : []
   const blocking = refusals.filter(r => !r.confirmable)
   const needsLanguage = refusals.some(r => r.confirmable)
+  // No counts exist while a refusal stands: the server stops before it
+  // computes them, so an absent list then means unknown, not nothing.
+  const countsKnown = dry.state === 'ready' && blocking.length === 0 && (!needsLanguage || (confirmLanguage && confirmedCounts?.status === 'ready'))
   const canMerge =
     winner !== null && dry.state === 'ready' && blocking.length === 0 &&
-    (!needsLanguage || confirmLanguage) && acknowledged && !merging
+    (!needsLanguage || confirmLanguage) && countsKnown && acknowledged && !merging
 
   const merge = async () => {
     if (!winner || !canMerge) return
@@ -204,9 +219,6 @@ export default function MergeBookModal({ book, onClose, onMerged }: Props) {
     }
   }
 
-  // No counts exist while a refusal stands: the server stops before it
-  // computes them, so an absent list then means unknown, not nothing.
-  const countsKnown = dry.state === 'ready' && blocking.length === 0 && (!needsLanguage || (confirmLanguage && confirmedCounts?.pending === false))
   const countsList = needsLanguage ? confirmedCounts?.moved : dry.state === 'ready' ? dry.result.plan.moved : undefined
   const moved = countsKnown ? groupMoved(countsList) : null
   const movedLines = moved
@@ -356,7 +368,18 @@ export default function MergeBookModal({ book, onClose, onMerged }: Props) {
                     <h4 className="text-sm font-medium text-slate-800 dark:text-zinc-200">{t('mergeBook.movesHeading')}</h4>
                     {!countsKnown ? (
                       <p className="mt-1 text-sm text-fg-muted">
-                        {needsLanguage && confirmLanguage ? t('common.loading') : t('mergeBook.movesAfterLanguage')}
+                        {needsLanguage && confirmLanguage
+                          ? confirmedCounts?.status === 'failed' ? t('mergeBook.countsFailed') : t('common.loading')
+                          : t('mergeBook.movesAfterLanguage')}
+                        {needsLanguage && confirmLanguage && confirmedCounts?.status === 'failed' && (
+                          <button
+                            type="button"
+                            onClick={() => { setError(''); setCountsAttempt(n => n + 1) }}
+                            className="touch-target ml-2 underline hover:no-underline"
+                          >
+                            {t('mergeBook.retry')}
+                          </button>
+                        )}
                       </p>
                     ) : movedLines.length > 0 ? (
                       <ul className="mt-1 list-disc pl-5 text-sm text-fg-muted" data-testid="merge-book-moved">
