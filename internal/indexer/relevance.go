@@ -196,9 +196,16 @@ func filterRelevantKeepDropped(results []newznab.SearchResult, title, author str
 
 	derivative := derivativeOfRe(title)
 
+	// The readings of the title may skip their dash attribution (#4527, see
+	// trailingRules.dashTaglineIsNotAuthor). The series title reading never
+	// does: it carries no book number, so a release naming only the series
+	// stays an author conflict.
+	conflicts := func(r newznab.SearchResult, t string) bool {
+		return conflictingTitleAuthor(r.Title, t, authorTokenSets) && !rules.dashTaglineIsNotAuthor(r.Title, t)
+	}
 	authorConflict := func(r newznab.SearchResult) bool {
-		return conflictingTitleAuthor(r.Title, title, authorTokenSets) ||
-			conflictingTitleAuthor(r.Title, primaryTitle(title), authorTokenSets) ||
+		return conflicts(r, title) ||
+			conflicts(r, primaryTitle(title)) ||
 			(seriesTitle != "" && conflictingTitleAuthor(r.Title, seriesTitle, authorTokenSets))
 	}
 

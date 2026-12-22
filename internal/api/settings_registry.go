@@ -670,6 +670,13 @@ var settingDescriptors = []SettingDescriptor{
 		State:       SettingStateActive,
 	},
 
+	// Media servers (Jellyfin, Emby, Plex).
+	{
+		Key: SettingMediaServers, Type: SettingTypeString, Default: "",
+		Description: "Media servers refreshed after an import, as JSON with their tokens. Written by the Media Servers settings screen, never returned.",
+		State:       SettingStateInternal,
+	},
+
 	// Google Books.
 	{
 		Key: SettingGoogleBooksAPIKey, Type: SettingTypeString, Default: "",
