@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/vavallee/bindery/internal/auth"
+	"github.com/vavallee/bindery/internal/indexer"
 	"github.com/vavallee/bindery/internal/indexer/newznab"
 )
 
@@ -69,6 +70,10 @@ type searchRelease struct {
 	Size      int64
 	IndexerID int64
 	Protocol  string
+	// filteredStage is the stage that dropped the release when it was
+	// recorded as a Filtered entry, else empty. Only the last recording of a
+	// GUID counts: a later search that kept the release records it unfiltered.
+	filteredStage string
 
 	seq uint64
 	at  time.Time
@@ -106,13 +111,34 @@ func NewSearchResultRegistry() *SearchResultRegistry {
 // results before redacting them for the response. Results with no GUID are
 // skipped: a grab needs one. A nil registry records nothing.
 func (r *SearchResultRegistry) remember(results []newznab.SearchResult) {
+	r.record(results, nil)
+}
+
+// rememberFiltered is remember for the releases a search dropped. Each entry
+// carries the stage that dropped it, so a grab of it counts as a manual grab
+// from Filtered (bindery_grabs_from_filtered_total).
+func (r *SearchResultRegistry) rememberFiltered(dropped []indexer.DroppedRelease) {
+	if len(dropped) == 0 {
+		return
+	}
+	results := make([]newznab.SearchResult, len(dropped))
+	stages := make([]string, len(dropped))
+	for i, d := range dropped {
+		results[i], stages[i] = d.Result, d.Stage
+	}
+	r.record(results, stages)
+}
+
+// record stores results; stages, when not nil, holds the dropping stage of
+// each result at the same index.
+func (r *SearchResultRegistry) record(results []newznab.SearchResult, stages []string) {
 	if r == nil || len(results) == 0 {
 		return
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	now := r.now()
-	for _, res := range results {
+	for i, res := range results {
 		if res.GUID == "" {
 			continue
 		}
@@ -122,15 +148,20 @@ func (r *SearchResultRegistry) remember(results []newznab.SearchResult) {
 		}
 		key := registryKey(res.GUID)
 		r.seq++
+		var stage string
+		if stages != nil {
+			stage = stages[i]
+		}
 		r.entries[key] = searchRelease{
-			GUID:      res.GUID,
-			NZBURL:    res.NZBURL,
-			Title:     res.Title,
-			Size:      res.Size,
-			IndexerID: indexerID,
-			Protocol:  res.Protocol,
-			seq:       r.seq,
-			at:        now,
+			filteredStage: stage,
+			GUID:          res.GUID,
+			NZBURL:        res.NZBURL,
+			Title:         res.Title,
+			Size:          res.Size,
+			IndexerID:     indexerID,
+			Protocol:      res.Protocol,
+			seq:           r.seq,
+			at:            now,
 		}
 		r.order = append(r.order, searchReleaseRecord{guid: key, seq: r.seq})
 	}
@@ -197,6 +228,8 @@ func (e searchRelease) apply(req *grabRequest) {
 	req.Title = e.Title
 	req.Size = e.Size
 	req.Protocol = e.Protocol
+	req.fromFilteredStage = e.filteredStage
+
 	req.IndexerID = nil
 	if e.IndexerID != 0 {
 		id := e.IndexerID

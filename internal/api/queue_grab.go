@@ -16,6 +16,7 @@ import (
 	"github.com/vavallee/bindery/internal/downloader/slskd"
 	"github.com/vavallee/bindery/internal/indexer"
 	"github.com/vavallee/bindery/internal/indexer/newznab"
+	"github.com/vavallee/bindery/internal/metrics"
 	"github.com/vavallee/bindery/internal/models"
 	"github.com/vavallee/bindery/internal/notifier"
 )
@@ -154,6 +155,11 @@ type grabRequest struct {
 	// the caller already owns, so a book that became shared since does not
 	// strand it. Not part of the request body.
 	ownBook bool
+	// fromFilteredStage is the stage that dropped this release when the
+	// search result registry holds it as a Filtered entry, set by
+	// searchRelease.apply. Server side only, so a client cannot claim it. Not
+	// part of the request body.
+	fromFilteredStage string
 }
 
 func (h *QueueHandler) Grab(w http.ResponseWriter, r *http.Request) {
@@ -603,6 +609,8 @@ func (h *QueueHandler) grab(ctx context.Context, req grabRequest) (*models.Downl
 		AudiobookDownloadDir: h.audiobookDownloadDir,
 		GlobalRemap:          h.downloadPathRemap,
 		DownloadID:           dl.ID,
+		Source:               metrics.GrabSourceManual,
+		FromFilteredStage:    req.fromFilteredStage,
 	}.WithSeedLimits(h.resolveSeedLimits(ctx, indexerID)))
 	if err != nil {
 		slog.Error("failed to send download", "client", client.Name, "error", err, "title", req.Title)

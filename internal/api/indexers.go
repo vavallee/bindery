@@ -895,6 +895,7 @@ func (h *IndexerHandler) SearchBook(w http.ResponseWriter, r *http.Request) {
 		results, langDropped = indexer.SplitByAllowedLanguages(results, book.WithLockedLanguage([]string{"eng"}))
 		filterDesc = "filter=" + s.Value
 	}
+	indexer.ObserveLanguageDrops(langDropped)
 	langReason := "release name tagged with a language outside the profile (" + filterDesc + ")"
 	// The debug panel's count covers both causes; each filtered row that fell
 	// to the language attribute gets its own reason in collectFiltered.
@@ -982,14 +983,12 @@ func (h *IndexerHandler) SearchBook(w http.ResponseWriter, r *http.Request) {
 	// labelled not approved with the stage's reason; they are not run through
 	// the decision specs, which judge a release that passed the filters.
 	filteredOut := make([]searchDecision, len(filtered))
-	rawFiltered := make([]newznab.SearchResult, len(filtered))
 	for i, f := range filtered {
-		rawFiltered[i] = f.Result
 		res := f.Result
 		redactSearchResult(&res)
 		filteredOut[i] = searchDecision{SearchResult: res, Approved: false, Rejection: f.Reason}
 	}
-	h.searchResults.remember(rawFiltered)
+	h.searchResults.rememberFiltered(filtered)
 
 	// Every result is grabbable, approved or not: a rejection only labels it.
 	// The registry keeps the raw URL, before the redaction above, so a grab

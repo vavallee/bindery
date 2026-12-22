@@ -328,6 +328,7 @@ func (s *Searcher) SearchBookWithDebug(ctx context.Context, indexers []models.In
 
 	results, junkFilters := filterUsenetJunkDebug(results, junkScope{MediaType: c.MediaType, WantedTitle: c.Title})
 	dbg.Filters = append(dbg.Filters, junkFilters...)
+	observeJunkDrops(junkFilters)
 	dbg.Pipeline.AfterUsenetJunk = len(results)
 
 	// MUST stay in lockstep with SearchBook's pipeline (searcher.go). This stage
@@ -338,6 +339,7 @@ func (s *Searcher) SearchBookWithDebug(ctx context.Context, indexers []models.In
 	// rankResults call below reads it (#2733).
 	results, nonBook := filterNonBookContentDetailed(results)
 	dbg.Filters = append(dbg.Filters, droppedFilterDebug(nonBook)...)
+	observeDroppedReleases(nonBook)
 	dbg.Pipeline.AfterNonBookContent = len(results)
 
 	// Sources join here, as in SearchBook: after the indexer feed junk filters,
@@ -348,6 +350,7 @@ func (s *Searcher) SearchBookWithDebug(ctx context.Context, indexers []models.In
 
 	results, relDropped := filterRelevantKeepDropped(results, c.Title, c.Author, c.AuthorAliases, c.context())
 	dbg.Filters = append(dbg.Filters, droppedFilterDebug(relDropped)...)
+	observeDroppedReleases(relDropped)
 	dbg.Pipeline.AfterRelevance = len(results)
 
 	rankResults(results, c)

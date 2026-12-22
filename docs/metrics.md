@@ -15,6 +15,9 @@ Every label comes from a fixed set, and a value outside the set is recorded as `
 | Label | Values |
 | --- | --- |
 | `media_type` | `ebook`, `audiobook`, `other` |
+| `source` | `auto`, `manual`, `other` |
+| `stage` | `usenet-junk`, `non-book`, `relevance`, `language`, `pack-spec`, `other` |
+| `reason` | the fixed reason codes listed under Search drops, plus `other` |
 | `client_type` | `sabnzbd`, `nzbget`, `transmission`, `qbittorrent`, `deluge`, `rtorrent`, `slskd`, `other` |
 | `indexer_type` | `newznab`, `torznab`, `other` |
 | `state` | every download state (`grabbed`, `downloading`, `completed`, `importPending`, `importing`, `imported`, `failed`, `importFailed`, `importBlocked`, `importExternal`, `importHeld`), plus `other` |
@@ -46,13 +49,38 @@ A job that logs an error and returns is still `ok` here: jobs report problems th
 
 | Metric | Type | Labels | Meaning |
 | --- | --- | --- | --- |
-| `bindery_grabs_total` | counter | `media_type`, `result` | Releases sent to a download client, from a manual grab or the automatic search. `result` is `ok` when the client accepted the release and returned an id Bindery can track, otherwise `error`. |
+| `bindery_grabs_total` | counter | `media_type`, `source`, `result` | Releases sent to a download client. `source` is `auto` for the scheduler's search and `manual` for a grab a person asked for (the search page, a retry, approving a pending release). `result` is `ok` when the client accepted the release and returned an id Bindery can track, otherwise `error`. `source` was added after the other two labels: a sum by `media_type` and `result`, or a selector on either, still returns the same totals. |
+| `bindery_grabs_from_filtered_total` | counter | `stage` | Manual grabs of a release the search had dropped, taken from the Filtered section of the search page, labelled by the stage that dropped it. Counted only when the download client accepted the release. The stage comes from the server's own record of the search, not from the request. |
 | `bindery_download_client_requests_total` | counter | `client_type`, `result` | Every HTTP request Bindery makes to a download client: adds, the import poll, removals, connection tests. `result` is `ok` for a 1xx to 3xx answer, `rejected` for 4xx, `error` for 5xx or a request that never got an answer (refused, timed out, TLS failure). |
 | `bindery_download_client_request_duration_seconds` | histogram | `client_type` | Download client request latency. |
 
 `rejected` includes the session handshakes some clients use on purpose: Transmission answers the first request of a session with 409, and qBittorrent answers 403 when its cookie expires and Bindery logs in again. A steady trickle of `rejected` is normal. Alert on `error`.
 
 Fetching a `.torrent` file from an indexer on a client's behalf is not a download client request and is not counted here.
+
+### Search drops
+
+| Metric | Type | Labels | Meaning |
+| --- | --- | --- | --- |
+| `bindery_search_releases_dropped_total` | counter | `stage`, `reason` | Releases a search dropped. Counted each time a search runs, so a release dropped by two searches counts twice, and an interactive search counts as well as the scheduled ones. |
+
+Stages and reason codes. Reasons are a fixed list of codes, not the sentences shown in the Filtered section, so no title, author, release name, URL, indexer name or rejected word ever appears in a label.
+
+| Stage | Meaning | Reason codes |
+| --- | --- | --- |
+| `usenet-junk` | The name looks like a piece of a usenet post, not a release. | `raw_posting` (RAR, PAR2, SFV, yEnc or `[N/M]` article), `chapter_fragment` (one chapter or part), `audio_part` (one part of a multipart audiobook) |
+| `non-book` | The release is not book content. | `video_markers` (resolution, codec or rip tag), `web_rip_tag` (WEB-DL or WEBRip with nothing marking an audiobook), `non_book_category` (the indexer filed it under a movie, TV, console or PC category) |
+| `relevance` | The release does not look like the wanted book. | `keywords_mismatch` (title or author words absent), `words_between` (the words are there with others between them or a different number), `different_author`, `summary_guide`, `rejected_word` (your Rejected words setting), `another_title`, `later_number`, `main_title_only` (only the main title, with a sibling or sequel signal), `runs_on` (the title runs into a longer one), `series_name_only` |
+| `language` | The release name or the indexer's language attribute is outside the profile. | `language_tag`, `language_attr` |
+| `pack-spec` | The automatic search refused a pack of several books. | `multi_book_pack` |
+
+A reason the mapping does not know is counted as `other`, which is a signal that a new rule needs a code. The `pack-spec` stage is counted only on the automatic search, and only when the pack check was the first check to refuse the release. The interactive search labels packs instead of refusing them, so they are not drops there. Decision checks other than the pack check (quality, blocklist, delay and so on) are not counted.
+
+How to read these:
+
+- Drops are not errors. Most drops are right: the corpus behind #3455 had about 7 in 10 of its drops as correct junk removal. A drop count by itself says nothing about false drops.
+- `bindery_grabs_from_filtered_total` is a lower bound on false drops, not a rate. Someone grabbing a release out of Filtered is the best signal available that the filter was wrong, but a person who never opens the Filtered section never overrides anything, and a person may grab a dropped release for a reason other than it being the right book. Read `increase(bindery_grabs_from_filtered_total{stage="relevance"}[30d])` next to `increase(bindery_search_releases_dropped_total{stage="relevance"}[30d])` as "at least this many drops were wrong", never as a percentage of drops.
+- Nothing here leaves the install. Bindery's telemetry ping carries no search or filter fields.
 
 ### Imports
 
@@ -120,6 +148,15 @@ sum(increase(bindery_imports_total{result!="imported"}[1h]))
 
 # Download client errors per second by type
 sum by (client_type) (rate(bindery_download_client_requests_total{result="error"}[5m]))
+
+# Manual grabs taken out of Filtered, by stage, over 30 days (a lower bound on false drops)
+sum by (stage) (increase(bindery_grabs_from_filtered_total[30d]))
+
+# Releases dropped per stage and reason over a day
+sum by (stage, reason) (increase(bindery_search_releases_dropped_total[1d]))
+
+# Share of grabs a person asked for
+sum(increase(bindery_grabs_total{source="manual"}[7d])) / sum(increase(bindery_grabs_total[7d]))
 
 # What is in the queue right now
 sum by (state) (bindery_queue_items{state!~"imported|failed"})
