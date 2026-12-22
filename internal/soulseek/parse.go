@@ -77,7 +77,14 @@ func stripGroups(s string) ([]string, string) {
 	return groups, strings.TrimSpace(multiSpace.ReplaceAllString(s, " "))
 }
 
+// partMarkerRe is a segment that only says which part or disc of a book a file
+// is ("Part One", "Disc A", "Pt II").
+var partMarkerRe = regexp.MustCompile(`(?i)^(cd|disc|disk|part|pt|vol|volume)[\s._-]*(` + markerNumber + `)$`)
+
 func isTag(s string) bool {
+	if partMarkerRe.MatchString(strings.TrimSpace(s)) {
+		return true
+	}
 	fields := strings.FieldsFunc(strings.ToLower(s), func(r rune) bool { return unicode.IsSpace(r) || r == ',' })
 	if len(fields) == 0 {
 		return true

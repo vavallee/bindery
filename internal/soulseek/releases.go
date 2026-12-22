@@ -264,30 +264,23 @@ func cleanText(s string, limit int) string {
 	return strings.TrimSpace(b.String())
 }
 
-// capPerPeer keeps at most maxPerPeer candidates of each peer, the ones whose
-// title holds the wanted title first, then the rest in their order.
+// capPerPeer keeps at most maxPerPeer candidates of each peer: the ones that
+// match the wanted book best (see matchOrder), the rest dropped. The survivors
+// stay in their listing order. Without a wanted book the larger files win, then
+// the name, so which ones stay never depends on the order the peer listed them.
 func capPerPeer(in []newznab.SearchResult, w Wanted) []newznab.SearchResult {
-	count := map[string]int{}
-	for _, r := range in {
-		count[r.Soulseek.Username]++
-	}
-	over := false
-	for _, n := range count {
-		over = over || n > maxPerPeer
-	}
-	if !over {
-		return in
+	byPeer := map[string][]int{}
+	for i, r := range in {
+		byPeer[r.Soulseek.Username] = append(byPeer[r.Soulseek.Username], i)
 	}
 	keep := make([]bool, len(in))
-	kept := map[string]int{}
-	for pass := 0; pass < 2; pass++ {
-		for i, r := range in {
-			hit := w.Title != "" && titleMatch(r.Title, w.Title)
-			if keep[i] || (pass == 0) != hit || kept[r.Soulseek.Username] >= maxPerPeer {
-				continue
-			}
+	for _, idx := range byPeer {
+		if len(idx) > maxPerPeer {
+			sort.SliceStable(idx, func(a, b int) bool { return matchOrder(in[idx[a]], in[idx[b]], w) })
+			idx = idx[:maxPerPeer]
+		}
+		for _, i := range idx {
 			keep[i] = true
-			kept[r.Soulseek.Username]++
 		}
 	}
 	out := make([]newznab.SearchResult, 0, len(in))
@@ -297,4 +290,49 @@ func capPerPeer(in []newznab.SearchResult, w Wanted) []newznab.SearchResult {
 		}
 	}
 	return out
+}
+
+// matchOrder ranks a before b when it matches the wanted title and author
+// better: an exact title over one with extra words, then the author present,
+// then fewer words, then the larger file, then the name.
+func matchOrder(a, b newznab.SearchResult, w Wanted) bool {
+	ta, tb := w.titleScoreOf(a.Title), w.titleScoreOf(b.Title)
+	if ta != tb {
+		return ta > tb
+	}
+	aa, ab := w.authorScoreOf(a.Title), w.authorScoreOf(b.Title)
+	if aa != ab {
+		return aa > ab
+	}
+	if w.Title != "" {
+		if wa, wb := len(tokens(a.Title)), len(tokens(b.Title)); wa != wb {
+			return wa < wb
+		}
+	}
+	if a.Size != b.Size {
+		return a.Size > b.Size
+	}
+	return a.Title < b.Title
+}
+
+// titleScoreOf scores a result title, without its trailing "[FORMAT]" token.
+func (w Wanted) titleScoreOf(title string) int {
+	if w.Title == "" {
+		return 0
+	}
+	return titleScore(stripFormatToken(title), w.Title)
+}
+
+func (w Wanted) authorScoreOf(title string) int {
+	if w.Author == "" {
+		return 0
+	}
+	return authorScore(stripFormatToken(title), w.Author)
+}
+
+func stripFormatToken(title string) string {
+	if i := strings.LastIndex(title, " ["); i >= 0 && strings.HasSuffix(title, "]") {
+		return title[:i]
+	}
+	return title
 }

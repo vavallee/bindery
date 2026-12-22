@@ -30,7 +30,12 @@ type candidate struct {
 // partFolderRe matches the folder a multi disc audiobook keeps one disc in. A
 // volume folder is deliberately not here: "Vol 2" is usually the next book of
 // a series, not the second half of this one.
-var partFolderRe = regexp.MustCompile(`(?i)^(cd|disc|disk|part|pt)[\s._-]*\d+(\s*(of|-|/)\s*\d+)?$`)
+var partFolderRe = regexp.MustCompile(`(?i)^(cd|disc|disk|part|pt)[\s._-]*(` + markerNumber + `)(\s*(of|-|/)\s*\d+)?$`)
+
+// markerNumber is what can follow a part or disc word: a number, a spelled out
+// number to twenty, a letter A to H, or a roman numeral to ten. English only,
+// like the words themselves.
+const markerNumber = `\d+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|[a-h]|iv|ix|vi{0,3}|i{1,3}|x`
 
 // bookDir is dir without its trailing disc and part folders, so
 // "Book - Author/CD1" and "Book - Author/CD2" are both "Book - Author".
@@ -150,10 +155,10 @@ func splitParts(es []entry, book string, dirs []string) []*group {
 }
 
 var (
-	trackWordRe  = regexp.MustCompile(`(?i)\b(cd|disc|disk|part|pt|chapter|ch|track|trk)[\s._-]*\d+\b`)
+	trackWordRe  = regexp.MustCompile(`(?i)\b(cd|disc|disk|part|pt|chapter|ch|track|trk|vol|volume)[\s._-]*(` + markerNumber + `)\b`)
 	leadingNumRe = regexp.MustCompile(`^\s*\d+\s*[-.)_]*\s*`)
 	digitsRe     = regexp.MustCompile(`\d+`)
-	trackStartRe = regexp.MustCompile(`(?i)^\s*(\d+|(cd|disc|disk|part|pt|chapter|ch|track|trk)[\s._-]*\d+)`)
+	trackStartRe = regexp.MustCompile(`(?i)^\s*(\d+|(cd|disc|disk|part|pt|chapter|ch|track|trk)[\s._-]*(` + markerNumber + `)\b)`)
 )
 
 // stem is the file name without its folder and extension.

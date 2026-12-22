@@ -36,6 +36,8 @@ func TestParseNameOrientation(t *testing.T) {
 		{"surname alone is the author", "Weir - Artemis", phm, "Weir", "Artemis"},
 		{"a lone year after the title is a tag", "Project Hail Mary - 2021", phm, "", "Project Hail Mary"},
 		{"tag group is dropped from the title", "Project Hail Mary (Unabridged)", Wanted{Title: "Project Hail Mary", Author: "Unabridged"}, "", "Project Hail Mary"},
+		{"spelled part marker is a tag", "Dune - Part One", Wanted{Title: "Dune", Author: "Frank Herbert"}, "", "Dune"},
+		{"disc marker after the author", "Dune - Frank Herbert - Disc A", Wanted{Title: "Dune", Author: "Frank Herbert"}, "Frank Herbert", "Dune"},
 		// Unsure: both sides stay out of Author and BookTitle, and the full
 		// name stays in the result Title for the relevance filter.
 		{"no wanted book, two sides", "Andy Weir - Project Hail Mary", Wanted{}, "", ""},

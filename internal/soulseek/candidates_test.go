@@ -25,6 +25,16 @@ type wantCand struct {
 	files int
 }
 
+// sameSize is share with one size for every file, so the order a peer lists
+// them in cannot change anything but the order.
+func sameSize(files ...string) []slskd.SearchResponse {
+	r := share(files...)
+	for i := range r[0].Files {
+		r[0].Files[i].Size = 1000
+	}
+	return r
+}
+
 func gotCands(rs []newznab.SearchResult) []wantCand {
 	var out []wantCand
 	for _, r := range rs {
@@ -193,6 +203,40 @@ func TestCandidateShapes(t *testing.T) {
 				`Dune Chronicles\Book 2\Messiah 01.mp3`, `Dune Chronicles\Book 2\Messiah 02.mp3`,
 			},
 			want: []wantCand{{"Volume 1 [MP3]", 2}, {"Book 2 [MP3]", 2}},
+		},
+		{
+			name:  "spelled part markers in m4b names are one book",
+			files: []string{`Dune\Dune Part One.m4b`, `Dune\Dune Part Two.m4b`},
+			w:     Wanted{Title: "Dune", Author: "Frank Herbert"},
+			want:  []wantCand{{"Dune [M4B]", 2}},
+		},
+		{
+			name:  "roman part markers are one book",
+			files: []string{`Dune\Dune Pt I.m4b`, `Dune\Dune Pt II.m4b`},
+			want:  []wantCand{{"Dune [M4B]", 2}},
+		},
+		{
+			name:  "lettered disc markers are one book",
+			files: []string{`Dune\Dune Disc A.m4b`, `Dune\Dune Disc B.m4b`},
+			want:  []wantCand{{"Dune [M4B]", 2}},
+		},
+		{
+			name:  "spelled volume markers in a title are parts",
+			files: []string{`Dune\Dune Vol One.m4b`, `Dune\Dune Vol Two.m4b`},
+			want:  []wantCand{{"Dune [M4B]", 2}},
+		},
+		{
+			name:  "part markers in an author folder stay one book",
+			files: []string{`Frank Herbert\Dune - Part One.mp3`, `Frank Herbert\Dune - Part Two.mp3`},
+			w:     Wanted{Title: "Dune", Author: "Frank Herbert"},
+			want:  []wantCand{{"Frank Herbert [MP3]", 2}},
+		},
+		{
+			name: "spelled disc folders belong to their book",
+			files: []string{
+				`Dune - Frank Herbert\Disc One\Intro.mp3`, `Dune - Frank Herbert\Disc Two\Outro.mp3`,
+			},
+			want: []wantCand{{"Dune - Frank Herbert [MP3]", 2}},
 		},
 		{
 			name:  "ebooks in one folder are one candidate each",
@@ -410,5 +454,89 @@ func TestSingleFileAuthorAndTitleLoseTheExtension(t *testing.T) {
 		if len(got) != 1 || got[0].Author != want[0] || got[0].BookTitle != want[1] {
 			t.Errorf("%s: %+v", f, got)
 		}
+	}
+}
+
+// With more candidates from one peer than the cap, the ones that match the
+// wanted book best stay, whatever order the peer listed them in.
+func TestPerPeerCapKeepsTheBestMatches(t *testing.T) {
+	var files []string
+	for i := 0; i < 40; i++ {
+		files = append(files, `Editions\Dune Edition `+itoa(i)+`.epub`)
+	}
+	for i := 0; i < 30; i++ {
+		files = append(files, `Editions\Zz `+itoa(i)+`.epub`)
+	}
+	files = append(files, `Editions\Dune.epub`, `Editions\Frank Herbert - Dune.epub`)
+	w := Wanted{Title: "Dune", Author: "Frank Herbert"}
+	got := ReleasesFor("S", sameSize(files...), "", w)
+	have := map[string]bool{}
+	for _, r := range got {
+		have[r.Title] = true
+	}
+	for title := range have {
+		if !strings.Contains(title, "Dune") {
+			t.Errorf("%q kept ahead of a title that matches the wanted book", title)
+		}
+	}
+	if len(got) != maxPerPeer || !have["Dune [EPUB]"] || !have["Frank Herbert - Dune [EPUB]"] {
+		t.Errorf("got %d, exact matches kept: %v", len(got), have)
+	}
+	// Reversing the listing keeps the same set.
+	rev := make([]string, len(files))
+	for i, f := range files {
+		rev[len(files)-1-i] = f
+	}
+	got2 := ReleasesFor("S", sameSize(rev...), "", w)
+	have2 := map[string]bool{}
+	for _, r := range got2 {
+		have2[r.Title] = true
+	}
+	for k := range have {
+		if !have2[k] {
+			t.Errorf("%q kept for one listing order but not the other", k)
+		}
+	}
+}
+
+// Without a wanted title the cap is still deterministic.
+func TestPerPeerCapWithoutWantedBookIsDeterministic(t *testing.T) {
+	var files, rev []string
+	for i := 0; i < 40; i++ {
+		files = append(files, `Lib\Book `+itoa(i)+`.epub`)
+	}
+	for i := len(files) - 1; i >= 0; i-- {
+		rev = append(rev, files[i])
+	}
+	a, b := gotCands(ReleasesFor("S", sameSize(files...), "", Wanted{})), gotCands(ReleasesFor("S", sameSize(rev...), "", Wanted{}))
+	if len(a) != maxPerPeer || len(b) != maxPerPeer {
+		t.Fatalf("got %d and %d", len(a), len(b))
+	}
+	for i := range a {
+		if a[i].title != b[i].title {
+			t.Fatalf("different sets: %v vs %v", a[i], b[i])
+		}
+	}
+}
+
+func TestScoringAndNumberReuseHelpers(t *testing.T) {
+	if got := titleScore("Dune", "Dune"); got != 2 {
+		t.Errorf("exact title scored %d, want 2", got)
+	}
+	if got := titleScore("Dune Messiah", "Dune"); got != 1 {
+		t.Errorf("longer title scored %d, want 1", got)
+	}
+	if got := authorScore("Frank Herbert", "Frank Herbert"); got != 2 {
+		t.Errorf("full author scored %d, want 2", got)
+	}
+	if got := authorScore("Herbert", "Frank Herbert"); got != 1 {
+		t.Errorf("surname scored %d, want 1", got)
+	}
+	es := []entry{
+		{dir: "CD1", path: "CD1/1 a.mp3"},
+		{dir: "CD2", path: "CD2/01 b.mp3"},
+	}
+	if !discsReuseNumbers(es) {
+		t.Error("1 and 01 on two discs were not seen as the same track number")
 	}
 }

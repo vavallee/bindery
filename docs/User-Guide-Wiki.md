@@ -2398,8 +2398,13 @@ wanted books never uses it.
   only when the book you searched for makes it clear: a folder of mp3 files named
   for the author and not for the title (`Frank Herbert` holding `Dune.mp3` and
   `Dune Messiah.mp3`), or several m4b or m4a files with different names, which
-  are normally one book each. Chapters with their own titles or spelled out
-  numbers stay one result. A numbered list of different books in one folder
+  are normally one book each. Chapters with their own titles stay one result, and so do files whose names
+  differ only by a part or disc marker, spelled out or not (`Dune Part One`,
+  `Dune Part Two`, `Disc A`, `Pt II`). The one case Bindery cannot tell apart is
+  an author folder that holds a single book as titled chapters (`The Spice.mp3`,
+  `The Worm.mp3`): it shows as separate results, one per file. A part marker it
+  does not recognise can also make the halves of one book show as separate
+  results, so check the file list. A numbered list of different books in one folder
   (`01 - Dune.mp3`, `02 - Dune Messiah.mp3`) still shows as one result named
   after the folder, so check the file list before grabbing it. Bindery reads the
   format from the file extension and leaves out files that are not books or
