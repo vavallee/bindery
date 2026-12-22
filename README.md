@@ -133,7 +133,7 @@ If you want to keep running Readarr itself, Readarr Redux and Bookshelf are the 
 Being upfront saves everyone time. These are tracked, and the [roadmap](docs/ROADMAP.md) says what is next:
 
 - **Upgrading an audiobook you already own.** Ebooks can be upgraded to a better format; audiobooks are not searched again once imported.
-- **Grouping editions and translations** of one work under a single book ([#1358](https://github.com/vavallee/bindery/issues/1358)).
+- **A merge dialog for duplicate books, and searching indexers under a merged book's other title** ([#1358](https://github.com/vavallee/bindery/issues/1358)). An admin can already merge two books of one author by hand through the API (`POST /api/v1/book/{id}/merge`, see the API reference); the book page has no button for it yet.
 - **Audio conversion, M4B merging and chapter editing.** Audiobookshelf's M4B encoder covers this well.
 - **A built in reader or player, or reading progress sync.** Audiobookshelf, Calibre-Web Automated, Kavita and Komga do this, and Bindery feeds them.
 - **Shadow libraries, IRC and magazines** are out of scope; see the roadmap's standing answers.

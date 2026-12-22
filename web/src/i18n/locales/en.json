@@ -1171,7 +1171,8 @@
       "bookRenamed": "File Renamed",
       "bookRebound": "Rebound",
       "bookFileMoved": "File Moved",
-      "bookLanguageCorrected": "Language Corrected"
+      "bookLanguageCorrected": "Language Corrected",
+      "bookMerged": "Book Merged"
     },
     "empty": "No history events found",
     "emptyHint": "Grabs, imports and failures land here as they happen.",
@@ -3868,7 +3869,8 @@
       "downloadRequeued": "Download requeued",
       "bookRebound": "Rebound",
       "bookFileMoved": "File moved",
-      "bookLanguageCorrected": "Language corrected"
+      "bookLanguageCorrected": "Language corrected",
+      "bookMerged": "Book merged"
     },
     "seriesPosition": "{{series}} #{{position}}",
     "description": {

@@ -2047,6 +2047,30 @@ book is already in your library, so a refresh no longer adds a second row for
 it. Pairs that already exist are never merged for you. They stay as two rows
 and appear here as a group, and you choose which to exclude.
 
+### Merging two books by hand
+
+When a provider lists one work as two or three separate books (three
+"Mortal Engines" entries that each hold one edition, or a translated title that
+never joined the original), an admin can merge them. There is no button for it
+yet: it is `POST /api/v1/book/{id}/merge` with `{"winnerId": N}`, described in
+the [API reference](API.md). Add `"dryRun": true` first to see what would move
+and whether anything refuses it.
+
+The book you name as the winner stays, with its title, description, language
+and monitored state. The other book's editions, files, history, series
+membership and the rest move onto it, and the other book is deleted. Its
+provider ids are remembered, so a refresh, Add Book or a series fill does not
+bring it back; Add Book answers with the book it was merged into.
+
+Bindery refuses when the books have different authors or belong to different
+users, when both already have files (delete the files of one first), when
+either is excluded, and when both have a language and the languages differ
+(send `"confirmLanguage": true` to merge anyway). Nothing here compares titles
+or proposes a merge: you pick both books.
+
+**A merge cannot be undone.** Bindery keeps a record of the merged book's
+title and ids, but the book itself is gone.
+
 ## How author names are filed
 
 One value decides the order of the Authors list, the order of the OPDS author

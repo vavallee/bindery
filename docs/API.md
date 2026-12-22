@@ -497,6 +497,7 @@ PUT    /api/v1/book/{id}/exclude                  exclude from future searches
 GET    /api/v1/book/{id}/series-exclusions        the series the book was taken out of: [{seriesForeignId, seriesId, seriesTitle, position}]; seriesId is 0 when nothing resolves the id any more
 PUT    /api/v1/book/{id}/edition/{editionId}      set an edition's publisher / publishDate / isbn13 / isbn10 / asin, locking each one that changes (`publishDate` takes `YYYY-MM-DD` or RFC 3339, `publisher` at most 500 bytes); answers the edition, 404 if not this book's, 409 `reason: changed` if it changed while the request was being handled
 POST   /api/v1/book/{id}/rebind                   re-link to a different metadata record; fields the new record lacks (`releaseDate`, `language`, `description`, `genres`) are emptied unless the book had them locked or the provider could not answer for them, and the book in the response carries a `cleared` array naming them (omitted when nothing was emptied)
+POST   /api/v1/book/{id}/merge                    merge this book into another by hand (admin only, cannot be undone), see below
 POST   /api/v1/book/{id}/enrich-audiobook         pull narrator/duration/cover from Audnex
 POST   /api/v1/book/{id}/cover                    set the cover from the request body (raw JPEG, PNG, WebP or GIF, max 10 MB); answers 413 over the limit and 415 for anything that is not one of those four; stored locally, replaces the current cover, and a refresh does not replace it. Answers the full book, as `GET /book/{id}` does
 POST   /api/v1/book/{id}/search                   manual indexer search
@@ -504,6 +505,66 @@ GET    /api/v1/book/{id}/file                     download the imported file (au
 GET    /api/v1/book/{id}/files                    list the file names behind one tracked path (auth required; `?path=…` is required and must be one of the book's own tracked paths). An audiobook folder lists every file inside it (relative names, at most 500, `truncated` set past that); a single file lists as itself. Files another book tracks inside the folder are left out, as in the zip download
 GET    /api/v1/book/{id}/calibre                  where the book stands in the Calibre delivery queue (see Calibre below)
 ```
+
+### Merge a book into another
+
+`POST /api/v1/book/{id}/merge` folds the book in the path (the one that goes
+away) into the book named in the body (the one that stays) (#1358). It is a hand
+operation: nothing proposes a merge and no titles are compared.
+
+```json
+{"winnerId": 12, "confirmLanguage": false, "dryRun": false}
+```
+
+It needs the admin role; a `user` gets 403, and a requester gets 403 because
+the route is not on the requester allow list. Both books must be ones the caller
+may write, otherwise the answer is 404. `winnerId` is required (400 without it).
+
+The winner keeps its title (which is also locked, so a refresh from the other
+book's provider cannot rename it), description, language and monitored state.
+The loser's editions, files, history, series membership, blocklist entries,
+downloads, pending releases, search holds, series exclusions, Calibre
+deliveries, drop placements, requests, unmatched file records and import
+provenance move to the winner. Where both books have the same row (the same
+series, the same pending release), the winner's row stays. The loser row is
+deleted, and every id it was known by is recorded in `merged_books`, so a later
+author refresh, Add Book, series fill or import does not create it again. Add
+Book and a series fill answer with the book it was merged into. The loser's
+title is kept in that record, and the winner gets a `bookMerged` history event.
+
+The whole merge is one transaction: on any failure both books are left as they
+were.
+
+Refused with **409**, with every reason in `plan.refusals` (`code`, `message`):
+
+| code | when |
+|------|------|
+| `same_book` | the book is merged into itself |
+| `not_found` | one of the books does not exist |
+| `excluded` | either book is excluded |
+| `different_author` | the books belong to different authors |
+| `different_owner` | the books belong to different users (`owner_user_id`) |
+| `both_have_files` | both books have files; delete the files of one first |
+| `different_language` | both have a language and they differ; send `"confirmLanguage": true` to merge anyway (the only refusal a flag lifts) |
+
+A monitored book and an unmonitored one merge; the winner's state is kept.
+
+`"dryRun": true` changes nothing. It answers 200 with `plan` holding `moved`
+(rows per table and column), `tombstonedForeignIds` and `refusals`, whether or
+not the merge would be refused.
+
+A successful merge answers 200:
+
+```json
+{"merged": true, "undoable": false, "note": "A merge cannot be undone. ...",
+ "plan": {"winnerId": 12, "loserId": 7, "loserTitle": "...", "moved": [...], "tombstonedForeignIds": [...]},
+ "book": { ...the winner, as GET /book/{id} ... }}
+```
+
+**A merge cannot be undone.** The merge record keeps the loser's title, ids,
+time and the user who merged, for audit, but the loser row itself is gone.
+Deleting the winner afterwards forgets the record, so the loser's ids can be
+fetched again.
 
 `POST /book/{id}/search` answers
 `{"results": [...], "filtered": [...], "filteredTotal": N, "debug": {...}}`

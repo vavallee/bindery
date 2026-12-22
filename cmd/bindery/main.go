@@ -1112,6 +1112,7 @@ func main() {
 		r.Get("/book/{id}/series-exclusions", bookHandler.SeriesExclusions)
 		r.Put("/book/{id}/edition/{editionId}", bookHandler.UpdateEdition)
 		r.Post("/book/{id}/rebind", bookHandler.Rebind)
+		registerBookMergeRoutes(r, bookHandler)
 		r.Post("/book/{id}/enrich-audiobook", bookHandler.EnrichAudiobook)
 		registerBookCoverRoutes(r, bookHandler)
 		r.Post("/book/{id}/search", indexerHandler.SearchBook)

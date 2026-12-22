@@ -144,6 +144,7 @@ const KNOWN_EVENT_TYPES = [
   'bookRebound',
   'bookFileMoved',
   'bookLanguageCorrected',
+  'bookMerged',
   'importRejected',
 ]
 

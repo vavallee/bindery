@@ -101,6 +101,14 @@ func lockedOrEmpty(fields []string) []string {
 }
 
 func (r *BookRepo) Create(ctx context.Context, b *models.Book) error {
+	// A book merged into another by hand stays merged (#1358). Every writer
+	// that mints a book from a provider id passes through here, so the
+	// tombstones written by MergeBooks are consulted once, for all of them.
+	if merged, err := r.IsMergedAway(ctx, b.OwnerUserID, b.ForeignID, b.HardcoverForeignID); err != nil {
+		return fmt.Errorf("create book: %w", err)
+	} else if merged {
+		return fmt.Errorf("create book %q: %w", b.ForeignID, ErrBookMergedAway)
+	}
 	now := time.Now().UTC()
 	genresJSON, err := json.Marshal(b.Genres)
 	if err != nil {
