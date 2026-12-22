@@ -148,13 +148,13 @@ export default function MediaServersTab() {
               <button
                 onClick={() => test(r)}
                 disabled={testing === r.key || !r.baseUrl || (!r.token && !r.tokenConfigured)}
-                className="px-3 py-1.5 bg-slate-200 dark:bg-zinc-700 hover:bg-slate-300 dark:hover:bg-zinc-600 disabled:opacity-50 rounded text-sm font-medium"
+                className="touch-target px-3 py-1.5 bg-slate-200 dark:bg-zinc-700 hover:bg-slate-300 dark:hover:bg-zinc-600 disabled:opacity-50 rounded text-sm font-medium"
               >
                 {testing === r.key ? t('common.testing', 'Testing…') : t('settings.mediaservers.test', 'Test')}
               </button>
               <button
                 onClick={() => setRows(prev => prev.filter(x => x.key !== r.key))}
-                className="px-3 py-1.5 bg-slate-200 dark:bg-zinc-700 hover:bg-slate-300 dark:hover:bg-zinc-600 rounded text-sm font-medium"
+                className="touch-target px-3 py-1.5 bg-slate-200 dark:bg-zinc-700 hover:bg-slate-300 dark:hover:bg-zinc-600 rounded text-sm font-medium"
               >
                 {t('settings.mediaservers.remove', 'Remove')}
               </button>

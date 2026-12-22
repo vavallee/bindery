@@ -14,7 +14,7 @@ import (
 	"github.com/vavallee/bindery/internal/mediaserver"
 )
 
-const msSecret = "tok-very-secret-123"
+const msSecret = "fixture-token-aaaa"
 
 type fakeTester struct {
 	got mediaserver.Server
