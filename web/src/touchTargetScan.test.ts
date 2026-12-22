@@ -259,6 +259,29 @@ describe('touch target scan, other element kinds (#4540)', () => {
     expect(byFile(sizelessProblems())).toEqual([])
   })
 
+  // A bare checkbox label grows by its padding unless a negative margin of the
+  // same size takes it back: without -m-3.5 each one would add 28px to its row
+  // (a Wanted row would go from 56px to 84px). The pair must travel together.
+  it('a padded checkbox label that adds no layout height keeps its negative margin', () => {
+    let count = 0
+    const bad: string[] = []
+    for (const [file, s] of Object.entries(sources)) {
+      for (const m of s.matchAll(/<label className="([^"]*inline-flex[^"]*)"/g)) {
+        if (!m[1].includes('pointer-coarse:p-3.5')) continue
+        count++
+        if (!m[1].includes('pointer-coarse:-m-3.5')) bad.push(`${file}:${lineOf(s, m.index!)}`)
+      }
+    }
+    expect(bad).toEqual([])
+    expect(count).toBeGreaterThanOrEqual(17)
+  })
+
+  // The checkbox under the Add book modal's Position field is lined up with the
+  // input beside it; the label's coarse padding adds 12px above it.
+  it('the Primary series row cancels its coarse padding with a smaller top margin', () => {
+    expect(sources['./components/AddSeriesBookModal.tsx']).toContain('text-sm mt-6 pointer-coarse:mt-3 pointer-coarse:py-3')
+  })
+
   // The scan trusts btnSize for the buttons and links that use it.
   it('the shared button sizes carry the hit area', () => {
     expect(buttonsSource).toContain("sm: 'touch-target ")
