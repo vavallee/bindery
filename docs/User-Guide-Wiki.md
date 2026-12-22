@@ -2400,7 +2400,7 @@ wanted books never uses it.
   `Dune Messiah.mp3`), or several m4b or m4a files with different names, which
   are normally one book each. Chapters with their own titles stay one result, and so do files whose names
   differ only by a part or disc marker, spelled out or not (`Dune Part One`,
-  `Dune Part Two`, `Disc A`, `Pt II`). The one case Bindery cannot tell apart is
+  `Dune Part Two`, `Disc A`, `Pt II`). Volumes of a series (`Dune Vol 1`, `Dune Vol 2`) stay separate results. The one case Bindery cannot tell apart is
   an author folder that holds a single book as titled chapters (`The Spice.mp3`,
   `The Worm.mp3`): it shows as separate results, one per file. A part marker it
   does not recognise can also make the halves of one book show as separate

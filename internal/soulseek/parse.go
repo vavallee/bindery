@@ -79,7 +79,7 @@ func stripGroups(s string) ([]string, string) {
 
 // partMarkerRe is a segment that only says which part or disc of a book a file
 // is ("Part One", "Disc A", "Pt II").
-var partMarkerRe = regexp.MustCompile(`(?i)^(cd|disc|disk|part|pt|vol|volume)[\s._-]*(` + markerNumber + `)$`)
+var partMarkerRe = regexp.MustCompile(`(?i)^(cd|disc|disk|part|pt)[\s._-]*(` + markerNumber + `)$`)
 
 func isTag(s string) bool {
 	if partMarkerRe.MatchString(strings.TrimSpace(s)) {

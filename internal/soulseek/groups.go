@@ -155,7 +155,8 @@ func splitParts(es []entry, book string, dirs []string) []*group {
 }
 
 var (
-	trackWordRe  = regexp.MustCompile(`(?i)\b(cd|disc|disk|part|pt|chapter|ch|track|trk|vol|volume)[\s._-]*(` + markerNumber + `)\b`)
+	trackWordRe  = regexp.MustCompile(`(?i)\b(cd|disc|disk|part|pt|chapter|ch|track|trk)[\s._-]*(` + markerNumber + `)\b`)
+	volumeRe     = regexp.MustCompile(`(?i)\b(vol|volume)[\s._-]*(` + markerNumber + `)\b`)
 	leadingNumRe = regexp.MustCompile(`^\s*\d+\s*[-.)_]*\s*`)
 	digitsRe     = regexp.MustCompile(`\d+`)
 	trackStartRe = regexp.MustCompile(`(?i)^\s*(\d+|(cd|disc|disk|part|pt|chapter|ch|track|trk)[\s._-]*(` + markerNumber + `)\b)`)
@@ -169,14 +170,23 @@ func stem(p string) string {
 
 // trackKey is a stem with its numbering taken out, so "Dune 01", "Dune Part 2"
 // and "03 Dune" are all "dune" and "01" and "Track 07" are all empty.
+//
+// A volume number is not numbering: "Dune Vol 1" and "Dune Vol 2" are two books
+// of a series, so the volume words and their numbers stay in the key.
 func trackKey(stem string) string {
 	s := strings.ToLower(stem)
+	volumes := volumeRe.FindAllString(s, -1)
+	s = volumeRe.ReplaceAllString(s, " ")
 	s = trackWordRe.ReplaceAllString(s, " ")
 	s = leadingNumRe.ReplaceAllString(s, "")
 	s = digitsRe.ReplaceAllString(s, " ")
-	return strings.Join(strings.FieldsFunc(s, func(r rune) bool {
+	key := strings.Join(strings.FieldsFunc(s, func(r rune) bool {
 		return r == ' ' || r == '-' || r == '_' || r == '.' || r == '(' || r == ')'
 	}), " ")
+	for _, v := range volumes {
+		key += "|" + strings.Join(strings.Fields(v), "")
+	}
+	return key
 }
 
 // trackLike reports whether a stem names a track and nothing else.

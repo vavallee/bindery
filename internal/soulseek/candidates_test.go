@@ -221,9 +221,19 @@ func TestCandidateShapes(t *testing.T) {
 			want:  []wantCand{{"Dune [M4B]", 2}},
 		},
 		{
-			name:  "spelled volume markers in a title are parts",
-			files: []string{`Dune\Dune Vol One.m4b`, `Dune\Dune Vol Two.m4b`},
-			want:  []wantCand{{"Dune [M4B]", 2}},
+			name:  "spelled volumes of a series are separate books, not parts",
+			files: []string{`Dune\Dune Volume One.m4b`, `Dune\Dune Volume Two.m4b`},
+			want:  []wantCand{{"Dune Volume One [M4B]", 1}, {"Dune Volume Two [M4B]", 1}},
+		},
+		{
+			name:  "numbered volumes of a series are separate books, not parts",
+			files: []string{`Dune\Dune Vol 1.m4b`, `Dune\Dune Vol 2.m4b`},
+			want:  []wantCand{{"Dune Vol 1 [M4B]", 1}, {"Dune Vol 2 [M4B]", 1}},
+		},
+		{
+			name:  "a book beside its second volume are two books",
+			files: []string{`Dune\Dune.m4b`, `Dune\Dune Vol 2.m4b`},
+			want:  []wantCand{{"Dune [M4B]", 1}, {"Dune Vol 2 [M4B]", 1}},
 		},
 		{
 			name:  "part markers in an author folder stay one book",
@@ -538,5 +548,43 @@ func TestScoringAndNumberReuseHelpers(t *testing.T) {
 	}
 	if !discsReuseNumbers(es) {
 		t.Error("1 and 01 on two discs were not seen as the same track number")
+	}
+}
+
+func TestMatchOrderTieBreaks(t *testing.T) {
+	w := Wanted{Title: "Dune"}
+	r := func(title string, size int64) newznab.SearchResult {
+		return newznab.SearchResult{Title: title, Size: size}
+	}
+	cases := []struct {
+		name string
+		a, b newznab.SearchResult
+	}{
+		{"exact title before a longer one", r("Dune [EPUB]", 1), r("Dune Extra [EPUB]", 9)},
+		{"fewer words before more", r("Dune Extra [EPUB]", 1), r("Dune Extra More [EPUB]", 9)},
+		{"larger before smaller", r("Dune Aaa [EPUB]", 9), r("Dune Aaa [EPUB]", 1)},
+		{"name when all else is equal", r("Dune Aaa [EPUB]", 5), r("Dune Bbb [EPUB]", 5)},
+	}
+	for _, c := range cases {
+		if !matchOrder(c.a, c.b, w) || matchOrder(c.b, c.a, w) {
+			t.Errorf("%s: a does not sort strictly before b", c.name)
+		}
+	}
+}
+
+func TestStripFormatToken(t *testing.T) {
+	for in, want := range map[string]string{
+		"Dune [EPUB]": "Dune", "Dune": "Dune", "A [x] B": "A [x] B", "Dune - Frank Herbert [M4B]": "Dune - Frank Herbert",
+	} {
+		if got := stripFormatToken(in); got != want {
+			t.Errorf("stripFormatToken(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestTitleScoreIgnoresTheFormatToken(t *testing.T) {
+	w := Wanted{Title: "Dune"}
+	if got := w.titleScoreOf("Dune [EPUB]"); got != 2 {
+		t.Errorf("exact title with a format token scored %d, want 2", got)
 	}
 }

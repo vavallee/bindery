@@ -268,6 +268,8 @@ func cleanText(s string, limit int) string {
 // match the wanted book best (see matchOrder), the rest dropped. The survivors
 // stay in their listing order. Without a wanted book the larger files win, then
 // the name, so which ones stay never depends on the order the peer listed them.
+// Known limit: more than 25 copies of the same title from one peer tie on every
+// key but size, so the smallest ones are cut, and the right one can be among them.
 func capPerPeer(in []newznab.SearchResult, w Wanted) []newznab.SearchResult {
 	byPeer := map[string][]int{}
 	for i, r := range in {
