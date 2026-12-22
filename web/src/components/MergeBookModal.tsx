@@ -89,6 +89,9 @@ export default function MergeBookModal({ book, onClose, onMerged }: Props) {
   const [winner, setWinner] = useState<Book | null>(null)
   const [dry, setDry] = useState<DryRun>({ state: 'loading' })
   const [confirmLanguage, setConfirmLanguage] = useState(false)
+  // The counts for a merge that goes ahead only come back from a dry run that
+  // is not refused, so once the language is confirmed it is asked again.
+  const [confirmedCounts, setConfirmedCounts] = useState<{ pending: boolean; moved?: BookMergeMoved[] } | null>(null)
   const [acknowledged, setAcknowledged] = useState(false)
   const [merging, setMerging] = useState(false)
   const [error, setError] = useState('')
@@ -124,12 +127,29 @@ export default function MergeBookModal({ book, onClose, onMerged }: Props) {
     return () => { cancelled = true }
   }, [book.id, winner, t])
 
+  const unconfirmedRefusals = dry.state === 'ready' ? dry.result.plan.refusals ?? [] : []
+  const languageOnly = unconfirmedRefusals.length > 0 && unconfirmedRefusals.every(r => r.confirmable)
+  useEffect(() => {
+    if (!winner || !confirmLanguage || !languageOnly) { setConfirmedCounts(null); return }
+    let cancelled = false
+    setConfirmedCounts({ pending: true })
+    api.mergeBook(book.id, { winnerId: winner.id, confirmLanguage: true, dryRun: true })
+      .then(result => { if (!cancelled) setConfirmedCounts({ pending: false, moved: result.plan.moved }) })
+      .catch(err => {
+        if (cancelled) return
+        setConfirmedCounts(null)
+        setError(failureText(err, t, 'mergeBook.checkFailed'))
+      })
+    return () => { cancelled = true }
+  }, [book.id, winner, confirmLanguage, languageOnly, t])
+
   const choose = () => {
     const picked = candidates?.find(b => b.id === pickedId)
     if (!picked) return
     setDry({ state: 'loading' })
     setConfirmLanguage(false)
     setAcknowledged(false)
+    setConfirmedCounts(null)
     setError('')
     setWinner(picked)
   }
@@ -154,7 +174,19 @@ export default function MergeBookModal({ book, onClose, onMerged }: Props) {
       const result = await api.mergeBook(book.id, { winnerId: winner.id, confirmLanguage })
       onMerged(winner.id, result)
     } catch (err) {
-      setError(failureText(err, t, 'mergeBook.mergeFailed'))
+      const plan = err instanceof ApiError && err.status === 409
+        ? (err.body as { plan?: BookMergeResult['plan'] }).plan
+        : undefined
+      if (plan) {
+        // The server refused the real merge: show its reasons, and ask for
+        // the acknowledgement again against them.
+        setDry({ state: 'ready', result: { merged: false, undoable: false, note: '', plan } })
+        setAcknowledged(false)
+        setConfirmLanguage(false)
+        setError(t('mergeBook.refusedNow'))
+      } else {
+        setError(failureText(err, t, 'mergeBook.mergeFailed'))
+      }
       setMerging(false)
     }
   }
@@ -172,7 +204,11 @@ export default function MergeBookModal({ book, onClose, onMerged }: Props) {
     }
   }
 
-  const moved = dry.state === 'ready' ? groupMoved(dry.result.plan.moved) : null
+  // No counts exist while a refusal stands: the server stops before it
+  // computes them, so an absent list then means unknown, not nothing.
+  const countsKnown = dry.state === 'ready' && blocking.length === 0 && (!needsLanguage || (confirmLanguage && confirmedCounts?.pending === false))
+  const countsList = needsLanguage ? confirmedCounts?.moved : dry.state === 'ready' ? dry.result.plan.moved : undefined
+  const moved = countsKnown ? groupMoved(countsList) : null
   const movedLines = moved
     ? [
         moved.editions > 0 && t('mergeBook.moved.editions', { count: moved.editions }),
@@ -316,16 +352,20 @@ export default function MergeBookModal({ book, onClose, onMerged }: Props) {
                     </div>
                   )}
 
-                  <div>
+                  {blocking.length === 0 && <div>
                     <h4 className="text-sm font-medium text-slate-800 dark:text-zinc-200">{t('mergeBook.movesHeading')}</h4>
-                    {movedLines.length > 0 ? (
+                    {!countsKnown ? (
+                      <p className="mt-1 text-sm text-fg-muted">
+                        {needsLanguage && confirmLanguage ? t('common.loading') : t('mergeBook.movesAfterLanguage')}
+                      </p>
+                    ) : movedLines.length > 0 ? (
                       <ul className="mt-1 list-disc pl-5 text-sm text-fg-muted" data-testid="merge-book-moved">
                         {movedLines.map(line => <li key={line}>{line}</li>)}
                       </ul>
                     ) : (
                       <p className="mt-1 text-sm text-fg-muted">{t('mergeBook.movesNothing')}</p>
                     )}
-                  </div>
+                  </div>}
 
                   <Alert tier="warning" title={t('mergeBook.irreversibleTitle')} role="note">
                     <p>

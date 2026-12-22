@@ -42,8 +42,11 @@ const sameAuthorOther = makeBook({ id: 3, title: 'Predator’s Gold' })
 const otherAuthor = makeBook({ id: 4, title: 'Mortal Engines, other author', authorId: 99 })
 const excludedBook = makeBook({ id: 5, title: 'Excluded Engines', excluded: true })
 
+// The real handler stops before it counts anything while a refusal stands, so a
+// dry run with refusals carries no moved list (internal/db/books_merge.go
+// MergeBooks). A clean dry run, or one with the language confirmed, carries it.
 function dryResult(over: Partial<BookMergeResult['plan']> = {}): BookMergeResult {
-  return {
+  const result: BookMergeResult = {
     merged: false,
     dryRun: true,
     undoable: false,
@@ -65,12 +68,18 @@ function dryResult(over: Partial<BookMergeResult['plan']> = {}): BookMergeResult
       ...over,
     },
   }
+  if (over.refusals && over.refusals.length > 0 && !('moved' in over)) delete result.plan.moved
+  return result
 }
 
 interface Calls { list: URL[]; merges: Array<Record<string, unknown>> }
 
 function serve(opts: {
   dry?: BookMergeResult | { status: number; body: JsonBodyType }
+  // The dry run answer once confirmLanguage is sent.
+  dryConfirmed?: BookMergeResult
+  // A merge that never answers, to look at the dialog while it is in flight.
+  hang?: boolean
   merge?: { status: number; body: JsonBodyType }
   books?: Book[]
 } = {}): Calls {
@@ -89,10 +98,12 @@ function serve(opts: {
       const body = await request.json() as Record<string, unknown>
       calls.merges.push(body)
       if (body.dryRun) {
+        if (body.confirmLanguage && opts.dryConfirmed) return HttpResponse.json(opts.dryConfirmed)
         const dry = opts.dry ?? dryResult()
         if ('status' in dry) return HttpResponse.json(dry.body, { status: dry.status })
         return HttpResponse.json(dry)
       }
+      if (opts.hang) return new Promise<Response>(() => {})
       const merge = opts.merge ?? {
         status: 200,
         body: { ...dryResult(), merged: true, dryRun: undefined, book: winnerBook },
@@ -238,6 +249,9 @@ describe('MergeBookModal', () => {
     // Our own sentence, not the server's text with its internal ids.
     expect(item).not.toHaveTextContent('(12)')
     expect(screen.getByText('This merge cannot go ahead')).toBeInTheDocument()
+    // No counts came back, and the dialog does not claim there is nothing to move.
+    expect(screen.queryByText(/Nothing else is linked/)).toBeNull()
+    expect(screen.queryByText('What moves to the book you keep')).toBeNull()
     expect(screen.getByRole('checkbox', { name: /I understand/ })).toBeDisabled()
     expect(mergeButton()).toBeDisabled()
   })
@@ -253,22 +267,107 @@ describe('MergeBookModal', () => {
     expect(screen.getByText(/Both books have files/)).toBeInTheDocument()
   })
 
-  it('asks for an explicit language confirmation and sends confirmLanguage when it is ticked', async () => {
-    const calls = serve({ dry: dryResult({ refusals: [{ code: 'different_language', message: 'x', confirmable: true }] }) })
+  it('asks for an explicit language confirmation, then asks again for the counts and sends confirmLanguage', async () => {
+    const refusal = { code: 'different_language', message: 'x', confirmable: true }
+    const calls = serve({
+      dry: dryResult({ refusals: [refusal] }),
+      dryConfirmed: dryResult({ refusals: [refusal], moved: [{ table: 'editions.book_id', rows: 2 }] }),
+    })
     const onMerged = vi.fn()
     render(<Harness onMerged={onMerged} />)
     await pickWinner()
     const language = await screen.findByRole('checkbox', { name: /same book in different languages/ })
     expect(screen.getByText('The books are in different languages')).toBeInTheDocument()
     expect(screen.getByText(/One book is Italian and the other is English/)).toBeInTheDocument()
+    // Before the confirmation the server sent no counts: say so, never "nothing".
+    expect(screen.getByText(/shown once you confirm the language/)).toBeInTheDocument()
+    expect(screen.queryByText(/Nothing else is linked/)).toBeNull()
     // Acknowledged but language not confirmed: still blocked.
     fireEvent.click(screen.getByRole('checkbox', { name: /I understand/ }))
     expect(mergeButton()).toBeDisabled()
     fireEvent.click(language)
+    expect(await screen.findByText('2 editions')).toBeInTheDocument()
     expect(mergeButton()).toBeEnabled()
     fireEvent.click(mergeButton())
     await waitFor(() => expect(onMerged).toHaveBeenCalled())
-    expect(calls.merges.at(-1)).toEqual({ winnerId: 2, confirmLanguage: true })
+    expect(calls.merges).toEqual([
+      { winnerId: 2, dryRun: true },
+      { winnerId: 2, confirmLanguage: true, dryRun: true },
+      { winnerId: 2, confirmLanguage: true },
+    ])
+  })
+
+  it('says nothing is linked only when a clean dry run really moves nothing', async () => {
+    serve({ dry: dryResult({ moved: undefined }) })
+    render(<Harness onMerged={vi.fn()} />)
+    await pickWinner()
+    expect(await screen.findByText(/Nothing else is linked/)).toBeInTheDocument()
+  })
+
+  it('shows plain words, drops the stale plan and asks again when the real merge is refused with a 409', async () => {
+    serve({
+      merge: {
+        status: 409,
+        body: {
+          error: 'book merge refused: both books have files',
+          merged: false,
+          plan: { winnerId: 2, loserId: 1, refusals: [{ code: 'both_have_files', message: 'both books have files' }] },
+        },
+      },
+    })
+    const onMerged = vi.fn()
+    render(<Harness onMerged={onMerged} />)
+    await pickWinner()
+    await screen.findByTestId('merge-book-moved')
+    fireEvent.click(screen.getByRole('checkbox', { name: /I understand/ }))
+    fireEvent.click(mergeButton())
+    expect(await screen.findByText(/The server refused the merge, so nothing was changed/)).toBeInTheDocument()
+    expect(screen.queryByText(/book merge refused/)).toBeNull()
+    expect(screen.getByText(/Both books have files/)).toBeInTheDocument()
+    // The old counts and the old tick are gone, the dialog is still usable.
+    expect(screen.queryByTestId('merge-book-moved')).toBeNull()
+    expect(screen.getByRole('checkbox', { name: /I understand/ })).not.toBeChecked()
+    expect(mergeButton()).toBeDisabled()
+    expect(onMerged).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'Choose another book' }))
+    expect(await screen.findByRole('radio', { name: /Predator/ })).toBeInTheDocument()
+  })
+
+  it('clears the acknowledgement and the language tick when another book is chosen', async () => {
+    const refusal = { code: 'different_language', message: 'x', confirmable: true }
+    serve({
+      dry: dryResult({ refusals: [refusal] }),
+      dryConfirmed: dryResult({ refusals: [refusal], moved: [{ table: 'editions.book_id', rows: 2 }] }),
+    })
+    render(<Harness onMerged={vi.fn()} />)
+    await pickWinner()
+    fireEvent.click(await screen.findByRole('checkbox', { name: /same book in different languages/ }))
+    fireEvent.click(screen.getByRole('checkbox', { name: /I understand/ }))
+    await waitFor(() => expect(mergeButton()).toBeEnabled())
+    fireEvent.click(screen.getByRole('button', { name: 'Choose another book' }))
+    fireEvent.click(await screen.findByRole('radio', { name: /Predator/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Check this merge' }))
+    expect(await screen.findByRole('checkbox', { name: /same book in different languages/ })).not.toBeChecked()
+    expect(screen.getByRole('checkbox', { name: /I understand/ })).not.toBeChecked()
+    expect(mergeButton()).toBeDisabled()
+  })
+
+  it('cannot be closed or backed out of while the merge is in flight', async () => {
+    serve({ hang: true })
+    const user = userEvent.setup()
+    const onClose = vi.fn()
+    render(<Harness onMerged={vi.fn()} onClose={onClose} />)
+    await pickWinner()
+    await screen.findByTestId('merge-book-moved')
+    fireEvent.click(screen.getByRole('checkbox', { name: /I understand/ }))
+    fireEvent.click(mergeButton())
+    await screen.findByRole('button', { name: 'Merging…' })
+    await user.keyboard('{Escape}')
+    fireEvent.click(document.querySelector('.modal-overlay')!)
+    expect(onClose).not.toHaveBeenCalled()
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Choose another book' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Cancel' })).toBeDisabled()
   })
 
   it('does not let a language confirmation lift another refusal', async () => {
