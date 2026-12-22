@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"runtime"
 	"strconv"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -256,7 +257,6 @@ func TestSearchSettleKeepsToThePostWaitMargin(t *testing.T) {
 	t.Cleanup(func() { postStopBudget, postReadBudget, cleanupBudget = oldS, oldR, oldC })
 	shortSettle(t, 200*time.Millisecond)
 
-	before := runtime.NumGoroutine()
 	f := &settleFake{completeAfter: -1, attachAfter: -1, stateDelay: 2 * time.Second}
 	c := newSettleClient(t, f)
 	c.searchTimeout = 10 * time.Second
@@ -266,11 +266,18 @@ func TestSearchSettleKeepsToThePostWaitMargin(t *testing.T) {
 	if d := time.Since(start); d > 600*time.Millisecond+PostWaitMargin()+300*time.Millisecond {
 		t.Errorf("took %s, want at most the wait plus PostWaitMargin %s", d, PostWaitMargin())
 	}
+	// Connection goroutines of the test server and client stay up for a while
+	// by design, so look for the settle code's own frames instead of a count.
+	leaked := func() bool {
+		buf := make([]byte, 1<<20)
+		stacks := string(buf[:runtime.Stack(buf, true)])
+		return strings.Contains(stacks, "slskd.(*Client).waitComplete") || strings.Contains(stacks, "slskd.(*Client).readSettled")
+	}
 	deadline := time.Now().Add(5 * time.Second)
-	for runtime.NumGoroutine() > before+3 && time.Now().Before(deadline) {
+	for leaked() && time.Now().Before(deadline) {
 		time.Sleep(50 * time.Millisecond)
 	}
-	if n := runtime.NumGoroutine(); n > before+3 {
-		t.Errorf("goroutines %d before, %d after: the settle wait leaked", before, n)
+	if leaked() {
+		t.Error("a settle goroutine is still running after SearchWithin returned")
 	}
 }
