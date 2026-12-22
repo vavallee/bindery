@@ -542,7 +542,7 @@ book and are recorded as merged away instead. A file or list entry that carries
 one of those ids is not matched onto the winner by that id, and Add Book,
 a series fill and the importers do not create it again. The loser's editions
 move, so an edition lookup by the loser's edition id or ISBN finds the winner.
-Bindery's importers do not match a file by ISBN alone. A Calibre entry whose
+The library scan, manual import, the drop folder, Calibre and OPDS do not match a file by ISBN alone. Audiobookshelf does look a book up by ISBN or ASIN: when that lookup lands on a merged away id, the import skips the relink, says so in the item's messages and leaves the item on its own record, so the merged book is not recreated. A Calibre entry whose
 book was merged into a book that already has a different Calibre id cannot be
 linked: the import skips it, counts it in `mergedAway` in the import summary
 and logs one line with that count, not a warning per sync.
@@ -561,6 +561,7 @@ Refused with **409**, with every reason in `plan.refusals` (`code`, `message`):
 | `different_author` | the books belong to different authors |
 | `different_owner` | the books belong to different users (`owner_user_id`) |
 | `both_have_files` | both books have files; delete the files of one first |
+| `file_tracked_elsewhere` | a file path stored only on one of the books is already tracked by a third book |
 | `different_language` | both have a language and they differ; send `"confirmLanguage": true` to merge anyway (the only refusal a flag lifts) |
 
 A monitored book and an unmonitored one merge; the winner's state is kept.

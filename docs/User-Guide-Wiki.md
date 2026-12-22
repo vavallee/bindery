@@ -2099,8 +2099,14 @@ is gone.
 **What happens to the merged book's ids.** They are dropped: nothing looks the
 book up by them any more, and they are remembered only so the book is not
 created again. A file that carries the merged book's ISBN still finds the
-editions, which moved to the book you kept, but Bindery's importers do not
-match files by ISBN alone. If you use Calibre and the book you kept already has
+editions, which moved to the book you kept, but the library scan, manual
+import, drop folder, Calibre and OPDS do not match files by ISBN alone.
+Audiobookshelf does look books up by ISBN or ASIN: when that lookup lands on
+the merged book's id, the import skips linking that item and says so, so the
+merged book does not come back. A book whose only file is an audiobook, merged
+into a book you want as an ebook, stays wanted, as any audiobook only book
+does. If a file path stored only on one of the books is already tracked by a
+third book, the merge is refused until that is fixed. If you use Calibre and the book you kept already has
 a Calibre entry of its own, the other Calibre entry is skipped on every import
 and counted as "merged away" in the import summary.
 

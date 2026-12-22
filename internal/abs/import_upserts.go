@@ -803,12 +803,12 @@ func (i *Importer) planUpstreamBookMerge(ctx context.Context, cfg ImportConfig, 
 	plan := bookMergePlan{result: metadataMergeResult{Matched: 1}}
 	changed := false
 	if full.ForeignID != "" && book.ForeignID != full.ForeignID {
-		existing, err := i.books.GetByForeignID(ctx, full.ForeignID)
+		blocked, err := i.relinkBlocker(ctx, book, full)
 		if err != nil {
 			return bookMergePlan{}, err
 		}
-		if existing != nil && existing.ID != book.ID {
-			plan.result.Messages = append(plan.result.Messages, "book relink skipped: upstream book already exists locally")
+		if blocked != "" {
+			plan.result.Messages = append(plan.result.Messages, blocked)
 			return plan, nil
 		}
 		// Keep the ABS id this row was created with before overwriting it

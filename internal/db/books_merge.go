@@ -36,6 +36,7 @@ const (
 	MergeRefusalOwner         = "different_owner"
 	MergeRefusalBothHaveFiles = "both_have_files"
 	MergeRefusalLanguage      = "different_language"
+	MergeRefusalPathTaken     = "file_tracked_elsewhere"
 )
 
 // ErrMergeRefused is matched with errors.Is against the error MergeBooks
@@ -243,6 +244,24 @@ func (r *BookRepo) checkMerge(ctx context.Context, plan *BookMergePlan, winnerID
 		refusals = append(refusals, BookMergeRefusal{Code: MergeRefusalBothHaveFiles,
 			Message: "both books have files attached, delete the files of one of them first"})
 	}
+	// book_files.path is unique: a legacy path another book already tracks
+	// cannot be given to the winner, which would end up with no file.
+	for _, b := range []*models.Book{winner, loser} {
+		paths, err := r.legacyFilePaths(ctx, b)
+		if err != nil {
+			return nil, nil, nil, err
+		}
+		for _, f := range paths {
+			var taken int
+			if err := r.exec.QueryRowContext(ctx, `SELECT COUNT(*) FROM book_files WHERE path = ? AND book_id <> ?`, f.path, b.ID).Scan(&taken); err != nil {
+				return nil, nil, nil, fmt.Errorf("check path of book %d: %w", b.ID, err)
+			}
+			if taken > 0 {
+				refusals = append(refusals, BookMergeRefusal{Code: MergeRefusalPathTaken,
+					Message: fmt.Sprintf("the file %q of book %d is already tracked by another book, fix that first", f.path, b.ID)})
+			}
+		}
+	}
 	wl, ll := models.NormalizeLanguageCode(winner.Language), models.NormalizeLanguageCode(loser.Language)
 	if wl != "" && ll != "" && wl != ll {
 		refusals = append(refusals, BookMergeRefusal{Code: MergeRefusalLanguage, Confirmable: true,
@@ -396,34 +415,49 @@ func (r *BookRepo) applyMerge(ctx context.Context, plan *BookMergePlan, winner, 
 // columns are empty, as migration 028 treats it. A path another book already
 // tracks is left alone, since book_files.path is unique.
 func (r *BookRepo) materializeLegacyFiles(ctx context.Context, b *models.Book) error {
-	var rows int
-	if err := r.exec.QueryRowContext(ctx, `SELECT COUNT(*) FROM book_files WHERE book_id = ?`, b.ID).Scan(&rows); err != nil {
-		return fmt.Errorf("count files of book %d: %w", b.ID, err)
+	paths, err := r.legacyFilePaths(ctx, b)
+	if err != nil {
+		return err
 	}
-	if rows > 0 {
-		return nil
-	}
-	var stored struct{ ebook, audio, file string }
-	if err := r.exec.QueryRowContext(ctx,
-		`SELECT COALESCE(ebook_file_path,''), COALESCE(audiobook_file_path,''), COALESCE(file_path,'') FROM books WHERE id = ?`, b.ID).
-		Scan(&stored.ebook, &stored.audio, &stored.file); err != nil {
-		return fmt.Errorf("read stored paths of book %d: %w", b.ID, err)
-	}
-	if stored.ebook == "" && stored.audio == "" {
-		stored.ebook = stored.file
-	}
-	for _, f := range []struct{ format, path string }{
-		{models.MediaTypeEbook, stored.ebook}, {models.MediaTypeAudiobook, stored.audio},
-	} {
-		if f.path == "" {
-			continue
-		}
+	for _, f := range paths {
 		if _, err := r.exec.ExecContext(ctx,
 			`INSERT OR IGNORE INTO book_files (book_id, format, path) VALUES (?, ?, ?)`, b.ID, f.format, f.path); err != nil {
 			return fmt.Errorf("track legacy %s path of book %d: %w", f.format, b.ID, err)
 		}
 	}
 	return nil
+}
+
+type legacyFilePath struct{ format, path string }
+
+// legacyFilePaths lists the paths a book holds only in the legacy columns:
+// none when it has book_files rows, otherwise ebook then audiobook, with the
+// untyped file_path standing in as the ebook only when both typed columns are
+// empty (migration 028).
+func (r *BookRepo) legacyFilePaths(ctx context.Context, b *models.Book) ([]legacyFilePath, error) {
+	var rows int
+	if err := r.exec.QueryRowContext(ctx, `SELECT COUNT(*) FROM book_files WHERE book_id = ?`, b.ID).Scan(&rows); err != nil {
+		return nil, fmt.Errorf("count files of book %d: %w", b.ID, err)
+	}
+	if rows > 0 {
+		return nil, nil
+	}
+	var ebook, audio, file string
+	if err := r.exec.QueryRowContext(ctx,
+		`SELECT COALESCE(ebook_file_path,''), COALESCE(audiobook_file_path,''), COALESCE(file_path,'') FROM books WHERE id = ?`, b.ID).
+		Scan(&ebook, &audio, &file); err != nil {
+		return nil, fmt.Errorf("read stored paths of book %d: %w", b.ID, err)
+	}
+	if ebook == "" && audio == "" {
+		ebook = file
+	}
+	var out []legacyFilePath
+	for _, f := range []legacyFilePath{{models.MediaTypeEbook, ebook}, {models.MediaTypeAudiobook, audio}} {
+		if f.path != "" {
+			out = append(out, f)
+		}
+	}
+	return out, nil
 }
 
 // mergeApplyRef performs one mergeRef and returns the rows moved.

@@ -3,6 +3,7 @@ package db
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -89,6 +90,51 @@ func TestMergeBooks_LegacyPathShapes(t *testing.T) {
 			t.Error("a refused merge deleted the loser")
 		}
 	})
+	t.Run("a path tracked by a third book is refused and shown in the dry run", func(t *testing.T) {
+		w, l := pair(t)
+		third := mergeTestBook(t, repo, author.ID, "OL-LP-T-"+string(rune('a'+n)), "Third")
+		legacy(t, l, "/lib/shared.epub", "", "")
+		mergeExec(t, d, `INSERT INTO book_files (book_id, format, path) VALUES (?, 'ebook', '/lib/shared.epub')`, third.ID)
+		for _, dry := range []bool{true, false} {
+			plan, err := repo.MergeBooks(ctx, w.ID, l.ID, BookMergeOptions{DryRun: dry})
+			var found bool
+			if plan != nil {
+				for _, rf := range plan.Refusals {
+					found = found || rf.Code == MergeRefusalPathTaken
+				}
+			}
+			if !found || (!dry && !errors.Is(err, ErrMergeRefused)) {
+				t.Errorf("dry=%v: plan %+v err %v, want the %s refusal", dry, plan, err, MergeRefusalPathTaken)
+			}
+		}
+		if mergeCount(t, d, `SELECT COUNT(*) FROM books WHERE id = ?`, l.ID) != 1 {
+			t.Error("a refused merge deleted the loser")
+		}
+	})
+	t.Run("a book with tracked files does not get its stale legacy paths added", func(t *testing.T) {
+		w, l := pair(t)
+		legacy(t, l, "/lib/stale.epub", "", "")
+		mergeExec(t, d, `INSERT INTO book_files (book_id, format, path) VALUES (?, 'ebook', '/lib/tracked.epub')`, l.ID)
+		if _, err := repo.MergeBooks(ctx, w.ID, l.ID, BookMergeOptions{}); err != nil {
+			t.Fatal(err)
+		}
+		if got := rowCount(w.ID); got != 1 {
+			t.Errorf("winner has %d tracked files, want only the loser's tracked one", got)
+		}
+		if mergeCount(t, d, `SELECT COUNT(*) FROM book_files WHERE path = '/lib/stale.epub'`) != 0 {
+			t.Error("the stale legacy path was tracked")
+		}
+	})
+	t.Run("untyped file_path is ignored when the audiobook path is set", func(t *testing.T) {
+		w, l := pair(t)
+		legacy(t, l, "", "/lib/only-audio", "/lib/untyped.bin")
+		if _, err := repo.MergeBooks(ctx, w.ID, l.ID, BookMergeOptions{}); err != nil {
+			t.Fatal(err)
+		}
+		if mergeCount(t, d, `SELECT COUNT(*) FROM book_files WHERE path = '/lib/untyped.bin'`) != 0 || rowCount(w.ID) != 1 {
+			t.Errorf("winner has %d files, the untyped path must not become an ebook next to the audiobook", rowCount(w.ID))
+		}
+	})
 	t.Run("both legacy paths is refused", func(t *testing.T) {
 		w, l := pair(t)
 		legacy(t, w, "/lib/w3.epub", "", "")
@@ -140,7 +186,7 @@ func TestMergeBooks_HistoryEditionsIdentifiersAndActor(t *testing.T) {
 	if err := d.QueryRow(`SELECT data FROM history WHERE book_id = ? AND event_type = 'bookMerged'`, winner.ID).Scan(&data); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(data, `"mergedByUserId":`) || !strings.Contains(data, `"mergedByName":"u-h"`) {
+	if !strings.Contains(data, fmt.Sprintf(`"mergedByUserId":%d,`, actor)) || !strings.Contains(data, `"mergedByName":"u-h"`) {
 		t.Errorf("history data %s lacks the actor id and name", data)
 	}
 }
