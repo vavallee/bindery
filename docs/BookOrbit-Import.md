@@ -6,7 +6,7 @@ It is a one way read. Bindery never writes to BookOrbit, and the import never mo
 
 To run Bindery and BookOrbit side by side for new books, see [BookOrbit integration](./BookOrbit-Integration-Wiki.md). This page covers importing a library BookOrbit already holds.
 
-Tested against BookOrbit 3.8.0. See [When BookOrbit changes](#when-bookorbit-changes) for what happens on other versions.
+Tested against BookOrbit 3.8.0. It has not been run against later versions, which include 3.13.0 at the time of writing. See [When BookOrbit changes](#when-bookorbit-changes) for what happens on other versions.
 
 ## Setup
 
