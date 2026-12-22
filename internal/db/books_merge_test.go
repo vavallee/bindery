@@ -157,17 +157,7 @@ func TestBookMergeRefsCoverEveryBookReference(t *testing.T) {
 	for _, ref := range bookMergeRefs {
 		known[ref.table+"."+ref.column] = true
 	}
-	rows, err := d.Query(`SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'`)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var tables []string
-	for rows.Next() {
-		var n string
-		_ = rows.Scan(&n)
-		tables = append(tables, n)
-	}
-	_ = rows.Close()
+	tables := mergeStrings(t, d, `SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'`)
 
 	// Columns that look like a book id but are not one, with the reason.
 	notBookIDs := map[string]string{
@@ -177,34 +167,42 @@ func TestBookMergeRefsCoverEveryBookReference(t *testing.T) {
 	}
 	for _, tbl := range tables {
 		// Declared foreign keys onto books.
-		fk, err := d.Query(fmt.Sprintf(`SELECT "from" FROM pragma_foreign_key_list('%s') WHERE "table" = 'books'`, tbl))
-		if err != nil {
-			t.Fatal(err)
-		}
-		for fk.Next() {
-			var col string
-			_ = fk.Scan(&col)
+		for _, col := range mergeStrings(t, d, fmt.Sprintf(`SELECT "from" FROM pragma_foreign_key_list('%s') WHERE "table" = 'books'`, tbl)) {
 			if !known[tbl+"."+col] {
 				t.Errorf("%s.%s references books(id) but a merge does not handle it: add it to bookMergeRefs", tbl, col)
 			}
 		}
-		_ = fk.Close()
 		// Undeclared references, found by name.
-		cols, err := d.Query(fmt.Sprintf(`SELECT name FROM pragma_table_info('%s')`, tbl))
-		if err != nil {
-			t.Fatal(err)
-		}
-		for cols.Next() {
-			var col string
-			_ = cols.Scan(&col)
+		for _, col := range mergeStrings(t, d, fmt.Sprintf(`SELECT name FROM pragma_table_info('%s')`, tbl)) {
 			if (strings.HasSuffix(col, "book_id") || col == "local_id") && !known[tbl+"."+col] {
 				if _, ok := notBookIDs[tbl+"."+col]; !ok {
 					t.Errorf("%s.%s looks like a book id and a merge does not handle it: add it to bookMergeRefs", tbl, col)
 				}
 			}
 		}
-		_ = cols.Close()
 	}
+}
+
+// mergeStrings runs a one column query and returns the values.
+func mergeStrings(t *testing.T, d *sql.DB, q string) []string {
+	t.Helper()
+	rows, err := d.Query(q)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var s string
+		if err := rows.Scan(&s); err != nil {
+			t.Fatal(err)
+		}
+		out = append(out, s)
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	return out
 }
 
 func TestMergeBooks_Refusals(t *testing.T) {
