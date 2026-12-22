@@ -61,8 +61,12 @@ func ParseRejectWords(raw string) []string {
 // rejectedWordReason is the Filtered reason for a release carrying a rejected
 // word or phrase, as typed in the setting.
 func rejectedWordReason(entry string) string {
-	return `release title contains the rejected word "` + entry + `"`
+	return reasonRejectedWordPrefix + entry + `"`
 }
+
+// reasonRejectedWordPrefix starts every rejected word reason; the operator's
+// own text follows, so only the prefix may be matched, never used as a label.
+const reasonRejectedWordPrefix = `release title contains the rejected word "`
 
 type rejectEntry struct {
 	text   string

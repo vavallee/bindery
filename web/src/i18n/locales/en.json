@@ -1171,7 +1171,8 @@
       "bookRenamed": "File Renamed",
       "bookRebound": "Rebound",
       "bookFileMoved": "File Moved",
-      "bookLanguageCorrected": "Language Corrected"
+      "bookLanguageCorrected": "Language Corrected",
+      "bookMerged": "Book Merged"
     },
     "empty": "No history events found",
     "emptyHint": "Grabs, imports and failures land here as they happen.",
@@ -1604,6 +1605,7 @@
       "calibre": "Calibre",
       "abs": "Audiobookshelf",
       "grimmory": "Grimmory",
+      "mediaservers": "Media Servers",
       "bookorbit": "BookOrbit",
       "blocklist": "Blocklist",
       "apiKeys": "API Keys",
@@ -3069,6 +3071,30 @@
       "sectionInert": "No longer used",
       "sectionUnknown": "Unrecognised keys"
     },
+    "mediaservers": {
+      "heading": "Media servers",
+      "intro": "Ask Jellyfin, Emby or Plex to refresh their library after every import, so a new book appears without waiting for the server's own scan. A batch of imports shares one refresh per server. A server that is down never fails or slows an import.",
+      "add": "Add server",
+      "remove": "Remove",
+      "save": "Save",
+      "test": "Test",
+      "enabled": "Enabled",
+      "name": "Name",
+      "type": "Type",
+      "url": "Server URL",
+      "token": "API key or token",
+      "tokenConfigured": "(configured, leave blank to keep)",
+      "tokenHint": "Jellyfin and Emby: an API key from the server dashboard. Plex: your X-Plex-Token. Changing the URL needs the token entered again.",
+      "section": "Library section (optional)",
+      "sectionHint": "Plex only. The number of one library section, or blank to refresh all of them.",
+      "empty": "No media servers configured.",
+      "saved": "Saved",
+      "errors": {
+        "load": "Could not load media servers",
+        "save": "Save failed",
+        "test": "Test failed"
+      }
+    },
     "grimmory": {
       "errors": {
         "save": "Save failed",
@@ -3868,7 +3894,8 @@
       "downloadRequeued": "Download requeued",
       "bookRebound": "Rebound",
       "bookFileMoved": "File moved",
-      "bookLanguageCorrected": "Language corrected"
+      "bookLanguageCorrected": "Language corrected",
+      "bookMerged": "Book merged"
     },
     "seriesPosition": "{{series}} #{{position}}",
     "description": {

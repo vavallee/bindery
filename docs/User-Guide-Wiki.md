@@ -759,9 +759,33 @@ later moves only authors you have not created yet. In 1.32.1 and earlier the
 dialog seeded from the first root folder in the list instead of from the
 setting, which made the setting unreachable for authors added that way (#2166);
 correct one from the author's own edit dialog.
+
+**Jellyfin, Emby and Plex refresh.** Settings, Media Servers lists the servers
+Bindery asks to rescan after an import, so a new book shows up without waiting
+for the server's own schedule. Add one entry per server: a name, the type, the
+base URL, and a token (a Jellyfin or Emby API key made in the server's
+dashboard under API Keys, or a Plex token). For Plex you can also give a library
+section number, otherwise every section is refreshed. Test makes one
+authenticated read and refreshes nothing. After an ebook or audiobook import
+each enabled server gets one full library refresh, and a batch of imports within
+30 seconds shares one refresh. Bindery does not wait for the refresh, and a
+server that is down or rejects the token never fails or slows an import; the
+reason is in the log, without the token. The token is stored in plain text in Bindery's
+database, the same way the Audiobookshelf key is, so a backup of the database
+carries it. It is never shown again (the field reads configured, leave blank to
+keep), and changing a server's URL requires entering the token again. Only an
+admin can see or change these entries. Bindery does not follow redirects from
+a media server (the token would travel with it), so use the address the server
+answers on directly, and put no username or password in the URL. Addresses on link-local or cloud
+metadata ranges are refused. The refresh covers the whole library: Bindery does
+not translate paths, so it cannot ask a server to look at one folder. Jellyfin
+refresh was checked against its published API description. Emby and Plex follow
+their documented APIs and were not run against a live server for this release,
+so tell us if one of them answers differently.
+
 After import, Bindery fans out to whatever integrations you enabled: Calibre,
 a CWA ingest folder, Grimmory's BookDrop, an Audiobookshelf library scan,
-webhooks. The three ways of reaching Calibre or CWA are easy to mix up; the
+a Jellyfin, Emby or Plex library refresh, webhooks. The three ways of reaching Calibre or CWA are easy to mix up; the
 [Calibre integration guide](Calibre-Integration-Wiki.md) tells them apart.
 
 **A locked book language is allowed for that book.** When you change a book's
@@ -2047,6 +2071,45 @@ book is already in your library, so a refresh no longer adds a second row for
 it. Pairs that already exist are never merged for you. They stay as two rows
 and appear here as a group, and you choose which to exclude.
 
+### Merging two books by hand
+
+When a provider lists one work as two or three separate books (three
+"Mortal Engines" entries that each hold one edition, or a translated title that
+never joined the original), an admin can merge them. There is no button for it
+yet: it is `POST /api/v1/book/{id}/merge` with `{"winnerId": N}`, described in
+the [API reference](API.md). Add `"dryRun": true` first to see what would move
+and whether anything refuses it.
+
+The book you name as the winner stays, with its title, description, language
+and monitored state. The other book's editions, files, history, series
+membership and the rest move onto it, and the other book is deleted. Its
+provider ids are remembered, so a refresh, Add Book or a series fill does not
+bring it back; Add Book answers with the book it was merged into.
+
+Bindery refuses when the books have different authors or belong to different
+users, when both already have files (delete the files of one first), when
+either is excluded, and when both have a language and the languages differ
+(send `"confirmLanguage": true` to merge anyway). Nothing here compares titles
+or proposes a merge: you pick both books.
+
+**A merge cannot be undone.** Bindery keeps a record of the merged book's
+title and ids, and the book's history says who merged it, but the book itself
+is gone.
+
+**What happens to the merged book's ids.** They are dropped: nothing looks the
+book up by them any more, and they are remembered only so the book is not
+created again. A file that carries the merged book's ISBN still finds the
+editions, which moved to the book you kept, but the library scan, manual
+import, drop folder, Calibre and OPDS do not match files by ISBN alone.
+Audiobookshelf does look books up by ISBN or ASIN: when that lookup lands on
+the merged book's id, the import skips linking that item and says so, so the
+merged book does not come back. A book whose only file is an audiobook, merged
+into a book you want as an ebook, stays wanted, as any audiobook only book
+does. If a file path stored only on one of the books is already tracked by a
+third book, the merge is refused until that is fixed. If you use Calibre and the book you kept already has
+a Calibre entry of its own, the other Calibre entry is skipped on every import
+and counted as "merged away" in the import summary.
+
 ## How author names are filed
 
 One value decides the order of the Authors list, the order of the OPDS author
@@ -2446,7 +2509,7 @@ URL, is found by search but the link has nothing to land on until that option is
 set.
 
 Not searchable yet: the profile forms on the Quality tab and the fields of the
-Audiobookshelf, BookOrbit, Grimmory, Import and Notifications tabs, which save
+Audiobookshelf, BookOrbit, Grimmory, Media Servers, Import and Notifications tabs, which save
 through their own forms rather than as stored settings, and rows you created yourself (individual indexers, download
 clients, notification targets). Those are found through their tab or section.
 Non admins are only offered the tabs, sections and settings they can see: the

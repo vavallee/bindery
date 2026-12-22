@@ -37,6 +37,7 @@ type ImportStats struct {
 	SeriesReused   int `json:"seriesReused,omitempty"`
 	SeriesFailures int `json:"seriesFailures,omitempty"`
 	Skipped        int `json:"skipped"`
+	MergedAway     int `json:"mergedAway,omitempty"` // Calibre entries merged into another book by hand (#1358)
 	// FormatsSkipped counts Calibre formats left untracked because Bindery
 	// cannot use the file, such as the ORIGINAL_EPUB backup Polish keeps
 	// (#3630).
@@ -377,7 +378,7 @@ func (i *Importer) run(ctx context.Context, libraryPath string) *ImportStats {
 		"booksAdded", stats.BooksAdded, "booksUpdated", stats.BooksUpdated,
 		"editionsAdded", stats.EditionsAdded, "duplicatesMerged", stats.DuplicatesMerged,
 		"seriesLinked", stats.SeriesLinked, "seriesReused", stats.SeriesReused,
-		"skipped", stats.Skipped, "formatsSkipped", stats.FormatsSkipped,
+		"skipped", stats.Skipped, "mergedAway", stats.MergedAway, "formatsSkipped", stats.FormatsSkipped,
 		"unsupportedFilesRemoved", stats.UnsupportedFilesRemoved)
 	i.setProgress(func(p *ImportProgress) {
 		p.Message = "done"
@@ -420,6 +421,11 @@ func (i *Importer) importOne(ctx context.Context, runID int64, cb CalibreBook, s
 	}
 
 	book, newBook, err := i.upsertBook(ctx, runID, author, cb)
+	if errors.Is(err, db.ErrBookMergedAway) { // not an error: counted in the summary line
+		slog.Debug("calibre import: entry was merged into another book", "calibre_id", cb.CalibreID, "title", cb.Title)
+		stats.MergedAway++
+		return
+	}
 	if err != nil {
 		slog.Warn("calibre import: book upsert failed", "calibre_id", cb.CalibreID, "error", err)
 		stats.Skipped++

@@ -442,7 +442,7 @@ func TestQueueGrab_ReusedRowBelongsToNewGrabber(t *testing.T) {
 	// Bob is a user account, so his grab must name a release a search
 	// returned (SearchResultRegistry).
 	registry := NewSearchResultRegistry()
-	registry.remember([]newznab.SearchResult{{GUID: "guid-2289-owner", NZBURL: indexerURL + "/new.nzb", Title: "New Release"}})
+	registry.remember(0, []newznab.SearchResult{{GUID: "guid-2289-owner", NZBURL: indexerURL + "/new.nzb", Title: "New Release"}})
 	h.WithSearchResults(registry)
 	body := `{"guid":"guid-2289-owner","nzbUrl":"` + indexerURL + `/new.nzb","title":"New Release","bookId":` +
 		strconv.FormatInt(bobBook.ID, 10) + `}`

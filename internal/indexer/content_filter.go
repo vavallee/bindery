@@ -129,6 +129,16 @@ func hasAudioCategoryOnly(r newznab.SearchResult) bool {
 	return true
 }
 
+// Filtered reasons of the non-book stage. dropReasonCode reads them back, so
+// they are constants.
+const (
+	reasonVideoMarkers = "release name carries video markers (resolution, codec or rip tag)"
+	reasonWebRipTag    = "release name carries a WEB-DL or WEBRip tag and nothing marks it as an audiobook"
+	// reasonNonBookCategoryPrefix starts the reason of a drop on the indexer's
+	// own category; the category number follows.
+	reasonNonBookCategoryPrefix = "indexer filed it under a non-book category ("
+)
+
 // videoMarkerDrop decides whether the video marker guard drops a result and
 // why. WEB-DL and WEBRip alone do not decide: web-store audiobook rips carry
 // them (#4206), so a release whose only video markers are those two is kept
@@ -141,7 +151,7 @@ func videoMarkerDrop(r newznab.SearchResult) (string, bool) {
 		return "", false
 	}
 	if videoHardRe.MatchString(r.Title) {
-		return "release name carries video markers (resolution, codec or rip tag)", true
+		return reasonVideoMarkers, true
 	}
 	if hasAudiobookTitleEvidence(r.Title) {
 		return "", false
@@ -149,7 +159,7 @@ func videoMarkerDrop(r newznab.SearchResult) (string, bool) {
 	if hasAudioCategoryOnly(r) && !videoSoftRe.MatchString(r.Title) {
 		return "", false
 	}
-	return "release name carries a WEB-DL or WEBRip tag and nothing marks it as an audiobook", true
+	return reasonWebRipTag, true
 }
 
 // isNonBookCategory reports whether a result's self-reported Newznab category
@@ -192,7 +202,7 @@ func filterNonBookContentDetailed(results []newznab.SearchResult) ([]newznab.Sea
 		}
 		if isNonBookCategory(r.Category) {
 			slog.Debug("dropping non-book category result", "title", r.Title, "category", r.Category, "indexer", r.IndexerName)
-			dropped = append(dropped, DroppedRelease{Result: r, Stage: StageNonBook, Reason: "indexer filed it under a non-book category (" + r.Category + ")"})
+			dropped = append(dropped, DroppedRelease{Result: r, Stage: StageNonBook, Reason: reasonNonBookCategoryPrefix + r.Category + ")"})
 			continue
 		}
 		out = append(out, r)

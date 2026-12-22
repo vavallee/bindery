@@ -84,7 +84,7 @@ func TestSearchAndGrab_JackettCredentialsNeverLeaveTheServer(t *testing.T) {
 func TestSearchResultRegistry_FindsRedactedAndRawGUID(t *testing.T) {
 	raw := "https://tracker.example/details.php?id=9&passkey=REALSECRET"
 	reg := NewSearchResultRegistry()
-	reg.remember([]newznab.SearchResult{{GUID: raw, NZBURL: raw, Title: "t"}})
+	reg.remember(0, []newznab.SearchResult{{GUID: raw, NZBURL: raw, Title: "t"}})
 	for _, posted := range []string{raw, newznab.RedactDownloadURL(raw)} {
 		e, ok := reg.lookup(posted)
 		if !ok {
