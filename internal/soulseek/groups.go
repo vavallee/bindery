@@ -4,6 +4,7 @@ import (
 	"github.com/vavallee/bindery/internal/downloader/slskd"
 	"path"
 	"regexp"
+	"sort"
 	"strings"
 )
 
@@ -50,14 +51,19 @@ func bookDir(dir string) string {
 
 // candidateGroups turns a peer's files into candidates.
 //
-//   - An e-book is one file, so every e-book file is its own candidate. A folder
-//     named for an author that holds three books is three candidates, never one
-//     candidate titled with the author's name.
-//   - An audiobook is the tracks of one book folder, with the disc and part
-//     folders under it counted as that book's own (bookDir). The tracks of a
-//     folder that are not parts of one book (see partsOfOneBook) are one
-//     candidate each.
-func candidateGroups(entries []entry) []candidate {
+// The rule that decides every unsure case is the one Bindery had before disc
+// folders were understood: a folder is one candidate. A wrong split hides the
+// wanted book, and a lone track named after the whole book could import as it,
+// so a folder is split only on clear evidence that it holds several works.
+//
+//   - An e-book is one file, so every e-book file is its own candidate.
+//   - An audiobook folder is one candidate, with the disc and part folders under
+//     it counted as that book's own (bookDir). It is split into one candidate
+//     per file only when the files are separate books (see splitsIntoBooks).
+//   - Discs are listed in disc order and tracks in natural order. Discs that
+//     reuse the same leading track numbers would interleave in the one
+//     download folder, so they are offered per disc instead.
+func candidateGroups(entries []entry, w Wanted) []candidate {
 	type key struct{ user, ext, book string }
 	buckets := map[key][]entry{}
 	var order []key
@@ -74,7 +80,13 @@ func candidateGroups(entries []entry) []candidate {
 	var out []candidate
 	for _, k := range order {
 		es := buckets[k]
-		if len(es) > 1 && !partsOfOneBook(es) {
+		sort.SliceStable(es, func(i, j int) bool {
+			if es[i].dir != es[j].dir {
+				return naturalLess(es[i].dir, es[j].dir)
+			}
+			return naturalLess(path.Base(es[i].path), path.Base(es[j].path))
+		})
+		if len(es) > 1 && splitsIntoBooks(es, k.book, w) {
 			for _, e := range es {
 				out = append(out, candidate{user: k.user, whole: newGroup(e)})
 			}
@@ -83,6 +95,9 @@ func candidateGroups(entries []entry) []candidate {
 		c := candidate{user: k.user, whole: newGroup(es...)}
 		if dirs := distinctDirs(es); len(dirs) > 1 {
 			c.parts = splitParts(es, k.book, dirs)
+			if discsReuseNumbers(es) {
+				c.whole = nil
+			}
 		}
 		out = append(out, c)
 	}
@@ -162,16 +177,21 @@ func trackKey(stem string) string {
 // trackLike reports whether a stem names a track and nothing else.
 func trackLike(stem string) bool { return trackKey(stem) == "" }
 
-// partsOfOneBook reports whether several audio files are the parts of one book
-// rather than several books side by side. They are when their names differ only
-// in numbering ("Dune 01", "Dune 02", "01", "Track 02"), or, for a format that
-// splits a book into tracks (not m4b or m4a, which usually hold a whole book in
-// one file), when every name starts with a track number or a disc, part or
-// chapter word. Anything else, such as Dune.mp3 beside Dune Messiah.mp3, is
-// separate books. A numbered list of different books ("01 - Dune", "02 - Dune
-// Messiah") still reads as tracks of one book; the candidate is then named for
-// its folder, not for any of them.
-func partsOfOneBook(es []entry) bool {
+// splitsIntoBooks reports whether several audio files in one book folder are
+// separate books. That is only so when there is clear evidence:
+//
+//   - m4b and m4a files, which usually hold a whole book each, are separate
+//     books unless their names differ only in numbering ("Dune 1", "Dune 2");
+//   - other audio files are separate books only when the folder is named for the
+//     wanted author and not for the wanted title (Frank Herbert\Dune.mp3 beside
+//     Frank Herbert\Dune Messiah.mp3), and the names are not numbered tracks.
+//
+// Everything else is one book: chapters with their own titles ("The Boy Who
+// Lived"), spelled out numbers ("Chapter One") and descriptive track names stay
+// one candidate named for the folder. Known limit: a numbered list of different
+// books ("01 - Dune.mp3", "02 - Dune Messiah.mp3") still reads as the tracks of
+// one book, and is named for its folder.
+func splitsIntoBooks(es []entry, bookFolder string, w Wanted) bool {
 	keys := map[string]bool{}
 	allNumbered := true
 	for _, e := range es {
@@ -182,24 +202,87 @@ func partsOfOneBook(es []entry) bool {
 		}
 	}
 	if len(keys) == 1 {
+		return false
+	}
+	if isContainerFormat(es[0].ext) {
 		return true
 	}
-	ext := es[0].ext
-	return allNumbered && ext != "m4b" && ext != "m4a"
+	if allNumbered || w.Author == "" || bookFolder == "" {
+		return false
+	}
+	folder := path.Base(bookFolder)
+	return authorMatch(folder, w.Author) && (w.Title == "" || !titleMatch(folder, w.Title))
+}
+
+// isContainerFormat is a format that usually holds a whole book in one file.
+func isContainerFormat(ext string) bool { return ext == "m4b" || ext == "m4a" }
+
+var leadingNumber = regexp.MustCompile(`^\s*(\d+)`)
+
+// discsReuseNumbers reports whether two disc folders both hold a file with the
+// same leading track number. slskd writes the files flat, so "01 Intro" from
+// disc 1 and "01 Sandworm" from disc 2 would sort into each other.
+func discsReuseNumbers(es []entry) bool {
+	seen := map[string]string{}
+	for _, e := range es {
+		m := leadingNumber.FindStringSubmatch(stem(e.path))
+		if m == nil {
+			continue
+		}
+		n := strings.TrimLeft(m[1], "0")
+		if d, ok := seen[n]; ok && d != e.dir {
+			return true
+		}
+		seen[n] = e.dir
+	}
+	return false
+}
+
+// naturalLess orders names with their digit runs as numbers: "2" before "10".
+func naturalLess(a, b string) bool {
+	a, b = strings.ToLower(a), strings.ToLower(b)
+	for a != "" && b != "" {
+		if isDigit(a[0]) && isDigit(b[0]) {
+			na, ra := digitRun(a)
+			nb, rb := digitRun(b)
+			if na != nb {
+				return len(na) < len(nb) || (len(na) == len(nb) && na < nb)
+			}
+			a, b = ra, rb
+			continue
+		}
+		if a[0] != b[0] {
+			return a[0] < b[0]
+		}
+		a, b = a[1:], b[1:]
+	}
+	return len(a) < len(b)
+}
+
+func isDigit(c byte) bool { return c >= '0' && c <= '9' }
+
+// digitRun splits a leading digit run, without its leading zeros, from s.
+func digitRun(s string) (digits, rest string) {
+	i := 0
+	for i < len(s) && isDigit(s[i]) {
+		i++
+	}
+	d := strings.TrimLeft(s[:i], "0")
+	return d, s[i:]
 }
 
 // nameSource is the name a candidate is titled and parsed from: the file's own
 // name for a single file, the book folder's name for several, and the folder's
-// name for a single file that is only a track number.
+// name for a lone m4b or m4a that is only a track number.
 func (g *group) nameSource() (name string, isFile bool) {
 	fileName := path.Base(g.paths[0])
 	folder := path.Base(g.dir)
 	hasFolder := g.dir != "" && folder != "." && folder != "/"
 	if len(g.paths) == 1 {
-		// A file inside a disc or part folder, or one that is only a track
-		// number, is named for its book folder.
-		inPart := path.Dir(g.paths[0]) != g.dir && path.Dir(g.paths[0]) != "."
-		if hasFolder && (inPart || trackLike(stem(g.paths[0]))) {
+		// A lone m4b or m4a that is only a track number is a whole book in a
+		// folder named for it. Any other single file keeps its own name, so
+		// one track of several is never titled as the whole book.
+		if hasFolder && isContainerFormat(g.ext) && trackLike(stem(g.paths[0])) {
 			return folder, false
 		}
 		return fileName, true

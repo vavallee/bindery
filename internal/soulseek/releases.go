@@ -29,7 +29,10 @@ const Protocol = "soulseek"
 const GUIDPrefix = "slskd:"
 
 const (
-	maxReleases   = 150
+	maxReleases = 150
+	// maxPerPeer bounds one peer's candidates, so a peer with a huge library
+	// cannot push the wanted book out of the capped list.
+	maxPerPeer    = 25
 	maxTitleRunes = 240
 	maxUserRunes  = 64
 	// maxFileBytes is the largest single file kept. Peers report sizes and can
@@ -101,13 +104,15 @@ func ReleasesFor(name string, responses []slskd.SearchResponse, mediaType string
 	}
 
 	var out []newznab.SearchResult
-	for _, c := range candidateGroups(entries) {
+	for _, c := range candidateGroups(entries, w) {
 		// A folder past the download caps cannot be grabbed, so it is not
 		// offered. A merged multi disc book that cannot be grabbed as one is
 		// offered as its discs instead.
-		if res, ok := c.whole.release(c.user, name, w); ok {
-			out = append(out, res)
-			continue
+		if c.whole != nil {
+			if res, ok := c.whole.release(c.user, name, w); ok {
+				out = append(out, res)
+				continue
+			}
 		}
 		for _, g := range c.parts {
 			if res, ok := g.release(c.user, name, w); ok {
@@ -115,6 +120,7 @@ func ReleasesFor(name string, responses []slskd.SearchResponse, mediaType string
 			}
 		}
 	}
+	out = capPerPeer(out, w)
 	// Peers who would start now come first, then the shorter queue, then the
 	// faster peer. The ranker is stable, so this is the tiebreak among releases
 	// it scores alike; free slot and queue length stay out of the score itself.
@@ -145,11 +151,11 @@ func (g *group) release(user, name string, w Wanted) (newznab.SearchResult, bool
 	// folder of parts, because the ranker and relevance filter read only the
 	// title. The format is appended as a token so the format term can see it.
 	source, isFile := g.nameSource()
-	parsed := parseName(source, w)
 	display := source
 	if isFile {
 		display = trimKnownExt(source, g.ext)
 	}
+	parsed := parseName(display, w)
 	title := cleanText(display, maxTitleRunes)
 	if g.label != "" {
 		title += " (" + cleanText(g.label, maxTitleRunes) + ")"
@@ -256,4 +262,39 @@ func cleanText(s string, limit int) string {
 		}
 	}
 	return strings.TrimSpace(b.String())
+}
+
+// capPerPeer keeps at most maxPerPeer candidates of each peer, the ones whose
+// title holds the wanted title first, then the rest in their order.
+func capPerPeer(in []newznab.SearchResult, w Wanted) []newznab.SearchResult {
+	count := map[string]int{}
+	for _, r := range in {
+		count[r.Soulseek.Username]++
+	}
+	over := false
+	for _, n := range count {
+		over = over || n > maxPerPeer
+	}
+	if !over {
+		return in
+	}
+	keep := make([]bool, len(in))
+	kept := map[string]int{}
+	for pass := 0; pass < 2; pass++ {
+		for i, r := range in {
+			hit := w.Title != "" && titleMatch(r.Title, w.Title)
+			if keep[i] || (pass == 0) != hit || kept[r.Soulseek.Username] >= maxPerPeer {
+				continue
+			}
+			keep[i] = true
+			kept[r.Soulseek.Username]++
+		}
+	}
+	out := make([]newznab.SearchResult, 0, len(in))
+	for i, r := range in {
+		if keep[i] {
+			out = append(out, r)
+		}
+	}
+	return out
 }

@@ -30,6 +30,12 @@ func TestParseNameOrientation(t *testing.T) {
 		{"dotted release name", "Andy.Weir.Project.Hail.Mary.2021.M4B", phm, "Andy Weir", "Project Hail Mary"},
 		{"title only match keeps the other side as author", "Project Hail Mary - Somebody Else", phm, "Somebody Else", "Project Hail Mary"},
 		{"author only match keeps the other side as title", "Andy Weir - Artemis", phm, "Andy Weir", "Artemis"},
+		{"title word inside the author name", "Robert Jordan - Jordan", Wanted{Title: "Jordan", Author: "Robert Jordan"}, "Robert Jordan", "Jordan"},
+		{"title word inside the author name, reversed", "Jordan - Robert Jordan", Wanted{Title: "Jordan", Author: "Robert Jordan"}, "Robert Jordan", "Jordan"},
+		{"one side matches both, the other is neither", "Jordan - Other", Wanted{Title: "Jordan", Author: "Robert Jordan"}, "Other", "Jordan"},
+		{"surname alone is the author", "Weir - Artemis", phm, "Weir", "Artemis"},
+		{"a lone year after the title is a tag", "Project Hail Mary - 2021", phm, "", "Project Hail Mary"},
+		{"tag group is dropped from the title", "Project Hail Mary (Unabridged)", Wanted{Title: "Project Hail Mary", Author: "Unabridged"}, "", "Project Hail Mary"},
 		// Unsure: both sides stay out of Author and BookTitle, and the full
 		// name stays in the result Title for the relevance filter.
 		{"no wanted book, two sides", "Andy Weir - Project Hail Mary", Wanted{}, "", ""},

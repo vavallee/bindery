@@ -2391,22 +2391,28 @@ wanted books never uses it.
 - One result is one book from one peer in one format, so a peer who shares an
   EPUB and a PDF of the same book shows two results. An e-book is one file, so
   a folder named for an author that holds three e-books shows three results,
-  one per book. An audiobook is a folder of tracks: the `CD1`, `Disc 2` and
-  `Part 3` folders inside a book's folder count as that book's, so a two disc
-  audiobook is one result named after the book folder. A folder of audio files
-  whose names are not numbered tracks (for example `Dune.mp3` beside
-  `Dune Messiah.mp3`) is read as separate books, one result each. Bindery reads
-  the format from the file extension and leaves out files that are not books or
-  audiobooks.
+  one per book. An audiobook folder is one result named after the folder, and
+  the `CD1`, `Disc 2` and `Part 3` folders inside it count as that book's own,
+  listed in disc order. When Bindery cannot tell that a folder holds several
+  books, it shows the folder as one result, as it always did. It splits a folder
+  only when the book you searched for makes it clear: a folder of mp3 files named
+  for the author and not for the title (`Frank Herbert` holding `Dune.mp3` and
+  `Dune Messiah.mp3`), or several m4b or m4a files with different names, which
+  are normally one book each. Chapters with their own titles or spelled out
+  numbers stay one result. A numbered list of different books in one folder
+  (`01 - Dune.mp3`, `02 - Dune Messiah.mp3`) still shows as one result named
+  after the folder, so check the file list before grabbing it. Bindery reads the
+  format from the file extension and leaves out files that are not books or
+  audiobooks. One peer shows at most 25 results.
 - Peers write "Author - Title" and "Title - Author" about equally often.
   Bindery tells them apart by the book you searched for, and when a name does
   not match that book it leaves the author and title blank instead of
   guessing. The result's own title always shows the full name the peer used.
-- Two discs that both contain a file with the same name (both have `01.mp3`)
-  cannot be downloaded into one folder without overwriting each other, so they
-  show as one result per disc, named with the disc folder, for example
-  `Project Hail Mary - Andy Weir (CD1) [MP3]`. Pick all the discs of a book
-  by hand; each result is only part of it.
+- Discs that cannot be downloaded into one folder without mixing up their files
+  (both have `01.mp3`, or both start their tracks at 01) show as one result per
+  disc, named with the disc folder, for example
+  `Project Hail Mary - Andy Weir (CD1) [MP3]`. Each of those results is only
+  part of the book.
 - **Grab works on these results**, the same button as for any other result.
   Grabbing is by hand only: the automatic search for wanted books never uses
   Soulseek and never grabs from it. Auto grab is not included.

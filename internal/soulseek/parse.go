@@ -173,20 +173,38 @@ func orient(segs []string, w Wanted) nameParts {
 // confirmed returns the reading of segs the wanted book supports, and false
 // when it supports none, in which case the returned parts are empty.
 func confirmed(segs []string, w Wanted) (nameParts, bool) {
-	ti, ai := -1, -1
-	if w.Title != "" {
-		for i, s := range segs {
-			if titleMatch(s, w.Title) {
-				ti = i
-				break
+	// Score every side as a title and as an author, then take the pair of two
+	// different sides that fits best. "Robert Jordan - Jordan" has the title
+	// word in both sides; only one reading gives the whole author name to the
+	// author and the whole title to the title.
+	tScore := make([]int, len(segs))
+	aScore := make([]int, len(segs))
+	for i, s := range segs {
+		if w.Title != "" {
+			tScore[i] = titleScore(s, w.Title)
+		}
+		if w.Author != "" {
+			aScore[i] = authorScore(s, w.Author)
+		}
+	}
+	ti, ai, best := -1, -1, 0
+	for i := range segs {
+		for j := range segs {
+			if i != j && tScore[i] > 0 && aScore[j] > 0 && tScore[i]+aScore[j] > best {
+				ti, ai, best = i, j, tScore[i]+aScore[j]
 			}
 		}
 	}
-	if w.Author != "" {
-		for i, s := range segs {
-			if i != ti && authorMatch(s, w.Author) {
+	if ti < 0 {
+		// One side only is tied to the wanted book.
+		for i := range segs {
+			if tScore[i] > 0 && (ti < 0 || tScore[i] > tScore[ti]) {
+				ti = i
+			}
+		}
+		for i := range segs {
+			if i != ti && aScore[i] > 0 && (ai < 0 || aScore[i] > aScore[ai]) {
 				ai = i
-				break
 			}
 		}
 	}
@@ -214,6 +232,33 @@ func confirmed(segs []string, w Wanted) (nameParts, bool) {
 		return nameParts{title: segs[ti]}, true
 	}
 	return nameParts{}, false
+}
+
+// titleScore is 0 when seg lacks a word of the wanted title (before its
+// subtitle), 2 when it is exactly those words and 1 when it holds more.
+func titleScore(seg, title string) int {
+	if !titleMatch(seg, title) {
+		return 0
+	}
+	if i := strings.Index(title, ":"); i > 0 {
+		title = title[:i]
+	}
+	if sameSet(tokenSet(tokens(seg)), tokenSet(tokens(title))) {
+		return 2
+	}
+	return 1
+}
+
+// authorScore is 0 when seg is not the wanted author, 2 for every word of the
+// name and 1 for the surname alone.
+func authorScore(seg, author string) int {
+	if !authorMatch(seg, author) {
+		return 0
+	}
+	if containsAll(tokenSet(tokens(seg)), tokens(author)) {
+		return 2
+	}
+	return 1
 }
 
 // titleMatch reports whether seg holds every word of the wanted title before

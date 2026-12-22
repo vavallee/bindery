@@ -42,6 +42,7 @@ func TestCandidateShapes(t *testing.T) {
 		name  string
 		files []string
 		media string
+		w     Wanted
 		want  []wantCand
 	}{
 		{
@@ -99,6 +100,7 @@ func TestCandidateShapes(t *testing.T) {
 			files: []string{
 				`Frank Herbert\Dune.mp3`, `Frank Herbert\Dune Messiah.mp3`, `Frank Herbert\Children of Dune.mp3`,
 			},
+			w:    Wanted{Title: "Dune", Author: "Frank Herbert"},
 			want: []wantCand{{"Children of Dune [MP3]", 1}, {"Dune Messiah [MP3]", 1}, {"Dune [MP3]", 1}},
 		},
 		{
@@ -119,7 +121,7 @@ func TestCandidateShapes(t *testing.T) {
 				`Frank Herbert\Dune\CD1\Dune CD1 01.mp3`, `Frank Herbert\Dune\CD2\Dune CD2 01.mp3`,
 				`Frank Herbert\Dune Messiah\CD1\Messiah CD1 01.mp3`,
 			},
-			want: []wantCand{{"Dune Messiah [MP3]", 1}, {"Dune [MP3]", 2}},
+			want: []wantCand{{"Messiah CD1 01 [MP3]", 1}, {"Dune [MP3]", 2}},
 		},
 		{
 			name:  "a single track named only by a counter takes the folder name",
@@ -132,6 +134,67 @@ func TestCandidateShapes(t *testing.T) {
 			want:  []wantCand{{"Dune 1 [EPUB]", 1}, {"Dune 2 [EPUB]", 1}},
 		},
 		{
+			name: "descriptive track names across two discs stay one candidate, never one per track named as the book",
+			files: []string{
+				`Dune - Frank Herbert\CD1\Intro.mp3`, `Dune - Frank Herbert\CD1\Spice.mp3`, `Dune - Frank Herbert\CD2\Outro.mp3`,
+			},
+			w:    Wanted{Title: "Dune", Author: "Frank Herbert"},
+			want: []wantCand{{"Dune - Frank Herbert [MP3]", 3}},
+		},
+		{
+			name: "chapters with unnumbered titles are one book",
+			files: []string{
+				`Harry Potter and the Philosopher's Stone - J.K. Rowling\The Boy Who Lived.mp3`,
+				`Harry Potter and the Philosopher's Stone - J.K. Rowling\The Vanishing Glass.mp3`,
+				`Harry Potter and the Philosopher's Stone - J.K. Rowling\The Letters from No One.mp3`,
+			},
+			w:    Wanted{Title: "Harry Potter and the Philosopher's Stone", Author: "J.K. Rowling"},
+			want: []wantCand{{"Harry Potter and the Philosopher's Stone - J.K. Rowling [MP3]", 3}},
+		},
+		{
+			name:  "chapters with unnumbered titles are one book without a wanted book too",
+			files: []string{`Harry Potter 1\The Boy Who Lived.mp3`, `Harry Potter 1\The Vanishing Glass.mp3`},
+			want:  []wantCand{{"Harry Potter 1 [MP3]", 2}},
+		},
+		{
+			name:  "spelled out chapter numbers are one book",
+			files: []string{`Dune - Frank Herbert\Chapter One.mp3`, `Dune - Frank Herbert\Chapter Two.mp3`},
+			w:     Wanted{Title: "Dune", Author: "Frank Herbert"},
+			want:  []wantCand{{"Dune - Frank Herbert [MP3]", 2}},
+		},
+		{
+			name:  "a folder named for neither the wanted author nor title is one candidate",
+			files: []string{`Audiobooks\Dune.mp3`, `Audiobooks\Dune Messiah.mp3`},
+			w:     Wanted{Title: "Dune", Author: "Frank Herbert"},
+			want:  []wantCand{{"Audiobooks [MP3]", 2}},
+		},
+		{
+			name:  "an author folder with no wanted book to say so is one candidate",
+			files: []string{`Frank Herbert\Dune.mp3`, `Frank Herbert\Dune Messiah.mp3`},
+			want:  []wantCand{{"Frank Herbert [MP3]", 2}},
+		},
+		{
+			name:  "a lone mp3 named only by a counter keeps its own name",
+			files: []string{`Project Hail Mary - Andy Weir\01.mp3`},
+			want:  []wantCand{{"01 [MP3]", 1}},
+		},
+		{
+			name: "discs that reuse the same track numbers are not merged, they would interleave",
+			files: []string{
+				`Dune - Frank Herbert\CD1\01 Intro.mp3`, `Dune - Frank Herbert\CD1\02 Spice.mp3`,
+				`Dune - Frank Herbert\CD2\01 Sandworm.mp3`, `Dune - Frank Herbert\CD2\02 Outro.mp3`,
+			},
+			want: []wantCand{{"Dune - Frank Herbert (CD1) [MP3]", 2}, {"Dune - Frank Herbert (CD2) [MP3]", 2}},
+		},
+		{
+			name: "volume and book folders are different books, not discs",
+			files: []string{
+				`Dune Chronicles\Volume 1\Dune 01.mp3`, `Dune Chronicles\Volume 1\Dune 02.mp3`,
+				`Dune Chronicles\Book 2\Messiah 01.mp3`, `Dune Chronicles\Book 2\Messiah 02.mp3`,
+			},
+			want: []wantCand{{"Volume 1 [MP3]", 2}, {"Book 2 [MP3]", 2}},
+		},
+		{
 			name:  "ebooks in one folder are one candidate each",
 			files: []string{`Dune\Dune.epub`, `Dune\Dune (retail).epub`},
 			want:  []wantCand{{"Dune (retail) [EPUB]", 1}, {"Dune [EPUB]", 1}},
@@ -139,7 +202,7 @@ func TestCandidateShapes(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			got := gotCands(ReleasesFor("S", share(c.files...), c.media, Wanted{}))
+			got := gotCands(ReleasesFor("S", share(c.files...), c.media, c.w))
 			want := append([]wantCand(nil), c.want...)
 			sort.Slice(want, func(i, j int) bool { return want[i].title < want[j].title })
 			if len(got) != len(want) {
@@ -275,5 +338,77 @@ func TestMultiDiscAudiobookIsOneMatchingCandidate(t *testing.T) {
 	}
 	if got[0].Author != "Andy Weir" || got[0].BookTitle != "Project Hail Mary" {
 		t.Errorf("author=%q title=%q", got[0].Author, got[0].BookTitle)
+	}
+}
+
+// Discs are offered in disc order and tracks in natural order, whatever order
+// the peer listed them in.
+func TestMergedCandidateKeepsDiscOrder(t *testing.T) {
+	files := []string{
+		`Book - Author\CD10\Book CD10 01.mp3`, `Book - Author\CD2\Book CD2 02.mp3`, `Book - Author\CD2\Book CD2 01.mp3`,
+		`Book - Author\CD1\Book CD1 10.mp3`, `Book - Author\CD1\Book CD1 2.mp3`, `Book - Author\CD1\Book CD1 1.mp3`,
+	}
+	got := ReleasesFor("S", share(files...), "", Wanted{})
+	if len(got) != 1 {
+		t.Fatalf("got %+v", gotCands(got))
+	}
+	g, err := slskd.DecodeGrab(got[0].NZBURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{
+		`Book - Author\CD1\Book CD1 1.mp3`, `Book - Author\CD1\Book CD1 2.mp3`, `Book - Author\CD1\Book CD1 10.mp3`,
+		`Book - Author\CD2\Book CD2 01.mp3`, `Book - Author\CD2\Book CD2 02.mp3`,
+		`Book - Author\CD10\Book CD10 01.mp3`,
+	}
+	for i, f := range g.Files {
+		if f.Filename != want[i] {
+			t.Fatalf("file %d = %q, want %q (all %v)", i, f.Filename, want[i], g.Files)
+		}
+	}
+}
+
+// One peer with a very large flat library must not push the wanted book, or
+// another peer's copy, out of the capped list.
+func TestOnePeerCannotCrowdOutTheWantedBook(t *testing.T) {
+	var big []string
+	for i := 0; i < 400; i++ {
+		big = append(big, `Frank Herbert\Book `+itoa(i)+`.epub`)
+	}
+	big = append(big, `Frank Herbert\Dune\Frank Herbert - Dune.epub`)
+	a := share(big...)[0]
+	a.Username = "big"
+	b := share(`Dune\Frank Herbert - Dune.epub`)[0]
+	b.Username = "small"
+	b.QueueLength = 50
+	w := Wanted{Title: "Dune", Author: "Frank Herbert"}
+	for name, resp := range map[string][]slskd.SearchResponse{"both peers": {a, b}, "big peer alone": {a}} {
+		got := ReleasesFor("S", resp, "", w)
+		found := map[string]bool{}
+		for _, r := range got {
+			if r.Title == "Frank Herbert - Dune [EPUB]" {
+				found[r.Soulseek.Username] = true
+			}
+		}
+		if !found["big"] || (name == "both peers" && !found["small"]) {
+			t.Errorf("%s: wanted book lost from %d results, found %v", name, len(got), found)
+		}
+		if len(got) > maxPerPeer*len(resp) {
+			t.Errorf("%s: %d results exceed the per peer cap", name, len(got))
+		}
+	}
+}
+
+func TestSingleFileAuthorAndTitleLoseTheExtension(t *testing.T) {
+	cases := map[string][2]string{
+		`d\Andy Weir - Project Hail Mary.epub`: {"Andy Weir", "Project Hail Mary"},
+		`d\Project Hail Mary - Andy Weir.epub`: {"Andy Weir", "Project Hail Mary"},
+		`d\Project Hail Mary.epub`:             {"", "Project Hail Mary"},
+	}
+	for f, want := range cases {
+		got := ReleasesFor("S", share(f), "", phm)
+		if len(got) != 1 || got[0].Author != want[0] || got[0].BookTitle != want[1] {
+			t.Errorf("%s: %+v", f, got)
+		}
 	}
 }
