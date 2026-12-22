@@ -65,6 +65,7 @@ const TABS: Record<SettingsTabId, () => Promise<{ default: ComponentType<Record<
   abs: () => import('./ABSTab'),
   bookorbit: () => import('./BookOrbitTab'),
   grimmory: () => import('./GrimmoryTab'),
+  mediaservers: () => import('./MediaServersTab'),
   'api-keys': () => import('./ApiKeysTab'),
   import: () => import('./ImportTab'),
   blocklist: () => import('./BlocklistTab'),

@@ -33,6 +33,15 @@ func (s *Scanner) pushToABS(ctx context.Context) {
 	}
 }
 
+// refreshMediaServers tells the configured media servers a book landed. The
+// refresher debounces and runs the HTTP calls off this goroutine.
+func (s *Scanner) refreshMediaServers(ctx context.Context) {
+	if s.mediaServers == nil {
+		return
+	}
+	s.mediaServers.Notify(ctx)
+}
+
 func uniqueNonEmptyStrings(values []string) []string {
 	out := make([]string, 0, len(values))
 	seen := make(map[string]struct{}, len(values))
