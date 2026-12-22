@@ -25,6 +25,8 @@ interface Props {
   onDelete: (target: { format?: 'ebook' | 'audiobook'; paths: string[]; singlePath?: string }) => void
   onRebind: () => void
   onRename: () => void
+  /** Merge into another book (#1358). Absent for anyone but an admin, which hides the item. */
+  onMerge?: () => void
   onToggleExclude: () => void
   onDeleteBook: () => void
 }
@@ -42,6 +44,7 @@ export default function FileSection({
   onDelete,
   onRebind,
   onRename,
+  onMerge,
   onToggleExclude,
   onDeleteBook,
 }: Props) {
@@ -274,6 +277,14 @@ export default function FileSection({
                 disabled: !hasAnyFile || deletingFile || deregistering || deletingBook,
                 onSelect: onRename,
               },
+              // Folding this book into another is admin only and cannot be
+              // undone, so it lives in the menu next to the other rare actions.
+              ...(onMerge ? [{
+                label: t('mergeBook.menuItem'),
+                title: t('mergeBook.menuHint'),
+                disabled: deletingFile || deregistering || deletingBook,
+                onSelect: onMerge,
+              }] : []),
               // Delete one format's files, where the book has files in more
               // than one format. ?format=-scoped so the sibling format
               // survives (the bare legacy row goes format-less, exact

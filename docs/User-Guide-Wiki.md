@@ -2075,10 +2075,18 @@ and appear here as a group, and you choose which to exclude.
 
 When a provider lists one work as two or three separate books (three
 "Mortal Engines" entries that each hold one edition, or a translated title that
-never joined the original), an admin can merge them. There is no button for it
-yet: it is `POST /api/v1/book/{id}/merge` with `{"winnerId": N}`, described in
-the [API reference](API.md). Add `"dryRun": true` first to see what would move
-and whether anything refuses it.
+never joined the original), an admin can merge them. Open the book that should
+go away, choose **More → Merge into another book…** and pick the book to keep
+from the list of that author's other books (it shows each one's year, format,
+whether it has files and whether it is monitored). Bindery then runs a check
+that changes nothing: it lists what would move and, for anything it refuses,
+says why and what to do about it. The **Merge books** button stays disabled
+until you tick that you understand the merge cannot be undone, and, when the two
+books are in different languages, until you also confirm that. The menu item
+is not shown to other users or to requesters. The same merge is available as
+`POST /api/v1/book/{id}/merge` with `{"winnerId": N}`, described in the
+[API reference](API.md); add `"dryRun": true` first to see what would move and
+whether anything refuses it.
 
 The book you name as the winner stays, with its title, description, language
 and monitored state. The other book's editions, files, history, series
