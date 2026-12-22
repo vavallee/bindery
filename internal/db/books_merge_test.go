@@ -569,3 +569,117 @@ func andWhere(ref mergeRef) string {
 	}
 	return " AND " + ref.where
 }
+
+func TestMergeRefusedError_NamesEveryReason(t *testing.T) {
+	err := &MergeRefusedError{Refusals: []BookMergeRefusal{
+		{Code: MergeRefusalAuthor, Message: "the books belong to different authors"},
+		{Code: MergeRefusalOwner, Message: "the books belong to different users"},
+	}}
+	want := "book merge refused: the books belong to different authors; the books belong to different users"
+	if err.Error() != want || !errors.Is(err, ErrMergeRefused) {
+		t.Errorf("Error() = %q, is refused = %v", err.Error(), errors.Is(err, ErrMergeRefused))
+	}
+}
+
+func TestMergedWinnerVisibleTo(t *testing.T) {
+	ctx := context.Background()
+	d, author, a := openTestDB(t)
+	repo := NewBookRepo(d)
+	mergeExec(t, d, `INSERT INTO users (id, username, password_hash) VALUES (7, 'alice', 'x'), (8, 'bob', 'x')`)
+	mergeExec(t, d, `UPDATE books SET owner_user_id = 7 WHERE id = ?`, a.ID)
+	b := &models.Book{ForeignID: "OL-MV-W", AuthorID: author.ID, Title: "Dup", Status: models.BookStatusWanted, MediaType: models.MediaTypeEbook, OwnerUserID: 7}
+	if err := repo.Create(ctx, b); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := repo.MergeBooks(ctx, a.ID, b.ID, BookMergeOptions{}); err != nil {
+		t.Fatal(err)
+	}
+
+	if got, err := repo.MergedWinnerVisibleTo(ctx, "OL-MV-W", 7); err != nil || got == nil || got.ID != a.ID {
+		t.Errorf("alice: %+v, %v; want the winner", got, err)
+	}
+	for _, tc := range []struct {
+		name string
+		id   string
+		user int64
+	}{{"another user", "OL-MV-W", 8}, {"an unknown id", "OL-NOPE", 7}, {"a blank id", "  ", 7}} {
+		if got, err := repo.MergedWinnerVisibleTo(ctx, tc.id, tc.user); err != nil || got != nil {
+			t.Errorf("%s: %+v, %v; want nothing", tc.name, got, err)
+		}
+	}
+	if m, err := repo.IsMergedAway(ctx, 7, "", "  ", "OL-NOPE"); err != nil || m {
+		t.Errorf("IsMergedAway on blank and unknown ids = %v, %v", m, err)
+	}
+}
+
+// A book whose only file is in the stored path columns (a row from before
+// book_files) still counts as having a file.
+func TestMergeBooks_LegacyFilePathCountsAsAFile(t *testing.T) {
+	ctx := context.Background()
+	d, author, a := openTestDB(t)
+	repo := NewBookRepo(d)
+	b := mergeTestBook(t, repo, author.ID, "OL-LEG-W", "Legacy")
+	mergeExec(t, d, `UPDATE books SET ebook_file_path = '/lib/a.epub' WHERE id = ?`, a.ID)
+	mergeExec(t, d, `INSERT INTO book_files (book_id, format, path) VALUES (?, 'ebook', '/lib/b.epub')`, b.ID)
+	if _, err := repo.MergeBooks(ctx, a.ID, b.ID, BookMergeOptions{}); !errors.Is(err, ErrMergeRefused) {
+		t.Errorf("err = %v, want both_have_files", err)
+	}
+}
+
+// Whatever statement of a merge fails, nothing is kept: the loser and every
+// row it owns stay where they were.
+func TestMergeBooks_AnyFailingStatementRollsEverythingBack(t *testing.T) {
+	ctx := context.Background()
+	d, author, winner := openTestDB(t)
+	repo := NewBookRepo(d)
+	loser := mergeTestBook(t, repo, author.ID, "OL-L-W", "Loser")
+	seedLoserRows(t, d, loser.ID, "f")
+	// Leftover rows give the collision deletes something to delete.
+	mergeExec(t, d, `INSERT INTO series_books (series_id, book_id, position_in_series) SELECT series_id, ?, '' FROM series_books WHERE book_id = ?`, winner.ID, loser.ID)
+	mergeExec(t, d, `INSERT INTO book_search_holds (book_id, until_at) VALUES (?, '2999-01-01T00:00:00Z')`, winner.ID)
+	mergeExec(t, d, `INSERT INTO book_series_exclusions (book_id, series_foreign_id) VALUES (?, 'ex-f')`, winner.ID)
+	mergeExec(t, d, `INSERT INTO pending_releases (book_id, title, guid, protocol, reason, release_json) VALUES (?, 'pr', 'pr-f', 'torrent', 'r', '{}')`, winner.ID)
+	mergeExec(t, d, `INSERT INTO abs_metadata_conflicts (entity_type, local_id, field_name, created_at, updated_at) VALUES ('book', ?, 'title', 'w', 'w')`, winner.ID)
+	// An earlier merge into the loser, whose record must follow it.
+	mergeExec(t, d, `INSERT INTO merged_books (loser_foreign_id, loser_book_id, winner_book_id) VALUES ('OL-OLD-W', 999, ?)`, loser.ID)
+
+	type stmt struct{ event, table string }
+	stmts := []stmt{
+		{"INSERT", "merged_books"}, {"UPDATE", "books"}, {"DELETE", "books"}, {"INSERT", "history"},
+	}
+	for _, ref := range bookMergeRefs {
+		switch ref.kind {
+		case mergeMove, mergeMoveOrDrop:
+			stmts = append(stmts, stmt{"UPDATE", ref.table})
+			if ref.kind == mergeMoveOrDrop {
+				stmts = append(stmts, stmt{"DELETE", ref.table})
+			}
+		case mergeDrop:
+			stmts = append(stmts, stmt{"DELETE", ref.table})
+		}
+	}
+	snapshot := func() string {
+		var out []string
+		for _, ref := range bookMergeRefs {
+			out = append(out, fmt.Sprintf("%s.%s=%d", ref.table, ref.column,
+				mergeCount(t, d, "SELECT COUNT(*) FROM "+ref.table+" WHERE "+ref.column+" = ?"+andWhere(ref), loser.ID)))
+		}
+		return strings.Join(out, " ") + fmt.Sprintf(" books=%d tombstones=%d", mergeCount(t, d, `SELECT COUNT(*) FROM books`), mergeCount(t, d, `SELECT COUNT(*) FROM merged_books`))
+	}
+	before := snapshot()
+	for _, st := range stmts {
+		name := fmt.Sprintf("%s_%s", st.event, st.table)
+		mergeExec(t, d, fmt.Sprintf(`CREATE TRIGGER fail_%s BEFORE %s ON %s BEGIN SELECT RAISE(ABORT, 'boom'); END`, name, st.event, st.table))
+		_, err := repo.MergeBooks(ctx, winner.ID, loser.ID, BookMergeOptions{})
+		mergeExec(t, d, `DROP TRIGGER fail_`+name)
+		if err == nil {
+			// The statement never ran for this data, nothing to prove: the merge
+			// must then have really merged, which the next iteration cannot
+			// repeat on the same fixture.
+			t.Fatalf("%s: merge succeeded although the statement was made to fail", name)
+		}
+		if got := snapshot(); got != before {
+			t.Errorf("%s: a failed merge changed data\n before %s\n after  %s", name, before, got)
+		}
+	}
+}
