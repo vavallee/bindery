@@ -18,7 +18,6 @@ import (
 	"unicode"
 
 	"github.com/vavallee/bindery/internal/downloader/slskd"
-	"github.com/vavallee/bindery/internal/importer"
 	"github.com/vavallee/bindery/internal/indexer/newznab"
 	"github.com/vavallee/bindery/internal/models"
 )
@@ -46,8 +45,6 @@ var (
 	audioFormats = map[string]bool{"m4b": true, "m4a": true, "mp3": true, "ogg": true, "opus": true}
 )
 
-type groupKey struct{ user, dir, ext string }
-
 type group struct {
 	resp  slskd.SearchResponse
 	dir   string
@@ -55,15 +52,25 @@ type group struct {
 	files []slskd.SearchFile
 	paths []string
 	size  int64
+	// label names the part of a book this group is, for a disc folder that
+	// could not be merged with its siblings (see splitParts).
+	label string
 }
 
-// Releases groups the files of responses by peer, folder and format and returns
-// one release per group, best placed peers first. mediaType narrows what is
-// kept: "ebook" keeps only ebook formats, "audiobook" only audio, anything else
-// keeps both. name labels every result (IndexerName).
+// Releases groups the files of responses into candidates and returns one
+// release per candidate, best placed peers first. A candidate is one book from
+// one peer in one format (see candidateGroups). mediaType narrows what is kept:
+// "ebook" keeps only ebook formats, "audiobook" only audio, anything else keeps
+// both. name labels every result (IndexerName).
 func Releases(name string, responses []slskd.SearchResponse, mediaType string) []newznab.SearchResult {
-	groups := map[groupKey]*group{}
-	var order []groupKey
+	return ReleasesFor(name, responses, mediaType, Wanted{})
+}
+
+// ReleasesFor is Releases for a search that knows the book it is looking for.
+// The wanted title and author decide which side of "A - B" in a folder name is
+// the author (see parseName).
+func ReleasesFor(name string, responses []slskd.SearchResponse, mediaType string, w Wanted) []newznab.SearchResult {
+	var entries []entry
 	for _, resp := range responses {
 		user := cleanText(resp.Username, maxUserRunes)
 		if user == "" {
@@ -89,24 +96,23 @@ func Releases(name string, responses []slskd.SearchResponse, mediaType string) [
 			if i := strings.LastIndex(p, "/"); i >= 0 {
 				dir = p[:i]
 			}
-			k := groupKey{user: user, dir: dir, ext: ext}
-			g := groups[k]
-			if g == nil {
-				g = &group{resp: resp, dir: dir, ext: ext}
-				groups[k] = g
-				order = append(order, k)
-			}
-			g.files = append(g.files, f)
-			g.paths = append(g.paths, p)
-			g.size += f.Size
+			entries = append(entries, entry{user: user, resp: resp, file: f, path: p, dir: dir, ext: ext})
 		}
 	}
 
-	out := make([]newznab.SearchResult, 0, len(order))
-	for _, k := range order {
-		// A folder past the download caps cannot be grabbed, so it is not offered.
-		if res, ok := groups[k].release(k.user, name); ok {
+	var out []newznab.SearchResult
+	for _, c := range candidateGroups(entries) {
+		// A folder past the download caps cannot be grabbed, so it is not
+		// offered. A merged multi disc book that cannot be grabbed as one is
+		// offered as its discs instead.
+		if res, ok := c.whole.release(c.user, name, w); ok {
 			out = append(out, res)
+			continue
+		}
+		for _, g := range c.parts {
+			if res, ok := g.release(c.user, name, w); ok {
+				out = append(out, res)
+			}
 		}
 	}
 	// Peers who would start now come first, then the shorter queue, then the
@@ -134,25 +140,20 @@ func Releases(name string, responses []slskd.SearchResponse, mediaType string) [
 	return out
 }
 
-func (g *group) release(user, name string) (newznab.SearchResult, bool) {
+func (g *group) release(user, name string, w Wanted) (newznab.SearchResult, bool) {
 	// Title: the file's own name for a single file, the folder's name for a
 	// folder of parts, because the ranker and relevance filter read only the
 	// title. The format is appended as a token so the format term can see it.
-	var source string
-	if len(g.paths) == 1 {
-		source = path.Base(g.paths[0])
-	} else {
-		source = path.Base(g.dir)
-		if g.dir == "" || source == "." || source == "/" {
-			source = path.Base(g.paths[0])
-		}
-	}
-	parsed := importer.ParseFilename(source)
-	display := strings.TrimSuffix(source, path.Ext(source))
-	if len(g.paths) == 1 {
+	source, isFile := g.nameSource()
+	parsed := parseName(source, w)
+	display := source
+	if isFile {
 		display = trimKnownExt(source, g.ext)
 	}
 	title := cleanText(display, maxTitleRunes)
+	if g.label != "" {
+		title += " (" + cleanText(g.label, maxTitleRunes) + ")"
+	}
 	title = strings.TrimSpace(title + " [" + strings.ToUpper(g.ext) + "]")
 
 	mediaType := models.MediaTypeEbook
@@ -184,8 +185,8 @@ func (g *group) release(user, name string) (newznab.SearchResult, bool) {
 		IndexerName: name,
 		Title:       title,
 		Size:        g.size,
-		Author:      cleanText(parsed.Author, maxTitleRunes),
-		BookTitle:   cleanText(parsed.Title, maxTitleRunes),
+		Author:      cleanText(parsed.author, maxTitleRunes),
+		BookTitle:   cleanText(parsed.title, maxTitleRunes),
 		Protocol:    Protocol,
 		MediaType:   mediaType,
 		Soulseek: &newznab.SoulseekInfo{

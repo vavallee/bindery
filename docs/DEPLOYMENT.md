@@ -702,6 +702,8 @@ Fill in the client like any other: host, port (slskd listens on 5030 by default)
 
 What works today: with a slskd client enabled, the book page's interactive search, the Wanted page search and the free text Search page also ask slskd, and the Soulseek results appear in the same list as your indexer results. Each one carries a Soulseek badge, the peer's user name, how many files it holds, and whether the peer has a free upload slot or how long its queue is. You can grab them. Grabbing is interactive only: the automatic search that runs for wanted books does not use Soulseek at all, and nothing is ever grabbed from Soulseek without you pressing Grab. Auto grab is not included.
 
+What counts as one result: an e-book file is one result, so a peer's author folder holding several books gives one result per book. An audiobook folder is one result, and its `CD1`, `Disc 2` and `Part 3` sub folders are part of that book. Two discs that hold files of the same name cannot share the one download folder, so they are offered one result per disc, with the disc folder in the title. A multi disc book over the 200 file or 10 GiB limit is offered per disc the same way. Bindery decides which side of "Author - Title" is the author from the book you searched for, and leaves author and title blank when the name does not match it.
+
 How a Soulseek grab runs:
 
 - Bindery asks slskd for the files of the folder you picked, from that one peer, in one batch. The files land in slskd's downloads folder under `bindery/<download id>/`. The folder name holds the download's id and nothing else, so no title or user name is written to disk.

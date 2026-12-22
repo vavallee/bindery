@@ -2364,11 +2364,25 @@ wanted books never uses it.
   user name of the peer, how many files that peer offers in the folder, and
   either **free slot** (the peer would start sending at once) or the length of
   its queue.
-- One result is one folder from one peer in one format, so a peer who shares an
-  EPUB and a PDF of the same book shows two results. Bindery reads the format
-  from the file extension and leaves out files that are not books or
-  audiobooks. It does not guess an author or title it cannot read from the
-  names.
+- One result is one book from one peer in one format, so a peer who shares an
+  EPUB and a PDF of the same book shows two results. An e-book is one file, so
+  a folder named for an author that holds three e-books shows three results,
+  one per book. An audiobook is a folder of tracks: the `CD1`, `Disc 2` and
+  `Part 3` folders inside a book's folder count as that book's, so a two disc
+  audiobook is one result named after the book folder. A folder of audio files
+  whose names are not numbered tracks (for example `Dune.mp3` beside
+  `Dune Messiah.mp3`) is read as separate books, one result each. Bindery reads
+  the format from the file extension and leaves out files that are not books or
+  audiobooks.
+- Peers write "Author - Title" and "Title - Author" about equally often.
+  Bindery tells them apart by the book you searched for, and when a name does
+  not match that book it leaves the author and title blank instead of
+  guessing. The result's own title always shows the full name the peer used.
+- Two discs that both contain a file with the same name (both have `01.mp3`)
+  cannot be downloaded into one folder without overwriting each other, so they
+  show as one result per disc, named with the disc folder, for example
+  `Project Hail Mary - Andy Weir (CD1) [MP3]`. Pick all the discs of a book
+  by hand; each result is only part of it.
 - **Grab works on these results**, the same button as for any other result.
   Grabbing is by hand only: the automatic search for wanted books never uses
   Soulseek and never grabs from it. Auto grab is not included.
