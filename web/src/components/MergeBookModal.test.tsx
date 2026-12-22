@@ -279,6 +279,7 @@ describe('MergeBookModal', () => {
     render(<Harness onMerged={vi.fn()} />)
     await pickWinner()
     fireEvent.click(await screen.findByRole('checkbox', { name: /same book in different languages/ }))
+    fireEvent.click(screen.getByRole('checkbox', { name: /I understand/ }))
     expect(mergeButton()).toBeDisabled()
   })
 
