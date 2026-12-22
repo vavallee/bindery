@@ -38,19 +38,19 @@ type mediaServerInput struct {
 	Enabled   bool   `json:"enabled"`
 }
 
-type mediaServerTester interface {
-	Test(ctx context.Context, s mediaserver.Server) (string, error)
-}
+// mediaServerTestFunc probes one server. It is a function field, as the
+// Grimmory handler's client factory is, so tests can replace it.
+type mediaServerTestFunc func(ctx context.Context, s mediaserver.Server) (string, error)
 
 // MediaServersHandler handles /api/v1/mediaservers. Every route is admin only.
 type MediaServersHandler struct {
 	store  *mediaserver.Store
-	tester mediaServerTester
+	testFn mediaServerTestFunc
 }
 
 // NewMediaServersHandler returns a handler over store.
 func NewMediaServersHandler(store *mediaserver.Store) *MediaServersHandler {
-	return &MediaServersHandler{store: store, tester: mediaserver.NewClient()}
+	return &MediaServersHandler{store: store, testFn: mediaserver.NewClient().Test}
 }
 
 func mediaServerViews(servers []mediaserver.Server) []MediaServerView {
@@ -159,7 +159,7 @@ func (h *MediaServersHandler) Test(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, mediaServerTestResponse{Message: err.Error()})
 		return
 	}
-	msg, err := h.tester.Test(r.Context(), s)
+	msg, err := h.testFn(r.Context(), s)
 	if err != nil {
 		slog.Warn("mediaserver: test failed", "type", s.Type, "error", err)
 		writeJSON(w, http.StatusBadGateway, mediaServerTestResponse{Message: err.Error()})

@@ -21,7 +21,7 @@ type fakeTester struct {
 	err error
 }
 
-func (f *fakeTester) Test(_ context.Context, s mediaserver.Server) (string, error) {
+func (f *fakeTester) test(_ context.Context, s mediaserver.Server) (string, error) {
 	f.got = s
 	return "Connected to " + s.Name, f.err
 }
@@ -36,7 +36,7 @@ func newMediaServersHandlerForTest(t *testing.T) (*MediaServersHandler, *db.Sett
 	repo := db.NewSettingsRepo(database)
 	h := NewMediaServersHandler(mediaserver.NewStore(repo))
 	ft := &fakeTester{}
-	h.tester = ft
+	h.testFn = ft.test
 	return h, repo, ft
 }
 
