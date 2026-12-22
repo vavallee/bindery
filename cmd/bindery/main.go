@@ -1114,7 +1114,7 @@ func main() {
 		r.Put("/book/{id}/edition/{editionId}", bookHandler.UpdateEdition)
 		r.Post("/book/{id}/rebind", bookHandler.Rebind)
 		r.Post("/book/{id}/enrich-audiobook", bookHandler.EnrichAudiobook)
-		registerBookCoverRoutes(r, bookHandler)
+		registerBookUploadAndMergeRoutes(r, bookHandler)
 		r.Post("/book/{id}/search", indexerHandler.SearchBook)
 		r.Get("/book/{id}/file", fileHandler.Download)
 		r.Get("/book/{id}/files", fileHandler.ListFileNames)
