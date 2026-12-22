@@ -15,6 +15,7 @@ import (
 	"github.com/vavallee/bindery/internal/downloader"
 	"github.com/vavallee/bindery/internal/indexer"
 	"github.com/vavallee/bindery/internal/indexer/newznab"
+	"github.com/vavallee/bindery/internal/metrics"
 	"github.com/vavallee/bindery/internal/models"
 	"github.com/vavallee/bindery/internal/searchruns"
 )
@@ -217,7 +218,8 @@ func (s *Scheduler) searchAndGrabFormat(ctx context.Context, book models.Book, m
 	if len(filterLangs) == 0 && lang == "en" {
 		filterLangs = book.WithLockedLanguage([]string{"eng"})
 	}
-	results = indexer.FilterByAllowedLanguages(results, filterLangs)
+	results, langDropped := indexer.SplitByAllowedLanguages(results, filterLangs)
+	indexer.ObserveLanguageDrops(langDropped)
 	if dbg != nil && len(results) < rawResults {
 		dbg.Filters = append(dbg.Filters, indexer.FilterDebug{
 			Stage:  "language",
@@ -409,7 +411,18 @@ func (s *Scheduler) searchAndGrabFormat(ctx context.Context, book models.Book, m
 		bestExisting = existing
 		return c, false, nil
 	}
-	for i, d := range dm.Evaluate(releases, book) {
+	decisions := dm.Evaluate(releases, book)
+	// Count every pack the check refused, not only the ones ranked above the
+	// release that wins. The first rejecting spec decides, so a pack another
+	// spec refused first is not counted here.
+	var packs int
+	for _, d := range decisions {
+		if strings.HasPrefix(d.Rejection, decision.RejectionMultiBookPack) {
+			packs++
+		}
+	}
+	metrics.AddSearchDrops(metrics.DropStagePackSpec, metrics.DropReasonMultiBookPack, packs)
+	for i, d := range decisions {
 		if d.Approved {
 			c, skip, err := accept(&results[i])
 			if err != nil && !errors.Is(err, errDropPending) {
@@ -600,6 +613,7 @@ func (s *Scheduler) searchAndGrabFormat(ctx context.Context, book models.Book, m
 		DownloadDir:          s.downloadDir,
 		AudiobookDownloadDir: s.audiobookDownloadDir,
 		GlobalRemap:          s.downloadPathRemap,
+		Source:               metrics.GrabSourceAuto,
 	}.WithSeedLimits(s.resolveSeedLimits(ctx, resultIndexerID(best))))
 	if err != nil {
 		slog.Error("SearchAndGrabBook: failed to send to downloader", "client", client.Type, "client_name", client.Name, "indexer", best.IndexerName, "title", best.Title, "error", err)

@@ -120,7 +120,7 @@ func TestSearchQuery_DisabledSlskdClientSendsNothing(t *testing.T) {
 // indexer", not as id 0.
 func TestSearchResultRegistry_NilIndexerIDStaysNil(t *testing.T) {
 	r := NewSearchResultRegistry()
-	r.remember([]newznab.SearchResult{{GUID: "slskd:1", Title: "T", Protocol: "soulseek"}})
+	r.remember(0, []newznab.SearchResult{{GUID: "slskd:1", Title: "T", Protocol: "soulseek"}})
 	e, ok := r.lookup("slskd:1")
 	if !ok {
 		t.Fatal("not recorded")
