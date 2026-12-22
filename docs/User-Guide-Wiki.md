@@ -324,7 +324,11 @@ monitored.
 | **A request** from a requester account, approved by an admin on Activity → Requests | The requested book or author, added the way Add Book or Add Author would. A book request can name a language (**Default** asks for none); the admin can change or clear it when approving, and the new book gets that language locked before any search runs. A book already in the library is never changed ([multi-user.md](multi-user.md#requester)) |
 
 **Add Author** and **Add Book** open the same dialog. Type an author name, a
-title, an ISBN or an ASIN and press Enter. If a book has a page on Hardcover
+title, an ISBN or an ASIN and press Enter. A query counts as an ASIN when it is
+ten characters, starts with `B` and has at least one digit, so a ten letter word
+such as `barchester` is searched as a title. If an ASIN lookup fails or finds
+nothing, the dialog tries a title search and shows the lookup error only when
+that finds nothing as well. If a book has a page on Hardcover
 that the search does not return, paste the page's address
 (`https://hardcover.app/books/<slug>`) or type `hc:<slug>`: that fetches the
 one book straight from Hardcover and offers it like any other result, so you

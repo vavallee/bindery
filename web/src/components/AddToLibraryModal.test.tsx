@@ -363,9 +363,18 @@ describe('AddToLibraryModal - identifier dispatch', () => {
   it('shows the error when the ASIN does not resolve', async () => {
     vi.mocked(api.lookupASIN).mockRejectedValue(new Error('not found'))
     render(<AddToLibraryModal onClose={onClose} onAdded={onAdded} />)
+    vi.mocked(api.searchBooks).mockResolvedValue([])
     typeAndSearch('B0NONEXIST')
     await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('not found'))
-    expect(api.searchBooks).not.toHaveBeenCalled()
+    expect(api.searchBooks).toHaveBeenCalledWith('B0NONEXIST')
+  })
+
+  it('searches by title for a ten letter word that starts with B (#4620)', async () => {
+    vi.mocked(api.searchBooks).mockResolvedValue([book({ foreignBookId: 'OL-BT', title: 'Barchester Towers' })])
+    render(<AddToLibraryModal onClose={onClose} onAdded={onAdded} />)
+    typeAndSearch('barchester')
+    await waitFor(() => expect(screen.getByText('Barchester Towers')).toBeInTheDocument())
+    expect(api.lookupASIN).not.toHaveBeenCalled()
   })
 })
 
