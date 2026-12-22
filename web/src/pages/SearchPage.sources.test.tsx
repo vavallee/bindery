@@ -105,6 +105,26 @@ describe('SearchPage Soulseek phase', () => {
     expect(screen.getByText('Usenet Dune')).toBeInTheDocument()
   })
 
+  it('does not say there are no results while Soulseek is still searching', async () => {
+    vi.mocked(api.searchIndexersPhase).mockImplementation(async (_q, sources) =>
+      sources === 'defer' ? { results: [], sourcesPending: true } : new Promise<Phase>(() => {}))
+    renderPage()
+    submit('dune')
+    await screen.findByText(en.searchSources.pending)
+    expect(screen.queryByText(en.search.noResults)).not.toBeInTheDocument()
+  })
+
+  it('does not list a release twice when both phases return it', async () => {
+    vi.mocked(api.searchIndexersPhase).mockImplementation(async (_q, sources) =>
+      sources === 'defer'
+        ? { results: [result('u1', 'Usenet Dune')], sourcesPending: true }
+        : { results: [result('u1', 'Usenet Dune'), result('slskd:1', 'Peer Dune')] })
+    renderPage()
+    submit('dune')
+    await screen.findByText('Peer Dune')
+    expect(screen.getAllByText('Usenet Dune')).toHaveLength(1)
+  })
+
   it('does not ask for a second phase when nothing is pending', async () => {
     vi.mocked(api.searchIndexersPhase).mockResolvedValue({ results: [result('u1', 'Usenet Dune')], sourcesPending: false })
     renderPage()

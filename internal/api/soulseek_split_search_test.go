@@ -13,6 +13,7 @@ import (
 
 	"github.com/vavallee/bindery/internal/db"
 	"github.com/vavallee/bindery/internal/indexer"
+	"github.com/vavallee/bindery/internal/indexer/newznab"
 	"github.com/vavallee/bindery/internal/metrics/metricstest"
 	"github.com/vavallee/bindery/internal/models"
 )
@@ -295,5 +296,121 @@ func TestSearchBook_OnlyPhaseKeepsTheFirstPhasesDebugRecord(t *testing.T) {
 	}
 	if strings.Contains(rec.Body.String(), `"sources"`) {
 		t.Errorf("the second phase's debug replaced the first phase's: %s", rec.Body.String())
+	}
+}
+
+// indexerAwareSearcher stands in for the indexers: a call that is given at
+// least one indexer returns one canned usenet release and is counted, a call
+// with none goes to the real searcher, which asks the Soulseek sources.
+type indexerAwareSearcher struct {
+	*indexer.Searcher
+	indexerCalls atomic.Int32
+}
+
+func (s *indexerAwareSearcher) SearchBookWithDebug(ctx context.Context, idxs []models.Indexer, c indexer.MatchCriteria) ([]newznab.SearchResult, *indexer.SearchDebug) {
+	if len(idxs) > 0 {
+		s.indexerCalls.Add(1)
+		return []newznab.SearchResult{{GUID: "usenet-1", Title: "Frank Herbert - Dune epub", Protocol: "usenet", NZBURL: "https://x/1"}}, &indexer.SearchDebug{Filters: []indexer.FilterDebug{}}
+	}
+	return s.Searcher.SearchBookWithDebug(ctx, idxs, c)
+}
+
+func (s *indexerAwareSearcher) SearchQuery(ctx context.Context, idxs []models.Indexer, q string) []newznab.SearchResult {
+	if len(idxs) > 0 {
+		s.indexerCalls.Add(1)
+		return []newznab.SearchResult{{GUID: "usenet-1", Title: "Frank Herbert - Dune epub", Protocol: "usenet", NZBURL: "https://x/1"}}
+	}
+	return s.Searcher.SearchQuery(ctx, idxs, q)
+}
+
+// withFakeIndexer gives h one enabled indexer and the searcher above.
+func withFakeIndexer(t *testing.T, h *IndexerHandler) *indexerAwareSearcher {
+	t.Helper()
+	s := &indexerAwareSearcher{Searcher: indexer.NewSearcher()}
+	h.searcher = s
+	if err := h.indexers.Create(context.Background(), &models.Indexer{Name: "ix", Type: "newznab", URL: "https://ix.example", Enabled: true, SupportsSearch: true}); err != nil {
+		t.Fatal(err)
+	}
+	return s
+}
+
+func TestSearchQuery_SplitPhasesAskIndexersAndSourcesSeparately(t *testing.T) {
+	var requests atomic.Int32
+	h := soulseekSearchHandler(t, true, &requests)
+	s := withFakeIndexer(t, h)
+
+	first := decodeSplit(t, queryAt(h, "/indexer/search?q=dune+herbert&sources=defer"))
+	if len(first.Results) != 1 || first.Results[0]["guid"] != "usenet-1" || first.SourcesPending == nil || !*first.SourcesPending {
+		t.Fatalf("first phase = %+v, want the indexer row and sourcesPending", first)
+	}
+	if requests.Load() != 0 {
+		t.Errorf("slskd got %d requests in the first phase", requests.Load())
+	}
+	calls := s.indexerCalls.Load()
+	second := decodeSplit(t, queryAt(h, "/indexer/search?q=dune+herbert&sources=only"))
+	if s.indexerCalls.Load() != calls {
+		t.Error("the second phase asked the indexers again")
+	}
+	if len(second.Results) != 1 || second.Results[0]["protocol"] != "soulseek" {
+		t.Errorf("second phase = %v, want the Soulseek row alone", second.Results)
+	}
+	if second.SourcesPending != nil {
+		t.Error("the second phase carries sourcesPending")
+	}
+}
+
+func TestSearchBook_SplitPhasesAskIndexersAndSourcesSeparately(t *testing.T) {
+	var requests atomic.Int32
+	h := soulseekSearchHandler(t, true, &requests)
+	s := withFakeIndexer(t, h)
+	id := splitBook(t, h, "Dune", "Frank Herbert")
+
+	first := decodeSplit(t, bookSearchAt(h, id, "?sources=defer"))
+	if len(first.Results) != 1 || first.Results[0]["guid"] != "usenet-1" || first.SourcesPending == nil || !*first.SourcesPending {
+		t.Fatalf("first phase = %+v, want the indexer row and sourcesPending", first)
+	}
+	if requests.Load() != 0 {
+		t.Errorf("slskd got %d requests in the first phase", requests.Load())
+	}
+	calls := s.indexerCalls.Load()
+	second := decodeSplit(t, bookSearchAt(h, id, "?sources=only"))
+	if s.indexerCalls.Load() != calls {
+		t.Error("the second phase asked the indexers again")
+	}
+	if len(second.Results) != 1 || second.Results[0]["protocol"] != "soulseek" {
+		t.Errorf("second phase = %v, want the Soulseek row alone", second.Results)
+	}
+	if second.SourcesPending != nil {
+		t.Error("the second phase carries sourcesPending")
+	}
+}
+
+func TestSearchBook_DeferWithoutSlskdIsNotPending(t *testing.T) {
+	var requests atomic.Int32
+	h := soulseekSearchHandler(t, false, &requests)
+	id := splitBook(t, h, "Dune", "Frank Herbert")
+	b := decodeSplit(t, bookSearchAt(h, id, "?sources=defer"))
+	if b.SourcesPending == nil || *b.SourcesPending {
+		t.Errorf("sourcesPending = %v, want false", b.SourcesPending)
+	}
+}
+
+// A Soulseek release the relevance filter dropped in the second phase is marked
+// as dropped, so grabbing it counts as a grab from Filtered.
+func TestSearchBook_OnlyPhaseMarksFilteredSoulseekReleases(t *testing.T) {
+	var requests atomic.Int32
+	h := soulseekSearchHandler(t, true, &requests)
+	id := splitBook(t, h, "Quantum Gardening", "Ada Smith")
+	rec := bookSearchAt(h, id, "?sources=only")
+	var out struct {
+		Filtered []struct {
+			GUID string `json:"guid"`
+		} `json:"filtered"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil || len(out.Filtered) != 1 {
+		t.Fatalf("filtered = %+v, %v: %s", out.Filtered, err, rec.Body.String())
+	}
+	if stage := h.searchResults.filteredStage(0, out.Filtered[0].GUID); stage == "" {
+		t.Error("the filtered Soulseek release has no filtered mark")
 	}
 }

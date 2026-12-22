@@ -100,7 +100,8 @@ export function useBookSearch({ book, isAdmin, setBook, setEvents, setError, for
         }
         const sources = more.debug?.sources
         if (sources) setSearchDebug(prev => (prev ? { ...prev, sources } : more.debug))
-        setSourcesPhase('idle')
+        // slskd failing or timing out is a 200 with an error on its source row.
+        setSourcesPhase(sources?.some(s => s.error) ? 'error' : 'idle')
       } catch {
         if (current()) setSourcesPhase('error')
       }
@@ -252,6 +253,11 @@ export function useBookSearch({ book, isAdmin, setBook, setEvents, setError, for
       setResults(null)
       setFiltered([])
       setFilteredTotal(undefined)
+      // The list is gone, so a Soulseek answer still on its way has nothing to
+      // be added to: cancel it and drop the status line.
+      searchAbort.current?.abort()
+      searchAbort.current = null
+      setSourcesPhase('idle')
     } catch (e) {
       setGrabError(grabErrorText(e, t))
     } finally {

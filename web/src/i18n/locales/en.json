@@ -3705,7 +3705,7 @@
   },
   "searchSources": {
     "pending": "Still searching Soulseek. Its results will be added below the ones shown.",
-    "failed": "The Soulseek search failed. The results above are complete without it."
+    "failed": "The Soulseek search did not complete, so its results may be missing. The results above are from your indexers."
   },
   "bookDetail": {
     "back": "← Books",

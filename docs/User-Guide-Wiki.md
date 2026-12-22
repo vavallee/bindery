@@ -2467,8 +2467,11 @@ wanted books never uses it.
   its results are added below the ones already shown. Rows you can already see
   never move, so a Grab button does not slide away as you reach for it, and the
   Soulseek results are ranked among themselves, not mixed into the indexer
-  rows. If slskd fails, a note under the results says so and the indexer
-  results stay. Starting another search, or leaving the page, cancels the one
+  rows. If the Soulseek request fails, or on the book page slskd reports an
+  error or a timeout, a note under the results says the Soulseek results may
+  be missing and the indexer results stay. The Search page cannot see slskd's
+  own errors, so there a slskd timeout simply adds no rows (the debug view on
+  the book page lists it). Starting another search, or leaving the page, cancels the one
   still waiting on slskd. The Wanted page search still waits for both before it
   shows anything.
 - The title and the author's last name leave your machine as search text on the
