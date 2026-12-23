@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"slices"
 	"strings"
@@ -9,6 +10,7 @@ import (
 	"time"
 
 	"github.com/vavallee/bindery/internal/concurrency"
+	"github.com/vavallee/bindery/internal/db"
 	"github.com/vavallee/bindery/internal/indexer"
 	"github.com/vavallee/bindery/internal/metadata"
 	"github.com/vavallee/bindery/internal/models"
@@ -1066,6 +1068,13 @@ func (h *AuthorHandler) runCatalogueSync(ctx context.Context, author *models.Aut
 			b.OwnerUserID = opts.ownerForUnownedAuthor
 		}
 		if err := h.books.Create(ctx, &b); err != nil {
+			// The user merged this work into another book by hand (#1358).
+			// Not a failure and not a match: the work stays merged.
+			if errors.Is(err, db.ErrBookMergedAway) {
+				slog.Debug("authors: skipping a work merged into another book",
+					"foreignId", b.ForeignID, "title", b.Title)
+				continue
+			}
 			// A UNIQUE constraint on foreign_id means the book was already
 			// created by a concurrent or earlier sync — treat as a benign
 			// skip, but give the mis-attached case (#1405) the same re-link

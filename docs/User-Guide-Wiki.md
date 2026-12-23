@@ -73,7 +73,9 @@ an arbitrary release is unreliable. The escape hatches:
 
   In **From a folder**, an audiobook's ASIN is read from its audio tags and
   from its file or folder name. A `B...` ASIN written in the name matches a
-  library book with that ASIN outright, as before. An ASIN from the tags alone
+  library book with that ASIN outright, as before. A name counts as holding an
+  ASIN only if the `B...` word contains a digit, so a capitalised title word such
+  as `BEGINNINGS` stays in the title. An ASIN from the tags alone
   never ticks a row: a library book carrying it is offered as a candidate for
   you to pick. The metadata search box starts with the ASIN, and **Search**
   looks up that exact audiobook; **Search by title and author instead** is
@@ -324,7 +326,11 @@ monitored.
 | **A request** from a requester account, approved by an admin on Activity → Requests | The requested book or author, added the way Add Book or Add Author would. A book request can name a language (**Default** asks for none); the admin can change or clear it when approving, and the new book gets that language locked before any search runs. A book already in the library is never changed ([multi-user.md](multi-user.md#requester)) |
 
 **Add Author** and **Add Book** open the same dialog. Type an author name, a
-title, an ISBN or an ASIN and press Enter. If a book has a page on Hardcover
+title, an ISBN or an ASIN and press Enter. A query counts as an ASIN when it is
+ten characters, starts with `B` and has at least one digit, so a ten letter word
+such as `barchester` is searched as a title. If an ASIN lookup fails or finds
+nothing, the dialog tries a title search and shows the lookup error only when
+that finds nothing as well. If a book has a page on Hardcover
 that the search does not return, paste the page's address
 (`https://hardcover.app/books/<slug>`) or type `hc:<slug>`: that fetches the
 one book straight from Hardcover and offers it like any other result, so you
@@ -759,9 +765,33 @@ later moves only authors you have not created yet. In 1.32.1 and earlier the
 dialog seeded from the first root folder in the list instead of from the
 setting, which made the setting unreachable for authors added that way (#2166);
 correct one from the author's own edit dialog.
+
+**Jellyfin, Emby and Plex refresh.** Settings, Media Servers lists the servers
+Bindery asks to rescan after an import, so a new book shows up without waiting
+for the server's own schedule. Add one entry per server: a name, the type, the
+base URL, and a token (a Jellyfin or Emby API key made in the server's
+dashboard under API Keys, or a Plex token). For Plex you can also give a library
+section number, otherwise every section is refreshed. Test makes one
+authenticated read and refreshes nothing. After an ebook or audiobook import
+each enabled server gets one full library refresh, and a batch of imports within
+30 seconds shares one refresh. Bindery does not wait for the refresh, and a
+server that is down or rejects the token never fails or slows an import; the
+reason is in the log, without the token. The token is stored in plain text in Bindery's
+database, the same way the Audiobookshelf key is, so a backup of the database
+carries it. It is never shown again (the field reads configured, leave blank to
+keep), and changing a server's URL requires entering the token again. Only an
+admin can see or change these entries. Bindery does not follow redirects from
+a media server (the token would travel with it), so use the address the server
+answers on directly, and put no username or password in the URL. Addresses on link-local or cloud
+metadata ranges are refused. The refresh covers the whole library: Bindery does
+not translate paths, so it cannot ask a server to look at one folder. Jellyfin
+refresh was checked against its published API description. Emby and Plex follow
+their documented APIs and were not run against a live server for this release,
+so tell us if one of them answers differently.
+
 After import, Bindery fans out to whatever integrations you enabled: Calibre,
 a CWA ingest folder, Grimmory's BookDrop, an Audiobookshelf library scan,
-webhooks. The three ways of reaching Calibre or CWA are easy to mix up; the
+a Jellyfin, Emby or Plex library refresh, webhooks. The three ways of reaching Calibre or CWA are easy to mix up; the
 [Calibre integration guide](Calibre-Integration-Wiki.md) tells them apart.
 
 **A locked book language is allowed for that book.** When you change a book's
@@ -2047,6 +2077,53 @@ book is already in your library, so a refresh no longer adds a second row for
 it. Pairs that already exist are never merged for you. They stay as two rows
 and appear here as a group, and you choose which to exclude.
 
+### Merging two books by hand
+
+When a provider lists one work as two or three separate books (three
+"Mortal Engines" entries that each hold one edition, or a translated title that
+never joined the original), an admin can merge them. Open the book that should
+go away, choose **More → Merge into another book…** and pick the book to keep
+from the list of that author's other books (it shows each one's year, format,
+whether it has files and whether it is monitored). Bindery then runs a check
+that changes nothing: it lists what would move and, for anything it refuses,
+says why and what to do about it. The **Merge books** button stays disabled
+until you tick that you understand the merge cannot be undone, and, when the two
+books are in different languages, until you also confirm that. The menu item
+is not shown to other users or to requesters. The same merge is available as
+`POST /api/v1/book/{id}/merge` with `{"winnerId": N}`, described in the
+[API reference](API.md); add `"dryRun": true` first to see what would move and
+whether anything refuses it.
+
+The book you name as the winner stays, with its title, description, language
+and monitored state. The other book's editions, files, history, series
+membership and the rest move onto it, and the other book is deleted. Its
+provider ids are remembered, so a refresh, Add Book or a series fill does not
+bring it back; Add Book answers with the book it was merged into.
+
+Bindery refuses when the books have different authors or belong to different
+users, when both already have files (delete the files of one first), when
+either is excluded, and when both have a language and the languages differ
+(send `"confirmLanguage": true` to merge anyway). Nothing here compares titles
+or proposes a merge: you pick both books.
+
+**A merge cannot be undone.** Bindery keeps a record of the merged book's
+title and ids, and the book's history says who merged it, but the book itself
+is gone.
+
+**What happens to the merged book's ids.** They are dropped: nothing looks the
+book up by them any more, and they are remembered only so the book is not
+created again. A file that carries the merged book's ISBN still finds the
+editions, which moved to the book you kept, but the library scan, manual
+import, drop folder, Calibre and OPDS do not match files by ISBN alone.
+Audiobookshelf does look books up by ISBN or ASIN: when that lookup lands on
+the merged book's id, the import skips linking that item and says so, so the
+merged book does not come back. A book whose only file is an audiobook, merged
+into a book you want as an ebook, stays wanted, as any audiobook only book
+does. If a file path stored only on one of the books is already tracked by a
+third book, the merge is refused until that is fixed. If you use Calibre and the book you kept already has
+a Calibre entry of its own, the other Calibre entry is skipped on every import
+and counted as "merged away" in the import summary.
+
 ## How author names are filed
 
 One value decides the order of the Authors list, the order of the OPDS author
@@ -2377,7 +2454,8 @@ wanted books never uses it.
   then how many files are done. A download is complete only when every file
   arrived. If one file fails, the whole download fails and the rest is cleaned
   up, and you can pick another result. A download that sits queued for 30
-  minutes, or stops receiving bytes for 10 minutes, is cancelled and failed the
+  minutes (change it with `slskd.queue_stall_minutes` in **Settings, Advanced**,
+  5 to 1440 minutes), or stops receiving bytes for 10 minutes, is cancelled and failed the
   same way. Removing it from the Queue cancels it in slskd.
 - Files from peers are checked in block mode when they are imported. An EPUB or
   Kindle file that will not open, one that is a different book, audiobook tags
@@ -2392,12 +2470,25 @@ wanted books never uses it.
 - A search usually takes about 15 seconds longer while slskd waits for peers,
   and slskd runs only one search at a time. Bindery waits at most 45 seconds
   for slskd by default, so the worst case is 45 extra seconds. Change it with
-  `slskd.search_wait_seconds` in **Settings, Advanced** (5 to 50 seconds). A hung slskd can add up to 10 seconds to the wait, so keep it
+  `slskd.search_wait_seconds` in **Settings, Advanced** (5 to 50 seconds). A hung slskd can add up to 13 seconds to the wait of the request that waits for it, so keep it
   at 45 or less if Bindery sits behind a reverse proxy with a 60 second read
   timeout, which is the nginx default. Values above 45 need a longer proxy
   timeout. When the wait runs out, Bindery stops the search in slskd and shows the results
   peers had already sent. If slskd gave nothing in time you get your indexer
   results without Soulseek, and the search debug view lists slskd as timed out.
+- On the book page and the Search page your indexer results show as soon as
+  they are ready, without waiting for slskd. While slskd is still searching, a
+  line under the results says "Still searching Soulseek". When slskd answers,
+  its results are added below the ones already shown. Rows you can already see
+  never move, so a Grab button does not slide away as you reach for it, and the
+  Soulseek results are ranked among themselves, not mixed into the indexer
+  rows. If the Soulseek request fails, or on the book page slskd reports an
+  error or a timeout, a note under the results says the Soulseek results may
+  be missing and the indexer results stay. The Search page cannot see slskd's
+  own errors, so there a slskd timeout simply adds no rows (the debug view on
+  the book page lists it). Starting another search, or leaving the page, cancels the one
+  still waiting on slskd. The Wanted page search still waits for both before it
+  shows anything.
 - The title and the author's last name leave your machine as search text on the
   Soulseek network. See the privacy note in the
   [deployment guide](DEPLOYMENT.md#slskd-soulseek).
@@ -2446,7 +2537,7 @@ URL, is found by search but the link has nothing to land on until that option is
 set.
 
 Not searchable yet: the profile forms on the Quality tab and the fields of the
-Audiobookshelf, BookOrbit, Grimmory, Import and Notifications tabs, which save
+Audiobookshelf, BookOrbit, Grimmory, Media Servers, Import and Notifications tabs, which save
 through their own forms rather than as stored settings, and rows you created yourself (individual indexers, download
 clients, notification targets). Those are found through their tab or section.
 Non admins are only offered the tabs, sections and settings they can see: the

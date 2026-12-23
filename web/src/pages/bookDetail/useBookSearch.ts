@@ -4,6 +4,8 @@ import { api, Book, HistoryEvent, SearchResult, SearchDebug } from '../../api/cl
 import { useConfirmDialog } from '../../components/useConfirmDialog'
 import { confirmPackGrab, grabErrorText, grabWithForceConfirm } from '../../util/forceGrab'
 import { isAutoGrabRefusal } from '../../util/autoGrabRefusal'
+import { appendSourceResults } from '../../util/appendSourceResults'
+import type { SourcesPhase } from '../../components/SourcesStatus'
 
 interface Options {
   book: Book | null
@@ -28,6 +30,14 @@ export function useBookSearch({ book, isAdmin, setBook, setEvents, setError, for
   const [filtered, setFiltered] = useState<SearchResult[]>([])
   const [filteredTotal, setFilteredTotal] = useState<number | undefined>(undefined)
   const [searchDebug, setSearchDebug] = useState<SearchDebug | null>(null)
+  // The Soulseek phase of the interactive search (#4604): the indexer results
+  // show first, and this says whether slskd is still being asked.
+  const [sourcesPhase, setSourcesPhase] = useState<SourcesPhase>('idle')
+  // The search in flight. A new search, or leaving the page, aborts it, which
+  // also cancels the server's pending Soulseek search, and a late answer from
+  // an aborted search is dropped by the checks in runSearch.
+  const searchAbort = useRef<AbortController | null>(null)
+  useEffect(() => () => searchAbort.current?.abort(), [])
   // #1636: the results of an interactive search render below the metadata
   // sections, often well below the fold, and a sweep can take 10 to 18
   // seconds. revealResults is set when a search finishes so the effect below
@@ -48,6 +58,11 @@ export function useBookSearch({ book, isAdmin, setBook, setEvents, setError, for
 
   const runSearch = async () => {
     if (!book) return
+    searchAbort.current?.abort()
+    const ctl = new AbortController()
+    searchAbort.current = ctl
+    const current = () => searchAbort.current === ctl
+    setSourcesPhase('idle')
     setSearching(true)
     setResults(null)
     setFiltered([])
@@ -62,18 +77,37 @@ export function useBookSearch({ book, isAdmin, setBook, setEvents, setError, for
       // GET /indexer is admin only, so a user role account never asks, and a
       // failed list only loses the "no indexers" hint, never the results.
       const [r, indexers] = await Promise.all([
-        api.searchBook(book.id),
+        api.searchBook(book.id, { sources: 'defer', signal: ctl.signal }),
         isAdmin ? api.listIndexers().catch(() => null) : Promise.resolve(null),
       ])
+      if (!current()) return
       setHasIndexers(indexers === null ? null : indexers.length > 0)
       setResults(r.results)
       setFiltered(r.filtered ?? [])
       setFilteredTotal(r.filteredTotal)
       setSearchDebug(r.debug ?? null)
       setRevealResults(true)
+      setSearching(false)
+      if (!r.sourcesPending) return
+      setSourcesPhase('pending')
+      try {
+        const more = await api.searchBook(book.id, { sources: 'only', signal: ctl.signal })
+        if (!current()) return
+        setResults(prev => appendSourceResults(prev, more.results))
+        setFiltered(prev => appendSourceResults(prev, more.filtered ?? []))
+        if (r.filteredTotal !== undefined || more.filteredTotal !== undefined) {
+          setFilteredTotal((r.filteredTotal ?? 0) + (more.filteredTotal ?? 0))
+        }
+        const sources = more.debug?.sources
+        if (sources) setSearchDebug(prev => (prev ? { ...prev, sources } : more.debug))
+        // slskd failing or timing out is a 200 with an error on its source row.
+        setSourcesPhase(sources?.some(s => s.error) ? 'error' : 'idle')
+      } catch {
+        if (current()) setSourcesPhase('error')
+      }
     } catch (e) {
+      if (!current()) return
       setError(e instanceof Error ? e.message : t('bookDetail.searchFailed'))
-    } finally {
       setSearching(false)
     }
   }
@@ -188,6 +222,9 @@ export function useBookSearch({ book, isAdmin, setBook, setEvents, setError, for
 
   const grab = async (r: SearchResult) => {
     if (!book) return
+    // The search this list came from. If the user starts another while the
+    // grab runs, the grab must not cancel it or clear its list.
+    const searchAtGrab = searchAbort.current
     if (r.pack && !await confirmPackGrab(r, forceConfirm, t)) return
     setGrabbing(r.guid)
     setGrabError(null)
@@ -216,9 +253,16 @@ export function useBookSearch({ book, isAdmin, setBook, setEvents, setError, for
       ])
       setBook(b)
       setEvents(h.items)
-      setResults(null)
-      setFiltered([])
-      setFilteredTotal(undefined)
+      if (searchAbort.current === searchAtGrab) {
+        setResults(null)
+        setFiltered([])
+        setFilteredTotal(undefined)
+        // The list is gone, so a Soulseek answer still on its way has nothing
+        // to be added to: cancel it and drop the status line.
+        searchAbort.current?.abort()
+        searchAbort.current = null
+        setSourcesPhase('idle')
+      }
     } catch (e) {
       setGrabError(grabErrorText(e, t))
     } finally {
@@ -236,6 +280,7 @@ export function useBookSearch({ book, isAdmin, setBook, setEvents, setError, for
     filtered,
     filteredTotal,
     searchDebug,
+    sourcesPhase,
     searchResultsRef,
     hasIndexers,
     grabbing,

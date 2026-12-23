@@ -51,15 +51,13 @@ func unitASIN(path string) string {
 	return tagged
 }
 
-// nameASIN reads an ASIN from a unit's file or folder name. It is stricter
-// than ParseFilename's asinRe, whose match may be a ten letter word starting
-// with B ("BEGINNINGS"): a value sent to an online lookup must hold a digit.
+// nameASIN reads an ASIN from a unit's file or folder name. It shares findASIN
+// with ParseFilename: a value sent to an online lookup must hold a digit, so a
+// ten letter word starting with B ("BEGINNINGS") is not one.
 func nameASIN(path string) string {
 	name := trimFileExt(path, filepath.Base(path))
-	for _, m := range asinRe.FindAllString(name, -1) {
-		if strings.ContainsAny(m, "0123456789") {
-			return m
-		}
+	if asin := findASIN(name); asin != "" {
+		return asin
 	}
 	for _, m := range bracketedISBN10Re.FindAllStringSubmatch(name, -1) {
 		if isUnitASIN(m[1]) {

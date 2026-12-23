@@ -52,7 +52,7 @@ export default function DuplicatesPage() {
       {confirmDialog}
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <div>
-          <Link to="/books" className="text-xs text-fg-muted hover:underline">
+          <Link to="/books" className="text-xs text-fg-muted hover:underline inline-block touch-target">
             {t('duplicateReview.backToBooks', '← Books')}
           </Link>
           <h2 className="text-2xl font-bold">{t('duplicateReview.pageTitle', 'Duplicates')}</h2>

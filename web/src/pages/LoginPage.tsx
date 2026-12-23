@@ -228,7 +228,7 @@ function HostNotAllowedNotice({ mode, host }: { mode: string; host: string }) {
         href="https://github.com/vavallee/bindery/blob/main/docs/DEPLOYMENT.md#host-names-in-local-only-and-disabled-mode"
         target="_blank"
         rel="noopener noreferrer"
-        className="mt-1 inline-block underline"
+        className="mt-1 inline-block underline touch-target"
       >
         {t('login.hostNotAllowedDocs')}
       </a>

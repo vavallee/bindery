@@ -12,7 +12,7 @@ import (
 
 func TestSearchResultRegistry_RecordsWhatWasReturned(t *testing.T) {
 	r := NewSearchResultRegistry()
-	r.remember([]newznab.SearchResult{
+	r.remember(0, []newznab.SearchResult{
 		{GUID: "g1", IndexerID: idPtr(3), Title: "T", Size: 9, Protocol: "torrent", NZBURL: "http://idx/dl?apikey=K&id=1"},
 		{GUID: "", NZBURL: "http://idx/dl?id=2"},
 	})
@@ -36,7 +36,7 @@ func TestSearchResultRegistry_RecordsWhatWasReturned(t *testing.T) {
 		t.Error("an empty GUID is never recorded")
 	}
 	var nilReg *SearchResultRegistry
-	nilReg.remember([]newznab.SearchResult{{GUID: "g"}})
+	nilReg.remember(0, []newznab.SearchResult{{GUID: "g"}})
 	if _, ok := nilReg.lookup("g"); ok {
 		t.Error("a nil registry knows no releases")
 	}
@@ -48,10 +48,10 @@ func TestSearchResultRegistry_ExpiresAndEvicts(t *testing.T) {
 	r.now = func() time.Time { return now }
 	r.max = 3
 
-	r.remember([]newznab.SearchResult{{GUID: "a"}, {GUID: "b"}})
+	r.remember(0, []newznab.SearchResult{{GUID: "a"}, {GUID: "b"}})
 	now = now.Add(time.Minute)
 	// Re-recording a refreshes it, so b is now the oldest.
-	r.remember([]newznab.SearchResult{{GUID: "a"}, {GUID: "c"}, {GUID: "d"}})
+	r.remember(0, []newznab.SearchResult{{GUID: "a"}, {GUID: "c"}, {GUID: "d"}})
 	if _, ok := r.lookup("b"); ok {
 		t.Error("b was the oldest past the cap and should be evicted")
 	}
@@ -65,7 +65,7 @@ func TestSearchResultRegistry_ExpiresAndEvicts(t *testing.T) {
 	if _, ok := r.lookup("a"); ok {
 		t.Error("an entry past the TTL must not be grabbable")
 	}
-	r.remember([]newznab.SearchResult{{GUID: "e"}})
+	r.remember(0, []newznab.SearchResult{{GUID: "e"}})
 	if len(r.entries) != 1 {
 		t.Errorf("expired entries should be dropped on the next record, have %d", len(r.entries))
 	}
@@ -74,7 +74,7 @@ func TestSearchResultRegistry_ExpiresAndEvicts(t *testing.T) {
 func TestSearchResultRegistry_OrderStaysBounded(t *testing.T) {
 	r := NewSearchResultRegistry()
 	for i := 0; i < 1000; i++ {
-		r.remember([]newznab.SearchResult{{GUID: "same"}, {GUID: "g" + strconv.Itoa(i%5)}})
+		r.remember(0, []newznab.SearchResult{{GUID: "same"}, {GUID: "g" + strconv.Itoa(i%5)}})
 	}
 	if len(r.entries) != 6 {
 		t.Fatalf("expected 6 entries, got %d", len(r.entries))

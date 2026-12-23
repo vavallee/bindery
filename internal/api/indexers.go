@@ -79,13 +79,18 @@ func NewIndexerHandler(indexers *db.IndexerRepo, books *db.BookRepo, authors *db
 // scheduler's automatic searches never call this, because they cannot grab from
 // Soulseek yet (#1717).
 func (h *IndexerHandler) withSearchSources(ctx context.Context) context.Context {
+	return indexer.WithSources(ctx, h.searchSources(ctx)...)
+}
+
+// searchSources lists the Soulseek sources an interactive search would ask.
+func (h *IndexerHandler) searchSources(ctx context.Context) []indexer.Source {
 	if h.clients == nil {
-		return ctx
+		return nil
 	}
 	clients, err := h.clients.ListEnabled(ctx)
 	if err != nil {
 		slog.Warn("could not list download clients for the Soulseek search source", "error", err)
-		return ctx
+		return nil
 	}
 	wait := h.slskdSearchWait(ctx)
 	var srcs []indexer.Source
@@ -96,7 +101,28 @@ func (h *IndexerHandler) withSearchSources(ctx context.Context) context.Context 
 		}
 		srcs = append(srcs, soulseek.NewSource(c.Name, downloader.SlskdFor(&c)).WithWait(wait))
 	}
-	return indexer.WithSources(ctx, srcs...)
+	return srcs
+}
+
+// Values of the "sources" query parameter on the two interactive search
+// endpoints (#4604). Absent, a search asks the indexers and the Soulseek
+// sources together and answers once both are done, as it always has. A client
+// that wants the indexer results sooner sends sourcesDefer, then, when the
+// answer says sourcesPending, sourcesOnly for the Soulseek results.
+const (
+	sourcesDefer = "defer"
+	sourcesOnly  = "only"
+)
+
+// searchSourcesMode reads the "sources" parameter. ok is false after a 400.
+func searchSourcesMode(w http.ResponseWriter, r *http.Request) (mode string, ok bool) {
+	mode = r.URL.Query().Get("sources")
+	switch mode {
+	case "", sourcesDefer, sourcesOnly:
+		return mode, true
+	}
+	writeJSON(w, http.StatusBadRequest, map[string]string{"error": "sources must be defer or only"})
+	return "", false
 }
 
 // SettingSlskdSearchWaitSeconds is the key for how long an interactive search
@@ -104,8 +130,9 @@ func (h *IndexerHandler) withSearchSources(ctx context.Context) context.Context 
 const SettingSlskdSearchWaitSeconds = "slskd.search_wait_seconds"
 
 // slskdSearchWait returns the configured wait, or soulseek.DefaultWait when the
-// setting is absent, unparseable or outside its 5 to 50 second range. A hung slskd delays the
-// result list by the wait plus 10 seconds (the source's 8 second margin and 2
+// setting is absent, unparseable or outside its 5 to 50 second range. A hung slskd holds a
+// request that waits for it (the Soulseek request of the split search, the Wanted
+// page, a client without sources=defer) for the wait plus 13 seconds (the source's 11 second margin and 2
 // seconds of grace), so 45 or less stays under a reverse proxy's usual 60
 // second read timeout and the range above 45 needs a longer one.
 func (h *IndexerHandler) slskdSearchWait(ctx context.Context) time.Duration {
@@ -710,10 +737,30 @@ func (h *IndexerHandler) SearchBook(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	idxs, err := h.indexers.List(r.Context())
-	if err != nil {
-		writeServerError(w, r, err)
+	mode, ok := searchSourcesMode(w, r)
+	if !ok {
 		return
+	}
+	var idxs []models.Indexer
+	if mode != sourcesOnly {
+		idxs, err = h.indexers.List(r.Context())
+		if err != nil {
+			writeServerError(w, r, err)
+			return
+		}
+	}
+	// The Soulseek sources are asked with the indexers unless the client
+	// split the search in two (#4604): sourcesDefer asks none and reports
+	// whether a second request has anything to fetch, sourcesOnly asks the
+	// sources and no indexer. The second phase runs the whole pipeline below
+	// on the source results alone, so relevance, language, the filtered
+	// section, the pack label and the registries treat them as they always did.
+	searchCtx := r.Context()
+	sourcesPending := false
+	if mode == sourcesDefer {
+		sourcesPending = len(h.searchSources(searchCtx)) > 0
+	} else {
+		searchCtx = h.withSearchSources(searchCtx)
 	}
 
 	// Resolve author name, metadata profile and aliases for better search results.
@@ -812,7 +859,7 @@ func (h *IndexerHandler) SearchBook(w http.ResponseWriter, r *http.Request) {
 			results []newznab.SearchResult
 			dbg     *indexer.SearchDebug
 		}
-		ctx := h.withSearchSources(r.Context())
+		ctx := searchCtx
 		ebookCh := make(chan searchOut, 1)
 		audioCh := make(chan searchOut, 1)
 		go func() {
@@ -870,7 +917,7 @@ func (h *IndexerHandler) SearchBook(w http.ResponseWriter, r *http.Request) {
 			dbg.Query.MediaType = book.MediaType
 		}
 	} else {
-		results, dbg = h.searcher.SearchBookWithDebug(h.withSearchSources(r.Context()), idxs, crit)
+		results, dbg = h.searcher.SearchBookWithDebug(searchCtx, idxs, crit)
 		if dbg != nil {
 			relDropped = dbg.Dropped
 		}
@@ -895,6 +942,7 @@ func (h *IndexerHandler) SearchBook(w http.ResponseWriter, r *http.Request) {
 		results, langDropped = indexer.SplitByAllowedLanguages(results, book.WithLockedLanguage([]string{"eng"}))
 		filterDesc = "filter=" + s.Value
 	}
+	indexer.ObserveLanguageDrops(langDropped)
 	langReason := "release name tagged with a language outside the profile (" + filterDesc + ")"
 	// The debug panel's count covers both causes; each filtered row that fell
 	// to the language attribute gets its own reason in collectFiltered.
@@ -982,23 +1030,23 @@ func (h *IndexerHandler) SearchBook(w http.ResponseWriter, r *http.Request) {
 	// labelled not approved with the stage's reason; they are not run through
 	// the decision specs, which judge a release that passed the filters.
 	filteredOut := make([]searchDecision, len(filtered))
-	rawFiltered := make([]newznab.SearchResult, len(filtered))
 	for i, f := range filtered {
-		rawFiltered[i] = f.Result
 		res := f.Result
 		redactSearchResult(&res)
 		filteredOut[i] = searchDecision{SearchResult: res, Approved: false, Rejection: f.Reason}
 	}
-	h.searchResults.remember(rawFiltered)
+	h.searchResults.rememberFiltered(auth.UserIDFromContext(r.Context()), filtered)
 
 	// Every result is grabbable, approved or not: a rejection only labels it.
 	// The registry keeps the raw URL, before the redaction above, so a grab
 	// never depends on the URL the client posts back.
-	h.searchResults.remember(results)
+	h.searchResults.remember(auth.UserIDFromContext(r.Context()), results)
 
 	// Remember the most recent debug payload so the UI can re-fetch it
 	// (e.g. after a page reload) without having to re-run the search.
-	if dbg != nil {
+	// The sources phase has no indexer rows and would replace the first
+	// phase's record, so only the first phase of a split search is kept.
+	if dbg != nil && mode != sourcesOnly {
 		uid := auth.UserIDFromContext(r.Context())
 		dbg.Origin = indexer.DebugOriginInteractive
 		dbg.BookID = book.ID
@@ -1006,7 +1054,7 @@ func (h *IndexerHandler) SearchBook(w http.ResponseWriter, r *http.Request) {
 		h.lastDebug.RecordInteractive(uid, dbg)
 	}
 
-	writeJSON(w, http.StatusOK, map[string]interface{}{
+	resp := map[string]interface{}{
 		"results": out,
 		// filtered is the releases the relevance and language filters removed,
 		// same item shape as results with approved=false and the filter's
@@ -1015,7 +1063,13 @@ func (h *IndexerHandler) SearchBook(w http.ResponseWriter, r *http.Request) {
 		"filtered":      filteredOut,
 		"filteredTotal": filteredTotal,
 		"debug":         dbg,
-	})
+	}
+	if mode == sourcesDefer {
+		// Present only for a client that asked for the split. True means a
+		// second request with sources=only has Soulseek results to add.
+		resp["sourcesPending"] = sourcesPending
+	}
+	writeJSON(w, http.StatusOK, resp)
 }
 
 // searchDecision is one release in an interactive search response: the search
@@ -1170,15 +1224,31 @@ func (h *IndexerHandler) SearchQuery(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	idxs, err := h.indexers.List(r.Context())
-	if err != nil {
-		writeServerError(w, r, err)
+	mode, ok := searchSourcesMode(w, r)
+	if !ok {
 		return
 	}
+	var idxs []models.Indexer
+	if mode != sourcesOnly {
+		var err error
+		idxs, err = h.indexers.List(r.Context())
+		if err != nil {
+			writeServerError(w, r, err)
+			return
+		}
+	}
+	// See SearchBook for the two phases (#4604).
+	searchCtx := r.Context()
+	sourcesPending := false
+	if mode == sourcesDefer {
+		sourcesPending = len(h.searchSources(searchCtx)) > 0
+	} else {
+		searchCtx = h.withSearchSources(searchCtx)
+	}
 
-	results := h.searcher.SearchQuery(h.withSearchSources(r.Context()), idxs, query)
+	results := h.searcher.SearchQuery(searchCtx, idxs, query)
 	// Recorded raw, before the redaction below: see SearchBook.
-	h.searchResults.remember(results)
+	h.searchResults.remember(auth.UserIDFromContext(r.Context()), results)
 	// Strip every credential before returning to the client (see SearchBook).
 	for i := range results {
 		if results[i].MediaType == "" {
@@ -1195,5 +1265,15 @@ func (h *IndexerHandler) SearchQuery(w http.ResponseWriter, r *http.Request) {
 		}
 		redactSearchResult(&results[i])
 	}
-	writeJSON(w, http.StatusOK, results)
+	if mode == "" {
+		writeJSON(w, http.StatusOK, results)
+		return
+	}
+	// A client that asked for the split gets an object, so the flag has a place
+	// to ride without changing the bare array older clients read.
+	resp := map[string]interface{}{"results": results}
+	if mode == sourcesDefer {
+		resp["sourcesPending"] = sourcesPending
+	}
+	writeJSON(w, http.StatusOK, resp)
 }

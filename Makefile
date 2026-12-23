@@ -43,15 +43,18 @@ web-build: ## Build frontend for embedding
 test: ## Run unit tests, mirroring the CI gate (no -race; see `make test-race`)
 	go test -timeout=15m -coverprofile=coverage.out -covermode=atomic ./cmd/... ./internal/... ./tools/... ./tests/integration/... ./tests/security/...
 
-# The same six shards, patterns and 25m budget as the `validate` and `race` CI
-# matrices in .github/workflows/ci.yml. Keep them in step: a shard pattern that
-# drifts here silently stops covering some tests in one place or the other.
-test-race: ## Run the race detector in CI's six shards (internal/api overruns a single budget)
+# The same shards and 25m budget as the `validate` and `race` CI jobs in
+# .github/workflows/ci.yml. The internal/db patterns live in tools/dbshards, so
+# CI and this target cannot drift; the api patterns are repeated by hand.
+test-race: ## Run the race detector in CI's shards (internal/api overruns a single budget)
 	go test -race -timeout=25m -run '^Test[A-B]' ./internal/api
 	go test -race -timeout=25m -run '^Test[C-K]' ./internal/api
 	go test -race -timeout=25m -run '^Test[L-Q]' ./internal/api
 	go test -race -timeout=25m -run '^(Test([^A-Q]|$$)|Fuzz|Example)' ./internal/api
-	go test -race -timeout=25m ./internal/db
+	for s in $$(go run ./tools/dbshards -list); do \
+		skip=$$(go run ./tools/dbshards -shard $$s -skip); \
+		go test -race -timeout=25m -run "$$(go run ./tools/dbshards -shard $$s)" $${skip:+-skip "$$skip"} ./internal/db || exit 1; \
+	done
 	pkgs=$$(go list ./cmd/... ./internal/... ./tests/integration/... ./tests/security/... | grep -v -e '/internal/api$$' -e '/internal/db$$') && \
 		test -n "$$pkgs" && go test -race -timeout=25m $$pkgs
 

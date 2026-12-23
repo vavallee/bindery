@@ -13,7 +13,7 @@ import { FIELDS } from './settingsFieldIndex'
 
 export type SettingsTabId =
   | 'indexers' | 'clients' | 'notifications' | 'quality' | 'metadata' | 'general' | 'naming' | 'storage' | 'schedules'
-  | 'import' | 'rootfolders' | 'logs' | 'blocklist' | 'calibre' | 'abs' | 'bookorbit' | 'grimmory'
+  | 'import' | 'rootfolders' | 'logs' | 'blocklist' | 'calibre' | 'abs' | 'bookorbit' | 'grimmory' | 'mediaservers'
   | 'api-keys' | 'advanced' | 'about'
 
 export interface HeadingEntry {
@@ -69,6 +69,7 @@ export const HEADINGS: HeadingEntry[] = [
   { tab: 'bookorbit', key: 'settings.bookorbit.import.heading' },
   { tab: 'bookorbit', key: 'settings.bookorbit.runs.heading' },
   { tab: 'grimmory', key: 'settings.grimmory.push.heading' },
+  { tab: 'mediaservers', key: 'settings.mediaservers.heading' },
   { tab: 'api-keys', key: 'settings.general.apiKeys' },
   { tab: 'api-keys', key: 'settings.general.opds' },
   { tab: 'blocklist', key: 'blocklist.title' },

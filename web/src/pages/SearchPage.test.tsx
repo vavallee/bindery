@@ -43,6 +43,7 @@ vi.mock('../api/client', async importOriginal => {
     api: {
       ...actual.api,
       searchIndexers: vi.fn(),
+      searchIndexersPhase: (q: string) => Promise.resolve((api.searchIndexers as unknown as (q: string) => Promise<SearchResult[] | undefined>)(q)).then(results => ({ results: results ?? [] })),
       grab: vi.fn(),
       listIndexers: vi.fn(),
     },

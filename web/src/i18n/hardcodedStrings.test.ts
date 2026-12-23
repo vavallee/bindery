@@ -18,7 +18,7 @@ const ATTRIBUTES = new Set(['title', 'aria-label', 'placeholder', 'alt', 'label'
 // environment variables and acronyms pass without a listing; see codeLike.
 const ALLOWED = new Set([
   'Bindery', 'Audiobookshelf', 'Calibre', 'Calibre-Web-Automated (CWA)', 'Grimmory', 'Hardcover',
-  'OpenLibrary', 'Prowlarr', 'SABnzbd', 'NZBGet', 'qBittorrent', 'Transmission', 'Deluge',
+  'Jellyfin', 'Emby', 'Plex', 'OpenLibrary', 'Prowlarr', 'SABnzbd', 'NZBGet', 'qBittorrent', 'Transmission', 'Deluge',
   'rTorrent / ruTorrent', 'slskd (Soulseek)', 'Google', 'google', 'en', 'my-topic', 'Fantasy, Epic',
 ])
 

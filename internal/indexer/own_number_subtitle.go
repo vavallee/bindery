@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/vavallee/bindery/internal/indexer/newznab"
 )
@@ -149,4 +150,81 @@ func distinctCount(nums []int) int {
 		seen[n] = true
 	}
 	return len(seen)
+}
+
+// dashTaglineIsNotAuthor reports whether the text after "Title - " in the
+// release is a tagline the library shares and nothing else but a short list of
+// release furniture. conflictingTitleAuthor reads that text as the author, so
+// "The Primal Hunter 16 - A LitRPG Adventure [M4B]" was dropped as naming a
+// different author although it names none (#4527).
+//
+// It is exact on purpose and only for the full wanted title, which must end in
+// the book's own number (titleNum) and be the whole text before the dash:
+//   - the text after the dash starts, after connecting words only, with a
+//     tagline ownSubtitle would accept: derived from numbered siblings, at least
+//     two different numbers, all of them below the book's own number (a
+//     tagline carried by later volumes, or by duplicated rows, is not shown to
+//     be this book's), never a book of its own;
+//   - every token after the tagline is on dashFurniture or is a year. A name of
+//     any length, a number, Book, Part, Vol, Complete, a language or any other
+//     word keeps the author conflict.
+func (tr *trailingRules) dashTaglineIsNotAuthor(release, title string) bool {
+	if tr == nil || tr.titleNum == 0 || titleEndNumber(title) != tr.titleNum {
+		return false
+	}
+	own := tr.titleNum
+	wanted := foldTitleTokens(NormalizeRelease(title))
+	for _, sep := range []string{" - ", " \u2013 ", " \u2014 "} {
+		before, after, ok := strings.Cut(release, sep)
+		if !ok || foldTitleTokens(NormalizeRelease(before)) != wanted {
+			continue
+		}
+		attribution := NormalizeRelease(after)
+		for _, ot := range tr.others {
+			if ot.standalone || distinctCount(ot.siblingNums) < 2 || slices.Max(ot.siblingNums) >= own {
+				continue
+			}
+			loc := phraseRegex(ot.ident).FindStringIndex(attribution)
+			if loc == nil || !onlyConnecting(strings.Fields(attribution[:loc[0]])) {
+				continue
+			}
+			if onlyFurniture(strings.Fields(attribution[loc[1]:])) {
+				return true
+			}
+		}
+		return false
+	}
+	return false
+}
+
+// dashFurniture are the only words that may follow the tagline after the dash:
+// file formats. Judged on raw tokens, so no word is dropped for being short.
+var dashFurniture = map[string]bool{
+	"m4b": true, "m4a": true, "mp3": true, "epub": true, "pdf": true,
+	"azw3": true, "mobi": true, "flac": true,
+}
+
+// onlyFurniture reports whether every token is a format word or a year from
+// 1900 to the current year.
+func onlyFurniture(toks []string) bool {
+	for _, w := range toks {
+		if dashFurniture[w] {
+			continue
+		}
+		if y, err := strconv.Atoi(w); err == nil && len(w) == 4 && y >= 1900 && y <= time.Now().Year() {
+			continue
+		}
+		return false
+	}
+	return true
+}
+
+// onlyConnecting reports whether every word is a connecting word.
+func onlyConnecting(words []string) bool {
+	for _, w := range words {
+		if !connectingWords[w] {
+			return false
+		}
+	}
+	return true
 }

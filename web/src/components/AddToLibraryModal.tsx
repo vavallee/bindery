@@ -6,7 +6,7 @@ import type { SearchProviderOutcome } from '../api/client'
 import BookRating from './BookRating'
 import type { LibraryRequest } from '../api/client'
 import { useIsAdmin, useIsRequester } from '../auth/AuthContext'
-import { hardcoverSlugFromQuery, isbnFromQuery, resolveBookQuery } from '../api/booklookup'
+import { hardcoverSlugFromQuery, isAsinQuery, isbnFromQuery, resolveBookQuery } from '../api/booklookup'
 import { splitAuthorSearchResults } from './addAuthorTitleGuard'
 import { groupAddResults } from './addToLibraryGrouping'
 import type { AddResultFilter } from './addToLibraryGrouping'
@@ -52,11 +52,6 @@ type Selected =
   | { kind: 'book'; book: Book }
   | { kind: 'manual' }
 
-// An Audible/Amazon ASIN: 10 characters starting with B. Mirrors the check in
-// resolveBookQuery, which owns the dispatch; this only decides whether the
-// author search is worth running at all.
-const ASIN_RE = /^B[0-9A-Z]{9}$/i
-
 function basePath(): string {
   return (window as unknown as { __BINDERY_BASE__?: string }).__BINDERY_BASE__ ?? ''
 }
@@ -97,7 +92,7 @@ function providerNoteLines(
 }
 
 function isIdentifierQuery(q: string): boolean {
-  return isbnFromQuery(q) !== null || ASIN_RE.test(q) || hardcoverSlugFromQuery(q) !== null
+  return isbnFromQuery(q) !== null || isAsinQuery(q) || hardcoverSlugFromQuery(q) !== null
 }
 
 export default function AddToLibraryModal({ onClose, onAdded, initialQuery, mode, onRequested, standalone = false }: Props) {
