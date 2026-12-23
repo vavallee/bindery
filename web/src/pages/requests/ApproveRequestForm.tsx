@@ -77,7 +77,7 @@ export default function ApproveRequestForm({ request, onApproved, onCancel }: Pr
     }
   }
 
-  const selectClass = 'w-full bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded-md px-2 py-1.5 text-sm'
+  const selectClass = 'w-full bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded-md px-2 py-1.5 text-sm pointer-coarse:min-h-11'
   const fieldId = (name: string) => `approve-${request.id}-${name}`
 
   return (
@@ -140,7 +140,7 @@ export default function ApproveRequestForm({ request, onApproved, onCancel }: Pr
           </div>
         )}
       </div>
-      <label className="flex items-center gap-2 text-sm">
+      <label className="flex items-center gap-2 text-sm pointer-coarse:py-3">
         <input type="checkbox" checked={searchOnAdd} onChange={e => setSearchOnAdd(e.target.checked)} />
         {t('requests.admin.searchOnAdd')}
       </label>

@@ -274,6 +274,54 @@ export interface BookSearchWithOutcome {
   providers: SearchProviderOutcome
 }
 
+// One reason POST /book/{id}/merge refuses (#1358). `confirmable` is set on the
+// one a request flag lifts (different_language).
+export type BookMergeRefusalCode =
+  | 'same_book'
+  | 'not_found'
+  | 'excluded'
+  | 'different_author'
+  | 'different_owner'
+  | 'both_have_files'
+  | 'file_tracked_elsewhere'
+  | 'different_language'
+
+export interface BookMergeRefusal {
+  // A string, not only the known codes, so a code a newer server adds still renders.
+  code: BookMergeRefusalCode | (string & {})
+  message: string
+  confirmable?: boolean
+}
+
+// Rows one table gives to the winner, named "table.column" as the server sends it.
+export interface BookMergeMoved {
+  table: string
+  rows: number
+}
+
+export interface BookMergePlan {
+  winnerId: number
+  loserId: number
+  winnerTitle?: string
+  loserTitle?: string
+  moved?: BookMergeMoved[]
+  tombstonedForeignIds?: string[]
+  refusals?: BookMergeRefusal[]
+}
+
+// Answer of POST /book/{id}/merge. A dry run has merged false and dryRun true
+// and answers 200 even when the merge would be refused (plan.refusals); a real
+// merge that is refused answers 409 with the same plan in the error body.
+export interface BookMergeResult {
+  merged: boolean
+  dryRun?: boolean
+  undoable: boolean
+  note: string
+  plan: BookMergePlan
+  // The winner, on a real merge.
+  book?: Book
+}
+
 export const booksApi = {
   // Metadata search
   searchAuthors: (term: string) => request<Author[]>(`/search/author?term=${encodeURIComponent(term)}`),
@@ -378,6 +426,10 @@ export const booksApi = {
   getLastSearchDebug: () => request<SearchDebug>(`/search/last-debug`),
   enrichAudiobook: (id: number) => request<Book>(`/book/${id}/enrich-audiobook`, { method: 'POST' }),
   toggleExcluded: (id: number) => request<Book>(`/book/${id}/exclude`, { method: 'PUT' }),
+  // Merge the book in the path (the loser, which is deleted) into winnerId
+  // (#1358). Admin only and not undoable. Call it with dryRun first.
+  mergeBook: (loserId: number, data: { winnerId: number; confirmLanguage?: boolean; dryRun?: boolean }) =>
+    request<BookMergeResult>(`/book/${loserId}/merge`, { method: 'POST', body: JSON.stringify(data) }),
   rebindBook: (id: number, provider: 'openlibrary' | 'hardcover', foreignId: string, force = false) =>
     request<Book>(`/book/${id}/rebind`, { method: 'POST', body: JSON.stringify({ provider, foreign_id: foreignId, force }) }),
 }

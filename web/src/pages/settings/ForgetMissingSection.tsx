@@ -74,7 +74,7 @@ export default function ForgetMissingSection() {
             value={format}
             onChange={e => { setFormat(e.target.value as Format); setDry(null); setDone(null) }}
             disabled={busy}
-            className="px-2 py-1.5 rounded text-sm bg-white dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700"
+            className="px-2 py-1.5 rounded text-sm bg-white dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 pointer-coarse:min-h-11"
           >
             <option value="ebook">{t('settings.general.forgetMissingFormatEbook')}</option>
             <option value="audiobook">{t('settings.general.forgetMissingFormatAudiobook')}</option>

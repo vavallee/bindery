@@ -40,7 +40,7 @@ export default function ApproveRemovalForm({ request, onApproved, onCancel }: Pr
       {(request.otherRequesters?.length ?? 0) > 0 && (
         <p className="text-sm text-warning-strong">{t('requests.admin.removalOthersWarning')}</p>
       )}
-      <label className="flex items-center gap-2 text-sm">
+      <label className="flex items-center gap-2 text-sm pointer-coarse:py-3">
         <input type="checkbox" checked={deleteFiles} onChange={e => setDeleteFiles(e.target.checked)} />
         {t('requests.admin.removalDeleteFiles')}
       </label>

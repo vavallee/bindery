@@ -216,7 +216,7 @@ function EditNotificationForm({ notification, onClose, onSaved }: { notification
     <div className="mt-1 p-4 border border-slate-300 dark:border-zinc-700 rounded-lg bg-slate-200/50 dark:bg-zinc-800/50 space-y-4">
       <div className="grid grid-cols-2 gap-3">
         <input value={name} onChange={e => setName(e.target.value)} placeholder={t('settings.notifications.name', 'Name')} className={inputCls} />
-        <select value={method} onChange={e => setMethod(e.target.value)} className={inputCls}>
+        <select value={method} onChange={e => setMethod(e.target.value)} className={`${inputCls} pointer-coarse:min-h-11`}>
           <option value="POST">POST</option>
           <option value="PUT">PUT</option>
           <option value="GET">GET</option>
@@ -317,7 +317,7 @@ function AddNotificationForm({ onClose, onAdded }: { onClose: () => void; onAdde
     <div className="mt-4 p-4 border border-slate-300 dark:border-zinc-700 rounded-lg bg-slate-200/50 dark:bg-zinc-800/50 space-y-4">
       <div className="grid grid-cols-2 gap-3">
         <input value={name} onChange={e => setName(e.target.value)} placeholder={t('settings.notifications.name', 'Name')} className={inputCls} />
-        <select value={method} onChange={e => setMethod(e.target.value)} className={inputCls}>
+        <select value={method} onChange={e => setMethod(e.target.value)} className={`${inputCls} pointer-coarse:min-h-11`}>
           <option value="POST">POST</option>
           <option value="PUT">PUT</option>
           <option value="GET">GET</option>

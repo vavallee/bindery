@@ -377,7 +377,7 @@ export default function FolderImportView() {
         <>
           {/* Select-all / bulk import bar */}
           <div className="sticky top-16 z-10 mb-4 flex flex-wrap items-center gap-3 rounded-md border border-slate-200 dark:border-zinc-800 bg-slate-100 dark:bg-zinc-900 px-3 py-2">
-            <label className="inline-flex items-center gap-2 text-sm">
+            <label className="inline-flex items-center gap-2 text-sm pointer-coarse:py-3">
               <input
                 type="checkbox"
                 checked={allSelected}

@@ -83,7 +83,7 @@ function SeedRatioField({ value, onChange, source }: { value: number | null | un
           placeholder={t('settings.indexers.form.seedRatioPlaceholder')}
           className={`${inputCls} flex-1 disabled:opacity-50`}
         />
-        <label className="flex items-center gap-1.5 text-xs text-fg-muted whitespace-nowrap">
+        <label className="flex items-center gap-1.5 text-xs text-fg-muted whitespace-nowrap pointer-coarse:py-3">
           <input type="checkbox" checked={unlimited} onChange={toggleUnlimited} />
           {t('settings.indexers.form.seedRatioUnlimited')}
         </label>
@@ -263,7 +263,7 @@ function DownloadClientField({ value, onChange, indexerType, clients }: {
         aria-label={t('settings.indexers.form.downloadClient')}
         value={value ?? ''}
         onChange={e => onChange(e.target.value === '' ? null : Number(e.target.value))}
-        className={inputCls}
+        className={`${inputCls} pointer-coarse:min-h-11`}
       >
         <option value="">{t('settings.indexers.form.downloadClientDefault')}</option>
         {options.map(c => (
@@ -292,7 +292,7 @@ function FreeleechOnlyField({ value, onChange }: { value: boolean; onChange: (v:
   const { t } = useTranslation()
   return (
     <div>
-      <label className="flex items-center gap-1.5 text-xs text-fg-muted">
+      <label className="flex items-center gap-1.5 text-xs text-fg-muted pointer-coarse:py-3">
         <input type="checkbox" checked={value} onChange={e => onChange(e.target.checked)} />
         {t('settings.indexers.form.freeleechOnly')}
       </label>
@@ -308,7 +308,7 @@ function ParentCategoriesField({ value, onChange }: { value: boolean; onChange: 
   const { t } = useTranslation()
   return (
     <div>
-      <label className="flex items-center gap-1.5 text-xs text-fg-muted">
+      <label className="flex items-center gap-1.5 text-xs text-fg-muted pointer-coarse:py-3">
         <input type="checkbox" checked={value} onChange={e => onChange(e.target.checked)} />
         {t('settings.indexers.form.includeParentCategories')}
       </label>
@@ -753,7 +753,7 @@ function EditIndexerForm({ indexer, clients, onClose, onSaved, onSavedTested }: 
         </div>
         <div className="w-48">
           <label htmlFor={`${fid}-2`} className={labelCls}>{t('settings.indexers.form.type')}</label>
-          <select id={`${fid}-2`} value={type} onChange={e => { setType(e.target.value); setDownloadClientId(clearPinOnProtocolChange(downloadClientId, e.target.value, clients)) }} className="w-full bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded px-3 py-2 text-sm">
+          <select id={`${fid}-2`} value={type} onChange={e => { setType(e.target.value); setDownloadClientId(clearPinOnProtocolChange(downloadClientId, e.target.value, clients)) }} className="w-full bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded px-3 py-2 text-sm pointer-coarse:min-h-11">
             <option value="newznab">{t('settings.indexers.form.typeNewznabUsenet')}</option>
             <option value="torznab">{t('settings.indexers.form.typeTorznabTorrent')}</option>
           </select>
@@ -854,7 +854,7 @@ function AddIndexerForm({ clients, onClose, onAdded }: { clients: DownloadClient
         </div>
         <div className="w-40">
           <label htmlFor={`${fid}-2`} className={labelCls}>{t('settings.indexers.form.type')}</label>
-          <select id={`${fid}-2`} value={type} onChange={e => { setType(e.target.value as 'newznab' | 'torznab'); setDownloadClientId(clearPinOnProtocolChange(downloadClientId, e.target.value, clients)) }} className="w-full bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded px-3 py-2 text-sm">
+          <select id={`${fid}-2`} value={type} onChange={e => { setType(e.target.value as 'newznab' | 'torznab'); setDownloadClientId(clearPinOnProtocolChange(downloadClientId, e.target.value, clients)) }} className="w-full bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded px-3 py-2 text-sm pointer-coarse:min-h-11">
             <option value="newznab">{t('settings.indexers.form.typeNewznab')}</option>
             <option value="torznab">{t('settings.indexers.form.typeTorznab')}</option>
           </select>
