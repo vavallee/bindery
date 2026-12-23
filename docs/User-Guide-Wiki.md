@@ -216,6 +216,15 @@ unless you ask it to. Both the author edit dialog and the Authors page bulk
 **Monitor** / **Unmonitor** offer an "apply to existing books" box, unticked by
 default; tick it to bring every book of those authors into line in one action.
 
+Admins can use **Upload EPUB** on a Wanted row to choose or drop a single EPUB
+(up to 32 MiB). Audiobook only books do not show it. Bindery copies the file into
+the ebook library for that title and names it from your naming template. When
+import mode is External and a drop folder is set, the file goes to the drop
+folder instead, as in Manual Import, and the book stays Wanted until your library
+tool has added it. A book with an ebook already in the library keeps its file and
+the upload is refused. Behind a reverse proxy, allow bodies of at least 33 MB for
+this to work (see the Deployment guide).
+
 Two related labels:
 
 - **In library** = Bindery can see at least one file for the book on disk. That is

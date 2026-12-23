@@ -88,6 +88,7 @@ func (s *Scanner) tryImportInternal(ctx context.Context, dl *models.Download, do
 	// both formats share import.mode and this is the same single read as
 	// before.
 	configuredMode := effectiveConfiguredMode(s.downloadImportMode(ctx, downloadPath, formatHint, explicitFiles), cleanupClientType)
+	configuredMode = uploadImportMode(ctx, configuredMode)
 
 	// A part of an audiobook must not be placed, handed off or marked imported
 	// (#4361). Retryable: the pollers wait for the rest (retryWorthwhile). A
@@ -1447,6 +1448,7 @@ func (s *Scanner) tryImportInternal(ctx context.Context, dl *models.Download, do
 		// lands here, so the download still ends up with exactly one
 		// bookImported row naming every format.
 		importData := importHistoryProvenance(dl, ebookImportHistoryData(importedDestPaths))
+		markUploadProvenance(ctx, importData)
 		var replaced []string
 		if upgrade != nil {
 			replaced = s.removeReplaced(ctx, book, upgrade, importedDestPaths, upgradeVerifiedFormats)
