@@ -1149,26 +1149,11 @@ func main() {
 		r.Post("/queue/bulk-delete", queueHandler.BulkDelete)
 		r.Delete("/queue/{id}", queueHandler.Delete)
 
-		// Manual import (#766) — admin-only: can read/move arbitrary paths on the server filesystem.
+		registerManualImportRoutes(r, manualImportHandler)
+		// Library reorganize (#1181) — admin-only: recomputes tracked files'
+		// paths from the current naming template and moves them in place.
 		r.Group(func(r chi.Router) {
 			r.Use(auth.RequireAdmin)
-			r.Get("/queue/manual-import/lookup", manualImportHandler.Lookup)
-			r.Get("/queue/manual-import/folders", manualImportHandler.BrowseFolders)
-			r.Get("/queue/manual-import/scan", manualImportHandler.Scan)
-			registerManualImportPostRoutes(r, manualImportHandler)
-			r.Post("/queue/manual-import/batch", manualImportHandler.ImportBatch)
-			r.Post("/queue/manual-import/reassign", manualImportHandler.Reassign)
-			// Read-only destination preview for Fix Match (#2055): the modal
-			// warns that the file will be moved and renamed, and names where.
-			r.Get("/queue/manual-import/reassign/preview", manualImportHandler.ReassignPreview)
-			r.Post("/queue/manual-import/match", manualImportHandler.MatchDownload)
-			// "Match all" (#4200): proposals only, nothing is written.
-			r.Post("/queue/manual-import/match-all", manualImportHandler.StartMatchAll)
-			r.Get("/queue/manual-import/match-all", manualImportHandler.MatchAllStatus)
-			r.Delete("/queue/manual-import/match-all", manualImportHandler.CancelMatchAll)
-
-			// Library reorganize (#1181) — admin-only: recomputes tracked files'
-			// paths from the current naming template and moves them in place.
 			r.Get("/reorganize/preview", reorganizeHandler.Preview)
 			r.Post("/reorganize/apply", reorganizeHandler.Apply)
 		})

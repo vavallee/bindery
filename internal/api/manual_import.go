@@ -16,7 +16,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/google/uuid"
 	"github.com/vavallee/bindery/internal/auth"
 	"github.com/vavallee/bindery/internal/db"
 	"github.com/vavallee/bindery/internal/importer"
@@ -298,26 +297,9 @@ func checkImportFile(path, format string) (int, string) {
 }
 
 // createManualDownload creates the synthetic Download record a manual import
-// of book runs under. On failure it returns nil with a status and message.
+// of book runs under, with no format stamped. See createManualDownloadFor.
 func (h *ManualImportHandler) createManualDownload(ctx context.Context, book *models.Book) (*models.Download, int, string) {
-	bookID := book.ID
-	now := time.Now().UTC()
-	dl := &models.Download{
-		GUID:   importer.ManualDownloadGUIDPrefix + uuid.New().String(),
-		BookID: &bookID,
-		Title:  book.Title,
-		Status: models.StateCompleted,
-		// Tenancy (#1457): downloads use the strict owner scope, so an
-		// unstamped row is invisible to its own non-admin creator. Stamp
-		// from the request identity, falling back to the book's owner for
-		// API-key callers (uid 0).
-		OwnerUserID: downloadOwnerForRequest(ctx, book.OwnerUserID),
-	}
-	dl.CompletedAt = &now
-	if err := h.downloads.Create(ctx, dl); err != nil {
-		return nil, http.StatusInternalServerError, "failed to create import record"
-	}
-	return dl, 0, ""
+	return h.createManualDownloadFor(ctx, book, "")
 }
 
 // Import handles POST /api/v1/queue/manual-import

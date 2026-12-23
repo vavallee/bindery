@@ -11,6 +11,12 @@ import type { Author, Book, Download, SearchResult } from '../api/client'
 import { acceptConfirm, clickBulkAction, confirmDialog } from '../test-utils'
 import { useTimeZone } from '../test/useTimeZone'
 
+const authState = { isAdmin: true }
+vi.mock('../auth/AuthContext', async importOriginal => ({
+  ...await importOriginal<typeof import('../auth/AuthContext')>(),
+  useIsAdmin: () => authState.isAdmin,
+}))
+
 vi.mock('../api/client', async importOriginal => {
   const actual = await importOriginal<typeof import('../api/client')>()
   return {
@@ -200,6 +206,7 @@ function renderWantedPage(onLocation?: (location: Located) => void) {
 }
 
 beforeEach(() => {
+  authState.isAdmin = true
   vi.clearAllMocks()
   document.title = 'Bindery'
   vi.mocked(api.listWantedPage).mockResolvedValue(pageOf([]))
@@ -295,6 +302,58 @@ describe('WantedPage', () => {
     fireEvent.drop(target, { dataTransfer: { files: [new File(['x'], 'dune.epub')] } })
 
     expect(await screen.findByRole('status')).toHaveTextContent('Handed Dune off.')
+  })
+
+  it('offers no upload to a non admin user', async () => {
+    authState.isAdmin = false
+    vi.mocked(api.listWantedPage).mockResolvedValue(pageOf([makeBook({ id: 1, title: 'Dune' })]))
+    const { container } = renderWantedPage()
+
+    expect(await screen.findByRole('link', { name: 'Dune' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Upload EPUB for Dune' })).not.toBeInTheDocument()
+    expect(container.querySelector('input[type="file"]')).toBeNull()
+  })
+
+  it('hides Upload EPUB once the book has an ebook', async () => {
+    vi.mocked(api.listWantedPage).mockResolvedValue(pageOf([
+      makeBook({ id: 1, title: 'Dune', ebookFilePath: '/books/Dune.epub' }),
+    ]))
+    renderWantedPage()
+
+    expect(await screen.findByRole('link', { name: 'Dune' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Upload EPUB for Dune' })).not.toBeInTheDocument()
+  })
+
+  it('rejects a drop of several files without sending a request', async () => {
+    vi.mocked(api.listWantedPage).mockResolvedValue(pageOf([makeBook({ id: 1, title: 'Dune' })]))
+    renderWantedPage()
+
+    const target = await screen.findByRole('button', { name: 'Upload EPUB for Dune' })
+    fireEvent.drop(target, { dataTransfer: { files: [new File(['a'], 'a.epub'), new File(['b'], 'b.epub')] } })
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('wanted.uploadEpubFile')
+    expect(api.uploadEpub).not.toHaveBeenCalled()
+  })
+
+  it('disables every Upload EPUB button while a file is being sent', async () => {
+    vi.mocked(api.listWantedPage).mockResolvedValue(pageOf([
+      makeBook({ id: 1, title: 'Dune' }),
+      makeBook({ id: 2, title: 'Emma' }),
+    ]))
+    let finish: (v: { status: 'imported' }) => void = () => {}
+    vi.mocked(api.uploadEpub).mockReturnValue(new Promise(resolve => { finish = resolve }))
+    renderWantedPage()
+
+    const first = await screen.findByRole('button', { name: 'Upload EPUB for Dune' })
+    const second = screen.getByRole('button', { name: 'Upload EPUB for Emma' })
+    fireEvent.drop(first, { dataTransfer: { files: [new File(['x'], 'dune.epub')] } })
+    await waitFor(() => expect(second).toBeDisabled())
+    expect(first).toBeDisabled()
+    fireEvent.drop(second, { dataTransfer: { files: [new File(['y'], 'emma.epub')] } })
+    expect(api.uploadEpub).toHaveBeenCalledTimes(1)
+
+    finish({ status: 'imported' })
+    await waitFor(() => expect(second).toBeEnabled())
   })
 
   it('uses the clicked row for the file picker and lets the admin retry a rejected upload', async () => {

@@ -113,7 +113,7 @@ func (h *ManualImportHandler) UploadEPUB(w http.ResponseWriter, r *http.Request)
 
 	// Let a started import finish even if the browser closes the connection.
 	ctx := context.WithoutCancel(r.Context())
-	download, status, message := h.createManualDownload(ctx, book)
+	download, status, message := h.createManualDownloadFor(ctx, book, models.MediaTypeEbook)
 	if download == nil {
 		respond(status, message)
 		return

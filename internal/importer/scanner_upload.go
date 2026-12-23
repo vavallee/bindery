@@ -57,3 +57,22 @@ func markUploadProvenance(ctx context.Context, data map[string]any) {
 		data["importMethod"] = "browser-upload"
 	}
 }
+
+// isBrowserUpload reports whether ctx carries a browser upload.
+func isBrowserUpload(ctx context.Context) bool {
+	return ctx.Value(uploadedEPUBKey{}) != nil
+}
+
+// uploadDropLinkMode returns the placement a browser upload uses in a drop
+// folder. The staged file is created private (mode 0600) and deleted when the
+// request ends, so it is always copied: a hardlink would keep the private mode
+// and an ingesting tool running as another user could not read the file.
+// Pair gating is skipped for uploads too (see dropToFolder): an admin chose
+// this one file, and holding it for a sibling would leave nothing to hold once
+// the staged file is gone.
+func uploadDropLinkMode(ctx context.Context, configured string) string {
+	if isBrowserUpload(ctx) {
+		return "copy"
+	}
+	return configured
+}

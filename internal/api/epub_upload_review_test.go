@@ -230,3 +230,59 @@ func TestUploadEPUBRejectsMultipleFilesAndTruncatedBodies(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestUploadEPUBAcceptsBooksWantedInBothFormats(t *testing.T) {
+	f := newHandoffFixture(t, "copy")
+	f.book.MediaType = models.MediaTypeBoth
+	if err := f.books.Update(context.Background(), f.book); err != nil {
+		t.Fatal(err)
+	}
+	if rec := testEPUBUpload(t, f, "book.epub", testEPUBContent(t)); rec.Code != http.StatusOK {
+		t.Fatalf("upload = %d, body = %s", rec.Code, rec.Body)
+	}
+}
+
+func TestUploadEPUBHandOffStampsTheEbookSlotSoTheScanCanRetireIt(t *testing.T) {
+	f := newHandoffFixture(t, "external")
+	if rec := testEPUBUpload(t, f, "book.epub", testEPUBContent(t)); rec.Code != http.StatusAccepted {
+		t.Fatalf("upload = %d, body = %s", rec.Code, rec.Body)
+	}
+	rows, err := f.downloads.List(context.Background())
+	if err != nil || len(rows) != 1 || rows[0].MediaType != models.MediaTypeEbook {
+		t.Fatalf("hand off row = %+v, %v; want mediaType ebook", rows, err)
+	}
+}
+
+func TestUploadEPUBIsNotHeldByPairGatingAndKeepsTheFile(t *testing.T) {
+	f := newHandoffFixture(t, "external")
+	ctx := context.Background()
+	f.book.MediaType = models.MediaTypeBoth
+	if err := f.books.Update(ctx, f.book); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.settings.Set(ctx, "import.drop_pair_gating", "true"); err != nil {
+		t.Fatal(err)
+	}
+	rec := testEPUBUpload(t, f, "book.epub", testEPUBContent(t))
+	if rec.Code != http.StatusAccepted {
+		t.Fatalf("upload = %d, body = %s", rec.Code, rec.Body)
+	}
+	if got := filesUnder(t, f.dock); len(got) != 1 {
+		t.Fatalf("drop folder holds %v, want the uploaded EPUB", got)
+	}
+}
+
+func TestUploadEPUBRequiresAnEPUBNameAndTheFileField(t *testing.T) {
+	f := newHandoffFixture(t, "copy")
+	content := testEPUBContent(t)
+	if rec := testEPUBUpload(t, f, "book.txt", content); rec.Code != http.StatusBadRequest {
+		t.Fatalf("valid EPUB named .txt = %d, body = %s", rec.Code, rec.Body)
+	}
+	body, contentType := multipartBody(t, "attachment", "book.epub", content)
+	if rec := postEPUB(f, fmt.Sprint(f.book.ID), contentType, body); rec.Code != http.StatusBadRequest {
+		t.Fatalf("wrong field name = %d, body = %s", rec.Code, rec.Body)
+	}
+	if rows, _ := f.downloads.List(context.Background()); len(rows) != 0 {
+		t.Fatalf("rejected uploads left downloads: %+v", rows)
+	}
+}
