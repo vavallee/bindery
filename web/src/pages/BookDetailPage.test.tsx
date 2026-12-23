@@ -67,6 +67,8 @@ vi.mock('../api/client', async importOriginal => {
       bookCalibreState: vi.fn().mockResolvedValue({ state: 'off' }),
       setPrimarySeriesForBook: vi.fn(),
       removeBookFromSeries: vi.fn(),
+      listAllBooks: vi.fn(),
+      mergeBook: vi.fn(),
     },
   }
 })
@@ -3020,5 +3022,54 @@ describe('SearchResultsSection: Soulseek results', () => {
     const buttons = screen.getAllByRole('button', { name: en.search.grab })
     expect(buttons).toHaveLength(2)
     expect(buttons.filter(b => b.getAttribute('aria-disabled') === 'true')).toHaveLength(0)
+  })
+
+  // #1358: merging a book into another is admin only, so the menu item is not
+  // offered to anyone else.
+  describe('merge into another book', () => {
+    const openMenu = async () => {
+      const actions = within(await screen.findByTestId('file-section-actions'))
+      fireEvent.click(actions.getByRole('button', { name: /More/ }))
+    }
+
+    it('offers the item to an admin and opens the dialog', async () => {
+      vi.mocked(api.getBook).mockResolvedValue(makeBook())
+      vi.mocked(api.listAllBooks).mockResolvedValue([makeBook({ id: 43, title: 'The Well of Ascension' })])
+      renderBookDetailPage()
+      await openMenu()
+      fireEvent.click(await screen.findByRole('menuitem', { name: 'Merge into another book…' }))
+      expect(await screen.findByRole('dialog', { name: 'Merge into another book' })).toBeInTheDocument()
+      expect(api.listAllBooks).toHaveBeenCalledWith({ authorId: author.id })
+    })
+
+    it('does not offer the item to another user or a requester', async () => {
+      asAnotherUser()
+      vi.mocked(api.getBook).mockResolvedValue(makeBook())
+      renderBookDetailPage()
+      await openMenu()
+      await screen.findByRole('menuitem', { name: 'Rename files' })
+      expect(screen.queryByRole('menuitem', { name: 'Merge into another book…' })).toBeNull()
+    })
+
+    it('opens the book that stays after a merge, with the result in a status message', async () => {
+      vi.mocked(api.getBook).mockImplementation(async id =>
+        id === 43 ? makeBook({ id: 43, title: 'The Well of Ascension' }) : makeBook(),
+      )
+      vi.mocked(api.listAllBooks).mockResolvedValue([makeBook({ id: 43, title: 'The Well of Ascension' })])
+      const plan = { winnerId: 43, loserId: 42, winnerTitle: 'The Well of Ascension', loserTitle: 'The Final Empire' }
+      vi.mocked(api.mergeBook).mockImplementation(async (_id, data) =>
+        ({ merged: !data.dryRun, dryRun: data.dryRun, undoable: false, note: '', plan }))
+      const locations: string[] = []
+      renderBookDetailPage('/book/42', l => locations.push(l))
+      await openMenu()
+      fireEvent.click(await screen.findByRole('menuitem', { name: 'Merge into another book…' }))
+      fireEvent.click(await screen.findByRole('radio', { name: /The Well of Ascension/ }))
+      fireEvent.click(screen.getByRole('button', { name: 'Check this merge' }))
+      fireEvent.click(await screen.findByRole('checkbox', { name: /I understand/ }))
+      fireEvent.click(screen.getByRole('button', { name: 'Merge books' }))
+      await waitFor(() => expect(locations.at(-1)).toBe('/book/43'))
+      expect(await screen.findByText('Merged “The Final Empire” into “The Well of Ascension”.')).toBeInTheDocument()
+      expect(screen.queryByRole('dialog')).toBeNull()
+    })
   })
 })
