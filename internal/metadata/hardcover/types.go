@@ -1,6 +1,7 @@
 package hardcover
 
 import (
+	"encoding/json"
 	"strconv"
 	"strings"
 
@@ -122,6 +123,7 @@ type hcBook struct {
 	Rating                float64            `json:"rating"`
 	UsersCount            int                `json:"users_count"`
 	Genres                []string           `json:"genres"`
+	CachedTags            json.RawMessage    `json:"cached_tags"`
 	ISBNs                 []string           `json:"isbns"`
 	HasAudiobook          bool               `json:"has_audiobook"`
 	HasEbook              bool               `json:"has_ebook"`

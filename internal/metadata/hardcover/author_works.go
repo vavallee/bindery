@@ -32,6 +32,7 @@ const authorWorksProjection = `
 		ratings_count
 		rating
 		users_count
+		cached_tags
 		compilation
 		audio_seconds
 		default_audio_edition_id

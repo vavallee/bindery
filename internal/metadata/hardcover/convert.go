@@ -72,6 +72,8 @@ func (c *Client) toBook(b hcBook) models.Book {
 	}
 	if len(b.Genres) > 0 {
 		bk.Genres = b.Genres
+	} else if genres := parseCachedTagGenres(b.CachedTags); len(genres) > 0 {
+		bk.Genres = genres
 	}
 	// An inlined audio edition is itself proof the work has an audiobook, and
 	// covers the case where Hardcover reports no default_audio_edition_id but

@@ -84,7 +84,7 @@ Audiobookshelf or Calibre import wrote, or one you edited without locking it)
 is emptied the same way. A field you locked is not emptied, although the
 re-bind still drops the lock itself, as it always did. When the provider could
 not answer for a field (for example OpenLibrary's search lookup failed, or
-Hardcover's single book fetch, which does not carry genres or language), the
+Hardcover's single book fetch, which does not carry language), the
 field is left alone. The rating, original title, cover, narrator, duration,
 ASIN, format and files are never emptied. When the new record does have a
 value, it replaces yours as before. The re-bind result lists what was emptied

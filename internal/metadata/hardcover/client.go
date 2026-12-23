@@ -265,6 +265,7 @@ func (c *Client) GetBook(ctx context.Context, foreignID string) (*models.Book, e
 			release_year
 			ratings_count
 			rating
+			cached_tags
 			default_audio_edition_id
 			default_ebook_edition_id
 			book_series(order_by: { position: asc }) {
@@ -288,6 +289,7 @@ func (c *Client) GetBook(ctx context.Context, foreignID string) (*models.Book, e
 			release_year
 			ratings_count
 			rating
+			cached_tags
 			default_audio_edition_id
 			default_ebook_edition_id
 			book_series(order_by: { position: asc }) {
@@ -313,9 +315,9 @@ func (c *Client) GetBook(ctx context.Context, foreignID string) (*models.Book, e
 			return nil, nil
 		}
 		b := c.toBook(resp.Data.Books[0])
-		// This query does not ask for genres or the language, so an empty
-		// value here says nothing about the book (#3104).
-		b.UnknownFields = append(b.UnknownFields, models.BookFieldGenres, models.BookFieldLanguage)
+		// This query does not ask for the language, so an empty value here
+		// says nothing about the book (#3104).
+		b.UnknownFields = append(b.UnknownFields, models.BookFieldLanguage)
 		return &b, nil
 	}
 
@@ -351,6 +353,7 @@ func (c *Client) GetBookByISBN(ctx context.Context, isbn string) (*models.Book, 
 				release_year
 				ratings_count
 				rating
+				cached_tags
 				default_audio_edition_id
 				default_ebook_edition_id
 				book_series(order_by: { position: asc }) {
