@@ -1,0 +1,2 @@
+### Changed
+- **Two search gaps are now written down** (#3455). A release that carries the wanted title with a different author after a gap of spaces only, and a longer title that merely opens with the wanted words, are still offered rather than filtered. Both are recorded in the search test corpus with the reason they stay open, so a future change cannot tighten them by accident. No search behaviour changes.

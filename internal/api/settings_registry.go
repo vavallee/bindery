@@ -287,7 +287,7 @@ var settingDescriptors = []SettingDescriptor{
 	},
 	{
 		Key: SettingSlskdSearchWaitSeconds, Type: SettingTypeInt, Default: "45", Min: "5", Max: "50",
-		Description: "How many seconds an interactive search waits for slskd (Soulseek) before it stops the search and uses the results peers had sent so far. slskd collects answers for up to 15 seconds of that. Raise it when slskd is slow or often busy with another search. A slow slskd delays your indexer results by up to this long, and a hung one by up to this plus 13 seconds, so keep it at 45 or less behind a reverse proxy with a 60 second read timeout (the nginx default). Values above 45 need a longer proxy timeout.",
+		Description: "How many seconds an interactive search waits for slskd (Soulseek) before it stops the search and uses the results peers had sent so far. slskd collects answers for up to 15 seconds of that. Raise it when slskd is slow or often busy with another search. On the book page and the Search page only the separate Soulseek request waits that long, so indexer results are not held up. The Wanted page search and API clients that wait for both are delayed by up to this long, and by up to this plus 13 seconds when slskd hangs. Keep it at 45 or less behind a reverse proxy with a 60 second read timeout (the nginx default). Values above 45 need a longer proxy timeout.",
 		State:       SettingStateActive,
 	},
 	{
