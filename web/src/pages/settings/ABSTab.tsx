@@ -613,7 +613,7 @@ function AudiobookshelfSection() {
                     checked
                       ? 'border-accent-ring bg-row-selected text-slate-900 dark:text-zinc-100'
                       : 'border-slate-200 dark:border-zinc-800 bg-slate-100 dark:bg-zinc-900 text-slate-700 dark:text-zinc-300'
-                  }`}
+                  } pointer-coarse:py-3`}
                 >
                   <input
                     type="checkbox"

@@ -45,7 +45,7 @@ export default function FileNames({ bookId, row }: { bookId: number; row: FileRo
     <li data-testid={`file-names-${row.path}`} className="px-3 pb-2 -mt-1">
       {long ? (
         <details>
-          <summary className="cursor-pointer text-xs text-fg-muted pl-3 py-0.5">
+          <summary className="cursor-pointer text-xs text-fg-muted pl-3 py-0.5 pointer-coarse:py-3.5">
             {t('bookDetail.fileNamesCount', { count: names.files.length })}
           </summary>
           <div

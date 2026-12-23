@@ -110,7 +110,7 @@ export default function AdoptionEditor({ item, onAdopt, onCancel, showFiles = fa
   const renderOption = (o: (typeof options)[number]) => {
     const pct = o.score === undefined ? null : scorePercent(o.score)
     return (
-      <label key={o.book.id} className="flex cursor-pointer items-center gap-3 px-3 py-2 hover:bg-slate-100 dark:hover:bg-zinc-800/60">
+      <label key={o.book.id} className="flex cursor-pointer items-center gap-3 px-3 py-2 hover:bg-slate-100 dark:hover:bg-zinc-800/60 pointer-coarse:py-3">
         <input
           type="radio"
           name={`adopt-${item.id}`}
@@ -170,7 +170,7 @@ export default function AdoptionEditor({ item, onAdopt, onCancel, showFiles = fa
               right one the scorer undervalued can be picked. Never hidden. */}
           {unlikely.length > 0 && (
             <details className="mt-2" open={likely.length === 0 && unlikely.some(o => o.book.id === chosen?.id)}>
-              <summary className="cursor-pointer select-none text-xs text-fg-muted hover:text-slate-900 dark:hover:text-white">
+              <summary className="cursor-pointer select-none text-xs text-fg-muted hover:text-slate-900 dark:hover:text-white pointer-coarse:py-3.5">
                 {t('adoption.editor.lowConfidence', { count: unlikely.length, defaultValue: 'Low-confidence suggestions ({{count}})' })}
               </summary>
               <div className="mt-1 divide-y divide-slate-200 dark:divide-zinc-800 rounded border border-dashed border-slate-300 dark:border-zinc-700">
@@ -187,7 +187,7 @@ export default function AdoptionEditor({ item, onAdopt, onCancel, showFiles = fa
       )}
       {item.seriesHint && (
         <div className="rounded border border-slate-200 p-3 text-sm dark:border-zinc-800">
-          <label className="flex cursor-pointer items-start gap-2">
+          <label className="flex cursor-pointer items-start gap-2 pointer-coarse:py-3">
             <input type="checkbox" checked={applySeriesHint} onChange={e => setApplySeriesHint(e.target.checked)} />
             <span>
               {t('adoption.editor.applySeriesHint', { series: item.seriesHint.title, position: item.seriesHint.position, defaultValue: 'Add this book to a series from the path hint ({{series}} #{{position}}).' })}
@@ -197,7 +197,7 @@ export default function AdoptionEditor({ item, onAdopt, onCancel, showFiles = fa
           {applySeriesHint && (
             <label className="mt-2 block text-xs text-fg-muted">
               {t('adoption.editor.seriesTarget', 'Series')}
-              <select value={seriesTarget} onChange={e => setSeriesTarget(e.target.value)} className="mt-1 block w-full rounded border border-slate-300 bg-transparent px-2 py-1 text-sm dark:border-zinc-700">
+              <select value={seriesTarget} onChange={e => setSeriesTarget(e.target.value)} className="mt-1 block w-full rounded border border-slate-300 bg-transparent px-2 py-1 text-sm dark:border-zinc-700 pointer-coarse:min-h-11">
                 <option value="new">{t('adoption.editor.newSeriesFromHint', { series: item.seriesHint.title, defaultValue: 'Create “{{series}}”' })}</option>
                 {series?.map(s => <option key={s.id} value={s.id}>{s.title}</option>)}
               </select>
@@ -227,7 +227,7 @@ export default function AdoptionEditor({ item, onAdopt, onCancel, showFiles = fa
         <div className="space-y-3">
           {item.members.length > 1 && (
             <details className="text-xs" open={showFiles}>
-              <summary className="cursor-pointer text-fg-muted">
+              <summary className="cursor-pointer text-fg-muted pointer-coarse:py-3.5">
                 {t('adoption.editor.files', { count: item.fileCount, defaultValue: '{{count}} files' })}
               </summary>
               <ul className="mt-1 max-h-40 overflow-y-auto font-mono text-[11px] text-fg-muted">

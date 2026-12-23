@@ -96,7 +96,7 @@ export default function MergeSeriesModal({ target, series, onClose, onMerged, in
           <ul className="max-h-48 overflow-y-auto space-y-1" aria-label={t('series.merge.sourcesLabel')}>
             {candidates.map(s => (
               <li key={s.id}>
-                <label className="flex items-center gap-2 text-sm cursor-pointer">
+                <label className="flex items-center gap-2 text-sm cursor-pointer pointer-coarse:py-3">
                   <input type="checkbox" checked={selected.includes(s.id)} onChange={() => toggle(s.id)} />
                   <span>{s.title}</span>
                   <span className="text-xs text-fg-muted">{t('series.merge.bookCount', { count: s.books?.length ?? 0 })}</span>
