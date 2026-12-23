@@ -105,7 +105,7 @@ export default function MediaServersTab() {
         const result = testResults[r.key]
         return (
           <div key={r.key} className="space-y-3 p-3 border border-slate-200 dark:border-zinc-800 rounded">
-            <label className="flex items-center gap-3 cursor-pointer">
+            <label className="flex items-center gap-3 cursor-pointer pointer-coarse:py-3">
               <input type="checkbox" checked={r.enabled} onChange={e => update(r.key, { enabled: e.target.checked })} className="w-4 h-4" />
               <span className="text-sm font-medium">{t('settings.mediaservers.enabled', 'Enabled')}</span>
             </label>
@@ -115,7 +115,7 @@ export default function MediaServersTab() {
             </div>
             <div>
               <label htmlFor={`${id}-type`} className="block text-xs font-medium mb-1">{t('settings.mediaservers.type', 'Type')}</label>
-              <select id={`${id}-type`} value={r.type} onChange={e => update(r.key, { type: e.target.value as MediaServerType })} className={inputCls}>
+              <select id={`${id}-type`} value={r.type} onChange={e => update(r.key, { type: e.target.value as MediaServerType })} className={`${inputCls} pointer-coarse:min-h-11`}>
                 <option value="jellyfin">Jellyfin</option>
                 <option value="emby">Emby</option>
                 <option value="plex">Plex</option>

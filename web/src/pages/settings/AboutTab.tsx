@@ -80,7 +80,7 @@ export default function AboutTab() {
                     href={`https://github.com/vavallee/bindery/releases/tag/v${status.latestVersion.replace(/^v/, '')}`}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="text-sm font-medium text-warning hover:underline"
+                    className="text-sm font-medium text-warning hover:underline inline-block touch-target"
                   >
                     {t('settings.about.updateAvailable', 'v{{version}} available', {
                       version: status.latestVersion.replace(/^v/, ''),

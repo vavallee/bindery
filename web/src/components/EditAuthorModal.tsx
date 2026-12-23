@@ -219,7 +219,7 @@ export default function EditAuthorModal({ author, onClose, onSaved }: Props) {
                   <select id={`${fid}-1`} aria-describedby={fieldValueId(`${fid}-1`)}
                     value={qualityProfileId ?? ''}
                     onChange={e => setQualityProfileId(e.target.value ? Number(e.target.value) : null)}
-                    className="w-full bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded-md px-3 py-2 text-sm"
+                    className="w-full bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded-md px-3 py-2 text-sm pointer-coarse:min-h-11"
                   >
                     {/* Without this option an author with no profile showed
                         the first profile as selected, and saving untouched
@@ -242,7 +242,7 @@ export default function EditAuthorModal({ author, onClose, onSaved }: Props) {
                   <select id={`${fid}-2`} aria-describedby={fieldValueId(`${fid}-2`)}
                     value={metadataProfileId ?? ''}
                     onChange={e => setMetadataProfileId(e.target.value ? Number(e.target.value) : null)}
-                    className="w-full bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded-md px-3 py-2 text-sm"
+                    className="w-full bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded-md px-3 py-2 text-sm pointer-coarse:min-h-11"
                   >
                     {metadataProfiles.map(p => (
                       <option key={p.id} value={p.id}>{p.name}</option>
@@ -257,7 +257,7 @@ export default function EditAuthorModal({ author, onClose, onSaved }: Props) {
                   <select id={`${fid}-3`} aria-describedby={fieldValueId(`${fid}-3`)}
                     value={rootFolderId ?? ''}
                     onChange={e => setRootFolderId(e.target.value ? Number(e.target.value) : null)}
-                    className="w-full bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded-md px-3 py-2 text-sm"
+                    className="w-full bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded-md px-3 py-2 text-sm pointer-coarse:min-h-11"
                   >
                     {rootFolders.map(rf => (
                       <option key={rf.id} value={rf.id}>{rf.path}</option>
@@ -272,7 +272,7 @@ export default function EditAuthorModal({ author, onClose, onSaved }: Props) {
                   <select id={`${fid}-4`} aria-describedby={fieldValueId(`${fid}-4`)}
                     value={audiobookRootFolderId ?? ''}
                     onChange={e => setAudiobookRootFolderId(e.target.value ? Number(e.target.value) : null)}
-                    className="w-full bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded-md px-3 py-2 text-sm"
+                    className="w-full bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded-md px-3 py-2 text-sm pointer-coarse:min-h-11"
                   >
                     <option value="">{t('editAuthorModal.audiobookRootFolderDefault', 'Use global audiobook folder')}</option>
                     {rootFolders.map(rf => (
@@ -288,7 +288,7 @@ export default function EditAuthorModal({ author, onClose, onSaved }: Props) {
                 <select id={`${fid}-5`} aria-describedby={fieldValueId(`${fid}-5`)}
                   value={monitorMode}
                   onChange={e => setMonitorMode(e.target.value as AuthorMonitorMode)}
-                  className="w-full bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded-md px-3 py-2 text-sm"
+                  className="w-full bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded-md px-3 py-2 text-sm pointer-coarse:min-h-11"
                 >
                   <option value="all">{t('monitorMode.all', 'All books')}</option>
                   <option value="future">{t('monitorMode.future', 'Future books only (grows on refresh)')}</option>
@@ -303,7 +303,7 @@ export default function EditAuthorModal({ author, onClose, onSaved }: Props) {
                 <select id={`${fid}-6`} aria-describedby={fieldValueId(`${fid}-6`)}
                   value={monitorNewItems}
                   onChange={e => setMonitorNewItems(e.target.value as MonitorNewItems)}
-                  className="w-full bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded-md px-3 py-2 text-sm"
+                  className="w-full bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded-md px-3 py-2 text-sm pointer-coarse:min-h-11"
                 >
                   <option value="all">{t('monitorNewItems.all', 'Follow monitor mode')}</option>
                   <option value="none">{t('monitorNewItems.none', 'Don’t add them')}</option>
@@ -324,7 +324,7 @@ export default function EditAuthorModal({ author, onClose, onSaved }: Props) {
                     <FieldValue for={`${fid}-series`} value={(author.monitoredSeriesIds ?? []).length > 0 ? t('settings.currentValue.seriesSelected', '{{count}} series selected', { count: (author.monitoredSeriesIds ?? []).length }) : ''} />
                     <div role="group" aria-label={t('editAuthorModal.monitoredSeries', 'Monitored series')} aria-describedby={fieldValueId(`${fid}-series`)} className="max-h-48 overflow-y-auto border border-slate-300 dark:border-zinc-700 rounded-md p-2 bg-slate-50 dark:bg-zinc-950">
                       {authorSeries.map(s => (
-                        <label key={s.id} className="flex items-start gap-2 text-sm py-1 cursor-pointer select-none">
+                        <label key={s.id} className="flex items-start gap-2 text-sm py-1 cursor-pointer select-none pointer-coarse:py-3">
                           <input
                             type="checkbox"
                             checked={selectedSet.has(s.id)}
@@ -369,7 +369,7 @@ export default function EditAuthorModal({ author, onClose, onSaved }: Props) {
                   />
                 </div>
               )}
-              <label className="flex items-start gap-2 text-sm mb-3 cursor-pointer select-none">
+              <label className="flex items-start gap-2 text-sm mb-3 cursor-pointer select-none pointer-coarse:py-3">
                 <input
                   type="checkbox"
                   checked={applyMonitorModeToExisting}

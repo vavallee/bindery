@@ -171,7 +171,7 @@ export default function RenameFilesModal({ scope, id, label, onClose, onApplied 
         {externalMode && !applied && (
           <div role="alert" className="mb-3 p-3 rounded border border-warning-marker bg-warning-subtle text-xs text-warning-strong">
             <p>{externalWarning}</p>
-            <label className="mt-2 flex items-start gap-2">
+            <label className="mt-2 flex items-start gap-2 pointer-coarse:py-3">
               <input
                 type="checkbox"
                 checked={confirmExternal}

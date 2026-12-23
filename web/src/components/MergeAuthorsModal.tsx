@@ -133,7 +133,7 @@ export default function MergeAuthorsModal({ authors, initialTargetId, onClose, o
               id={`${fid}-remove`}
               value={sourceId}
               onChange={e => setSourceId(e.target.value ? Number(e.target.value) : '')}
-              className="w-full bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded-md px-3 py-2 text-sm"
+              className="w-full bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded-md px-3 py-2 text-sm pointer-coarse:min-h-11"
             >
               <option value="">—</option>
               {sorted.filter(a => a.id !== targetId).map(a => (
@@ -148,7 +148,7 @@ export default function MergeAuthorsModal({ authors, initialTargetId, onClose, o
               id={`${fid}-keep`}
               value={targetId}
               onChange={e => setTargetId(e.target.value ? Number(e.target.value) : '')}
-              className="w-full bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded-md px-3 py-2 text-sm"
+              className="w-full bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded-md px-3 py-2 text-sm pointer-coarse:min-h-11"
             >
               <option value="">—</option>
               {sorted.filter(a => a.id !== sourceId).map(a => (

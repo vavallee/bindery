@@ -163,7 +163,7 @@ export default function SeriesDuplicates({ series, onMerged }: Props) {
                       <fieldset>
                         <legend className="text-xs text-fg-muted mb-1">{t('series.duplicates.keepLabel')}</legend>
                         {g.series.map(s => (
-                          <label key={s.id} className="flex flex-wrap items-center gap-x-2 text-sm cursor-pointer">
+                          <label key={s.id} className="flex flex-wrap items-center gap-x-2 text-sm cursor-pointer pointer-coarse:py-3">
                             <input
                               type="radio"
                               name={`keep-${g.key}`}

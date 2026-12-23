@@ -56,7 +56,7 @@ export default function RemapAssistant({ clientId, clientType, remotePath, candi
       {current && (<>
       <div>
         <label htmlFor={selectId} className={labelCls}>{t('settings.clients.remapAssist.chooseLabel')}</label>
-        <select id={selectId} value={current.path} onChange={e => setSelected(e.target.value)} className={inputCls}>
+        <select id={selectId} value={current.path} onChange={e => setSelected(e.target.value)} className={`${inputCls} pointer-coarse:min-h-11`}>
           {candidates.map(c => (
             <option key={c.path} value={c.path}>{`${c.path} (${t(`settings.clients.remapAssist.source.${c.source}`)})`}</option>
           ))}

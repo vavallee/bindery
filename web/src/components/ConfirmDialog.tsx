@@ -65,7 +65,7 @@ export default function ConfirmDialog({
         <div className="p-4 flex-1 overflow-y-auto space-y-4">
           <div className="text-sm text-fg-muted leading-relaxed">{body}</div>
           {needsAcknowledgement && (
-            <label className="flex items-start gap-2 text-sm text-slate-700 dark:text-zinc-300 cursor-pointer">
+            <label className="flex items-start gap-2 text-sm text-slate-700 dark:text-zinc-300 cursor-pointer pointer-coarse:py-3">
               <input
                 type="checkbox"
                 checked={acknowledged}

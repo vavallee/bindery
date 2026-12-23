@@ -514,7 +514,7 @@ function CalibreSection({
               { v: 'calibredb', label: t('settings.calibre.mode.calibredb', 'calibredb CLI'), desc: t('settings.calibre.mode.calibredbDesc', 'Run calibredb add --with-library after each import. Calibre copies the file into its own library, so it exists twice. Needs calibredb inside the Bindery container or process; the official distroless image does not ship it.') },
               { v: 'plugin', label: t('settings.calibre.mode.plugin', 'Calibre Bridge plugin'), desc: t('settings.calibre.mode.pluginDesc', 'Hand each import to the Bindery Bridge plugin running inside Calibre, in another container or host. With the push transport only the path and metadata are sent, so Calibre must see the Bindery library; with pull the plugin downloads each book from Bindery itself.') },
             ] as const).map(opt => (
-              <label key={opt.v} className="flex items-start gap-2 cursor-pointer">
+              <label key={opt.v} className="flex items-start gap-2 cursor-pointer pointer-coarse:py-3">
                 <input
                   type="radio"
                   name="calibre-mode"
@@ -579,7 +579,7 @@ function CalibreSection({
                 { v: 'push', label: t('settings.calibre.transport.push'), desc: t('settings.calibre.transport.pushDesc') },
                 { v: 'pull', label: t('settings.calibre.transport.pull'), desc: t('settings.calibre.transport.pullDesc') },
               ] as const).map(opt => (
-                <label key={opt.v} className="flex items-start gap-2 cursor-pointer">
+                <label key={opt.v} className="flex items-start gap-2 cursor-pointer pointer-coarse:py-3">
                   <input
                     type="radio"
                     name="calibre-transport"
