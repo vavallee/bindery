@@ -282,7 +282,7 @@ export default function BookOrbitTab() {
           <ul className="space-y-1">
             {choices.map(lib => (
               <li key={lib.id}>
-                <label className="flex items-start gap-2 text-sm cursor-pointer">
+                <label className="flex items-start gap-2 text-sm cursor-pointer pointer-coarse:py-3">
                   <input
                     type="checkbox"
                     className="mt-1 w-4 h-4"

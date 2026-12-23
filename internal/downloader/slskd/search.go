@@ -49,11 +49,18 @@ var (
 	postStopBudget = 2 * time.Second
 	postReadBudget = 3 * time.Second
 	cleanupBudget  = 3 * time.Second
+	// settleBudget is how long after a successful stop Bindery waits for slskd
+	// to report the search complete, and for the responses to be attached to
+	// it, before it reads whatever is there. See waitComplete and readSettled.
+	settleBudget = 3 * time.Second
 )
 
 // PostWaitMargin is the most a search can take after its wait runs out: stopping
-// it, reading what peers sent, and the final stop and delete.
-func PostWaitMargin() time.Duration { return postStopBudget + postReadBudget + cleanupBudget }
+// it, waiting for it to settle, reading what peers sent, and the final stop and
+// delete.
+func PostWaitMargin() time.Duration {
+	return postStopBudget + settleBudget + postReadBudget + cleanupBudget
+}
 
 // ErrSearchBusy is returned when slskd refuses a search because another one is
 // already running (HTTP 429), or when a caller waited too long for its turn.
@@ -78,9 +85,12 @@ type SearchResponse struct {
 }
 
 type searchState struct {
-	ID         string           `json:"id"`
-	IsComplete bool             `json:"isComplete"`
-	Responses  []SearchResponse `json:"responses"`
+	ID         string `json:"id"`
+	IsComplete bool   `json:"isComplete"`
+	// ResponseCount is slskd's own count of the responses the search received.
+	// It is set before the responses themselves are attached to the record.
+	ResponseCount int              `json:"responseCount"`
+	Responses     []SearchResponse `json:"responses"`
 }
 
 type searchRequest struct {
@@ -184,6 +194,7 @@ func (c *Client) SearchWithin(ctx context.Context, text string, wait time.Durati
 	// search that did not finish is cancelled first, or it keeps running for
 	// its whole timeout after Bindery has gone.
 	finished := false
+	stopSent := false
 	defer func() { c.cleanup(path, !finished) }()
 
 	interval := c.pollInterval
@@ -208,6 +219,7 @@ func (c *Client) SearchWithin(ctx context.Context, text string, wait time.Durati
 			return
 		}
 		finished = true
+		stopSent = true
 	}
 poll:
 	for {
@@ -238,11 +250,20 @@ poll:
 		}
 	}
 
+	// slskd's PUT only signals the cancel; the search finishes a moment later.
+	// Give it a bounded time to say so before the read.
+	settleBy := time.Now().Add(settleBudget)
+	if stopSent {
+		wctx, wcancel := context.WithDeadline(context.WithoutCancel(ctx), settleBy)
+		c.waitComplete(wctx, path, interval)
+		wcancel()
+	}
+
 	// The caller's context may be spent by now, so the final read has its own.
-	var final searchState
 	rctx, rcancel := context.WithTimeout(context.WithoutCancel(ctx), postReadBudget)
 	defer rcancel()
-	if _, err := c.do(rctx, http.MethodGet, path+"?includeResponses=true", maxSearchBytes, &final); err != nil {
+	final, err := c.readSettled(rctx, path, interval, settleBy)
+	if err != nil {
 		return nil, fmt.Errorf("read slskd search responses: %w", err)
 	}
 	return capResponses(final.Responses), nil

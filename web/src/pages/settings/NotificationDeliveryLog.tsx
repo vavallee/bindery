@@ -62,7 +62,7 @@ export default function NotificationDeliveryLog({ targetsKey = '' }: { targetsKe
       <div className="flex flex-wrap gap-3 justify-between items-center mb-2">
         <h3 id="notification-delivery-log" className="text-lg font-semibold">{t('settings.notifications.log.heading')}</h3>
         <div className="flex items-center gap-3 text-xs text-fg-muted">
-          <label className="flex items-center gap-1.5">
+          <label className="flex items-center gap-1.5 pointer-coarse:py-3">
             <Checkbox checked={problemsOnly} onChange={v => { setRows(null); setProblemsOnly(v) }} label={t('settings.notifications.log.problemsOnly')} />
             {t('settings.notifications.log.problemsOnly')}
           </label>

@@ -141,7 +141,7 @@ func TestQueueGrab_ForceIsOwnRowsOnly(t *testing.T) {
 		t.Fatal(err)
 	}
 	registry := NewSearchResultRegistry()
-	registry.remember([]newznab.SearchResult{{GUID: "alice-force", NZBURL: indexerURL + "/x.nzb", Title: "T"}})
+	registry.remember(0, []newznab.SearchResult{{GUID: "alice-force", NZBURL: indexerURL + "/x.nzb", Title: "T"}})
 	h.WithSearchResults(registry)
 	req := httptest.NewRequest(http.MethodPost, "/api/v1/queue/grab",
 		bytes.NewBufferString(`{"guid":"alice-force","nzbUrl":"`+indexerURL+`/x.nzb","title":"T","force":true}`))

@@ -13,8 +13,8 @@ import (
 	"github.com/vavallee/bindery/internal/models"
 )
 
-func grabs(t *testing.T, mediaType, result string) float64 {
-	return metricstest.Value(t, "bindery_grabs_total", map[string]string{"media_type": mediaType, "result": result})
+func grabs(t *testing.T, mediaType, source, result string) float64 {
+	return metricstest.Value(t, "bindery_grabs_total", map[string]string{"media_type": mediaType, "source": source, "result": result})
 }
 
 func clientRequests(t *testing.T, clientType, result string) float64 {
@@ -39,16 +39,16 @@ func TestSendDownload_RecordsGrabAndClientRequest(t *testing.T) {
 	host, port := serverHostPort(t, srv.URL)
 	client := &models.DownloadClient{ID: 913851, Type: "sabnzbd", Host: host, Port: port, APIKey: "k"}
 
-	grabsBefore := grabs(t, "audiobook", "ok")
+	grabsBefore := grabs(t, "audiobook", "manual", "ok")
 	reqBefore := clientRequests(t, "sabnzbd", "ok")
 	durBefore := clientDurationCount(t, "sabnzbd")
 
 	if _, err := SendDownload(context.Background(), client, indexerSrv.URL+"/file.nzb", "A Title",
-		SendOptions{MediaType: models.MediaTypeAudiobook}); err != nil {
+		SendOptions{MediaType: models.MediaTypeAudiobook, Source: "manual"}); err != nil {
 		t.Fatalf("SendDownload: %v", err)
 	}
 
-	if got := grabs(t, "audiobook", "ok") - grabsBefore; got != 1 {
+	if got := grabs(t, "audiobook", "manual", "ok") - grabsBefore; got != 1 {
 		t.Errorf("bindery_grabs_total{audiobook,ok} moved by %v, want 1", got)
 	}
 	if got := clientRequests(t, "sabnzbd", "ok") - reqBefore; got < 1 {
@@ -56,6 +56,55 @@ func TestSendDownload_RecordsGrabAndClientRequest(t *testing.T) {
 	}
 	if got := clientDurationCount(t, "sabnzbd") - durBefore; got < 1 {
 		t.Errorf("download client duration histogram moved by %v, want at least 1", got)
+	}
+}
+
+// TestSendDownload_FromFilteredCountsOnlyAcceptedGrabs checks the Filtered
+// counter moves for a manual grab of a dropped release the client accepted,
+// not for an ordinary grab and not for one the client refused.
+func TestSendDownload_FromFilteredCountsOnlyAcceptedGrabs(t *testing.T) {
+	defer httpsec.AllowLoopbackForTests()()
+	indexerSrv := fakeNZBIndexer(t)
+	defer indexerSrv.Close()
+	status := http.StatusOK
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		if status != http.StatusOK {
+			http.Error(w, "boom", status)
+			return
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"status": true, "nzo_ids": []string{"nzo1"}})
+	}))
+	defer srv.Close()
+	host, port := serverHostPort(t, srv.URL)
+	client := &models.DownloadClient{ID: 913853, Type: "sabnzbd", Host: host, Port: port, APIKey: "k"}
+	filtered := func() float64 {
+		return metricstest.Value(t, "bindery_grabs_from_filtered_total", map[string]string{"stage": "relevance"})
+	}
+	send := func(stage string) error {
+		_, err := SendDownload(context.Background(), client, indexerSrv.URL+"/file.nzb", "A Title",
+			SendOptions{MediaType: models.MediaTypeEbook, Source: "manual", FromFilteredStage: stage})
+		return err
+	}
+
+	before := filtered()
+	if err := send(""); err != nil {
+		t.Fatal(err)
+	}
+	if got := filtered() - before; got != 0 {
+		t.Errorf("an ordinary manual grab moved the Filtered counter by %v", got)
+	}
+	if err := send("relevance"); err != nil {
+		t.Fatal(err)
+	}
+	if got := filtered() - before; got != 1 {
+		t.Errorf("a grab from Filtered moved the counter by %v, want 1", got)
+	}
+	status = http.StatusInternalServerError
+	if err := send("relevance"); err == nil {
+		t.Fatal("expected an error from a client answering 500")
+	}
+	if got := filtered() - before; got != 1 {
+		t.Errorf("a refused grab moved the counter to %v, want it to stay 1", got)
 	}
 }
 
@@ -72,15 +121,15 @@ func TestSendDownload_FailureRecordsErrorResults(t *testing.T) {
 	host, port := serverHostPort(t, srv.URL)
 	client := &models.DownloadClient{ID: 913852, Type: "sabnzbd", Host: host, Port: port, APIKey: "k"}
 
-	grabsBefore := grabs(t, "ebook", "error")
+	grabsBefore := grabs(t, "ebook", "auto", "error")
 	reqBefore := clientRequests(t, "sabnzbd", "error")
 
 	if _, err := SendDownload(context.Background(), client, indexerSrv.URL+"/file.nzb", "A Title",
-		SendOptions{MediaType: models.MediaTypeEbook}); err == nil {
+		SendOptions{MediaType: models.MediaTypeEbook, Source: "auto"}); err == nil {
 		t.Fatal("expected an error from a client answering 500")
 	}
 
-	if got := grabs(t, "ebook", "error") - grabsBefore; got != 1 {
+	if got := grabs(t, "ebook", "auto", "error") - grabsBefore; got != 1 {
 		t.Errorf("bindery_grabs_total{ebook,error} moved by %v, want 1", got)
 	}
 	if got := clientRequests(t, "sabnzbd", "error") - reqBefore; got < 1 {
@@ -135,7 +184,7 @@ func TestDownloadClientMetrics_LabelsStayBounded(t *testing.T) {
 	if clientRequests(t, "other", "ok") < 1 {
 		t.Error("unknown client type was not recorded as other")
 	}
-	if grabs(t, "other", "ok") < 1 {
+	if grabs(t, "other", "other", "ok") < 1 {
 		t.Error("unknown media type was not recorded as other")
 	}
 

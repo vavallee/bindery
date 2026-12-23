@@ -160,7 +160,7 @@ export default function GoodreadsImportSection() {
         </span>
         <div className="flex flex-col gap-1">
           {SHELVES.map(shelf => (
-            <label key={shelf} className="inline-flex items-center gap-2 text-sm text-slate-700 dark:text-zinc-300">
+            <label key={shelf} className="inline-flex items-center gap-2 text-sm text-slate-700 dark:text-zinc-300 pointer-coarse:py-3">
               <input
                 type="checkbox"
                 className="rounded border-slate-300 dark:border-zinc-700"
@@ -244,7 +244,7 @@ export default function GoodreadsImportSection() {
 
           {unresolvedRows.length > 0 && (
             <details className="text-xs">
-              <summary className="cursor-pointer text-warning">
+              <summary className="cursor-pointer text-warning pointer-coarse:py-3.5">
                 {t('settings.import.goodreadsShowUnresolved', { count: unresolvedRows.length })}
               </summary>
               <ul className="mt-2 space-y-0.5 font-mono">

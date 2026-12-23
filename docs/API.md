@@ -621,6 +621,24 @@ placeholder cannot be grabbed, so search again. `debug.sources` lists each
 source asked, with its result count and any error. Automatic searches never ask
 Soulseek.
 
+Two phase search (#4604). Add `?sources=defer` to `POST /book/{id}/search` or
+`GET /indexer/search` to get the indexer results without waiting for Soulseek.
+The response then carries `sourcesPending`: `true` when an enabled slskd client
+has results to add, `false` otherwise. When it is `true`, repeat the same
+request with `?sources=only` to get the Soulseek results alone. The second
+phase goes through the same relevance and language filters, the `filtered`
+section, the pack label and the search result registry, so a Soulseek release
+from it grabs through `POST /queue/grab` like any other, and the drop metrics
+count each release once. Ranking is per phase: the second list is ranked among
+itself and is not merged by score into the first. For `GET /indexer/search`,
+which returns a bare array without the parameter, both phases answer with an
+object `{"results": [...]}` and the first adds `sourcesPending`. The second
+phase's `debug` holds the `sources` rows and no indexer rows, and it does not
+replace the debug record `GET /search/last-debug` serves. Aborting the HTTP
+request cancels the Soulseek search. Any other value of `sources` is a 400.
+Without the parameter both endpoints answer once, with both, exactly as before.
+Automatic searches are unchanged.
+
 Clients written before this ignore the two new keys and see no change. Automatic
 searches never see a filtered release. The free text search
 (`GET /indexer/search`) does not return `filtered`.
@@ -2414,7 +2432,8 @@ say the rest):
 | `search.preferredLanguage` | empty | Preferred release language, used to rank search results and for the recommendation taste profile. |
 | `log.retention_days` | `14` | Days of log entries the daily trim keeps, 1 to 365. `BINDERY_LOG_RETENTION_DAYS` is the environment equivalent. |
 | `prowlarr.search_timeout_seconds` | `60` | HTTP timeout for Prowlarr searches and syncs, 1 to 3600. |
-| `slskd.search_wait_seconds` | `45` | How long an interactive search waits for slskd, queueing included, before it stops the search and uses the partial results, 5 to 50. A hung slskd adds up to 10 seconds, so values above 45 need a proxy read timeout over 60 seconds. |
+| `slskd.search_wait_seconds` | `45` | How long an interactive search waits for slskd, queueing included, before it stops the search and uses the partial results, 5 to 50. A hung slskd adds up to 13 seconds to the request that waits for it, so values above 45 need a proxy read timeout over 60 seconds. |
+| `slskd.queue_stall_minutes` | `30` | How long a Soulseek download may sit queued or starting with nothing moving before it is cancelled in slskd and failed, 5 to 1440 minutes. Applies to every slskd client. A download that is transferring has a fixed 10 minute limit without a new byte. |
 | `import.audiobook.flatten_multi_disc` | `false` | Flatten a multi disc audiobook download into one Part sequence on import. Only runs in copy or hardlink mode. |
 | `hardcover.enhanced_series_enabled` | `false` | Use the enhanced Hardcover series API. Also needs a stored token and the enhanced Hardcover build flag (`BINDERY_ENHANCED_HARDCOVER_API`, on by default). |
 | `calibre.library_path` | empty | Calibre library directory as the Bindery container sees it. Must exist. |

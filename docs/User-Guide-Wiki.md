@@ -2079,10 +2079,18 @@ and appear here as a group, and you choose which to exclude.
 
 When a provider lists one work as two or three separate books (three
 "Mortal Engines" entries that each hold one edition, or a translated title that
-never joined the original), an admin can merge them. There is no button for it
-yet: it is `POST /api/v1/book/{id}/merge` with `{"winnerId": N}`, described in
-the [API reference](API.md). Add `"dryRun": true` first to see what would move
-and whether anything refuses it.
+never joined the original), an admin can merge them. Open the book that should
+go away, choose **More → Merge into another book…** and pick the book to keep
+from the list of that author's other books (it shows each one's year, format,
+whether it has files and whether it is monitored). Bindery then runs a check
+that changes nothing: it lists what would move and, for anything it refuses,
+says why and what to do about it. The **Merge books** button stays disabled
+until you tick that you understand the merge cannot be undone, and, when the two
+books are in different languages, until you also confirm that. The menu item
+is not shown to other users or to requesters. The same merge is available as
+`POST /api/v1/book/{id}/merge` with `{"winnerId": N}`, described in the
+[API reference](API.md); add `"dryRun": true` first to see what would move and
+whether anything refuses it.
 
 The book you name as the winner stays, with its title, description, language
 and monitored state. The other book's editions, files, history, series
@@ -2444,7 +2452,8 @@ wanted books never uses it.
   then how many files are done. A download is complete only when every file
   arrived. If one file fails, the whole download fails and the rest is cleaned
   up, and you can pick another result. A download that sits queued for 30
-  minutes, or stops receiving bytes for 10 minutes, is cancelled and failed the
+  minutes (change it with `slskd.queue_stall_minutes` in **Settings, Advanced**,
+  5 to 1440 minutes), or stops receiving bytes for 10 minutes, is cancelled and failed the
   same way. Removing it from the Queue cancels it in slskd.
 - Files from peers are checked in block mode when they are imported. An EPUB or
   Kindle file that will not open, one that is a different book, audiobook tags
@@ -2459,12 +2468,25 @@ wanted books never uses it.
 - A search usually takes about 15 seconds longer while slskd waits for peers,
   and slskd runs only one search at a time. Bindery waits at most 45 seconds
   for slskd by default, so the worst case is 45 extra seconds. Change it with
-  `slskd.search_wait_seconds` in **Settings, Advanced** (5 to 50 seconds). A hung slskd can add up to 10 seconds to the wait, so keep it
+  `slskd.search_wait_seconds` in **Settings, Advanced** (5 to 50 seconds). A hung slskd can add up to 13 seconds to the wait of the request that waits for it, so keep it
   at 45 or less if Bindery sits behind a reverse proxy with a 60 second read
   timeout, which is the nginx default. Values above 45 need a longer proxy
   timeout. When the wait runs out, Bindery stops the search in slskd and shows the results
   peers had already sent. If slskd gave nothing in time you get your indexer
   results without Soulseek, and the search debug view lists slskd as timed out.
+- On the book page and the Search page your indexer results show as soon as
+  they are ready, without waiting for slskd. While slskd is still searching, a
+  line under the results says "Still searching Soulseek". When slskd answers,
+  its results are added below the ones already shown. Rows you can already see
+  never move, so a Grab button does not slide away as you reach for it, and the
+  Soulseek results are ranked among themselves, not mixed into the indexer
+  rows. If the Soulseek request fails, or on the book page slskd reports an
+  error or a timeout, a note under the results says the Soulseek results may
+  be missing and the indexer results stay. The Search page cannot see slskd's
+  own errors, so there a slskd timeout simply adds no rows (the debug view on
+  the book page lists it). Starting another search, or leaving the page, cancels the one
+  still waiting on slskd. The Wanted page search still waits for both before it
+  shows anything.
 - The title and the author's last name leave your machine as search text on the
   Soulseek network. See the privacy note in the
   [deployment guide](DEPLOYMENT.md#slskd-soulseek).

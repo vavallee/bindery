@@ -125,11 +125,11 @@ export default function BlocklistTab() {
                 <thead>
                   <tr className="bg-slate-100 dark:bg-zinc-900 border-b border-slate-200 dark:border-zinc-800">
                     <th className="px-4 py-3 w-10">
-                      <input
+                      <label className="inline-flex pointer-coarse:-m-3.5 pointer-coarse:p-3.5"><input
                         type="checkbox"
                         checked={allSelected}
                         onChange={toggleAll}
-                      />
+                      /></label>
                     </th>
                     <th className="text-left px-4 py-3 text-xs font-medium text-fg-muted uppercase tracking-wider">{t('blocklist.colTitle')}</th>
                     <th className="text-left px-4 py-3 text-xs font-medium text-fg-muted uppercase tracking-wider">{t('blocklist.colReason')}</th>
@@ -142,11 +142,11 @@ export default function BlocklistTab() {
                   {pageItems.map(entry => (
                     <tr key={entry.id} className={`transition-colors hover:bg-slate-200/50 dark:hover:bg-zinc-800/50 ${selected.has(entry.id) ? 'bg-slate-200/30 dark:bg-zinc-800/30' : 'bg-slate-100/50 dark:bg-zinc-900/50'}`}>
                       <td className="px-4 py-3">
-                        <input
+                        <label className="inline-flex pointer-coarse:-m-3.5 pointer-coarse:p-3.5"><input
                           type="checkbox"
                           checked={selected.has(entry.id)}
                           onChange={() => toggleSelect(entry.id)}
-                        />
+                        /></label>
                       </td>
                       <td className="px-4 py-3 max-w-xs">
                         <p className="text-slate-800 dark:text-zinc-200 truncate" title={entry.title}>{entry.title}</p>
@@ -183,11 +183,11 @@ export default function BlocklistTab() {
           {/* Mobile card list */}
           <div className="sm:hidden space-y-2">
             <div className="flex items-center gap-2 mb-2">
-              <input
+              <label className="inline-flex pointer-coarse:-m-3.5 pointer-coarse:p-3.5"><input
                 type="checkbox"
                 checked={allSelected}
                 onChange={toggleAll}
-              />
+              /></label>
               <span className="text-xs text-fg-muted">{t('blocklist.selectAll')}</span>
             </div>
             {pageItems.map(entry => (
@@ -196,12 +196,12 @@ export default function BlocklistTab() {
                 className={`border border-slate-200 dark:border-zinc-800 rounded-lg p-3 transition-colors ${selected.has(entry.id) ? 'bg-slate-200/30 dark:bg-zinc-800/30' : 'bg-slate-100/50 dark:bg-zinc-900/50'}`}
               >
                 <div className="flex items-start gap-3">
-                  <input
+                  <label className="inline-flex pointer-coarse:-m-3.5 pointer-coarse:p-3.5"><input
                     type="checkbox"
                     checked={selected.has(entry.id)}
                     onChange={() => toggleSelect(entry.id)}
                     className="mt-0.5 flex-shrink-0"
-                  />
+                  /></label>
                   <div className="min-w-0 flex-1">
                     <p className="text-sm text-slate-800 dark:text-zinc-200 [overflow-wrap:anywhere]">{entry.title}</p>
                     {entry.guid && (

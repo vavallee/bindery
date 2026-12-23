@@ -506,12 +506,12 @@ export default function WantedPage() {
         <div className="border border-slate-200 dark:border-zinc-800 rounded-lg bg-slate-100 dark:bg-zinc-900 overflow-hidden">
           {/* Column-header row with select-all checkbox */}
           <div className={`${ROW_GRID} px-3 py-2 border-b border-slate-200 dark:border-zinc-800 bg-slate-200/60 dark:bg-zinc-800/60 text-[11px] font-medium uppercase tracking-wide text-fg-muted`}>
-            <Checkbox
+            <label className="inline-flex pointer-coarse:-m-3.5 pointer-coarse:p-3.5"><Checkbox
               checked={allPageSelected}
               indeterminate={somePageSelected}
               onChange={select => (select ? selectAllOnPage() : clearSelection())}
               label={t('common.selectAllPage')}
-            />
+            /></label>
             <span aria-hidden />
             <span>{t('wanted.colTitleAuthor')}</span>
             <span className="hidden sm:block">{t('wanted.colFormat')}</span>
@@ -530,11 +530,11 @@ export default function WantedPage() {
                     : 'hover:bg-slate-200/50 dark:hover:bg-zinc-800/50'
                 }`}>
                   {/* selection */}
-                  <Checkbox
+                  <label className="inline-flex pointer-coarse:-m-3.5 pointer-coarse:p-3.5"><Checkbox
                     checked={isSelected}
                     onChange={() => toggleSelect(book.id)}
                     label={t('wanted.selectBook', { title: book.title })}
-                  />
+                  /></label>
 
                   {/* uniform cover slot */}
                   <CoverImage loading="lazy" decoding="async" src={book.imageUrl} alt="" className="w-8 h-11 object-cover rounded bg-slate-200 dark:bg-zinc-800"
@@ -587,7 +587,7 @@ export default function WantedPage() {
                       <select
                         value={book.mediaType || 'ebook'}
                         onChange={e => changeMediaType(book, e.target.value as 'ebook' | 'audiobook' | 'both')}
-                        className="w-full bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded text-[11px] px-1.5 py-0.5"
+                        className="w-full bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded text-[11px] px-1.5 py-0.5 pointer-coarse:min-h-11"
                         aria-label={t('wanted.changeFormat', { title: book.title })}
                         title={t('wanted.changeFormat', { title: book.title })}
                       >

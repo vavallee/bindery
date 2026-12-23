@@ -3703,6 +3703,101 @@
     "dramatized": "Dramatized",
     "full_cast": "Full cast"
   },
+  "mergeBook": {
+    "menuItem": "Merge into another book…",
+    "menuHint": "Fold this book into another book by the same author",
+    "title": "Merge into another book",
+    "intro": "Choose the book to keep. “{{title}}” will be folded into it and removed.",
+    "searchLabel": "Search the other books by {{author}}",
+    "searchPlaceholder": "Filter by title",
+    "listLabel": "Book to keep (same author only)",
+    "noOtherBooks": "This author has no other book to merge into.",
+    "noMatch": "No book matches that title.",
+    "loadFailed": "Could not load this author's other books.",
+    "checkFailed": "Could not check the merge. Nothing was changed.",
+    "mergeFailed": "The merge failed. Nothing was changed.",
+    "forbidden": "Only an administrator can merge books.",
+    "hasFiles": "Has files",
+    "noFiles": "No files",
+    "monitored": "Monitored",
+    "unmonitored": "Not monitored",
+    "choose": "Check this merge",
+    "checking": "Checking what a merge would change…",
+    "back": "Choose another book",
+    "direction": "“{{loser}}” will be merged into “{{winner}}”. “{{winner}}” stays.",
+    "refused": "This merge cannot go ahead",
+    "movesHeading": "What moves to the book you keep",
+    "countsFailed": "Could not check what would move.",
+    "retry": "Try again",
+    "movesAfterLanguage": "What moves is shown once you confirm the language below.",
+    "refusedNow": "The server refused the merge, so nothing was changed. The reasons are listed above.",
+    "movesNothing": "Nothing else is linked to the book being removed.",
+    "moved": {
+      "editions_one": "{{count}} edition",
+      "editions_other": "{{count}} editions",
+      "files_one": "{{count}} file",
+      "files_other": "{{count}} files",
+      "history_one": "{{count}} history entry",
+      "history_other": "{{count}} history entries",
+      "series_one": "{{count}} series membership",
+      "series_other": "{{count}} series memberships",
+      "other_one": "{{count}} other linked record (downloads, blocklist and similar)",
+      "other_other": "{{count}} other linked records (downloads, blocklist and similar)"
+    },
+    "languageTitle": "The books are in different languages",
+    "languageConfirm": "These two books are the same book in different languages, merge them anyway",
+    "irreversibleTitle": "This cannot be undone",
+    "irreversibleLead": "“{{loser}}” will disappear from your library. “{{winner}}” is the book that stays.",
+    "keeps": "“{{winner}}” keeps its title and description. The title is locked so a metadata refresh cannot rename it.",
+    "dropsIds": "The alternate identifiers that “{{loser}}” was known by are dropped. They are remembered so the book is not added again.",
+    "noUndo": "There is no undo. To get the removed book back you would have to add it again by hand.",
+    "acknowledge": "I understand that “{{loser}}” will be removed and this cannot be undone",
+    "confirm": "Merge books",
+    "merging": "Merging…",
+    "merged": "Merged “{{loser}}” into “{{winner}}”.",
+    "languageUnknown": "unknown",
+    "refusal": {
+      "same_book": {
+        "what": "A book cannot be merged into itself.",
+        "todo": "Choose a different book to keep."
+      },
+      "not_found": {
+        "what": "One of the two books no longer exists.",
+        "todo": "Close this dialog and reload the page, then try again."
+      },
+      "excluded": {
+        "what": "One of the two books is excluded, and an excluded book cannot be merged.",
+        "todo": "Un-exclude it from its book page first, then try again."
+      },
+      "different_author": {
+        "what": "The two books belong to different authors.",
+        "todo": "Merging only works between books by the same author. Choose another book."
+      },
+      "different_owner": {
+        "what": "The two books belong to different users.",
+        "todo": "A merge covers one user's books only. Choose a book from the same library."
+      },
+      "both_have_files": {
+        "what": "Both books have files, and Bindery will not pick which files to keep.",
+        "todo": "Delete the files of one of the two books first (More, Delete all files), then merge."
+      },
+      "file_tracked_elsewhere": {
+        "what": "A file of one of the books is already tracked by a third book.",
+        "todo": "Use Fix match on that file to give it to the right book, then try again."
+      },
+      "different_language": {
+        "what": "One book is {{winnerLanguage}} and the other is {{loserLanguage}}. That is usually a translation, not the same book.",
+        "todo": "Tick the confirmation below only if they really are the same book."
+      },
+      "unknown": {
+        "todo": "Nothing was changed. Choose another book or close this dialog."
+      }
+    }
+  },
+  "searchSources": {
+    "pending": "Still searching Soulseek. Its results will be added below the ones shown.",
+    "failed": "The Soulseek search did not complete, so its results may be missing. The results above are from your indexers."
+  },
   "bookDetail": {
     "back": "← Books",
     "nav": {
