@@ -4,6 +4,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/vavallee/bindery/internal/api"
 	"github.com/vavallee/bindery/internal/auth"
+	"github.com/vavallee/bindery/internal/backup"
 	"github.com/vavallee/bindery/internal/db"
 	"github.com/vavallee/bindery/internal/downloader"
 	"github.com/vavallee/bindery/internal/indexer"
@@ -41,9 +42,13 @@ func registerSystemLogRoutes(r chi.Router, h systemLogRouteHandler) {
 // migrateRouteHandler is the surface registerMigrateRoutes needs.
 type migrateRouteHandler interface {
 	ImportCSV(http.ResponseWriter, *http.Request)
+	ImportCSVStatus(http.ResponseWriter, *http.Request)
+	CancelCSVImport(http.ResponseWriter, *http.Request)
 	ImportReadarr(http.ResponseWriter, *http.Request)
 	ImportReadarrStatus(http.ResponseWriter, *http.Request)
 	ImportGoodreadsPreview(http.ResponseWriter, *http.Request)
+	ImportGoodreadsStatus(http.ResponseWriter, *http.Request)
+	CancelGoodreadsPreview(http.ResponseWriter, *http.Request)
 	ImportGoodreadsCommit(http.ResponseWriter, *http.Request)
 }
 
@@ -57,12 +62,19 @@ type migrateRouteHandler interface {
 func registerMigrateRoutes(r chi.Router, h migrateRouteHandler) {
 	r.Group(func(r chi.Router) {
 		r.Use(auth.RequireAdmin)
-		r.With(api.WithMaxBody(6<<20)).Post("/migrate/csv", h.ImportCSV)         // CSV under 5 MiB
+		// Author list CSV: POST starts the import in the background, GET polls
+		// it, DELETE stops it.
+		r.With(api.WithMaxBody(6<<20)).Post("/migrate/csv", h.ImportCSV) // CSV under 5 MiB
+		r.Get("/migrate/csv", h.ImportCSVStatus)
+		r.Delete("/migrate/csv", h.CancelCSVImport)
 		r.With(api.WithMaxBody(2<<30)).Post("/migrate/readarr", h.ImportReadarr) // readarr.db can be hundreds of MiB
 		r.Get("/migrate/readarr/status", h.ImportReadarrStatus)
-		// Goodreads library CSV import — POST the export to /goodreads/preview
-		// for a dry-run, then POST the returned token to /goodreads/commit.
+		// Goodreads library CSV import: POST the export to /goodreads/preview
+		// for a dry-run that runs in the background, GET it for progress and
+		// the result, then POST its token to /goodreads/commit.
 		r.With(api.WithMaxBody(24<<20)).Post("/migrate/goodreads/preview", h.ImportGoodreadsPreview) // export under 20 MiB
+		r.Get("/migrate/goodreads/preview", h.ImportGoodreadsStatus)
+		r.Delete("/migrate/goodreads/preview", h.CancelGoodreadsPreview)
 		r.Post("/migrate/goodreads/commit", h.ImportGoodreadsCommit)
 	})
 }
@@ -253,11 +265,29 @@ func (a schedulerHealthJobs) StartedAt() time.Time { return a.s.StartedAt() }
 func newSystemHealthHandler(
 	indexers *db.IndexerRepo, searcher *indexer.Searcher, clients *db.DownloadClientRepo,
 	clientHealth *downloader.HealthStore, downloads *db.DownloadRepo, roots *db.RootFolderRepo,
-	sched *scheduler.Scheduler,
+	sched *scheduler.Scheduler, backups *backup.Schedule,
 ) *api.SystemHealthHandler {
 	return api.NewSystemHealthHandler(api.SystemHealthDeps{
 		Indexers: indexers, Cooldowns: searcher, Clients: clients, ClientHealth: clientHealth,
 		Downloads: downloads, RootFolders: roots, Jobs: schedulerHealthJobs{sched},
+		Backups: backups,
+	})
+}
+
+// registerBackupRoutes mounts the backup endpoints. Restore replaces the live
+// database (staged now, swapped in by db.ApplyPendingRestore at the next
+// start), Delete removes stored backups, and List leaks filenames containing
+// timestamps that help an attacker target Restore. Admin-only across the whole
+// surface.
+func registerBackupRoutes(r chi.Router, h *api.BackupHandler) {
+	r.Group(func(r chi.Router) {
+		r.Use(auth.RequireAdmin)
+		r.Get("/backup", h.List)
+		r.Post("/backup", h.Create)
+		r.Get("/backup/pending-restore", h.PendingRestore)
+		r.Delete("/backup/pending-restore", h.CancelPendingRestore)
+		r.Post("/backup/{filename}/restore", h.Restore)
+		r.Delete("/backup/{filename}", h.Delete)
 	})
 }
 
@@ -464,5 +494,21 @@ func registerMetadataProfileRoutes(r chi.Router, h profileRouteHandler) {
 		r.Post("/metadataprofile", h.Create)
 		r.Put("/metadataprofile/{id}", h.Update)
 		r.Delete("/metadataprofile/{id}", h.Delete)
+	})
+}
+
+// forgetMissingRouteHandler is the surface registerForgetMissingRoute needs.
+type forgetMissingRouteHandler interface {
+	Run(http.ResponseWriter, *http.Request)
+}
+
+// registerForgetMissingRoute mounts POST /library/forget-missing admin only
+// (#4516). It drops book_files rows across the library, names absolute paths
+// in its dry run and returns books to Wanted, so it is a server operation, not
+// a per user one. POST only, never GET, and the dry run is the default.
+func registerForgetMissingRoute(r chi.Router, h forgetMissingRouteHandler) {
+	r.Group(func(r chi.Router) {
+		r.Use(auth.RequireAdmin)
+		r.Post("/library/forget-missing", h.Run)
 	})
 }

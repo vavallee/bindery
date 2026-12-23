@@ -25,9 +25,9 @@ var primaryHoldWait = 2 * time.Second
 
 // primaryHoldBudget bounds the time one import run may spend waiting out
 // holds, across all its rows. The Readarr and Goodreads imports run detached
-// from the request that started them and cannot be cancelled, so without a
-// budget a primary that refuses for hours would keep the run waiting, and
-// asking, for hours. Once it is spent, a refused lookup is not waited out
+// from the request that started them, and a Readarr import cannot be
+// cancelled, so without a budget a primary that refuses for hours would keep
+// the run waiting, and asking, for hours. Once it is spent, a refused lookup is not waited out
 // again. A var so tests need not spend it in real time.
 var primaryHoldBudget = 10 * time.Minute
 

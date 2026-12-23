@@ -121,7 +121,7 @@ jobs:
             src/ || true
 
       - name: Upload ESLint SARIF
-        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         if: always() && hashFiles('web/eslint-security.sarif') != ''
         with:
           sarif_file: web/eslint-security.sarif
@@ -143,7 +143,7 @@ jobs:
             --sarif --output semgrep.sarif . || true
 
       - name: Upload Semgrep SARIF
-        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         if: always() && hashFiles('semgrep.sarif') != ''
         with:
           sarif_file: semgrep.sarif
@@ -184,7 +184,7 @@ jobs:
           GITLEAKS_ENABLE_SARIF: true
 
       - name: Upload Gitleaks SARIF
-        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         if: always()
         with:
           sarif_file: results.sarif
@@ -232,7 +232,7 @@ jobs:
           no-fail: true
 
       - name: Upload Hadolint SARIF
-        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         if: always()
         with:
           sarif_file: hadolint.sarif
@@ -247,7 +247,7 @@ jobs:
         run: helm lint --strict charts/bindery
 
       - name: Checkov
-        uses: bridgecrewio/checkov-action@fbad74212186c2f7e34d7c9ca11520926da12d14 # master
+        uses: bridgecrewio/checkov-action@172e92467db810283fc976574dcdd08a704bc432 # master
         with:
           directory: .
           file: Dockerfile
@@ -257,7 +257,7 @@ jobs:
           soft_fail: true
 
       - name: Upload Checkov SARIF
-        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         if: always()
         with:
           sarif_file: checkov.sarif
@@ -318,7 +318,7 @@ jobs:
       # but do not fail the run (severity-cutoff defaults to medium, which made
       # this advisory job go red on routine, often-unfixable base/stdlib CVEs).
       - name: Grype vulnerability scan (SARIF)
-        uses: anchore/scan-action@27805bf3b4e84b4a5c980df22ed233c00390a439 # v7.4.2
+        uses: anchore/scan-action@11983a512817154c80a9db660c1a184be7513ed6 # v7.4.3
         id: grype
         with:
           image: bindery:scan
@@ -328,7 +328,7 @@ jobs:
           fail-build: true
 
       - name: Upload Grype SARIF
-        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         if: always() && hashFiles('grype.sarif') != ''
         with:
           sarif_file: grype.sarif
@@ -390,7 +390,7 @@ jobs:
 
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version: "1.26.11"
+          go-version: "1.26.12"
           cache: true
 
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0

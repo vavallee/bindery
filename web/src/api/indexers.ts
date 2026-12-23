@@ -132,4 +132,8 @@ export const indexersApi = {
   testProwlarr: (id: number) => request<{ ok: boolean; version?: string; error?: string }>(`/prowlarr/${id}/test`, { method: 'POST' }),
   syncProwlarr: (id: number) => request<{ added: number; updated: number; removed: number }>(`/prowlarr/${id}/sync`, { method: 'POST' }),
   searchIndexers: (q: string) => request<SearchResult[]>(`/indexer/search?q=${encodeURIComponent(q)}`),
+  // The two phase form of searchIndexers (#4604): sources 'defer' answers with
+  // the indexer results and sourcesPending, 'only' with the Soulseek results.
+  searchIndexersPhase: (q: string, sources: 'defer' | 'only', signal?: AbortSignal) =>
+    request<{ results: SearchResult[]; sourcesPending?: boolean }>(`/indexer/search?q=${encodeURIComponent(q)}&sources=${sources}`, { signal }),
 }

@@ -88,6 +88,7 @@ var providerSetCases = []struct {
 	{"nb", providerConfig{primary: "nb"}, []string{"nb", "hardcover", "openlibrary", "dnb"}},
 	{"bnf", providerConfig{primary: "bnf"}, []string{"bnf", "hardcover", "openlibrary", "dnb"}},
 	{"bnf keyed", providerConfig{primary: "bnf", googleBooksKey: "k"}, []string{"bnf", "googlebooks", "hardcover", "openlibrary", "dnb"}},
+	{"bne", providerConfig{primary: "bne"}, []string{"bne", "hardcover", "openlibrary", "dnb"}},
 	{"hardcover with token", providerConfig{primary: "hardcover", hardcoverToken: "tok"}, []string{"hardcover", "openlibrary", "dnb"}},
 	{"hardcover keyed", providerConfig{primary: "hardcover", hardcoverToken: "tok", googleBooksKey: "k"}, []string{"hardcover", "googlebooks", "openlibrary", "dnb"}},
 	{"hardcover without token falls back", providerConfig{primary: "hardcover"}, []string{"openlibrary", "hardcover", "dnb"}},
@@ -169,6 +170,7 @@ func TestMetadataProviderClientsAreReused(t *testing.T) {
 		{primary: "hardcover", hardcoverToken: "tok", googleBooksKey: "e"},
 		{primary: "bnf", googleBooksKey: "f"},
 		{primary: "nb", googleBooksKey: "g"},
+		{primary: "bne", googleBooksKey: "h"},
 	} {
 		storeProviderConfig(t, repo, cfg)
 		set := m.build(context.Background())
@@ -182,8 +184,8 @@ func TestMetadataProviderClientsAreReused(t *testing.T) {
 	if _, ok := instances["bnf"].(*bnf.Client); !ok {
 		t.Error("bnf is not wired to the BnF client")
 	}
-	if len(instances) != 6 {
-		t.Errorf("saw providers %v, want all six", reflect.ValueOf(instances).MapKeys())
+	if len(instances) != 7 {
+		t.Errorf("saw providers %v, want all seven", reflect.ValueOf(instances).MapKeys())
 	}
 }
 
@@ -193,7 +195,7 @@ func TestMetadataProviderClientsAreReused(t *testing.T) {
 // instance rather than a second client.
 func TestMetadataProviderPrimaryFor(t *testing.T) {
 	m, _ := metadataProvidersFixture(t)
-	for _, name := range []string{"openlibrary", "dnb", "nb", "bnf", "hardcover"} {
+	for _, name := range []string{"openlibrary", "dnb", "nb", "bnf", "bne", "hardcover"} {
 		if got := m.primaryFor(name); got == nil || got.Name() != name {
 			t.Errorf("primaryFor(%q) = %v, want the %s provider", name, got, name)
 		}

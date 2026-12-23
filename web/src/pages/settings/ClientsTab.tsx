@@ -131,7 +131,7 @@ export default function ClientsTab({ clients, setClients }: Props) {
     <div>
       <div className="flex justify-between items-center mb-4">
         <h3 className="text-lg font-semibold">{t('settings.clients.heading')}</h3>
-        <button onClick={() => setShowAddClient(true)} className={`px-3 py-1.5 ${primaryFill} rounded text-xs font-medium`}>
+        <button onClick={() => setShowAddClient(true)} className={`touch-target px-3 py-1.5 ${primaryFill} rounded text-xs font-medium`}>
           {t('settings.clients.addButton')}
         </button>
       </div>
@@ -157,11 +157,11 @@ export default function ClientsTab({ clients, setClients }: Props) {
                   </div>
                 </div>
                 <div className="flex items-center gap-3 flex-shrink-0">
-                  <button onClick={() => setEditingClient(editingClient === c.id ? null : c.id)} className="text-xs text-fg-muted hover:text-slate-900 dark:hover:text-white">{t('common.edit')}</button>
+                  <button onClick={() => setEditingClient(editingClient === c.id ? null : c.id)} className="touch-target text-xs text-fg-muted hover:text-slate-900 dark:hover:text-white">{t('common.edit')}</button>
                   <button
                     id={`client-test-${c.id}`}
                     onClick={() => { void runTest(c) }}
-                    className="text-xs text-fg-muted hover:text-slate-900 dark:hover:text-white"
+                    className="touch-target text-xs text-fg-muted hover:text-slate-900 dark:hover:text-white"
                   >
                     {t('common.test')}
                   </button>
@@ -169,12 +169,12 @@ export default function ClientsTab({ clients, setClients }: Props) {
                     onClick={() => { void runDiagnose(c.id) }}
                     disabled={diagnosing === c.id}
                     aria-expanded={!!diagnosis[c.id]?.result}
-                    className="text-xs text-fg-muted hover:text-slate-900 dark:hover:text-white disabled:opacity-50"
+                    className="touch-target text-xs text-fg-muted hover:text-slate-900 dark:hover:text-white disabled:opacity-50"
                   >
                     {diagnosing === c.id ? t('settings.clients.diagnose.running') : t('settings.clients.diagnose.button')}
                   </button>
                   {confirmDeleteClient === c.id ? (
-                    <span className="flex items-center gap-1.5">
+                    <span className="flex items-center gap-1.5 pointer-coarse:gap-7">
                       <span className="text-xs text-fg-muted">{t('common.delete')}?</span>
                       <button
                         onClick={async () => {
@@ -182,12 +182,12 @@ export default function ClientsTab({ clients, setClients }: Props) {
                           setClients(clients.filter(x => x.id !== c.id))
                           setConfirmDeleteClient(null)
                         }}
-                        className={`text-xs font-medium ${dangerLink}`}
+                        className={`touch-target text-xs font-medium ${dangerLink}`}
                       >{t('common.yes')}</button>
-                      <button onClick={() => setConfirmDeleteClient(null)} className="text-xs text-fg-muted hover:text-slate-700 dark:hover:text-zinc-300">{t('common.no')}</button>
+                      <button onClick={() => setConfirmDeleteClient(null)} className="touch-target text-xs text-fg-muted hover:text-slate-700 dark:hover:text-zinc-300">{t('common.no')}</button>
                     </span>
                   ) : (
-                    <button onClick={() => setConfirmDeleteClient(c.id)} className={`text-xs ${dangerLink}`}>
+                    <button onClick={() => setConfirmDeleteClient(c.id)} className={`touch-target text-xs ${dangerLink}`}>
                       {t('common.delete')}
                     </button>
                   )}
@@ -276,7 +276,7 @@ function ProxyAuthFields({ idPrefix, username, setUsername, password, setPasswor
   const labelCls = 'block text-xs text-fg-muted mb-1'
   return (
     <details open={defaultOpen || undefined} className="text-sm">
-      <summary className="cursor-pointer text-xs text-fg-muted">{t('settings.clients.proxyAuthSummary')}</summary>
+      <summary className="cursor-pointer text-xs text-fg-muted pointer-coarse:py-3.5">{t('settings.clients.proxyAuthSummary')}</summary>
       <div className="mt-2 space-y-2">
         <p className="text-xs text-fg-muted">{t('settings.clients.proxyAuthHelp')}</p>
         <div>
@@ -442,7 +442,7 @@ function EditClientForm({ client, onClose, onSaved }: { client: DownloadClient; 
         </div>
         <div className="w-40">
           <label htmlFor={`${fid}-2`} className={labelCls}>{t('settings.clients.clientType', 'Client Type')}</label>
-          <select id={`${fid}-2`} value={type} onChange={e => handleTypeChange(e.target.value)} className="w-full bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded px-3 py-2 text-sm">
+          <select id={`${fid}-2`} value={type} onChange={e => handleTypeChange(e.target.value)} className="w-full bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded px-3 py-2 text-sm pointer-coarse:min-h-11">
             <option value="sabnzbd">SABnzbd</option>
             <option value="nzbget">NZBGet</option>
             <option value="qbittorrent">qBittorrent</option>
@@ -463,13 +463,13 @@ function EditClientForm({ client, onClose, onSaved }: { client: DownloadClient; 
         {type === 'slskd' && <p className="text-xs text-fg-muted mt-1">{t('settings.clients.slskdHint')}</p>}
       </div>
       <div className="flex items-center gap-2">
-        <input
+        <label className="inline-flex pointer-coarse:-m-3.5 pointer-coarse:p-3.5"><input
           type="checkbox"
           id={`edit-ssl-${client.id}`}
           checked={useSSL}
           onChange={e => setUseSSL(e.target.checked)}
           className="rounded border-slate-300 dark:border-zinc-700"
-        />
+        /></label>
         <label htmlFor={`edit-ssl-${client.id}`} className={labelCls}>{t('settings.clients.useSsl', 'Use SSL')}</label>
       </div>
       <div>
@@ -536,11 +536,11 @@ function EditClientForm({ client, onClose, onSaved }: { client: DownloadClient; 
         <label className={labelCls}>{t('settings.clients.eligibilityLabel')}</label>
         <div className="flex gap-4">
           <div className="flex items-center gap-2">
-            <input type="checkbox" id={`edit-eligible-books-${client.id}`} checked={enabledForBooks} onChange={e => setEnabledForBooks(e.target.checked)} className="rounded border-slate-300 dark:border-zinc-700" />
+            <label className="inline-flex pointer-coarse:-m-3.5 pointer-coarse:p-3.5"><input type="checkbox" id={`edit-eligible-books-${client.id}`} checked={enabledForBooks} onChange={e => setEnabledForBooks(e.target.checked)} className="rounded border-slate-300 dark:border-zinc-700" /></label>
             <label htmlFor={`edit-eligible-books-${client.id}`} className="text-sm">{t('settings.clients.enabledForBooks')}</label>
           </div>
           <div className="flex items-center gap-2">
-            <input type="checkbox" id={`edit-eligible-audiobooks-${client.id}`} checked={enabledForAudiobooks} onChange={e => setEnabledForAudiobooks(e.target.checked)} className="rounded border-slate-300 dark:border-zinc-700" />
+            <label className="inline-flex pointer-coarse:-m-3.5 pointer-coarse:p-3.5"><input type="checkbox" id={`edit-eligible-audiobooks-${client.id}`} checked={enabledForAudiobooks} onChange={e => setEnabledForAudiobooks(e.target.checked)} className="rounded border-slate-300 dark:border-zinc-700" /></label>
             <label htmlFor={`edit-eligible-audiobooks-${client.id}`} className="text-sm">{t('settings.clients.enabledForAudiobooks')}</label>
           </div>
         </div>
@@ -561,13 +561,13 @@ function EditClientForm({ client, onClose, onSaved }: { client: DownloadClient; 
       {supportsRemoveOnImport(type) && (
         <div>
           <div className="flex items-center gap-2">
-            <input
+            <label className="inline-flex pointer-coarse:-m-3.5 pointer-coarse:p-3.5"><input
               type="checkbox"
               id={`edit-remove-on-import-${client.id}`}
               checked={removeOnImport}
               onChange={e => setRemoveOnImport(e.target.checked)}
               className="rounded border-slate-300 dark:border-zinc-700"
-            />
+            /></label>
             <label htmlFor={`edit-remove-on-import-${client.id}`} className={labelCls}>{t('settings.clients.removeOnImportLabel')}</label>
           </div>
           <p className="text-xs text-fg-muted mt-1">{t('settings.clients.removeOnImportHelp')}</p>
@@ -587,9 +587,9 @@ function EditClientForm({ client, onClose, onSaved }: { client: DownloadClient; 
         </div>
       )}
       <div className="flex gap-2 justify-end">
-        <button onClick={onClose} className="px-3 py-1.5 text-sm text-fg-muted">{t('common.cancel')}</button>
-        <button onClick={handleTest} disabled={testing || !host} className="px-3 py-1.5 text-sm text-fg-muted hover:text-slate-900 dark:hover:text-white disabled:opacity-50">{testing ? t('common.testing') : t('common.test')}</button>
-        <button onClick={submit} disabled={saving} className={`px-3 py-1.5 ${primaryFill} rounded text-sm font-medium disabled:opacity-50`}>{t('common.save')}</button>
+        <button onClick={onClose} className="touch-target px-3 py-1.5 text-sm text-fg-muted">{t('common.cancel')}</button>
+        <button onClick={handleTest} disabled={testing || !host} className="touch-target px-3 py-1.5 text-sm text-fg-muted hover:text-slate-900 dark:hover:text-white disabled:opacity-50">{testing ? t('common.testing') : t('common.test')}</button>
+        <button onClick={submit} disabled={saving} className={`touch-target px-3 py-1.5 ${primaryFill} rounded text-sm font-medium disabled:opacity-50`}>{t('common.save')}</button>
       </div>
     </div>
   )
@@ -733,7 +733,7 @@ function AddClientForm({ onClose, onAdded }: { onClose: () => void; onAdded: (c:
         </div>
         <div className="w-40">
           <label htmlFor={`${fid}-2`} className={labelCls}>{t('settings.clients.clientType', 'Client Type')}</label>
-          <select id={`${fid}-2`} value={type} onChange={e => handleTypeChange(e.target.value as 'sabnzbd' | 'nzbget' | 'qbittorrent' | 'transmission' | 'deluge' | 'rtorrent' | 'slskd')} className="w-full bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded px-3 py-2 text-sm">
+          <select id={`${fid}-2`} value={type} onChange={e => handleTypeChange(e.target.value as 'sabnzbd' | 'nzbget' | 'qbittorrent' | 'transmission' | 'deluge' | 'rtorrent' | 'slskd')} className="w-full bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded px-3 py-2 text-sm pointer-coarse:min-h-11">
             <option value="sabnzbd">SABnzbd</option>
             <option value="nzbget">NZBGet</option>
             <option value="qbittorrent">qBittorrent</option>
@@ -754,13 +754,13 @@ function AddClientForm({ onClose, onAdded }: { onClose: () => void; onAdded: (c:
         {type === 'slskd' && <p className="text-xs text-fg-muted mt-1">{t('settings.clients.slskdHint')}</p>}
       </div>
       <div className="flex items-center gap-2">
-        <input
+        <label className="inline-flex pointer-coarse:-m-3.5 pointer-coarse:p-3.5"><input
           type="checkbox"
           id="add-ssl"
           checked={useSSL}
           onChange={e => setUseSSL(e.target.checked)}
           className="rounded border-slate-300 dark:border-zinc-700"
-        />
+        /></label>
         <label htmlFor="add-ssl" className={labelCls}>{t('settings.clients.useSsl', 'Use SSL')}</label>
       </div>
       <div>
@@ -814,11 +814,11 @@ function AddClientForm({ onClose, onAdded }: { onClose: () => void; onAdded: (c:
         <label className={labelCls}>{t('settings.clients.eligibilityLabel')}</label>
         <div className="flex gap-4">
           <div className="flex items-center gap-2">
-            <input type="checkbox" id="add-eligible-books" checked={enabledForBooks} onChange={e => setEnabledForBooks(e.target.checked)} className="rounded border-slate-300 dark:border-zinc-700" />
+            <label className="inline-flex pointer-coarse:-m-3.5 pointer-coarse:p-3.5"><input type="checkbox" id="add-eligible-books" checked={enabledForBooks} onChange={e => setEnabledForBooks(e.target.checked)} className="rounded border-slate-300 dark:border-zinc-700" /></label>
             <label htmlFor="add-eligible-books" className="text-sm">{t('settings.clients.enabledForBooks')}</label>
           </div>
           <div className="flex items-center gap-2">
-            <input type="checkbox" id="add-eligible-audiobooks" checked={enabledForAudiobooks} onChange={e => setEnabledForAudiobooks(e.target.checked)} className="rounded border-slate-300 dark:border-zinc-700" />
+            <label className="inline-flex pointer-coarse:-m-3.5 pointer-coarse:p-3.5"><input type="checkbox" id="add-eligible-audiobooks" checked={enabledForAudiobooks} onChange={e => setEnabledForAudiobooks(e.target.checked)} className="rounded border-slate-300 dark:border-zinc-700" /></label>
             <label htmlFor="add-eligible-audiobooks" className="text-sm">{t('settings.clients.enabledForAudiobooks')}</label>
           </div>
         </div>
@@ -839,13 +839,13 @@ function AddClientForm({ onClose, onAdded }: { onClose: () => void; onAdded: (c:
       {supportsRemoveOnImport(type) && (
         <div>
           <div className="flex items-center gap-2">
-            <input
+            <label className="inline-flex pointer-coarse:-m-3.5 pointer-coarse:p-3.5"><input
               type="checkbox"
               id="add-remove-on-import"
               checked={removeOnImport}
               onChange={e => setRemoveOnImport(e.target.checked)}
               className="rounded border-slate-300 dark:border-zinc-700"
-            />
+            /></label>
             <label htmlFor="add-remove-on-import" className={labelCls}>{t('settings.clients.removeOnImportLabel')}</label>
           </div>
           <p className="text-xs text-fg-muted mt-1">{t('settings.clients.removeOnImportHelp')}</p>
@@ -865,9 +865,9 @@ function AddClientForm({ onClose, onAdded }: { onClose: () => void; onAdded: (c:
         </div>
       )}
       <div className="flex gap-2 justify-end">
-        <button onClick={onClose} className="px-3 py-1.5 text-sm text-fg-muted">{t('common.cancel')}</button>
-        <button onClick={handleTest} disabled={testing || !host} className="px-3 py-1.5 text-sm text-fg-muted hover:text-slate-900 dark:hover:text-white disabled:opacity-50">{testing ? t('common.testing') : t('common.test')}</button>
-        <button onClick={submit} disabled={saving} className={`px-3 py-1.5 ${primaryFill} rounded text-sm font-medium disabled:opacity-50`}>{t('common.save')}</button>
+        <button onClick={onClose} className="touch-target px-3 py-1.5 text-sm text-fg-muted">{t('common.cancel')}</button>
+        <button onClick={handleTest} disabled={testing || !host} className="touch-target px-3 py-1.5 text-sm text-fg-muted hover:text-slate-900 dark:hover:text-white disabled:opacity-50">{testing ? t('common.testing') : t('common.test')}</button>
+        <button onClick={submit} disabled={saving} className={`touch-target px-3 py-1.5 ${primaryFill} rounded text-sm font-medium disabled:opacity-50`}>{t('common.save')}</button>
       </div>
     </div>
   )

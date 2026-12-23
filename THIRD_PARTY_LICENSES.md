@@ -51,11 +51,11 @@ does ship is the failure that matters.
 | --- | --- | --- | --- |
 | [github.com/beorn7/perks](https://github.com/beorn7/perks/blob/v1.0.1/LICENSE) | v1.0.1 | MIT | — |
 | [github.com/cespare/xxhash/v2](https://github.com/cespare/xxhash/blob/v2.3.0/LICENSE.txt) | v2.3.0 | MIT | — |
-| [github.com/coreos/go-oidc/v3](https://github.com/coreos/go-oidc/blob/v3.21.0/LICENSE) | v3.21.0 | Apache-2.0 | yes |
+| [github.com/coreos/go-oidc/v3](https://github.com/coreos/go-oidc/blob/v3.22.0/LICENSE) | v3.22.0 | Apache-2.0 | yes |
 | [github.com/dhowden/tag](https://github.com/dhowden/tag/blob/3d75831295e8/LICENSE) | v0.0.0-20240417053706-3d75831295e8 | BSD-2-Clause | — |
 | [github.com/dustin/go-humanize](https://github.com/dustin/go-humanize/blob/v1.1.0/LICENSE) | v1.1.0 | MIT | — |
 | [github.com/go-chi/chi/v5](https://github.com/go-chi/chi/blob/v5.5.0/LICENSE) | v5.5.0 | MIT | — |
-| [github.com/go-jose/go-jose/v4](https://github.com/go-jose/go-jose/blob/v4.1.6/LICENSE) | v4.1.6 | Apache-2.0 | — |
+| [github.com/go-jose/go-jose/v4](https://github.com/go-jose/go-jose/blob/v4.1.8/LICENSE) | v4.1.8 | Apache-2.0 | — |
 | [github.com/google/uuid](https://github.com/google/uuid/blob/v1.6.0/LICENSE) | v1.6.0 | BSD-3-Clause | — |
 | [github.com/mattn/go-isatty](https://github.com/mattn/go-isatty/blob/v0.0.24/LICENSE) | v0.0.24 | MIT | — |
 | [github.com/munnerz/goautoneg](https://github.com/munnerz/goautoneg/blob/a7dc8b61c822/LICENSE) | v0.0.0-20191010083416-a7dc8b61c822 | BSD-3-Clause | — |
@@ -66,15 +66,15 @@ does ship is the failure that matters.
 | [github.com/prometheus/procfs](https://github.com/prometheus/procfs/blob/v0.22.0/LICENSE) | v0.22.0 | Apache-2.0 | yes |
 | [github.com/remyoudompheng/bigfft](https://github.com/remyoudompheng/bigfft/blob/24d4a6f8daec/LICENSE) | v0.0.0-20230129092748-24d4a6f8daec | BSD-3-Clause | — |
 | [github.com/robfig/cron/v3](https://github.com/robfig/cron/blob/v3.0.1/LICENSE) | v3.0.1 | MIT | — |
-| [golang.org/x/crypto](https://cs.opensource.google/go/x/crypto/+/v0.59.0:LICENSE) | v0.59.0 | BSD-3-Clause | — |
+| [golang.org/x/crypto](https://cs.opensource.google/go/x/crypto/+/v0.62.0:LICENSE) | v0.62.0 | BSD-3-Clause | — |
 | [golang.org/x/oauth2](https://cs.opensource.google/go/x/oauth2/+/v0.38.0:LICENSE) | v0.38.0 | BSD-3-Clause | — |
-| [golang.org/x/sys](https://cs.opensource.google/go/x/sys/+/v0.50.0:LICENSE) | v0.50.0 | BSD-3-Clause | — |
-| [golang.org/x/text](https://cs.opensource.google/go/x/text/+/v0.44.0:LICENSE) | v0.44.0 | BSD-3-Clause | — |
+| [golang.org/x/sys](https://cs.opensource.google/go/x/sys/+/v0.51.0:LICENSE) | v0.51.0 | BSD-3-Clause | — |
+| [golang.org/x/text](https://cs.opensource.google/go/x/text/+/v0.45.0:LICENSE) | v0.45.0 | BSD-3-Clause | — |
 | [google.golang.org/protobuf](https://github.com/protocolbuffers/protobuf-go/blob/v1.36.12/LICENSE) | v1.36.12 | BSD-3-Clause | — |
 | [modernc.org/libc](https://gitlab.com/cznic/libc/-/blob/v1.80.1/LICENSE) | v1.80.1 | BSD-3-Clause | — |
 | [modernc.org/mathutil](https://gitlab.com/cznic/mathutil/-/blob/v1.7.1/LICENSE) | v1.7.1 | BSD-3-Clause | — |
 | [modernc.org/memory](https://gitlab.com/cznic/memory/-/blob/v1.12.1/LICENSE) | v1.12.1 | BSD-3-Clause | — |
-| [modernc.org/sqlite](https://gitlab.com/cznic/sqlite/-/blob/v1.63.0/LICENSE) | v1.63.0 | BSD-3-Clause | — |
+| [modernc.org/sqlite](https://gitlab.com/cznic/sqlite/-/blob/v1.64.0/LICENSE) | v1.64.0 | BSD-3-Clause | — |
 
 ### Notes on specific modules
 
@@ -90,17 +90,17 @@ does ship is the failure that matters.
 | @babel/runtime | 7.29.7 | MIT |
 | @remix-run/route-pattern | 0.22.1 | MIT |
 | @tailwindcss/forms | 0.5.11 | MIT |
-| @types/react | 19.3.3 | MIT |
+| @types/react | 19.3.4 | MIT |
 | @types/react-dom | 19.3.0 | MIT |
 | cookie-es | 3.1.1 | MIT |
 | csstype | 3.2.3 | MIT |
 | html-parse-stringify | 4.0.1 | MIT |
-| i18next | 27.2.11 | MIT |
-| i18next-browser-languagedetector | 8.3.1 | MIT |
+| i18next | 27.2.15 | MIT |
+| i18next-browser-languagedetector | 8.3.2 | MIT |
 | react | 19.3.1 | MIT |
 | react-dom | 19.3.1 | MIT |
 | react-i18next | 18.0.3 | MIT |
-| react-router | 8.5.3 | MIT |
+| react-router | 8.5.5 | MIT |
 | scheduler | 0.28.0 | MIT |
 | tailwindcss | 4.3.5 | MIT |
 | typescript | 6.0.3 | Apache-2.0 |
@@ -188,7 +188,7 @@ SoundCloud Ltd. (http://soundcloud.com/).
 
 Each distinct license text appears once, with the dependencies it covers.
 
-### 1. Apache-2.0 — github.com/coreos/go-oidc/v3@v3.21.0 (LICENSE)
+### 1. Apache-2.0 — github.com/coreos/go-oidc/v3@v3.22.0 (LICENSE)
 
 ```
 Apache License
@@ -394,7 +394,7 @@ Apache License
    limitations under the License.
 ```
 
-### 2. Apache-2.0 — github.com/go-jose/go-jose/v4@v4.1.6 (LICENSE)
+### 2. Apache-2.0 — github.com/go-jose/go-jose/v4@v4.1.8 (LICENSE)
 
 ```
 
@@ -905,12 +905,12 @@ ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
-### 6. BSD-3-Clause — github.com/go-jose/go-jose/v4@v4.1.6 (json/LICENSE)
+### 6. BSD-3-Clause — github.com/go-jose/go-jose/v4@v4.1.8 (json/LICENSE)
 
 <details>
 <summary>Applies to 2 dependencies</summary>
 
-- github.com/go-jose/go-jose/v4@v4.1.6 (json/LICENSE)
+- github.com/go-jose/go-jose/v4@v4.1.8 (json/LICENSE)
 - github.com/remyoudompheng/bigfft@v0.0.0-20230129092748-24d4a6f8daec (LICENSE)
 
 </details>
@@ -1051,10 +1051,10 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 <summary>Applies to 5 dependencies</summary>
 
 - Go standard library and runtime (GOROOT/LICENSE)
-- golang.org/x/crypto@v0.59.0 (LICENSE)
+- golang.org/x/crypto@v0.62.0 (LICENSE)
 - golang.org/x/oauth2@v0.38.0 (LICENSE)
-- golang.org/x/sys@v0.50.0 (LICENSE)
-- golang.org/x/text@v0.44.0 (LICENSE)
+- golang.org/x/sys@v0.51.0 (LICENSE)
+- golang.org/x/text@v0.45.0 (LICENSE)
 
 </details>
 
@@ -1277,7 +1277,7 @@ ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
-### 17. BSD-3-Clause — modernc.org/sqlite@v1.63.0 (LICENSE)
+### 17. BSD-3-Clause — modernc.org/sqlite@v1.64.0 (LICENSE)
 
 ```
 Copyright (c) 2017 The Sqlite Authors. All rights reserved.
@@ -1571,7 +1571,7 @@ SOFTWARE.
 <summary>Applies to 2 dependencies</summary>
 
 - npm:@types/react-dom@19.3.0 (LICENSE)
-- npm:@types/react@19.3.3 (LICENSE)
+- npm:@types/react@19.3.4 (LICENSE)
 
 </details>
 
@@ -1683,12 +1683,12 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### 32. MIT — npm:i18next-browser-languagedetector@8.3.1 (LICENSE)
+### 32. MIT — npm:i18next-browser-languagedetector@8.3.2 (LICENSE)
 
 <details>
 <summary>Applies to 2 dependencies</summary>
 
-- npm:i18next-browser-languagedetector@8.3.1 (LICENSE)
+- npm:i18next-browser-languagedetector@8.3.2 (LICENSE)
 - npm:react-i18next@18.0.3 (LICENSE)
 
 </details>
@@ -1717,7 +1717,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### 33. MIT — npm:i18next@27.2.11 (LICENSE)
+### 33. MIT — npm:i18next@27.2.15 (LICENSE)
 
 ```
 The MIT License (MIT)
@@ -1743,7 +1743,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### 34. MIT — npm:react-router@8.5.3 (LICENSE.md)
+### 34. MIT — npm:react-router@8.5.5 (LICENSE.md)
 
 ```
 MIT License
@@ -1832,7 +1832,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### 37. SQLite public domain dedication — modernc.org/sqlite@v1.63.0 (LICENSE-SQLITE)
+### 37. SQLite public domain dedication — modernc.org/sqlite@v1.64.0 (LICENSE-SQLITE)
 
 ```
 SQLite Is Public Domain

@@ -580,8 +580,38 @@ func TestSystemHealth_SlowSourceDoesNotUncheckTheNext(tt *testing.T) {
 	})
 	h.dbTimeout = 200 * time.Millisecond
 	resp := getHealth(tt, h)
-	if len(resp.Checks) != 0 {
-		tt.Fatalf("checks = %+v, want both sources answered", resp.Checks)
+	for _, c := range resp.Checks {
+		if c.Code != "indexer.none" && c.Code != "downloadClient.none" {
+			tt.Fatalf("checks = %+v, want both sources answered (empty, so .none)", resp.Checks)
+		}
+	}
+}
+
+// TestSystemHealth_NothingEnabledIsAWarning: with no enabled indexer or
+// download client the list says so, as the setup banner does, instead of
+// "all passing". Disabled ones do not count.
+func TestSystemHealth_NothingEnabledIsAWarning(tt *testing.T) {
+	h := newTestHealth(SystemHealthDeps{
+		Indexers:     fakeHealthIndexers{idxs: []models.Indexer{{ID: 1, Name: "off", Enabled: false}}},
+		Clients:      fakeHealthClients{},
+		ClientHealth: fakeHealthClientStatus{},
+	})
+	resp := getHealth(tt, h)
+	got := healthCodes(tt, resp)
+	want := map[string]string{
+		"indexer.none":        HealthSeverityWarning,
+		"downloadClient.none": HealthSeverityWarning,
+	}
+	if len(got) != len(want) {
+		tt.Fatalf("checks = %v, want %v", got, want)
+	}
+	for k, sev := range want {
+		if got[k] != sev {
+			tt.Errorf("%s = %q, want %q (all: %v)", k, got[k], sev, got)
+		}
+	}
+	if resp.Total != 2 || resp.Passing != 0 {
+		tt.Errorf("passing/total = %d/%d, want 0/2", resp.Passing, resp.Total)
 	}
 }
 

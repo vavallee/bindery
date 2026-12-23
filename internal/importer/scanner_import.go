@@ -475,12 +475,17 @@ func (s *Scanner) tryImportInternal(ctx context.Context, dl *models.Download, do
 	// stricter check below, and may later remove the file it replaces.
 	var upgrade *ebookUpgrade
 	var upgradeVerifiedFormats []string
+	// Files of a block mode release that are another book while a sibling is
+	// not (#4518). They are left in the download folder, never placed.
+	var contentRejected map[string]bool
+	var contentVerified []string
 	if detectedFormat != models.MediaTypeAudiobook && len(bookFiles) > 0 {
 		upgrade = s.detectEbookUpgrade(ctx, dl, book, author, bookFiles, grabbedForBook)
 	}
 	if detectedFormat != models.MediaTypeAudiobook && len(bookFiles) > 0 && grabbedForBook && book != nil && !isManualImport(ctx) {
 		res := s.checkEbookContent(ctx, book, author, bookFiles)
 		upgradeVerifiedFormats = fileFormats(res.verifiedFiles)
+		contentRejected, contentVerified = res.rejectedFiles, res.verifiedFiles
 		if res.flagged || res.data != nil {
 			// A wrong-book upgrade must never replace a good file, so for an
 			// upgrade any finding refuses the download whatever the mode, an
@@ -1060,6 +1065,7 @@ func (s *Scanner) tryImportInternal(ctx context.Context, dl *models.Download, do
 		// No Calibre delivery for an audiobook: the Calibre hand off takes
 		// one ebook file (see enqueueCalibreDelivery).
 		s.pushToABS(ctx)
+		s.refreshMediaServers(ctx)
 		s.writeOPFSidecar(ctx, destDir, []string{audiobookRoot}, book, author, edition, seriesTitle, seriesNum)
 
 		historyMeta := importHistoryProvenance(dl, map[string]any{"path": destDir, "format": models.MediaTypeAudiobook})
@@ -1138,7 +1144,13 @@ func (s *Scanner) tryImportInternal(ctx context.Context, dl *models.Download, do
 	ebookRoot := s.effectiveLibraryDir(ctx, author)
 	ebookMode := s.resolveImportMode(configuredMode, downloadPath, ebookRoot)
 	calibreQueued := false
-	for _, srcFile := range orderByBookTitle(book, bookFiles) {
+	placedHere := map[string]string{}
+	for _, srcFile := range verifiedFirst(orderByBookTitle(book, bookFiles), contentVerified) {
+		if contentRejected[srcFile] {
+			slog.Info("skipping a file that looks like a different book (import.ebook.content_check is block); it stays in the download folder",
+				"file", srcFile, "bookID", book.ID, "book", book.Title)
+			continue
+		}
 		if book == nil {
 			// Try to match from filename
 			parsed := ParseFilename(srcFile)
@@ -1196,6 +1208,11 @@ func (s *Scanner) tryImportInternal(ctx context.Context, dl *models.Download, do
 		// imported — count it as imported and move on. Per-file (not
 		// per-download) so a retry of a genuine partial failure still imports
 		// the files that never landed.
+		if first, ok := placedHere[destPath]; ok {
+			slog.Info("not importing a second file of this download: an earlier file already took this destination",
+				"src", srcFile, "dst", destPath, "placed", first)
+			continue
+		}
 		if s.alreadyImportedPath(ctx, book, destPath) {
 			slog.Info("book file already imported — skipping re-import (idempotency guard)",
 				"src", srcFile, "dst", destPath)
@@ -1203,7 +1220,7 @@ func (s *Scanner) tryImportInternal(ctx context.Context, dl *models.Download, do
 			importedDestPaths = append(importedDestPaths, destPath)
 			continue
 		}
-		destPath, destErr = s.uniqueEbookDestination(ctx, book, destPath)
+		destPath, destErr = s.uniqueEbookDestination(ctx, book, srcFile, destPath)
 		if destErr != nil {
 			slog.Error("failed to find unused book destination", "src", srcFile, "error", destErr)
 			lastFileErr = destErr
@@ -1250,12 +1267,29 @@ func (s *Scanner) tryImportInternal(ctx context.Context, dl *models.Download, do
 		// sees not-imported and re-grabs". The os.Rename leans on POSIX
 		// atomic-rename for the durability invariant: either the user
 		// sees the final file with its DB row, or neither.
-		stagedPath, commit, rollback, stageErr := StagedImport(importCtx, mode, srcFile, destPath)
-		if stageErr != nil {
-			slog.Error("failed to stage import", "src", srcFile, "mode", mode, "error", stageErr)
-			failed++
-			lastFileErr = stageErr
-			continue
+		// A file already at its destination (a Fix match onto a book that
+		// renders to the file's own path, or a hardlink of it) needs no
+		// placement. Staging it onto itself would, in move mode, make it a
+		// "moved source" that cleanup then deletes, and in hardlink mode leave
+		// a stage file behind. Record the row and keep the file.
+		inPlace := s.sameFilePath(srcFile, destPath)
+		var stagedPath string
+		var commit func() error
+		var rollback func()
+		if inPlace {
+			slog.Info("import source is already at its destination, recording it without moving", "path", destPath)
+			stagedPath = destPath
+			commit = func() error { return nil }
+			rollback = func() {}
+		} else {
+			var stageErr error
+			stagedPath, commit, rollback, stageErr = StagedImport(importCtx, mode, srcFile, destPath)
+			if stageErr != nil {
+				slog.Error("failed to stage import", "src", srcFile, "mode", mode, "error", stageErr)
+				failed++
+				lastFileErr = stageErr
+				continue
+			}
 		}
 		// Record each imported file individually in book_files so multi-file
 		// downloads (epub + mobi + pdf) are all tracked rather than overwriting.
@@ -1293,9 +1327,22 @@ func (s *Scanner) tryImportInternal(ctx context.Context, dl *models.Download, do
 			lastFileErr = err
 			continue
 		}
+		// Never report a file imported that is not at its destination.
+		if _, statErr := os.Lstat(destPath); statErr != nil {
+			slog.Error("destination missing after commit, rolling back book_files row", "bookID", book.ID, "dst", destPath, "error", statErr)
+			if _, removeErr := s.books.RemoveBookFile(ctx, destPath); removeErr != nil {
+				slog.Warn("failed to roll back book_files row after a missing destination, ScanLibrary will reconcile", "bookID", book.ID, "path", destPath, "error", removeErr)
+			}
+			failed++
+			lastFileErr = fmt.Errorf("imported file is missing at %s after the commit: %w", destPath, statErr)
+			continue
+		}
 		s.refreshAfterCommit(ctx, book.ID, destPath)
 		imported++
-		importedSrcFiles = append(importedSrcFiles, srcFile)
+		placedHere[destPath] = srcFile
+		if !inPlace {
+			importedSrcFiles = append(importedSrcFiles, srcFile)
+		}
 		importedDestPaths = append(importedDestPaths, destPath)
 		sidecarDir = filepath.Dir(destPath)
 		// NOTE: StateImported is intentionally NOT set here (issue #705 finding 1).
@@ -1312,6 +1359,7 @@ func (s *Scanner) tryImportInternal(ctx context.Context, dl *models.Download, do
 		}
 		s.pushToCWA(ctx, destPath)
 		s.pushToGrimmory(ctx, book, destPath)
+		s.refreshMediaServers(ctx)
 
 		// NOTE: the bookImported history event is deliberately NOT written here
 		// (#2764). It is written once after the loop, beside the notification,
@@ -1349,6 +1397,19 @@ func (s *Scanner) tryImportInternal(ctx context.Context, dl *models.Download, do
 		if lastFileErr != nil {
 			reason = fmt.Sprintf("%s: %v", reason, lastFileErr)
 		}
+		s.failImport(ctx, dl, models.StateImportBlocked, reason)
+		return
+	}
+
+	// Block mode left files out as other books and the rest were skipped for
+	// another reason (language, format), so nothing was placed and nothing
+	// failed. Without this the row stays "importing" with no message. The files
+	// are kept, so Match to book still works (#4553).
+	if imported == 0 && failed == 0 && book != nil && len(contentRejected) > 0 {
+		reason := fmt.Sprintf("nothing was imported: %d file(s) look like a different book than %q (import.ebook.content_check is block) "+
+			"and the other file(s) were skipped (language or format settings). The files were kept; "+
+			"use Match to book in the Queue or Import from a folder to keep one anyway", len(contentRejected), book.Title)
+		s.recordUnmatchedImportPath(ctx, dl.ID, downloadPath)
 		s.failImport(ctx, dl, models.StateImportBlocked, reason)
 		return
 	}
@@ -1440,7 +1501,7 @@ func (s *Scanner) tryImportInternal(ctx context.Context, dl *models.Download, do
 		// which fails on non-empty directories and therefore can never destroy
 		// a shared root or sibling data.
 		if configuredMode == "move" {
-			s.cleanupMovedSources(downloadPath, importedSrcFiles)
+			s.cleanupMovedSourcesSparing(downloadPath, importedSrcFiles, importedDestPaths)
 			// A usenet job's own folder is not a shared save root and
 			// nothing seeds from it, so the release extras the book came
 			// with (.nfo, cover scans, par2) go too, under the guards in

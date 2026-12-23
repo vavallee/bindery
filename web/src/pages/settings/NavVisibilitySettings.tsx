@@ -14,7 +14,7 @@ export default function NavVisibilitySettings() {
       <p className="text-xs font-medium text-fg-muted mt-3 mb-1">{t('settings.general.navShow')}</p>
       <div className="flex flex-wrap gap-x-6 gap-y-2">
         {HIDABLE_NAV_KEYS.map(key => (
-          <label key={key} className="inline-flex items-center gap-2 text-sm cursor-pointer">
+          <label key={key} className="inline-flex items-center gap-2 text-sm cursor-pointer pointer-coarse:py-3">
             <input
               type="checkbox"
               checked={!hidden.has(key)}

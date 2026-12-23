@@ -140,7 +140,7 @@ func funcBody(t *testing.T, src, decl string) (body string, firstLine, lastLine 
 // It also carries the per-sweep snapshot the wanted scan loads once (#2370),
 // which changes its signature but not the chokepoint property this guards.
 func TestAutoGrabChokepointHolds(t *testing.T) {
-	const mainFile = "scheduler.go"
+	const mainFile = "search.go"
 	raw, err := os.ReadFile(filepath.Join(schedulerSourceDir, mainFile))
 	if err != nil {
 		t.Fatalf("reading %s: %v (this guard needs the full repo checkout)", mainFile, err)

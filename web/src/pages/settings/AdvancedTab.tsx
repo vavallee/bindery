@@ -316,7 +316,7 @@ export default function AdvancedTab() {
           <select
             id={id}
             aria-describedby={fieldValueId(id)}
-            className={inputCls}
+            className={`${inputCls} pointer-coarse:min-h-11`}
             value={value}
             onChange={e => {
               const next = e.target.value
@@ -435,7 +435,7 @@ export default function AdvancedTab() {
                 type="button"
                 onClick={() => void resetToDefault(d.key)}
                 disabled={saving === d.key}
-                className="px-3 py-2 text-xs rounded font-medium border border-slate-300 dark:border-zinc-700 text-slate-700 dark:text-zinc-300 hover:bg-slate-100 dark:hover:bg-zinc-800 disabled:opacity-50"
+                className="touch-target px-3 py-2 text-xs rounded font-medium border border-slate-300 dark:border-zinc-700 text-slate-700 dark:text-zinc-300 hover:bg-slate-100 dark:hover:bg-zinc-800 disabled:opacity-50"
               >
                 {t('settings.advanced.reset', 'Reset to default')}
               </button>
@@ -455,7 +455,7 @@ export default function AdvancedTab() {
                 type="button"
                 onClick={() => void resetToDefault(d.key)}
                 disabled={saving === d.key}
-                className="px-3 py-2 text-xs rounded font-medium border border-slate-300 dark:border-zinc-700 text-slate-700 dark:text-zinc-300 hover:bg-slate-100 dark:hover:bg-zinc-800 disabled:opacity-50"
+                className="touch-target px-3 py-2 text-xs rounded font-medium border border-slate-300 dark:border-zinc-700 text-slate-700 dark:text-zinc-300 hover:bg-slate-100 dark:hover:bg-zinc-800 disabled:opacity-50"
               >
                 {t('settings.advanced.reset', 'Reset to default')}
               </button>
@@ -524,7 +524,7 @@ export default function AdvancedTab() {
           type="button"
           onClick={() => void reset(r.key, name => t('settings.toast.removed', '{{name}} removed', { name }))}
           disabled={saving === r.key}
-          className="mt-2 px-3 py-2 text-xs rounded font-medium border border-slate-300 dark:border-zinc-700 text-slate-700 dark:text-zinc-300 hover:bg-slate-100 dark:hover:bg-zinc-800 disabled:opacity-50"
+          className="touch-target mt-2 px-3 py-2 text-xs rounded font-medium border border-slate-300 dark:border-zinc-700 text-slate-700 dark:text-zinc-300 hover:bg-slate-100 dark:hover:bg-zinc-800 disabled:opacity-50"
         >
           {t('settings.advanced.remove', 'Remove row')}
         </button>

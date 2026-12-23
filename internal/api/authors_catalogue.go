@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"slices"
 	"strings"
@@ -9,6 +10,7 @@ import (
 	"time"
 
 	"github.com/vavallee/bindery/internal/concurrency"
+	"github.com/vavallee/bindery/internal/db"
 	"github.com/vavallee/bindery/internal/indexer"
 	"github.com/vavallee/bindery/internal/metadata"
 	"github.com/vavallee/bindery/internal/models"
@@ -159,6 +161,7 @@ func (h *AuthorHandler) runCatalogueSync(ctx context.Context, author *models.Aut
 	// default) and parse its allowed_languages CSV. Nil means "no filter".
 	allowedLangs, unknownFail := h.resolveAllowedLanguages(ctx, author)
 	skipPartBooks := h.resolveSkipPartBooks(ctx, author)
+	skipFractionalPositions := h.resolveSkipFractionalSeriesPositions(ctx, author)
 	skipMissingDate := h.resolveSkipMissingDate(ctx, author)
 	minPages, skipMissingISBN := h.resolveEditionFilters(ctx, author)
 	minEditionCount := h.resolveMinEditionCount(ctx, author)
@@ -318,6 +321,23 @@ func (h *AuthorHandler) runCatalogueSync(ctx context.Context, author *models.Aut
 	for i := range existingBooks {
 		seenTitles.Add(existingBooks[i].Title, &existingBooks[i])
 	}
+	// Titles that are a numbered set ("Super Powereds: Year 2" and ": Year 3"),
+	// read from the library and from this fetch together. Inside one, the
+	// one-sided subtitle match above is refused between the plain title and a
+	// numbered one, in both directions: a plain "Super Powereds" is not known
+	// to be any particular volume, and binding it to one, or the volumes to
+	// it, is how four novels became one book (#4500). A subtitle that
+	// describes the book still matches the plain title
+	// (TitleIndex.LookupWork). The price is a second row when the plain
+	// record really is a duplicate of one volume; that is visible and the
+	// user can exclude it, which a merged set is not.
+	volumeSets := indexer.NewVolumeSets()
+	for i := range allBooks {
+		volumeSets.Add(allBooks[i].Title)
+	}
+	for i := range books {
+		volumeSets.Add(books[i].Title)
+	}
 
 	// Discovery policy (#1815). A refresh may always UPDATE the books the
 	// library already has — covers, ratings, genres, series links, the reason
@@ -451,6 +471,7 @@ func (h *AuthorHandler) runCatalogueSync(ctx context.Context, author *models.Aut
 	// look like a hole.
 	var added, matched, failed, skippedLang, skippedJunk, skippedMediaType, skippedNotAccepted, skippedExcluded int
 	var skippedPartBooks, skippedMissingDate, skippedMinPages, skippedMissingISBN, skippedThinCluster int
+	var skippedFractionalPosition int
 	// Names of the first few language-rejected works, reported to the user
 	// alongside the count (#1889): "65 books skipped" is alarming, but it is
 	// the titles and their language codes that tell them whether the profile
@@ -461,7 +482,7 @@ func (h *AuthorHandler) runCatalogueSync(ctx context.Context, author *models.Aut
 	// again for these filters specifically in PR review, vavallee).
 	var skippedPartBooksSample, skippedMissingDateSample []models.AuthorSyncSkippedBook
 	var skippedMinPagesSample, skippedMissingISBNSample []models.AuthorSyncSkippedBook
-	var skippedThinClusterSample []models.AuthorSyncSkippedBook
+	var skippedThinClusterSample, skippedFractionalPositionSample []models.AuthorSyncSkippedBook
 	// clusterEditions maps a normalised title to the highest known edition
 	// count among the works carrying that title, built as the candidates
 	// accumulate below. It backs the MinEditionCount filter in the loop that
@@ -582,14 +603,14 @@ func (h *AuthorHandler) runCatalogueSync(ctx context.Context, author *models.Aut
 		editionsByForeignID = make(map[string][]models.Edition, len(prefetch))
 		var mu sync.Mutex
 		concurrency.RunBounded(ctx, prefetch, authorAutoSearchConcurrency, func(ctx context.Context, b models.Book) {
-			// BnF works come from the author catalogue with every edition
+			// BnF and BNE works come from the author catalogue with every edition
 			// already attached, and BnF's per work editions lookup is a full
 			// GetBook: up to four requests at one a second, so a large
 			// author cost minutes. The attached editions are the same
 			// records, so they are the evidence (as in catalogue
 			// reconciliation). A work with none attached still goes to the
 			// lookup.
-			if bookProvider(&b) == "bnf" && len(b.Editions) > 0 {
+			if provider := bookProvider(&b); (provider == "bnf" || provider == "bne") && len(b.Editions) > 0 {
 				mu.Lock()
 				editionsByForeignID[b.ForeignID] = b.Editions
 				mu.Unlock()
@@ -717,6 +738,16 @@ func (h *AuthorHandler) runCatalogueSync(ctx context.Context, author *models.Aut
 					"title", b.Title, "foreignId", b.ForeignID, "clusterEditions", count, "minEditionCount", minEditionCount)
 				continue
 			}
+		}
+
+		// Filter discovery only. A single-work run is an explicit add (#1612).
+		if existing == nil && !singleWork && skipFractionalPositions && onlyFractionalSeriesPositions(&b) {
+			skippedFractionalPosition++
+			if len(skippedFractionalPositionSample) < authorSyncSkippedSampleLimit {
+				skippedFractionalPositionSample = append(skippedFractionalPositionSample, models.AuthorSyncSkippedBook{Title: b.Title})
+			}
+			slog.Debug("skipping work at a fractional series position", "title", b.Title, "foreignId", b.ForeignID)
+			continue
 		}
 
 		// MinPages / SkipMissingISBN both need edition data (page count and
@@ -868,7 +899,16 @@ func (h *AuthorHandler) runCatalogueSync(ctx context.Context, author *models.Aut
 		// credits say the row's work is another author's and the incoming one
 		// is this author's (metadata.CreditsShowAnotherAuthorsWork), the work
 		// goes on to the create path as the separate book it is.
-		titled, seen := seenTitles.Lookup(b.Title)
+		titled, seen := seenTitles.LookupWork(b.Title, volumeSets)
+		if !seen {
+			// A book made by hand keeps the plain rule (#3840): the user made
+			// it so that no provider work would be attached to it or created
+			// beside it, and a refresh after an upgrade must not start adding
+			// "Super Powereds: Year 2" next to a hand made "Super Powereds".
+			if plain, ok := seenTitles.Lookup(b.Title); ok && plain != nil && models.IsManualForeignID(plain.ForeignID) {
+				titled, seen = plain, true
+			}
+		}
 		if seen && titled != nil && anotherAuthorsWork(titled, b) {
 			slog.Debug("not binding a work to a same-titled row credited to another author",
 				"title", b.Title, "foreignId", b.ForeignID, "bookId", titled.ID, "bookForeignId", titled.ForeignID)
@@ -1006,7 +1046,7 @@ func (h *AuthorHandler) runCatalogueSync(ctx context.Context, author *models.Aut
 		// work whose local row carries a different one — a calibre: stub, a
 		// re-ided provider work — would otherwise be created afresh as a
 		// title the exclusion was meant to cover (#1815).
-		if _, excluded := excludedKeys.Lookup(b.Title); excluded {
+		if _, excluded := excludedKeys.LookupWork(b.Title, volumeSets); excluded {
 			skippedExcluded++
 			slog.Debug("skipping newly-discovered work: an excluded book under this author has the same title",
 				"title", b.Title, "foreignId", b.ForeignID, "author", author.Name)
@@ -1028,6 +1068,13 @@ func (h *AuthorHandler) runCatalogueSync(ctx context.Context, author *models.Aut
 			b.OwnerUserID = opts.ownerForUnownedAuthor
 		}
 		if err := h.books.Create(ctx, &b); err != nil {
+			// The user merged this work into another book by hand (#1358).
+			// Not a failure and not a match: the work stays merged.
+			if errors.Is(err, db.ErrBookMergedAway) {
+				slog.Debug("authors: skipping a work merged into another book",
+					"foreignId", b.ForeignID, "title", b.Title)
+				continue
+			}
 			// A UNIQUE constraint on foreign_id means the book was already
 			// created by a concurrent or earlier sync — treat as a benign
 			// skip, but give the mis-attached case (#1405) the same re-link
@@ -1160,29 +1207,31 @@ func (h *AuthorHandler) runCatalogueSync(ctx context.Context, author *models.Aut
 	// just ones that dropped something: "nothing was filtered out" is the
 	// answer to "where are my books?" as often as a count is.
 	summary := models.AuthorSyncSummary{
-		CompletedAt:              time.Now().UTC(),
-		Total:                    len(books),
-		Added:                    added,
-		Matched:                  matched,
-		Failed:                   failed,
-		SkippedExcluded:          skippedExcluded,
-		SkippedLanguage:          skippedLang,
-		SkippedJunk:              skippedJunk,
-		SkippedMediaType:         skippedMediaType,
-		SkippedNotAccepted:       skippedNotAccepted,
-		SkippedPartBooks:         skippedPartBooks,
-		SkippedPartBooksSample:   skippedPartBooksSample,
-		SkippedMissingDate:       skippedMissingDate,
-		SkippedMissingDateSample: skippedMissingDateSample,
-		SkippedMinPages:          skippedMinPages,
-		SkippedMinPagesSample:    skippedMinPagesSample,
-		SkippedMissingISBN:       skippedMissingISBN,
-		SkippedMissingISBNSample: skippedMissingISBNSample,
-		SkippedThinCluster:       skippedThinCluster,
-		SkippedThinClusterSample: skippedThinClusterSample,
-		AllowedLanguages:         allowedLangs,
-		UnknownLanguageFail:      unknownFail,
-		SkippedLanguageSample:    skippedLangSample,
+		CompletedAt:                     time.Now().UTC(),
+		Total:                           len(books),
+		Added:                           added,
+		Matched:                         matched,
+		Failed:                          failed,
+		SkippedExcluded:                 skippedExcluded,
+		SkippedLanguage:                 skippedLang,
+		SkippedJunk:                     skippedJunk,
+		SkippedMediaType:                skippedMediaType,
+		SkippedNotAccepted:              skippedNotAccepted,
+		SkippedPartBooks:                skippedPartBooks,
+		SkippedPartBooksSample:          skippedPartBooksSample,
+		SkippedMissingDate:              skippedMissingDate,
+		SkippedMissingDateSample:        skippedMissingDateSample,
+		SkippedMinPages:                 skippedMinPages,
+		SkippedMinPagesSample:           skippedMinPagesSample,
+		SkippedMissingISBN:              skippedMissingISBN,
+		SkippedMissingISBNSample:        skippedMissingISBNSample,
+		SkippedThinCluster:              skippedThinCluster,
+		SkippedThinClusterSample:        skippedThinClusterSample,
+		SkippedFractionalPosition:       skippedFractionalPosition,
+		SkippedFractionalPositionSample: skippedFractionalPositionSample,
+		AllowedLanguages:                allowedLangs,
+		UnknownLanguageFail:             unknownFail,
+		SkippedLanguageSample:           skippedLangSample,
 	}
 	h.syncSummaries.record(author.ID, summary)
 
@@ -1198,6 +1247,7 @@ func (h *AuthorHandler) runCatalogueSync(ctx context.Context, author *models.Aut
 		"skipped_missing_date", skippedMissingDate,
 		"skipped_min_pages", skippedMinPages, "skipped_missing_isbn", skippedMissingISBN,
 		"skipped_thin_cluster", skippedThinCluster,
+		"skipped_fractional_position", skippedFractionalPosition,
 		"total", len(books),
 	}
 	// The metadata filters dropping works is the surprising case and stays at
@@ -1209,7 +1259,7 @@ func (h *AuthorHandler) runCatalogueSync(ctx context.Context, author *models.Aut
 	// filter dropping a work is a setting doing its job, while a create that
 	// lost its write is the run failing at the thing it exists to do.
 	if failed+skippedLang+skippedJunk+skippedMediaType+skippedPartBooks+skippedMissingDate+
-		skippedMinPages+skippedMissingISBN+skippedThinCluster > 0 {
+		skippedMinPages+skippedMissingISBN+skippedThinCluster+skippedFractionalPosition > 0 {
 		slog.Warn("author books synced", logArgs...)
 		return added, quotaErr
 	}

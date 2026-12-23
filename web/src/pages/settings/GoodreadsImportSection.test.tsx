@@ -1,5 +1,5 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { render, screen, fireEvent, waitFor, act } from '@testing-library/react'
 
 // i18n: return the key (with crude interpolation) so assertions are stable.
 vi.mock('react-i18next', () => ({
@@ -18,11 +18,14 @@ vi.mock('react-i18next', () => ({
 vi.mock('../../api/client', () => ({
   api: {
     goodreadsPreview: vi.fn(),
+    goodreadsPreviewStatus: vi.fn(),
+    goodreadsPreviewCancel: vi.fn(),
     goodreadsCommit: vi.fn(),
   },
+  ApiError: class extends Error {},
 }))
 
-import { api, GoodreadsPreview, GoodreadsCommitResult } from '../../api/client'
+import { api, GoodreadsPreview, GoodreadsPreviewStatus, GoodreadsCommitResult } from '../../api/client'
 import GoodreadsImportSection from './GoodreadsImportSection'
 
 const mockPreview = api.goodreadsPreview as ReturnType<typeof vi.fn>
@@ -46,6 +49,13 @@ function preview(overrides: Partial<GoodreadsPreview> = {}): GoodreadsPreview {
   }
 }
 
+const idle: GoodreadsPreviewStatus = { status: 'idle', total: 0, done: 0 }
+const running = (done: number): GoodreadsPreviewStatus => ({ status: 'running', total: 3, done })
+const completed = (p: GoodreadsPreview): GoodreadsPreviewStatus => ({ status: 'completed', total: 3, done: 3, preview: p })
+
+const mockStatus = api.goodreadsPreviewStatus as ReturnType<typeof vi.fn>
+const mockCancel = api.goodreadsPreviewCancel as ReturnType<typeof vi.fn>
+
 function uploadFile() {
   const input = document.querySelector('input[type="file"]') as HTMLInputElement
   const file = new File(['Title,Author\nBook A,Author A\n'], 'goodreads.csv', { type: 'text/csv' })
@@ -54,7 +64,12 @@ function uploadFile() {
 
 describe('GoodreadsImportSection', () => {
   beforeEach(() => {
-    vi.clearAllMocks()
+    vi.resetAllMocks()
+    mockStatus.mockResolvedValue(idle)
+    mockCancel.mockResolvedValue(undefined)
+  })
+  afterEach(() => {
+    vi.useRealTimers()
   })
 
   it('renders the shelf filter with to-read checked by default', () => {
@@ -68,7 +83,7 @@ describe('GoodreadsImportSection', () => {
   })
 
   it('uploads a CSV and shows the dry-run preview summary', async () => {
-    mockPreview.mockResolvedValue(preview())
+    mockPreview.mockResolvedValue(completed(preview()))
     render(<GoodreadsImportSection />)
     uploadFile()
 
@@ -81,7 +96,7 @@ describe('GoodreadsImportSection', () => {
   })
 
   it('sends the selected shelves with the upload', async () => {
-    mockPreview.mockResolvedValue(preview())
+    mockPreview.mockResolvedValue(completed(preview()))
     render(<GoodreadsImportSection />)
     // Tick the "read" shelf (third checkbox).
     const checkboxes = screen.getAllByRole('checkbox')
@@ -94,7 +109,7 @@ describe('GoodreadsImportSection', () => {
   })
 
   it('commits the preview token and shows the result', async () => {
-    mockPreview.mockResolvedValue(preview())
+    mockPreview.mockResolvedValue(completed(preview()))
     const result: GoodreadsCommitResult = { added: 2, skipped: 0, failed: 0 }
     mockCommit.mockResolvedValue(result)
     render(<GoodreadsImportSection />)
@@ -110,7 +125,7 @@ describe('GoodreadsImportSection', () => {
   })
 
   it('disables import when no rows resolve', async () => {
-    mockPreview.mockResolvedValue(preview({ resolved: 0, unresolved: 3, rows: [] }))
+    mockPreview.mockResolvedValue(completed(preview({ resolved: 0, unresolved: 3, rows: [] })))
     render(<GoodreadsImportSection />)
     uploadFile()
 
@@ -128,5 +143,73 @@ describe('GoodreadsImportSection', () => {
     await waitFor(() => {
       expect(screen.getByText('bad csv')).toBeInTheDocument()
     })
+  })
+
+  const tick = () => act(() => vi.advanceTimersByTimeAsync(2000))
+
+  it('polls a running preview and shows it when done', async () => {
+    vi.useFakeTimers()
+    mockPreview.mockResolvedValue(running(0))
+    render(<GoodreadsImportSection />)
+    await act(async () => uploadFile())
+    expect(screen.getByText('settings.import.goodreadsProgress done=0 total=3')).toBeInTheDocument()
+
+    mockStatus.mockResolvedValue(running(2))
+    await tick()
+    expect(screen.getByText('settings.import.goodreadsProgress done=2 total=3')).toBeInTheDocument()
+
+    // One failed poll is not the end of the run.
+    mockStatus.mockRejectedValueOnce(new Error('gateway timeout'))
+    await tick()
+    mockStatus.mockResolvedValue(completed(preview()))
+    await tick()
+    expect(screen.getByText(/goodreadsCommit count=2/)).toBeInTheDocument()
+  })
+
+  it('picks a running preview up again after a reload and can cancel it', async () => {
+    vi.useFakeTimers()
+    mockStatus.mockResolvedValue(running(1))
+    await act(async () => void render(<GoodreadsImportSection />))
+    expect(screen.getByText('settings.import.goodreadsProgress done=1 total=3')).toBeInTheDocument()
+
+    mockStatus.mockResolvedValue({ status: 'cancelled', total: 3, done: 1 })
+    await act(async () => void fireEvent.click(screen.getByText('common.cancel')))
+    expect(mockCancel).toHaveBeenCalledWith(false)
+    expect(screen.queryByText(/goodreadsProgress/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/goodreadsPreviewLost/)).not.toBeInTheDocument()
+  })
+
+  it('reports nothing lost when the run had finished before Cancel', async () => {
+    mockStatus.mockResolvedValue(idle)
+    mockStatus.mockResolvedValueOnce(running(2))
+    await act(async () => void render(<GoodreadsImportSection />))
+    // The DELETE discarded a finished preview, so the next answer is idle.
+    await act(async () => void fireEvent.click(screen.getByText('common.cancel')))
+    expect(mockCancel).toHaveBeenCalledWith(false)
+    expect(screen.queryByText(/goodreadsProgress/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/goodreadsPreviewLost/)).not.toBeInTheDocument()
+  })
+
+  it('says so when a running preview disappears', async () => {
+    vi.useFakeTimers()
+    mockStatus.mockResolvedValueOnce(running(1))
+    await act(async () => void render(<GoodreadsImportSection />))
+    await tick()
+    expect(screen.getByText('settings.import.goodreadsPreviewLost')).toBeInTheDocument()
+  })
+
+  it('discards a finished preview on the server too', async () => {
+    mockStatus.mockResolvedValue(completed(preview()))
+    render(<GoodreadsImportSection />)
+    fireEvent.click(await screen.findByText('settings.import.goodreadsCancel'))
+    await waitFor(() => expect(screen.queryByText('settings.import.goodreadsPreviewHeading')).not.toBeInTheDocument())
+    expect(mockCancel).toHaveBeenCalledWith(false)
+  })
+
+  it("offers to stop another admin's run", async () => {
+    mockStatus.mockResolvedValue({ ...idle, otherRunning: true })
+    render(<GoodreadsImportSection />)
+    fireEvent.click(await screen.findByText('settings.import.goodreadsCancelOther'))
+    await waitFor(() => expect(mockCancel).toHaveBeenCalledWith(true))
   })
 })

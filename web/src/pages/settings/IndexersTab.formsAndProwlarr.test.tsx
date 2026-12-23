@@ -178,6 +178,20 @@ describe('IndexersTab indexer rows', () => {
     expect(await screen.findByText(expected)).toBeInTheDocument()
   })
 
+  // #4449: the server clears the stored failure when the saved indexer's test,
+  // search included, passes, so the row must drop it without a reload.
+  it.each([
+    ['drops', 'a passing test', okResult, false],
+    ['keeps', 'a failed search', { ...okResult, searchResults: 0, searchError: 'limit' }, true],
+    ['keeps', 'a failed test', { ...okResult, ok: false, error: 'HTTP 401' }, true],
+  ])('%s the stored failure after %s', async (_verb, _name, result, kept) => {
+    m.testIndexer.mockResolvedValue(result)
+    render(<Harness indexers={[makeIndexer({ lastError: 'timeout' })]} />)
+    fireEvent.click(screen.getByText('common.test'))
+    await screen.findByText(/^settings\.indexers\.test(Ok|Warn|Fail) /)
+    expect(screen.queryByText('settings.indexers.healthFail error=timeout') !== null).toBe(kept)
+  })
+
   it('renders a thrown saved-row test as a failure', async () => {
     m.testIndexer.mockRejectedValue(new Error('network down'))
     render(<Harness indexers={[makeIndexer()]} />)
@@ -483,5 +497,96 @@ describe('IndexersTab Prowlarr chip', () => {
     const direct = screen.getByRole('heading', { name: 'Direct' }).parentElement!
     expect(within(synced).getByText('Prowlarr')).toBeInTheDocument()
     expect(within(direct).queryByText('Prowlarr')).toBeNull()
+  })
+})
+
+// A save the server refuses used to leave the form open with nothing said.
+describe('IndexersTab save errors', () => {
+  const refused = 'url not allowed: dns lookup failed'
+  const badUrl = 'https://bindery-ux-test.invalid/api'
+
+  const forms = [
+    {
+      form: 'add',
+      mock: () => m.addIndexer,
+      open: () => {
+        render(<Harness />)
+        fireEvent.click(screen.getByRole('button', { name: 'settings.indexers.addButton' }))
+      },
+    },
+    {
+      form: 'edit',
+      mock: () => m.updateIndexer,
+      open: () => {
+        render(<Harness indexers={[makeIndexer()]} />)
+        fireEvent.click(screen.getByRole('button', { name: 'common.edit' }))
+      },
+    },
+  ]
+
+  describe.each(forms)('$form form', ({ mock, open }) => {
+    const url = () => screen.getByLabelText('settings.indexers.form.url')
+    const save = () => screen.getByRole('button', { name: 'common.save' })
+
+    it('shows the server error in an alert and keeps what was typed', async () => {
+      mock().mockRejectedValue(new Error(refused))
+      open()
+      fireEvent.change(url(), { target: { value: badUrl } })
+      fireEvent.click(save())
+
+      expect(await screen.findByRole('alert')).toHaveTextContent(refused)
+      expect(url()).toHaveValue(badUrl)
+      expect(save()).toBeEnabled()
+    })
+
+    it('falls back to a generic message when the rejection is not an Error', async () => {
+      mock().mockRejectedValue('nope')
+      open()
+      fireEvent.click(save())
+
+      expect(await screen.findByRole('alert')).toHaveTextContent('settings.indexers.saveFailed')
+    })
+
+    it('disables Save while saving so a second click sends nothing', async () => {
+      let reject: (e: Error) => void = () => {}
+      mock().mockReturnValue(new Promise<Indexer>((_, r) => { reject = r }))
+      open()
+      fireEvent.click(save())
+
+      const busy = screen.getByRole('button', { name: 'common.saving' })
+      expect(busy).toBeDisabled()
+      fireEvent.click(busy)
+      expect(mock()).toHaveBeenCalledTimes(1)
+
+      reject(new Error(refused))
+      expect(await screen.findByRole('alert')).toHaveTextContent(refused)
+      expect(save()).toBeEnabled()
+    })
+
+    it('drops the old save error when Test is run', async () => {
+      mock().mockRejectedValue(new Error(refused))
+      m.testIndexer.mockResolvedValue(okResult)
+      m.testIndexerConfig.mockResolvedValue(okResult)
+      open()
+      fireEvent.change(url(), { target: { value: badUrl } })
+      fireEvent.click(save())
+      await screen.findByRole('alert')
+
+      // The edit row has its own Test button above the form's, so take the last.
+      fireEvent.click(screen.getAllByRole('button', { name: 'common.test' }).at(-1)!)
+      expect(await screen.findByText(/settings\.indexers\.testOk/)).toBeInTheDocument()
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    })
+
+    it('clears the error and closes once a retry succeeds', async () => {
+      mock().mockRejectedValueOnce(new Error(refused)).mockResolvedValue(makeIndexer({ id: 2, name: 'Saved' }))
+      open()
+      fireEvent.click(save())
+      await screen.findByRole('alert')
+
+      fireEvent.click(save())
+      await waitFor(() => expect(screen.queryByLabelText('settings.indexers.form.url')).not.toBeInTheDocument())
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    })
   })
 })

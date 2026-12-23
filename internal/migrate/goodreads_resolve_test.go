@@ -2,6 +2,7 @@ package migrate
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -416,10 +417,10 @@ func TestGoodreadsImporter_PreviewAndCommit(t *testing.T) {
 		{RowNumber: 1, Title: "Alpha", ExclusiveShelf: GoodreadsShelfToRead},
 		{RowNumber: 2, Title: "Beta", ExclusiveShelf: GoodreadsShelfToRead},
 	}
-	preview, err := imp.Preview(ctx, rows, GoodreadsImportOptions{})
-	if err != nil {
-		t.Fatalf("preview: %v", err)
+	if err := imp.Start(ctx, 1, rows, GoodreadsImportOptions{}); err != nil {
+		t.Fatalf("start: %v", err)
 	}
+	preview := waitGoodreads(t, imp, 1, GoodreadsCompleted).Preview
 	if preview.Resolved != 2 || preview.Token == "" {
 		t.Fatalf("preview = %+v", preview)
 	}
@@ -430,7 +431,10 @@ func TestGoodreadsImporter_PreviewAndCommit(t *testing.T) {
 		t.Fatalf("preview must not write books, found %d", len(all))
 	}
 
-	result, err := imp.Commit(ctx, preview.Token)
+	if _, err := imp.Commit(ctx, 2, preview.Token); !errors.Is(err, ErrGoodreadsPreviewNotFound) {
+		t.Fatalf("another user's commit = %v, want not found", err)
+	}
+	result, err := imp.Commit(ctx, 1, preview.Token)
 	if err != nil {
 		t.Fatalf("commit: %v", err)
 	}
@@ -439,7 +443,7 @@ func TestGoodreadsImporter_PreviewAndCommit(t *testing.T) {
 	}
 
 	// A second commit with the same token must fail — the token is consumed.
-	if _, err := imp.Commit(ctx, preview.Token); err == nil {
+	if _, err := imp.Commit(ctx, 1, preview.Token); err == nil {
 		t.Error("expected an error committing a consumed token")
 	}
 }

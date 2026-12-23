@@ -463,10 +463,19 @@ func containsUnderRoot(p, root string) bool {
 // outside any library. The Calibre integration writes into a configured
 // library dir anyway, so legitimate Calibre books still pass the check.
 func safeRemoveBookPath(ctx context.Context, roots *LibraryRoots, owner bookFileOwner, excludeBookID int64, p, format string, logFields ...any) (skipped bool, err error) {
+	skipped, _, err = safeRemoveBookPathFolder(ctx, roots, owner, excludeBookID, p, format, logFields...)
+	return skipped, err
+}
+
+// safeRemoveBookPathFolder is safeRemoveBookPath that also says when the skip
+// was the shared folder guard (#4555): the folder may hold other books, so it
+// stays whole. Unlike a containment or ownership skip, that one keeps the
+// book's row meaningful, since files the book may own are still on disk.
+func safeRemoveBookPathFolder(ctx context.Context, roots *LibraryRoots, owner bookFileOwner, excludeBookID int64, p, format string, logFields ...any) (skipped, folderKept bool, err error) {
 	if !roots.Contains(ctx, p) {
 		fields := append([]any{"path", p, "operation", "book_file_delete"}, logFields...)
 		slog.Warn("path containment: refusing to delete file outside configured library roots", fields...)
-		return true, nil
+		return true, false, nil
 	}
 	// Ownership guard (#1368): never unlink a file that another book still tracks
 	// in book_files. A stale legacy path column, a mis-detached Fix Match, or a
@@ -497,9 +506,12 @@ func safeRemoveBookPath(ctx context.Context, roots *LibraryRoots, owner bookFile
 		return false
 	}
 	if ownedByOther(p) {
-		return true, nil
+		return true, false, nil
 	}
-	return false, removeBookPathScoped(p, format, ownedByOther)
+	if sharedFolderGuard(ctx, roots, p, logFields) {
+		return true, true, nil
+	}
+	return false, false, removeBookPathScoped(p, format, ownedByOther)
 }
 
 // safeRemoveBookPathExact is the single-row variant of safeRemoveBookPath.
@@ -535,6 +547,9 @@ func safeRemoveBookPathExact(ctx context.Context, roots *LibraryRoots, owner boo
 		return false, statErr
 	}
 	if info.IsDir() {
+		if sharedFolderGuard(ctx, roots, p, logFields) {
+			return true, nil
+		}
 		return false, removeBookDirScoped(p, format, ownedByOther)
 	}
 	if err := os.Remove(p); err != nil && !os.IsNotExist(err) { // #nosec G304 G703 -- p is gated by the configured library roots above

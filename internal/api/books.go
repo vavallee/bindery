@@ -276,6 +276,8 @@ func (h *BookHandler) tryMapAudiobookMetadataByASIN(ctx context.Context, book *m
 		return false
 	} else if existing != nil && existing.ID != book.ID {
 		return false
+	} else if merged, err := h.books.IsMergedAway(ctx, book.OwnerUserID, target.ForeignID, target.HardcoverForeignID); err != nil || merged {
+		return false // a book merged away by hand must not come back through this rewrite (#1358)
 	}
 	currentAuthor, err := h.authors.GetByID(ctx, book.AuthorID)
 	if err != nil || currentAuthor == nil {
@@ -848,56 +850,17 @@ func (h *BookHandler) Update(w http.ResponseWriter, r *http.Request) {
 
 func (h *BookHandler) Delete(w http.ResponseWriter, r *http.Request) {
 	// The load has to happen before any destructive work, so the ownership
-	// check runs first. The `?deleteFiles=true` branch below re-fetches when
-	// it needs the legacy file columns; the extra lookup is cheap.
+	// check runs first.
 	existing, ok := h.loadWritableBook(w, r)
 	if !ok {
 		return
 	}
-	id := existing.ID
-	// Opt-in `?deleteFiles=true` also removes every on-disk file tracked in
-	// book_files before dropping the record. Each path is first run through
-	// the library-root containment check (Wave 1 / Bundle B) so a tampered
-	// or mis-imported `file_path` outside any configured root cannot redirect
-	// the on-disk delete. Skipped paths are WARN-logged; the DB delete below
-	// still proceeds — the row is going away regardless, and a loud refusal
-	// is better than silently walking outside the library.
-	if r.URL.Query().Get("deleteFiles") == "true" {
-		files, _ := h.books.ListFiles(r.Context(), id)
-		for _, f := range files {
-			if _, err := safeRemoveBookPath(r.Context(), h.roots, h.books, id, f.Path, "", "id", id); err != nil {
-				slog.Warn("book delete: failed to remove file", "id", id, "path", f.Path, "error", err)
-			}
-		}
-		// Fallback for books imported before the book_files migration. This book
-		// has no book_files rows, so safeRemoveBookPath's ownership guard (exclude
-		// this id) skips any legacy path another book still tracks — a stale
-		// legacy column left by a mis-detached reassign must not take out the file
-		// the target now needs (#1368).
-		if len(files) == 0 {
-			if book, _ := h.books.GetByID(r.Context(), id); book != nil {
-				for _, p := range []string{book.EbookFilePath, book.AudiobookFilePath, book.FilePath} {
-					if p == "" {
-						continue
-					}
-					if _, err := safeRemoveBookPath(r.Context(), h.roots, h.books, id, p, "", "id", id); err != nil {
-						slog.Warn("book delete: failed to remove legacy file", "id", id, "path", p, "error", err)
-					}
-				}
-			}
-		}
-		// Clean up any pending/completed download records for this book so the
-		// queue does not show stale entries after a full book deletion.
-		if h.downloads != nil {
-			if err := h.downloads.DeleteByBook(r.Context(), id); err != nil {
-				slog.Warn("book delete: failed to clean download records", "id", id, "error", err)
-			}
-		}
-	}
-	if err := h.books.Delete(r.Context(), id); err != nil {
+	res, err := h.deleteBookCore(r.Context(), existing.ID, r.URL.Query().Get("deleteFiles") == "true")
+	if err != nil {
 		writeServerError(w, r, err)
 		return
 	}
+	setFilesKeptHeader(w, res.FilesKept)
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -986,20 +949,40 @@ func (h *BookHandler) DeleteFile(w http.ResponseWriter, r *http.Request) {
 	// WARN log); the book_files row is still deregistered so the orphaned
 	// path stops surfacing in subsequent reads. Returning 500 instead would
 	// strand the row permanently behind a path the user cannot delete.
-	var deletedPaths []string
+	var deletedPaths, keptPaths, folderKept []string
 	for _, p := range toDelete {
-		skipped, err := safeRemoveBookPath(r.Context(), h.roots, h.books, id, p, format, "id", id)
+		skipped, kept, err := safeRemoveBookPathFolder(r.Context(), h.roots, h.books, id, p, format, "id", id)
 		if err != nil {
 			slog.Error("failed to remove book file", "id", id, "path", p, "error", err)
 			writeServerError(w, r, err)
 			return
 		}
+		if kept {
+			// The folder may hold other books and stays whole. The row stays
+			// too, so the book keeps its status and is not searched again
+			// next to the folder it still has (#4555).
+			folderKept = append(folderKept, p)
+			keptPaths = append(keptPaths, p)
+			continue
+		}
 		if !skipped {
 			deletedPaths = append(deletedPaths, p)
+		} else {
+			keptPaths = append(keptPaths, p)
 		}
 		if _, err := h.books.RemoveBookFile(r.Context(), p); err != nil {
 			slog.Warn("failed to deregister book file", "id", id, "path", p, "error", err)
 		}
+	}
+	if len(folderKept) > 0 && len(deletedPaths) == 0 && len(keptPaths) == len(folderKept) {
+		// Nothing was removed and nothing changed: refuse, as the single file
+		// delete does for a path it cannot remove (409), and say why.
+		setFilesKeptHeader(w, len(keptPaths))
+		writeJSON(w, http.StatusConflict, map[string]any{
+			"error": "the files were not removed because their folder may hold other books; the book and its file records are unchanged. Delete the folder on the host, or use Forget this file and adopt each book again.",
+			"kept":  folderKept,
+		})
+		return
 	}
 
 	// Re-load the book to get the refreshed status and file paths.
@@ -1014,9 +997,14 @@ func (h *BookHandler) DeleteFile(w http.ResponseWriter, r *http.Request) {
 	}
 	h.attachBookFiles(r.Context(), book)
 	cleanBookDescription(book)
+	setFilesKeptHeader(w, len(keptPaths))
 
 	if h.history != nil {
-		data, err := json.Marshal(map[string]any{"paths": deletedPaths})
+		event := map[string]any{"paths": deletedPaths}
+		if len(keptPaths) > 0 {
+			event["kept"] = keptPaths
+		}
+		data, err := json.Marshal(event)
 		if err != nil {
 			slog.Warn("failed to marshal deleted paths history event", "book_id", id, "error", err)
 		} else if err := h.history.Create(r.Context(), &models.HistoryEvent{
@@ -1071,7 +1059,7 @@ func (h *BookHandler) deleteTrackedBookFile(w http.ResponseWriter, r *http.Reque
 	// sync, and the caller finds out immediately rather than from a history
 	// event nobody reads.
 	if skipped {
-		writeJSON(w, http.StatusConflict, map[string]string{"error": "file was not removed from disk because it is outside your library folders or another book owns it, including a folder another book tracks; refusing to drop the tracked row. To stop tracking it without touching the disk, remove it without delete=true."})
+		writeJSON(w, http.StatusConflict, map[string]string{"error": "file was not removed from disk because it is outside your library folders, another book owns it (including a folder another book tracks), or its folder may hold other books; refusing to drop the tracked row. To stop tracking it without touching the disk, remove it without delete=true."})
 		return
 	}
 	if _, err := h.books.RemoveBookFile(r.Context(), target.Path); err != nil {

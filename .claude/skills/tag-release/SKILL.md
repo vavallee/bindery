@@ -19,7 +19,7 @@ Pushing a `v*` tag runs the whole pipeline. From `.github/workflows/ci.yml`:
 
 The genuinely outward-facing parts are the GitHub Release and the Discord post: other people download those binaries and read that announcement. The deploy itself is low-stakes. So don't ceremonialise tagging — but do mention any known-unverified fix riding along, since that lands in public release notes.
 
-The deploy bot owns the `chore(deploy): promote bindery to vX.Y.Z [skip ci]` commit — never write that by hand.
+The deploy bot owns the `chore(deploy): promote bindery to X.Y.Z [skip ci]` commit — never write that by hand.
 
 ## Picking the version
 
@@ -67,7 +67,8 @@ Read the most recent two `## [vX.Y.Z]` sections in `CHANGELOG.md` before draftin
 - [ ] CHANGELOG section drafted with the right version, date, and groupings.
 - [ ] Every PR merged since `$PREV` is represented (or deliberately skipped — internal-only refactors).
 - [ ] Version bump aligns with SemVer rules above (no surprise majors hidden in minor bumps).
-- [ ] `docs/upgrade-v2.md` extended if any breaking-change behaviour shipped.
+- [ ] The Upgrading section of `docs/DEPLOYMENT.md` extended if any breaking-change behaviour shipped.
+- [ ] **No upgrade needs operator action first** (rule in `docs/DEPLOYMENT.md`, "What a release asks of you"). Many installs update unattended, so they learn of a required step after the upgrade has run. Check the diff since `$PREV` for each of these: migrations apply on their own; new behaviour that needs a choice ships turned off; a removed or renamed env var or setting still works and logs a warning for at least one release; anything that cannot meet this was called out in its PR, leads the release notes, and leaves data undamaged when the step is skipped. The `Database upgrade` workflow (`.github/workflows/db-upgrade.yml`) already proves migrations apply to an old database; it does not check the other three.
 - [ ] CHANGELOG entry is merged to `main` — the release step reads it at the tagged commit and aborts if missing.
 - [ ] `main` is green (build, backend suite, frontend) at the commit being tagged.
 - [ ] Any known-unverified fix in the release is called out to the maintainer before pushing.
@@ -75,7 +76,7 @@ Read the most recent two `## [vX.Y.Z]` sections in `CHANGELOG.md` before draftin
 - [ ] **Anything cut from this release is checked against what is still shipping.** For every item deferred during planning, ask whether something in the release depends on it. Deferring a fix is fine; deferring it in the release that ships the feature which needs it is how v1.33.0 shipped #1780's unconditional box-set prune on the ingestion path while leaving series fill unfiltered (#2239).
 - [ ] **A fix to shared state or shared data has had its sibling consumers grepped.** #2188 wired supplement ranking into the scan loop's two call sites and missed `LibrarySnapshot.FindExisting`, which consumes the same walk (#2240). Same shape as the #2211/#2216 import break. Find every caller, not just the one in the bug report.
 - [ ] **A re-landed revert has been re-tested against whatever changed underneath it.** #2041 was held back by #2093 specifically so it would not ship beside the metadata profile filters. When it re-landed in v1.33.0 its own guardrail tests still passed, but nobody exercised it against those filters, which is exactly where it broke (#2241).
-- [ ] **The build has soaked on dev.** A `v*` tag goes straight to prod (`deploy-dev` runs only for the `development` branch, never on a tag), so tagging immediately after the last merge means the first real exercise of the release is by users. v1.33.0 drew ten issues within twelve hours, every one of them findable by leaving it on dev overnight. For a minor, sleep on it. For a patch fixing a live incident, say plainly that you are skipping the soak and why.
+- [ ] **The code being released has run on the dev preview for 48 hours** (`CONTRIBUTING.md`, "Release cadence"). A `v*` tag publishes the release and deploys prod in one run and never touches dev, so tagging right after the last merge means users are the first to exercise it: v1.33.0 drew ten issues within twelve hours. Fixes are batched weekly; security and data loss fixes can ship at once. If the maintainer shortens the 48 hours, say so in the release notes and why.
 
 ## Tagging
 

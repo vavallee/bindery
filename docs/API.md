@@ -2,7 +2,7 @@
 
 Bindery exposes a REST API at `/api/v1/*`. Every Bindery feature is reachable from the API — the React UI uses the same endpoints. There is also a small `/api/queue` surface that mimics the Sonarr/Radarr queue contract for external tooling.
 
-> The handler list below is a representative selection. The router lives in [`cmd/bindery/main.go`](../cmd/bindery/main.go) and registers over 100 endpoints; that file is the source of truth.
+> The handler list below is a representative selection. The router lives in [`cmd/bindery/main.go`](../cmd/bindery/main.go) and the `*_routes.go` files beside it, which register about 300 endpoints; those files are the source of truth.
 
 ## Authentication
 
@@ -121,6 +121,18 @@ books, scoped to the caller like `GET /book`) and `statistics.availableBookCount
 a book with at least one tracked file, including a `wanted` book that already holds
 one of its formats. `wantedBookCount` is not filled on the list.
 
+When `POST /api/v1/author/book`, `POST /api/v1/author/book/manual` or the
+approval of a book request creates the author, the author is unmonitored. The
+`author.monitor_on_book_add` setting (#4440), `true` or `false` and `false` when
+unset, creates it monitored instead, so scheduled searches cover the book. Such
+an author gets `monitorNewItems: "none"` whatever
+`author.default_monitor_new_items` says, so no refresh adds or monitors other
+books until someone changes it on the author. Imports, `POST /api/v1/author` and
+existing authors are not affected. The catalogue picker on a Manual Import folder
+row is not an import in this sense: it calls `POST /api/v1/author/book` with
+`searchOnAdd: false`, so the setting applies, and a book added there and then not
+imported stays wanted, where a scheduled search can grab a copy.
+
 `POST /api/v1/author/book` answers **409 Conflict** when `foreignBookId` (or
 the canonical id it resolves to on the ISBN path) already matches a book in the
 requesting user's library (#1227). "In the library" is scoped exactly like
@@ -156,7 +168,7 @@ or knows too badly to use, without asking any provider (#3840):
 can see) or `authorName`. A name is matched against the authors in the caller's
 library first (with multiple users enabled, an admin's name match looks only at
 the admin's own authors and unowned ones, never another user's); any other name
-becomes a new, unmonitored author with a `manual:author:<slug>` id, and the same
+becomes a new author, unmonitored unless `author.monitor_on_book_add` is on, with a `manual:author:<slug>` id, and the same
 spelling later reuses it. The book gets a `manual:book:<uuid>` id and
 `metadataProvider: "manual"`, is monitored and wanted, has its title locked (see
 `lockedFields`), and takes the `default.media_type` setting when `mediaType` is
@@ -327,8 +339,8 @@ Records the author was linked to previously are returned with
 (#2688). The field is omitted on every other candidate.
 
 `POST /api/v1/author/bulk-relink` takes
-`{ "ids": [1, 2], "provider": "hardcover" }` (`openlibrary`, `hardcover`, `nb` or
-`bnf`, and only if set up on this install; the `providers` field of the GET lists
+`{ "ids": [1, 2], "provider": "hardcover" }` (`openlibrary`, `hardcover`, `nb`,
+`bnf` or `bne`, and only if set up on this install; the `providers` field of the GET lists
 them) and answers 202, or 409 while another such job runs. It asks only that
 provider, one author at a time. It links an author by itself only when the author
 has no real provider link yet (an Audiobookshelf or Calibre placeholder, not a
@@ -479,12 +491,13 @@ POST   /api/v1/book/bulk                          bulk monitor / unmonitor / del
 GET    /api/v1/library/export?limit=&cursor=      paged read only export for companion tools: books with files, editions and series memberships (see Library export)
 GET    /api/v1/book/{id}                          book detail (with editions, history, formats; `importInFlight: true` while a download for it is still on its way into the library; `bookOrbitUrl`, a link to the book in BookOrbit, only for an admin and only for a book a BookOrbit import matched or created, see BookOrbit below)
 PUT    /api/v1/book/{id}                          update monitor / status / metadata (edited fields lock, incl. narrator, durationSeconds, asin); when the write starts a search, the book in the response carries `searchRunId` (see search runs)
-DELETE /api/v1/book/{id}                          remove from library (`?deleteFiles=true` also deletes its files)
-DELETE /api/v1/book/{id}/file                     delete imported file(s) on disk (`?format=ebook|audiobook` scopes to one format; `?path=…` deregisters one tracked path WITHOUT deleting anything on disk; `?path=…&delete=true` deletes that one file from disk too, 409 when it is outside the library folders or another book owns it)
+DELETE /api/v1/book/{id}                          remove from library (`?deleteFiles=true` also deletes its files; the answer stays 204 and the header `X-Bindery-Files-Kept` gives the number of tracked paths left on disk, for instance a folder that may hold other books)
+DELETE /api/v1/book/{id}/file                     delete imported file(s) on disk (`?format=ebook|audiobook` scopes to one format; the header `X-Bindery-Files-Kept` gives the number of paths left on disk, and 409 with `error` and `kept` when a folder that may hold other books was kept and nothing else changed, leaving the book and its file records as they were; `?path=…` deregisters one tracked path WITHOUT deleting anything on disk; `?path=…&delete=true` deletes that one file from disk too, 409 when it is outside the library folders or another book owns it)
 PUT    /api/v1/book/{id}/exclude                  exclude from future searches
 GET    /api/v1/book/{id}/series-exclusions        the series the book was taken out of: [{seriesForeignId, seriesId, seriesTitle, position}]; seriesId is 0 when nothing resolves the id any more
 PUT    /api/v1/book/{id}/edition/{editionId}      set an edition's publisher / publishDate / isbn13 / isbn10 / asin, locking each one that changes (`publishDate` takes `YYYY-MM-DD` or RFC 3339, `publisher` at most 500 bytes); answers the edition, 404 if not this book's, 409 `reason: changed` if it changed while the request was being handled
 POST   /api/v1/book/{id}/rebind                   re-link to a different metadata record; fields the new record lacks (`releaseDate`, `language`, `description`, `genres`) are emptied unless the book had them locked or the provider could not answer for them, and the book in the response carries a `cleared` array naming them (omitted when nothing was emptied)
+POST   /api/v1/book/{id}/merge                    merge this book into another by hand (admin only, cannot be undone), see below
 POST   /api/v1/book/{id}/enrich-audiobook         pull narrator/duration/cover from Audnex
 POST   /api/v1/book/{id}/cover                    set the cover from the request body (raw JPEG, PNG, WebP or GIF, max 10 MB); answers 413 over the limit and 415 for anything that is not one of those four; stored locally, replaces the current cover, and a refresh does not replace it. Answers the full book, as `GET /book/{id}` does
 POST   /api/v1/book/{id}/search                   manual indexer search
@@ -493,6 +506,87 @@ GET    /api/v1/book/{id}/files                    list the file names behind one
 POST   /api/v1/book/{id}/epub                     import one EPUB for this book (admin only, multipart field `file`, max 32 MiB). Returns 200 after direct import or 409 if the book already has an ebook.
 GET    /api/v1/book/{id}/calibre                  where the book stands in the Calibre delivery queue (see Calibre below)
 ```
+
+### Merge a book into another
+
+`POST /api/v1/book/{id}/merge` folds the book in the path (the one that goes
+away) into the book named in the body (the one that stays) (#1358). It is a hand
+operation: nothing proposes a merge and no titles are compared.
+
+```json
+{"winnerId": 12, "confirmLanguage": false, "dryRun": false}
+```
+
+It needs the admin role; a `user` gets 403, and a requester gets 403 because
+the route is not on the requester allow list. Both books must be ones the caller
+may write, otherwise the answer is 404. `winnerId` is required (400 without it).
+
+The winner keeps its title (which is also locked, so a refresh from the other
+book's provider cannot rename it), description, language and monitored state.
+The loser's editions, files, history, series membership, blocklist entries,
+downloads, pending releases, search holds, series exclusions, Calibre
+deliveries, drop placements, requests, unmatched file records and import
+provenance move to the winner. Where both books have the same row (the same
+series, the same pending release), the winner's row stays. The loser row is
+deleted, and every id it was known by is recorded in `merged_books`, so a later
+author refresh, Add Book, series fill or import does not create it again. Add
+Book and a series fill answer with the book it was merged into. The loser's
+title is kept in that record, and the winner gets a `bookMerged` history event.
+
+A book that holds its file only in the older stored path columns (no tracked
+file row) has that path tracked first, so the winner keeps the file and its
+imported state. The whole merge is one transaction: on any failure both books
+are left as they were.
+
+The loser's provider ids are **dropped**, not moved: they stop resolving to a
+book and are recorded as merged away instead. A file or list entry that carries
+one of those ids is not matched onto the winner by that id, and Add Book,
+a series fill and the importers do not create it again. The loser's editions
+move, so an edition lookup by the loser's edition id or ISBN finds the winner.
+The library scan, manual import, the drop folder, Calibre and OPDS do not match a file by ISBN alone. Audiobookshelf does look a book up by ISBN or ASIN: when that lookup lands on a merged away id, the import skips the relink, says so in the item's messages and leaves the item on its own record, so the merged book is not recreated. A Calibre entry whose
+book was merged into a book that already has a different Calibre id cannot be
+linked: the import skips it, counts it in `mergedAway` in the import summary
+and logs one line with that count, not a warning per sync.
+
+A merge in the shared scope (books with no owner) covers every user; a merge of
+one user's books covers that user only. Add Book and every creating path use
+this one rule.
+
+Refused with **409**, with every reason in `plan.refusals` (`code`, `message`):
+
+| code | when |
+|------|------|
+| `same_book` | the book is merged into itself |
+| `not_found` | one of the books does not exist |
+| `excluded` | either book is excluded |
+| `different_author` | the books belong to different authors |
+| `different_owner` | the books belong to different users (`owner_user_id`) |
+| `both_have_files` | both books have files; delete the files of one first |
+| `file_tracked_elsewhere` | a file path stored only on one of the books is already tracked by a third book |
+| `different_language` | both have a language and they differ; send `"confirmLanguage": true` to merge anyway (the only refusal a flag lifts) |
+
+A monitored book and an unmonitored one merge; the winner's state is kept.
+
+`"dryRun": true` changes nothing. It answers 200 with `merged: false`,
+`dryRun: true`, `undoable: false`, `note` and `plan` holding `moved` (rows per
+table and column), `tombstonedForeignIds` and `refusals`, whether or not the
+merge would be refused.
+
+A successful merge answers 200:
+
+```json
+{"merged": true, "undoable": false, "note": "A merge cannot be undone. ...",
+ "plan": {"winnerId": 12, "loserId": 7, "loserTitle": "...", "moved": [...], "tombstonedForeignIds": [...]},
+ "book": { ...the winner, as GET /book/{id} ... }}
+```
+
+**A merge cannot be undone.** The merge record keeps the loser's title, ids,
+time and the user who merged, for audit, but the loser row itself is gone. The
+winner's `bookMerged` history event carries the loser's title and ids and the
+id and name of the user who merged (`mergedByUserId`, `mergedByName`), and stays
+with the book's history.
+Deleting the winner afterwards forgets the record, so the loser's ids can be
+fetched again.
 
 `POST /book/{id}/search` answers
 `{"results": [...], "filtered": [...], "filteredTotal": N, "debug": {...}}`
@@ -527,6 +621,24 @@ still holds the search result (24 hours, or until a restart). After that the
 placeholder cannot be grabbed, so search again. `debug.sources` lists each
 source asked, with its result count and any error. Automatic searches never ask
 Soulseek.
+
+Two phase search (#4604). Add `?sources=defer` to `POST /book/{id}/search` or
+`GET /indexer/search` to get the indexer results without waiting for Soulseek.
+The response then carries `sourcesPending`: `true` when an enabled slskd client
+has results to add, `false` otherwise. When it is `true`, repeat the same
+request with `?sources=only` to get the Soulseek results alone. The second
+phase goes through the same relevance and language filters, the `filtered`
+section, the pack label and the search result registry, so a Soulseek release
+from it grabs through `POST /queue/grab` like any other, and the drop metrics
+count each release once. Ranking is per phase: the second list is ranked among
+itself and is not merged by score into the first. For `GET /indexer/search`,
+which returns a bare array without the parameter, both phases answer with an
+object `{"results": [...]}` and the first adds `sourcesPending`. The second
+phase's `debug` holds the `sources` rows and no indexer rows, and it does not
+replace the debug record `GET /search/last-debug` serves. Aborting the HTTP
+request cancels the Soulseek search. Any other value of `sources` is a 400.
+Without the parameter both endpoints answer once, with both, exactly as before.
+Automatic searches are unchanged.
 
 Clients written before this ignore the two new keys and see no change. Automatic
 searches never see a filtered release. The free text search
@@ -1080,7 +1192,11 @@ therefore always deliberate: it takes `clearApiKey`.
 Setting a key still works normally on create, and `POST /api/v1/indexer/test`
 still accepts an inline `apiKey` so an unsaved configuration can be probed.
 To test a saved indexer against its stored key, use
-`POST /api/v1/indexer/{id}/test`.
+`POST /api/v1/indexer/{id}/test`. When that test passes, including its search
+(`ok` with no `searchError`), the indexer's stored failure (`lastError`,
+`lastErrorCode`, `lastFailureAt`) is cleared and `lastSuccessAt` is set. A rate
+limit cooldown is not lifted. `POST /api/v1/indexer/test` never changes a saved
+indexer.
 
 ### Download clients, queue, history, blocklist
 
@@ -1141,6 +1257,14 @@ GET    /api/v1/queue/manual-import/scan           enumerate + match book units u
 POST   /api/v1/queue/manual-import                import one path against a book (admin)
 POST   /api/v1/queue/manual-import/batch          import selected {path, bookId} pairs (admin); audio files for
                                                     the same book import as one audiobook under one download id
+                                                    an item may carry "proposal" {foreignBookId, foreignAuthorId,
+                                                    authorName} instead of "bookId" (format required): the book is added
+                                                    unmonitored first and removed again if its import fails; at most 5
+                                                    new books per request
+POST   /api/v1/queue/manual-import/match-all      start proposing matches for {folder, items:[{path, asin, title, author}]}
+                                                    (admin, 1 to 1000 rows, 409 while a run is in progress); writes nothing
+GET    /api/v1/queue/manual-import/match-all      the caller's run: status, done, total, failed, proposals (admin)
+DELETE /api/v1/queue/manual-import/match-all      stop or discard the caller's run (admin)
 POST   /api/v1/queue/manual-import/reassign       move a mis-matched file to another book (admin)
                                                     {"path","targetBookId","format"?,"relocate"?}: relocate false links the
                                                     file to the book and leaves it on disk as it is (200, done); true or
@@ -1163,9 +1287,9 @@ DELETE /api/v1/history/{id}                       delete one event; 404 for an e
 POST   /api/v1/history/{id}/blocklist             add the release to the blocklist for the event's book; 422 when the event has no release GUID
 POST   /api/v1/history/{id}/reject-import         reject a bookImported event (#3250), see below
 
-GET    /api/v1/blocklist                          list blocked releases
-DELETE /api/v1/blocklist/{id}                     remove an entry
-DELETE /api/v1/blocklist/bulk                     bulk remove
+GET    /api/v1/blocklist                          list blocked releases (admin)
+DELETE /api/v1/blocklist/{id}                     remove an entry (admin)
+DELETE /api/v1/blocklist/bulk                     bulk remove (admin)
 ```
 
 Each blocklist entry has a `scope` (#3563). `book` blocks the release for the
@@ -1423,12 +1547,16 @@ POST   /api/v1/backup                             snapshot the SQLite database (
 GET    /api/v1/backup                             list stored backups (admin)
 DELETE /api/v1/backup/{filename}                  delete one backup (admin)
 POST   /api/v1/backup/{filename}/restore          stage a backup for the next restart (admin, X-Confirm-Restore: true)
+GET    /api/v1/backup/pending-restore             the staged restore, if any: source, stagedAt, expiresAt, schemaVersion, problem (admin)
+DELETE /api/v1/backup/pending-restore             cancel the staged restore (admin; 404 when none)
+                                                  scheduled backups are set with the `backup.schedule` (off, daily, weekly) and `backup.keep` settings
 GET    /api/v1/system/status                      version, commit, build date, newest published release, image cache size (`imageCacheBytes`) and its ceiling (`imageCacheMaxBytes`, both in bytes as counted on disk; the cache is full when they are close), Hardcover feature state; `googleBooksKeyConfigured` and `calibrePluginKeyConfigured` (never the keys); `hardcoverPausedUntil` while the daily quota holds, `hardcoverTokenRejected` while Hardcover has refused the saved token; `features` lists optional API behaviour an integration can detect (`requestsForUser`)
 GET    /api/v1/system/health                      the Dashboard's health list: only the failing checks, with fix text and a link, plus passing and total counts (admin, see below)
 GET    /api/v1/system/setup-state                 first run checklist state (indexer, client, author, grab, import, complete); admins also get `blocked`, `blockedArea`, `blockedReason` and `hasLibraryFolder` (a root folder exists, or BINDERY_LIBRARY_DIR is writable; left out while the storage probe has no answer)
 POST   /api/v1/library/scan                       start a library scan in the background (admin; 202; {"queued": true} when one is already running)
 GET    /api/v1/library/duplicate-candidates      read-only duplicate title groups across every author, paginated (#2999)
 GET    /api/v1/library/scan/status                summary of the last library scan, paths included (admin)
+POST   /api/v1/library/forget-missing             forget book_files rows whose file is gone, nothing deleted on disk (admin). Body {"format":"ebook|audiobook|both","authorId":0,"dryRun":true,"expectedFiles":0,"expectedHash":"","confirmToken":"","confirmCount":0}. dryRun defaults to true and returns files, books, booksToWanted (exactly the books that change from imported to wanted), booksToSearch (the monitored ones, which the scheduler will then search for and may download), sample, outsideRoots, blockedRoots, pendingConfirmations (first level folders that are gone or hold none of their tracked files), pendingCount, pendingToken, setHash. Apply needs dryRun false, expectedFiles and expectedHash equal to the dry run's files and setHash, and confirmCount and confirmToken equal to its pendingCount and pendingToken (a hash of the sorted list, so any number of folders fits). 409 when a root or first level subfolder holding missing files is missing, unreadable, empty or a dead symlink, when the set changed, when confirmations differ, or when a folder drops mid run; 413 above 5000 files; a failure mid run answers with forgottenFiles and forgottenBooks and each forgotten book already has its history entry
 GET    /api/v1/library/unmatched                  books the scan could not match, one row per book (admin)
 GET    /api/v1/library/unmatched/summary          pending, ignored and adopted counts plus scan status (admin)
 POST   /api/v1/library/unmatched/{id}/adopt       register the row's files in place against a book (admin)
@@ -1470,7 +1598,7 @@ arrive while a folder is still being statted share the one stat.
       "code": "indexer.failing",
       "severity": "error",
       "message": "Indexer NZBgeek failed its last search: connection refused",
-      "fix": "Test the indexer in Settings; check its URL and that it is reachable from Bindery.",
+      "fix": "Test the saved indexer in Settings; a passing test clears this. If it fails, check its URL and that it is reachable from Bindery.",
       "link": "/settings?tab=indexers",
       "params": {"name": "NZBgeek", "error": "connection refused"}
     }
@@ -1484,15 +1612,16 @@ Only failing checks are listed, errors first; `total` counts every check that
 ran and `passing` is `total` minus the failures. `code` is stable and is what
 the UI translates (with `params`); `message` and `fix` are the English
 fallback. `source` is one of `indexer`, `downloadClient`, `queue`,
-`rootFolder`, `scheduler`, and `severity` is `warning` or `error`.
+`rootFolder`, `scheduler`, `backup`, and `severity` is `warning` or `error`.
 
 | Source | One check per | Code and severity |
 | --- | --- | --- |
-| indexer | enabled indexer | `indexer.refused` error: the last search failed with a Newznab 1xx (bad key, suspended account), whatever its age. `indexer.cooldown` warning: the searcher is holding off after a rate limit (`params.until`). `indexer.failing` error: the last search failed, no success since, and the failure is under 24 hours old |
-| downloadClient | enabled client | `downloadClient.unhealthy` error: the health probe or an advisory reports an error. `checking` and `unknown` pass. Clients with no health store to ask report `downloadClient.unchecked` |
+| indexer | enabled indexer, or one check when none is enabled | `indexer.none` warning: no indexer is enabled. `indexer.refused` error: the last search failed with a Newznab 1xx (bad key, suspended account), whatever its age. `indexer.cooldown` warning: the searcher is holding off after a rate limit (`params.until`). `indexer.failing` error: the last search failed, no success since, and the failure is under 24 hours old. A passing `POST /indexer/{id}/test` clears the stored failure |
+| downloadClient | enabled client, or one check when none is enabled | `downloadClient.none` warning: no download client is enabled. `downloadClient.unhealthy` error: the health probe or an advisory reports an error. `checking` and `unknown` pass. Clients with no health store to ask report `downloadClient.unchecked` |
 | queue | install (one check) | `queue.failed` warning: downloads in `failed`, `importFailed` or `importBlocked` (`params.count`), the nav badge's states |
 | rootFolder | root folder | `rootFolder.unavailable` error: missing, not a directory, unreadable, or no answer in time (a stale mount). `rootFolder.diskLow` warning: under 10 GiB AND under 5% free. `rootFolder.diskCritical` error: under 2 GiB AND under 1% free. Free space is not measured on Windows |
 | scheduler | job with an interval | `scheduler.stale` warning: last clean run older than 3 intervals (at least 15 minutes). `scheduler.neverRan` warning: no clean run since start. Neither fires until the process has been up for that long, so a restart raises nothing |
+| backup | install (one check, only while scheduled backups are on) | `backup.failed` error: the last scheduled backup was not written, or old ones were not removed (`params.error`) |
 
 A source whose own state cannot be read (a database error) reports one
 `<source>.unchecked` error rather than going quiet. `/metrics` is unchanged;
@@ -1768,7 +1897,7 @@ without a custom template:
 | `message` | the subject, e.g. `The Way of Kings · Brandon Sanderson` |
 | `body` | alias of `message` (Apprise requires a `body` field) |
 | `item` | the raw release/book name (the title before it was moved into `message`) |
-| `format` | `ebook` \| `audiobook` on `bookImported` and `upgrade`. **Omitted for Apprise targets only** (a URL with a `/notify` path segment) — Apprise reserves `format` for the body markup and rejects anything but `text`/`html`/`markdown` with HTTP 400. Every other consumer still receives it |
+| `format` | `ebook` \| `audiobook` on `bookImported`. On `upgrade` it is the file extension of an imported file, such as `epub` (`ebook` if none has one). **Omitted for Apprise targets only** (a URL with a `/notify` path segment) — Apprise reserves `format` for the body markup and rejects anything but `text`/`html`/`markdown` with HTTP 400. Every other consumer still receives it |
 | `mediaFormat` | the same value as `format`, always present. Use this one if your relay is Apprise, or if you want a key that is never stripped |
 | event extras | `author`, `size`, `path`, `status`, `clientId` when relevant |
 | `contentCheck` | on `bookImported` when `import.ebook.content_check` or `import.audiobook.content_check` is `warn` (the default) and the files look like another book, and on `downloadFailed` when `block` refused the download. Absent when the check found nothing worth recording and when it is `off`. Two notes ride without a flag and without any block: `retitled` (a download whose every file names one other title) and `truncated` (the check was skipped because it ran out of time, or a release held more EPUBs than the cap). See below |
@@ -2062,10 +2191,74 @@ and every route here is as privileged as an admin reading the queue.
 ```
 POST   /api/v1/migrate/readarr                    upload readarr.db (multipart "file"); 202 with the status below, 409 if one is running
 GET    /api/v1/migrate/readarr/status             poll the import and its catalogue backfill
-POST   /api/v1/migrate/csv                        upload a CSV of author names; answers when the names are added
-POST   /api/v1/migrate/goodreads/preview          upload a Goodreads library CSV (multipart "file", optional "shelves"); answers counts, rows and a `token`; 409 if one is running
+POST   /api/v1/migrate/csv                        upload a CSV of author names (multipart "file"); 202 with the status below, 409 if one is running
+GET    /api/v1/migrate/csv                        poll your import: progress, then the result
+DELETE /api/v1/migrate/csv                        stop your running import; ?dismiss=true drops your finished one; ?other=true stops another admin's run; 204
+POST   /api/v1/migrate/goodreads/preview          upload a Goodreads library CSV (multipart "file", optional "shelves"); 202 with the status below, 409 if one is running
+GET    /api/v1/migrate/goodreads/preview          poll your preview: progress, then counts, rows and a `token`
+DELETE /api/v1/migrate/goodreads/preview          stop your running preview or discard a finished one; ?other=true stops another admin's run; 204
 POST   /api/v1/migrate/goodreads/commit           add the previewed books, body {"token": "..."}; 404 for an unknown preview
 ```
+
+The author list import looks up every name on the metadata providers, which
+takes minutes for a long list, so it runs in the background. The `POST` used to
+block and answer 200 with the result object. It now answers 202 at once with the
+status, so a script must poll the `GET` until `status` is no longer `running`
+and read `result` from there.
+
+```json
+{
+  "status": "completed",
+  "total": 120,
+  "done": 120,
+  "expiresAt": "2026-12-10T12:30:00Z",
+  "result": { "requested": 120, "added": 110, "skipped": 7, "errors": 3, "addedNames": [], "failures": {} }
+}
+```
+
+`status` is `idle`, `running`, `completed`, `failed` or `cancelled`. Authors are
+added as the run goes, so a cancelled or failed run keeps the ones it added,
+and its `result` counts them (`requested` is every row in the file). A failed
+run also carries `error`, for example a provider's daily quota; uploading the
+same file again skips the authors already in the library. A malformed CSV is
+still refused by the `POST` with 400. Each user sees and cancels only their own
+import. One runs at a time for the whole instance, and `otherRunning: true` says
+the one running is someone else's. A finished import is dropped 30 minutes after
+it ends, when it is dismissed, when you start a new one, or sooner if more than
+four users have one waiting. Jobs are held in memory, so a restart forgets them
+and stops a running one. The `bindery migrate csv` command is unchanged.
+
+The Goodreads preview resolves every row against the metadata providers, which
+takes minutes for a large export, so it runs in the background. The `POST`
+answers at once; poll the `GET` until `status` is no longer `running`.
+
+```json
+{
+  "status": "completed",
+  "total": 431,
+  "done": 431,
+  "expiresAt": "2026-12-10T12:30:00Z",
+  "preview": {
+    "token": "9f2c...",
+    "totalRows": 450,
+    "resolved": 400,
+    "skippedShelf": 19,
+    "skippedExisting": 11,
+    "unresolved": 20,
+    "shelfFilter": ["to-read"],
+    "rows": []
+  }
+}
+```
+
+`status` is `idle`, `running`, `completed`, `failed` or `cancelled`. `total` and
+`done` count the rows on the selected shelves. `preview` is present only when
+`completed`. Each user sees, cancels and commits only their own preview;
+another user's token answers 404. One preview runs at a time for the whole
+instance, and `otherRunning: true` says the one running is someone else's. A
+finished preview is dropped 30 minutes after it finishes, when it is committed
+or discarded, when you start a new one, or sooner if more than four users have
+one waiting. Previews are held in memory, so a restart forgets them.
 
 The Readarr import runs in the background, in two phases. First the database
 import (`running`), then a catalogue backfill that fetches each added author's
@@ -2095,8 +2288,7 @@ running, in which case the new authors are added to its total), and live in
 memory only: a restart sets them back to `false`, `0`, `0`. An older server
 leaves them out, which clients should read as no backfill.
 
-The CSV upload has no status endpoint. Its catalogue backfill runs the same way
-but is not reported.
+The CSV import's catalogue backfill runs the same way but is not reported.
 
 ### BookOrbit import (admin)
 
@@ -2180,9 +2372,10 @@ that filters nothing. `GET /api/v1/author/{id}` carries
 `usedProfileName`) while the author's stored profile does not exist.
 
 `metadata.primary_provider` accepts `openlibrary` (the default), `dnb`, `nb`
-(Nasjonalbiblioteket), `bnf` (Bibliothèque nationale de France, #3144) and
-`hardcover`. `nb` and `bnf` are queried only while selected: an instance that
-never selects them never contacts either library.
+(Nasjonalbiblioteket), `bnf` (Bibliothèque nationale de France, #3144),
+`bne` (Biblioteca Nacional de España, #4479) and `hardcover`. `nb`, `bnf` and
+`bne` are queried only while selected: an instance that never selects them
+never contacts those libraries.
 
 `metadata.enrichers_disabled` (#1890, #2015, admin only) is a comma separated
 list of sources to turn off, empty by default. It accepts `openlibrary`,
@@ -2190,7 +2383,7 @@ list of sources to turn off, empty by default. It accepts `openlibrary`,
 and `audnex`, the two audiobook sources. Names are trimmed, lowercased and
 deduplicated on write, and a name outside that list is refused with `400`. The
 primary provider is never turned off: naming it is ignored for as long as it is
-primary. `nb` and `bnf` are not accepted, since they are only ever queried as
+primary. `nb`, `bnf` and `bne` are not accepted, since they are only ever queried as
 primary. A disabled source is sent no request. Turning off DNB also drops its
 cover lookup, and turning off Hardcover removes it as an enricher only; the
 separate enhanced Hardcover series setting is unchanged.
@@ -2240,6 +2433,8 @@ say the rest):
 | `search.preferredLanguage` | empty | Preferred release language, used to rank search results and for the recommendation taste profile. |
 | `log.retention_days` | `14` | Days of log entries the daily trim keeps, 1 to 365. `BINDERY_LOG_RETENTION_DAYS` is the environment equivalent. |
 | `prowlarr.search_timeout_seconds` | `60` | HTTP timeout for Prowlarr searches and syncs, 1 to 3600. |
+| `slskd.search_wait_seconds` | `45` | How long an interactive search waits for slskd, queueing included, before it stops the search and uses the partial results, 5 to 50. A hung slskd adds up to 13 seconds to the request that waits for it, so values above 45 need a proxy read timeout over 60 seconds. |
+| `slskd.queue_stall_minutes` | `30` | How long a Soulseek download may sit queued or starting with nothing moving before it is cancelled in slskd and failed, 5 to 1440 minutes. Applies to every slskd client. A download that is transferring has a fixed 10 minute limit without a new byte. |
 | `import.audiobook.flatten_multi_disc` | `false` | Flatten a multi disc audiobook download into one Part sequence on import. Only runs in copy or hardlink mode. |
 | `hardcover.enhanced_series_enabled` | `false` | Use the enhanced Hardcover series API. Also needs a stored token and the enhanced Hardcover build flag (`BINDERY_ENHANCED_HARDCOVER_API`, on by default). |
 | `calibre.library_path` | empty | Calibre library directory as the Bindery container sees it. Must exist. |
@@ -2322,7 +2517,7 @@ GET    /api/v1/auth/users                         list users (admin); each row c
 POST   /api/v1/auth/users                         create (admin)
 DELETE /api/v1/auth/users/{id}                    delete (admin), ?strategy=reassign|purge[&reassignTo=<id>]; 409 with counts when the user owns data and no strategy was given, 409 for your own account, 400 for the last admin (see multi-user.md)
 PUT    /api/v1/auth/users/{id}/role               change role (admin), body {"role": "admin"|"user"|"requester"}; 404 for an unknown user
-PUT    /api/v1/auth/users/{id}/auto-approve       per-account request auto-approval (admin), body {"enabled": true|false|null}; null clears the account's own setting so a requester follows requests.auto_approve_default and an admin or user account queues; any role may be set to true or false, which is how an admin service account is made to auto approve (the Users page offers the control for requesters only); anything else (a string, a number, a missing key, an extra key) is 400; answers {"ok": true, "autoApproveRequests": ..., "autoApproveEffective": ...}
+PUT    /api/v1/auth/users/{id}/auto-approve       per-account request auto-approval (admin), body {"enabled": true|false|null}; null clears the account's own setting so a requester follows requests.auto_approve_default and an admin or user account queues; any role may be set to true or false, which is how an admin service account is made to auto approve (the Users page offers the control for requesters, and for an admin or user account that already has a value); anything else (a string, a number, a missing key, an extra key) is 400; answers {"ok": true, "autoApproveRequests": ..., "autoApproveEffective": ...}
 PUT    /api/v1/auth/users/{id}/reset-password     reset (admin)
 ```
 
@@ -2333,21 +2528,22 @@ The requester role's API, and the admin queue that decides requests. See
 
 ```
 POST   /api/v1/requests                           ask for a book or an author
+POST   /api/v1/requests/removal                   ask for a library book to be removed, body {"bookId": n}
 GET    /api/v1/requests                           the caller's own requests, newest first (limit, offset)
 DELETE /api/v1/requests/{id}                      withdraw the caller's own pending request
 GET    /api/v1/requests/library                   read only library projection (search, limit, offset)
 
 GET    /api/v1/requests/queue                     every user's requests (admin), status=pending|approved|declined|all
 GET    /api/v1/requests/pending-count             {"count": n} for the nav badge (admin)
-POST   /api/v1/requests/{id}/approve              add what was asked for, owned by the requester (admin)
+POST   /api/v1/requests/{id}/approve              add what was asked for, owned by the requester, or for a removal request remove the book (admin)
 POST   /api/v1/requests/{id}/decline              decline, body {"reason": "..."} optional (admin)
 ```
 
-`POST /api/v1/requests` takes exactly three fields and refuses any other with
-`400`, from a body of at most 4 KiB:
+`POST /api/v1/requests` takes three fields, plus an optional `language` for a
+book, and refuses any other with `400`, from a body of at most 4 KiB:
 
 ```json
-{"kind": "book", "foreignId": "OL27482W", "mediaType": "ebook"}
+{"kind": "book", "foreignId": "OL27482W", "mediaType": "ebook", "language": "fre"}
 ```
 
 `kind` is `book` or `author`, `foreignId` (letters, digits and `: _ . - /` only, at most 128 characters, no `..`; anything else is 400) is the provider id a metadata search
@@ -2355,7 +2551,12 @@ returned, and `mediaType` is `ebook`, `audiobook`, `both` or empty. Bindery
 looks the id up at the metadata provider and stores the title and author the
 provider reports.
 
-An admin session or the API key may add a fourth field, `forUser`, to make
+`language` (#4384) is optional: a language code (`fre`, `fr`) or English name,
+stored as the ISO 639-2/B code. Leave it out or empty for the usual behaviour. A
+value that names no language Bindery knows (`any` included), or a language on an
+author request, is `400`.
+
+An admin session or the API key may also add `forUser`, to make
 the request on another account's behalf, for a request front end that keeps
 its own users:
 
@@ -2373,7 +2574,7 @@ requests, and approving it adds the books as theirs. If that account has
 auto-approval on, whether its own or, for a requester only, inherited from `requests.auto_approve_default`, the
 request approves itself the usual way; otherwise it waits in the queue. There is no option to approve on create. Any other caller
 that sends `forUser`, whatever its value, gets `403`, and for them the body
-stays the three fields above. That includes a caller that `disabled` or
+stays the fields above. That includes a caller that `disabled` or
 `local-only` mode admits as admin without signing in, because nobody would be
 recorded as having asked; use the API key instead. An admin who names their
 own id simply makes their own request. A value that is not a positive integer is `400`,
@@ -2388,13 +2589,89 @@ an id with no account `422`. Answers:
 | `429` | this user already has `requests.max_pending_per_user` requests waiting (default 25), or a requester made creates or searches faster than the per user allowance (burst of 20, then one every 3 seconds; `Retry-After` says when). The cap is checked in the same statement as the insert, so concurrent creates cannot pass it |
 | `502`, `404` | the provider did not answer, or has no such id |
 
+#### Removal requests
+
+`POST /api/v1/requests/removal` asks for a book that is in the library to be
+removed (#4472). It takes exactly one field and refuses any other with `400`:
+
+```json
+{"bookId": 42}
+```
+
+`bookId` is the `id` the library projection (`GET /api/v1/requests/library`)
+lists the book under. The book must be one the caller can see: any book that is
+not excluded, and with `BINDERY_ENFORCE_TENANCY` on only the caller's own books
+and shared ones. There is no `forUser` and no way to name an author, a series
+or more than one book. The request is stored with `kind` `book_removal` and
+waits in the same queue, under the same pending cap, as add requests.
+`DELETE /api/v1/requests/{id}` withdraws it while it is pending. Answers:
+
+| Status | Meaning |
+|--------|---------|
+| `201` | the request. `status` is `pending`, or `approved` when the removal approved itself and the book is already gone (see below). The response does not say why a request waits |
+| `400` | anything but a single positive `bookId` |
+| `403` | no signed in person (an anonymous admin granted by the auth mode) |
+| `404` | no such book, an excluded book, or under tenancy a book the caller cannot see; the answer is the same for all three |
+| `409` | the caller already asked for this book to be removed (pending, or declined before) |
+| `429` | the caller already has `requests.max_pending_per_user` requests waiting |
+
+Approving a removal request (`POST /api/v1/requests/{id}/approve`) deletes that
+one book through the same code as `DELETE /api/v1/book/{id}`. The body takes
+one optional field:
+
+```json
+{"deleteFiles": true}
+```
+
+Left out or `false`, the book's record is removed and its files stay on disk.
+`true` deletes the files too, as `DELETE /api/v1/book/{id}?deleteFiles=true`
+does. The other approve fields are ignored for a removal, except that an
+invalid `mediaType` or `language` is still `400`: the body is validated before
+the request is claimed, whatever its kind. `deleteFiles` on a book or author
+request is `400`. The author, the series and every other book
+are left alone. The book removed is the row the request named, and only while
+it still carries the foreign id it had when the request was made. If that row
+is gone, nothing is deleted, the request is resolved, and `notice` says the
+book had already left the library. If the row is still there under a different
+foreign id (Fix Match or a rebind changed it), the answer is `409` with a
+sentence saying so, nothing is deleted and the request stays pending for a
+decline. `notice` otherwise says what happened to the files: left on disk,
+none on disk, deleted, none on disk to delete, or how many paths could not be
+deleted and are still on disk (outside every library root, still tracked by
+another book, or a failed delete; the log has each one). A tracked path that
+was already gone from disk counts as neither left nor deleted. If the book's
+tracked files cannot be read from the database, what happens depends on
+`deleteFiles`. With `true`, nothing is deleted, the answer is `500` and the
+request stays pending. Without it the record is removed as usual and `notice`
+says the file records could not be read, so any files are still on disk. Once the delete has started it runs to
+the end even if the client disconnects, and the request is then marked
+approved.
+
+Two settings, both admin only and both off by default, let a removal approve
+itself:
+
+| Setting | Meaning |
+|---------|---------|
+| `requests.removal_self_service` | Requesters can remove books they requested without approval. A removal request is approved on create when the caller's own approved `book` request brought that book row into the library (its approval inserted the row, which the request records), no other account asked for it (`otherRequesters` would be empty), and under tenancy the caller may change the book. Anything else waits for an admin, including a request that only added a format to an existing book, one approved after the book was already there, a book deleted and added again, and every request approved before migration 147 |
+| `requests.removal_self_service_delete_files` | A removal that approved itself also deletes the files. Off, the files stay. It has no effect on an admin's approval, or with the first setting off |
+
+A removal that approved itself counts against the same daily allowance as auto
+approved adds (`requests.max_pending_per_user` per account per UTC day); past
+it, removals wait for an admin. Each automatic approval counts once and stays
+counted if its request is later reopened or withdrawn. An admin's approval
+never counts, including one made with the API key or under an auth mode that
+has no user id. A removal that approved itself records no deciding admin and sends no
+`requestCreated` notification. A removal request that waits sends
+`requestCreated` with `"kind": "book_removal"` and `"removal": true`.
+
 A request as the API returns it:
 
 | Field | Meaning |
 |-------|---------|
-| `id`, `kind`, `foreignId`, `mediaType` | as requested |
+| `id`, `kind`, `foreignId`, `mediaType` | as requested. `kind` is `book`, `author` or `book_removal`; for a removal `foreignId` is the book's own and `mediaType` is empty |
+| `language` | the ISO 639-2/B code a book request asked for; absent when none was. After approval it is the one the approval used |
 | `title`, `authorName` | from the provider at request time (for an author request, `title` is the author's name) |
-| `status` | `pending` \| `approved` \| `declined` |
+| `status` | `pending` \| `approved` \| `declined`. An approved `book_removal` means the book was removed |
 | `declineReason` | the admin's reason, when declined with one |
 | `createdAt`, `decidedAt` | timestamps |
 | `fulfilled` | approved and on disk: the book imported, or at least one of the author's books |
@@ -2402,6 +2679,7 @@ A request as the API returns it:
 | `searchRunId` | the approve response for a book request with `searchOnAdd`: the run to poll at `GET /search/runs/{id}` |
 | `notice` | admin responses only, so in practice the approve response, when the book was already in the library (#3835): one sentence saying whether the missing format is now monitored on the existing book or nothing was added. A requester never receives it, not even from a create that an auto approval resolved |
 | `alreadyInLibrary` | admin queue only, on a pending book request: `true` when the book is in the library and every requested format (the default format for a request with none) is on disk or monitored, so approving adds nothing. It is decided by the same rule approve uses, whoever owns the book. A request that needs a format added to another account's book under `BINDERY_ENFORCE_TENANCY` is not flagged, because approving it adds the format |
+| `otherRequesters` | admin queue only, on a pending removal request: the usernames of the other accounts that asked for the book (a book request that was not declined, or an approved request for its author). Absent when nobody else did |
 | `username`, `resultBookId`, `resultAuthorId` | admin queue only |
 | `createdVia`, `createdBy` | admin queue only, and only for a request made with `forUser`: `createdVia` is `api_key` or `admin`, and `createdBy` the admin's username for `admin` |
 
@@ -2414,7 +2692,15 @@ each item has only `id`, `title`, `authorName`, `series`, `seriesPosition`,
 `metadataProfileId`, `qualityProfileId`, `rootFolderId`,
 `audiobookRootFolderId`, `monitorMode`, `monitorLatestCount` and
 `monitorNewItems` apply to an author request; `mediaType` and `searchOnAdd`
-apply to both kinds. The approval is claimed atomically, so of two concurrent
+apply to both kinds. `language` applies to a book request: leave it out to keep
+what was asked for, send `""` to clear it, or send another code. The book the
+approval creates gets that language, locked, before any search runs, so search
+and import accept releases in it as well as the metadata profile's languages
+(see [Requester](multi-user.md#requester)). A book already in the library is
+never changed, a title match the add would adopt included: if a language is set
+and the book has a different one, the approval
+answers `409` and the request stays pending (an auto approval too). The approval
+is claimed atomically, so of two concurrent
 approvals one adds and the other gets `409`, and a running approval renews its
 claim so a slow add cannot be taken over. A request whose item reached the
 library in the meantime no longer answers `409` for a book (#3835): if the
@@ -2540,6 +2826,7 @@ POST   /api/v1/abs/review/dismiss-run/{runID}     dismiss the review items of on
 GET    /api/v1/abs/conflicts                      import conflicts (admin); POST /abs/conflicts/{id}/resolve settles one
 GET    /api/v1/grimmory/config                    Grimmory connection (admin); PUT saves it (changing the base URL without a new API key or password clears the saved ones, so they are never sent to the new address), POST /grimmory/test probes it
 POST   /api/v1/grimmory/sync                      push imported books to Grimmory (admin); GET /grimmory/sync/status shows progress
+GET    /api/v1/mediaservers                       Jellyfin, Emby and Plex servers refreshed after an import (admin); tokens are never returned, only `tokenConfigured`. PUT replaces the whole list (an entry with a known `id` and no `token` keeps its saved token, but moving its `baseUrl` without a new token is refused so the token is never sent to the new address; at most 10 servers), POST /mediaservers/test probes one with an authenticated read and refreshes nothing. A base URL with a username or password is refused, and redirects from the server are not followed
 GET    /api/v1/calibre/runs                       recorded Calibre import runs (admin); POST /calibre/runs/{runID}/rollback undoes one, GET .../rollback/preview shows it first
 ```
 
@@ -2577,7 +2864,7 @@ requires a session cookie or the API key and reading apps authenticate with
 HTTP Basic. See [third-party-data.md](third-party-data.md) for why covers are
 served this way.
 
-OPDS authenticates via HTTP Basic with a Bindery username and that account's password, or with the API key in an `X-Api-Key` header or an `?apikey=` query parameter. The key is not accepted as the Basic password. KOReader, Moon+ Reader, Aldiko, and other OPDS-capable apps work out of the box.
+OPDS authenticates via HTTP Basic with a Bindery username and that account's password, or with the API key in an `X-Api-Key` header or an `?apikey=` query parameter. A browser that is already signed in is let in on its `bindery_session` cookie too. The key is not accepted as the Basic password. KOReader, Moon+ Reader, Aldiko, and other OPDS-capable apps work out of the box.
 
 ## Examples
 
@@ -2637,7 +2924,12 @@ Bindery runs SQLite in WAL mode, so writing the running database out from under
 its own write-ahead log would replay stale pages over the restored ones.
 The file is copied to `<database>.restore-pending` and swapped in on the **next
 start**, so restart Bindery to finish the restore. A backup that is not a sound
-SQLite database is rejected with `400` and nothing is staged.
+SQLite database, has no `schema_migrations`, or has a non-empty `-wal` file beside it in the backups folder (only the main file is staged, so the log would be lost), is rejected with `400`, and one
+made by a newer Bindery than the one running with `409` naming both schema
+versions. Nothing is staged in those cases. The database being replaced is kept
+as `<database>.pre-restore`. A staged restore is discarded if Bindery starts more
+than 7 days later; `GET /api/v1/backup/pending-restore` reports it and `DELETE` on
+the same path cancels it. See the restore notes in `docs/DEPLOYMENT.md`.
 
 **Fire a test webhook:**
 

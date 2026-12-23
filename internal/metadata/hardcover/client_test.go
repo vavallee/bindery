@@ -1913,6 +1913,27 @@ func TestToAuthor_NoImage(t *testing.T) {
 	}
 }
 
+// Hardcover can return an author name with a run of internal spaces. It is
+// stored with single spaces, so library paths and other tools agree (#4454).
+func TestToAuthor_CollapsesInternalWhitespace(t *testing.T) {
+	c := New()
+	a := c.toAuthor(hcAuthor{ID: 1, Name: " Josh  Silver\t", Slug: "josh-silver"})
+	if a.Name != "Josh Silver" {
+		t.Errorf("Name: want %q, got %q", "Josh Silver", a.Name)
+	}
+	if a.SortName != "Silver, Josh" {
+		t.Errorf("SortName: want %q, got %q", "Silver, Josh", a.SortName)
+	}
+}
+
+func TestToBook_AuthorNamesFallbackCollapsesInternalWhitespace(t *testing.T) {
+	c := New()
+	b := c.toBook(hcBook{ID: 1, Title: "Fruit Fly", AuthorNames: []string{"  ", "Josh  Silver"}})
+	if b.Author == nil || b.Author.Name != "Josh Silver" {
+		t.Fatalf("Author: want name %q, got %+v", "Josh Silver", b.Author)
+	}
+}
+
 func TestToBook_NoSlug_UsesID(t *testing.T) {
 	c := New()
 	b := c.toBook(hcBook{ID: 99, Title: "Slug-less Book", Slug: ""})
@@ -2673,7 +2694,7 @@ func TestBookSeriesRefs_EdgeCases(t *testing.T) {
 		t.Errorf("valid entry: %+v", refs)
 	}
 
-	// First valid entry wins (book_series is ordered by position asc).
+	// All valid entries are kept, with the first one marked primary.
 	multi := bookSeriesRefs("", []hcBookSeries{
 		{Position: 1, Series: struct {
 			ID   int    `json:"id"`
@@ -2684,8 +2705,9 @@ func TestBookSeriesRefs_EdgeCases(t *testing.T) {
 			Name string `json:"name"`
 		}{ID: 9, Name: "Secondary"}},
 	})
-	if len(multi) != 1 || multi[0].ForeignID != "hc-series:7" || !multi[0].Primary {
-		t.Errorf("first entry should win: %+v", multi)
+	if len(multi) != 2 || multi[0].ForeignID != "hc-series:7" || !multi[0].Primary ||
+		multi[1].ForeignID != "hc-series:9" || multi[1].Primary {
+		t.Errorf("want both entries, with the first primary: %+v", multi)
 	}
 
 	// Missing id -> drop (cannot link without a stable foreign id).

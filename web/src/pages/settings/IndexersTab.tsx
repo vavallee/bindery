@@ -1,5 +1,6 @@
 import { useEffect, useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import Alert from '../../components/Alert'
 import { useConfirmDialog } from '../../components/useConfirmDialog'
 import { api, DownloadClient, Indexer, IndexerTestResult, ProwlarrInstance } from '../../api/client'
 // client.ts re-exports types only, so the helper comes from its own module.
@@ -82,7 +83,7 @@ function SeedRatioField({ value, onChange, source }: { value: number | null | un
           placeholder={t('settings.indexers.form.seedRatioPlaceholder')}
           className={`${inputCls} flex-1 disabled:opacity-50`}
         />
-        <label className="flex items-center gap-1.5 text-xs text-fg-muted whitespace-nowrap">
+        <label className="flex items-center gap-1.5 text-xs text-fg-muted whitespace-nowrap pointer-coarse:py-3">
           <input type="checkbox" checked={unlimited} onChange={toggleUnlimited} />
           {t('settings.indexers.form.seedRatioUnlimited')}
         </label>
@@ -262,7 +263,7 @@ function DownloadClientField({ value, onChange, indexerType, clients }: {
         aria-label={t('settings.indexers.form.downloadClient')}
         value={value ?? ''}
         onChange={e => onChange(e.target.value === '' ? null : Number(e.target.value))}
-        className={inputCls}
+        className={`${inputCls} pointer-coarse:min-h-11`}
       >
         <option value="">{t('settings.indexers.form.downloadClientDefault')}</option>
         {options.map(c => (
@@ -291,7 +292,7 @@ function FreeleechOnlyField({ value, onChange }: { value: boolean; onChange: (v:
   const { t } = useTranslation()
   return (
     <div>
-      <label className="flex items-center gap-1.5 text-xs text-fg-muted">
+      <label className="flex items-center gap-1.5 text-xs text-fg-muted pointer-coarse:py-3">
         <input type="checkbox" checked={value} onChange={e => onChange(e.target.checked)} />
         {t('settings.indexers.form.freeleechOnly')}
       </label>
@@ -307,7 +308,7 @@ function ParentCategoriesField({ value, onChange }: { value: boolean; onChange: 
   const { t } = useTranslation()
   return (
     <div>
-      <label className="flex items-center gap-1.5 text-xs text-fg-muted">
+      <label className="flex items-center gap-1.5 text-xs text-fg-muted pointer-coarse:py-3">
         <input type="checkbox" checked={value} onChange={e => onChange(e.target.checked)} />
         {t('settings.indexers.form.includeParentCategories')}
       </label>
@@ -340,6 +341,12 @@ export default function IndexersTab({ indexers, setIndexers, prowlarrInstances, 
   // is never reported missing or disabled on the strength of a list that is not
   // there.
   const [clients, setClients] = useState<DownloadClient[] | null>(null)
+  // A passing test of a saved indexer clears its stored failure on the server
+  // (#4449), so drop the row's copy too. A failed search part clears nothing.
+  const noteTestResult = (id: number, r: IndexerTestResult) => {
+    if (!r.ok || r.searchError) return
+    setIndexers(prev => prev.map(i => i.id === id ? { ...i, lastError: undefined, lastErrorCode: undefined, lastFailureAt: undefined } : i))
+  }
   useEffect(() => {
     let live = true
     Promise.resolve()
@@ -397,6 +404,7 @@ export default function IndexersTab({ indexers, setIndexers, prowlarrInstances, 
                       setIndexerTestResults(prev => ({ ...prev, [idx.id]: { ...(prev[idx.id] ?? { ok: false, status: 0, categories: 0, bookSearch: false, latencyMs: 0, searchResults: 0 }), testing: true } }))
                       try {
                         const r = await api.testIndexer(idx.id)
+                        noteTestResult(idx.id, r)
                         setIndexerTestResults(prev => ({ ...prev, [idx.id]: { ...r, testing: false } }))
                       } catch (err: unknown) {
                         setIndexerTestResults(prev => ({ ...prev, [idx.id]: { ok: false, status: 0, categories: 0, bookSearch: false, latencyMs: 0, searchResults: 0, error: errorText(err, t('settings.indexers.requestFailed', 'Request failed')), testing: false } }))
@@ -407,7 +415,7 @@ export default function IndexersTab({ indexers, setIndexers, prowlarrInstances, 
                     {indexerTestResults[idx.id]?.testing ? t('common.testing') : t('common.test')}
                   </button>
                   {confirmDeleteIndexer === idx.id ? (
-                    <span className="flex items-center gap-1.5 pointer-coarse:gap-6">
+                    <span className="flex items-center gap-1.5 pointer-coarse:gap-7">
                       <span className="text-xs text-fg-muted">{t('common.delete')}?</span>
                       <button
                         onClick={async () => {
@@ -544,6 +552,7 @@ export default function IndexersTab({ indexers, setIndexers, prowlarrInstances, 
                   indexer={idx}
                   clients={clients ?? []}
                   onClose={() => setEditingIndexer(null)}
+                  onSavedTested={(r) => noteTestResult(idx.id, r)}
                   onSaved={(updated) => { setIndexers(indexers.map(i => i.id === updated.id ? updated : i)); setEditingIndexer(null) }}
                 />
               )}
@@ -567,7 +576,7 @@ export default function IndexersTab({ indexers, setIndexers, prowlarrInstances, 
             <p className="text-xs text-fg-muted mt-0.5">{t('settings.prowlarr.description')}</p>
           </div>
           {prowlarrInstances.length === 0 && (
-            <button onClick={() => setShowAddProwlarr(true)} className={`px-3 py-1.5 ${primaryFill} rounded text-xs font-medium`}>
+            <button onClick={() => setShowAddProwlarr(true)} className={`touch-target px-3 py-1.5 ${primaryFill} rounded text-xs font-medium`}>
               {t('settings.prowlarr.addButton')}
             </button>
           )}
@@ -595,7 +604,7 @@ export default function IndexersTab({ indexers, setIndexers, prowlarrInstances, 
                   )}
                 </div>
                 <div className="flex items-center gap-3 flex-shrink-0 flex-wrap">
-                  <button onClick={() => setEditingProwlarr(editingProwlarr === p.id ? null : p.id)} className="text-xs text-fg-muted hover:text-slate-900 dark:hover:text-white">
+                  <button onClick={() => setEditingProwlarr(editingProwlarr === p.id ? null : p.id)} className="touch-target text-xs text-fg-muted hover:text-slate-900 dark:hover:text-white">
                     {t('settings.prowlarr.edit')}
                   </button>
                   <button
@@ -607,7 +616,7 @@ export default function IndexersTab({ indexers, setIndexers, prowlarrInstances, 
                         setProwlarrTestResult(prev => ({ ...prev, [p.id]: { ok: false, msg: err instanceof Error ? err.message : t('settings.prowlarr.connFailedGeneric') } }))
                       }
                     }}
-                    className="text-xs text-fg-muted hover:text-slate-900 dark:hover:text-white"
+                    className="touch-target text-xs text-fg-muted hover:text-slate-900 dark:hover:text-white"
                   >
                     {t('settings.prowlarr.test')}
                   </button>
@@ -622,7 +631,7 @@ export default function IndexersTab({ indexers, setIndexers, prowlarrInstances, 
                         setProwlarrSyncResult(prev => ({ ...prev, [p.id]: t('settings.prowlarr.syncFailed', { error: err instanceof Error ? err.message : t('settings.prowlarr.unknownError') }) }))
                       }
                     }}
-                    className="text-xs text-fg-muted hover:text-slate-900 dark:hover:text-white"
+                    className="touch-target text-xs text-fg-muted hover:text-slate-900 dark:hover:text-white"
                   >
                     {t('settings.prowlarr.syncNow')}
                   </button>
@@ -637,7 +646,7 @@ export default function IndexersTab({ indexers, setIndexers, prowlarrInstances, 
                       setProwlarrInstances(prev => prev.filter(i => i.id !== p.id))
                       api.listIndexers().then(setIndexers).catch(console.error)
                     }}
-                    className={`text-xs ${dangerLink}`}
+                    className={`touch-target text-xs ${dangerLink}`}
                   >
                     {t('settings.prowlarr.delete')}
                   </button>
@@ -672,7 +681,7 @@ export default function IndexersTab({ indexers, setIndexers, prowlarrInstances, 
   )
 }
 
-function EditIndexerForm({ indexer, clients, onClose, onSaved }: { indexer: Indexer; clients: DownloadClient[]; onClose: () => void; onSaved: (idx: Indexer) => void }) {
+function EditIndexerForm({ indexer, clients, onClose, onSaved, onSavedTested }: { indexer: Indexer; clients: DownloadClient[]; onClose: () => void; onSaved: (idx: Indexer) => void; onSavedTested: (r: IndexerTestResult) => void }) {
   const fid = useId()
   const { t } = useTranslation()
   const [name, setName] = useState(indexer.name)
@@ -692,19 +701,30 @@ function EditIndexerForm({ indexer, clients, onClose, onSaved }: { indexer: Inde
   const [downloadClientId, setDownloadClientId] = useState<number | null>(indexer.downloadClientId ?? null)
   const [testing, setTesting] = useState(false)
   const [testResult, setTestResult] = useState<IndexerTestResult | null>(null)
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState<string | null>(null)
   const labelCls = 'block text-xs text-fg-muted mb-1'
 
   const submit = async () => {
-    const payload: Partial<Indexer> = { ...indexer, name, type, url, categories: parseCats(categories), includeParentCategories, priority: parsePriority(priority), seedRatio, seedTimeMinutes, inactiveSeedTimeMinutes, freeleechOnly, dailyQueryLimit, downloadClientId }
-    delete payload.apiKey
-    if (apiKey) payload.apiKey = apiKey
-    const updated = await api.updateIndexer(indexer.id, payload)
-    onSaved(updated)
+    setSaving(true)
+    setError(null)
+    try {
+      const payload: Partial<Indexer> = { ...indexer, name, type, url, categories: parseCats(categories), includeParentCategories, priority: parsePriority(priority), seedRatio, seedTimeMinutes, inactiveSeedTimeMinutes, freeleechOnly, dailyQueryLimit, downloadClientId }
+      delete payload.apiKey
+      if (apiKey) payload.apiKey = apiKey
+      const updated = await api.updateIndexer(indexer.id, payload)
+      onSaved(updated)
+    } catch (err: unknown) {
+      setError(errorText(err, t('settings.indexers.saveFailed')))
+    } finally {
+      setSaving(false)
+    }
   }
 
   const handleTest = async () => {
     setTesting(true)
     setTestResult(null)
+    setError(null)
     try {
       // A blank field means "keep the stored key", which the inline
       // test-by-config endpoint has no access to. Testing by id makes the
@@ -714,6 +734,8 @@ function EditIndexerForm({ indexer, clients, onClose, onSaved }: { indexer: Inde
       const r = apiKey
         ? await api.testIndexerConfig({ name, type, url, apiKey, categories: parseCats(categories) })
         : await api.testIndexer(indexer.id)
+      // Only the by id test probes what is saved.
+      if (!apiKey) onSavedTested(r)
       setTestResult(r)
     } catch (err: unknown) {
       setTestResult({ ok: false, status: 0, categories: 0, bookSearch: false, latencyMs: 0, searchResults: 0, error: errorText(err, t('settings.indexers.requestFailed', 'Request failed')) })
@@ -731,7 +753,7 @@ function EditIndexerForm({ indexer, clients, onClose, onSaved }: { indexer: Inde
         </div>
         <div className="w-48">
           <label htmlFor={`${fid}-2`} className={labelCls}>{t('settings.indexers.form.type')}</label>
-          <select id={`${fid}-2`} value={type} onChange={e => { setType(e.target.value); setDownloadClientId(clearPinOnProtocolChange(downloadClientId, e.target.value, clients)) }} className="w-full bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded px-3 py-2 text-sm">
+          <select id={`${fid}-2`} value={type} onChange={e => { setType(e.target.value); setDownloadClientId(clearPinOnProtocolChange(downloadClientId, e.target.value, clients)) }} className="w-full bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded px-3 py-2 text-sm pointer-coarse:min-h-11">
             <option value="newznab">{t('settings.indexers.form.typeNewznabUsenet')}</option>
             <option value="torznab">{t('settings.indexers.form.typeTorznabTorrent')}</option>
           </select>
@@ -764,10 +786,11 @@ function EditIndexerForm({ indexer, clients, onClose, onSaved }: { indexer: Inde
       <DailyQueryLimitField value={dailyQueryLimit} onChange={setDailyQueryLimit} />
       <DownloadClientField value={downloadClientId} onChange={setDownloadClientId} indexerType={type} clients={clients} />
       {testResult && <IndexerTestResultBanner r={testResult} />}
+      {error && <Alert tier="error" className="break-words">{error}</Alert>}
       <div className="flex gap-2 justify-end">
-        <button onClick={onClose} className="px-3 py-1.5 text-sm text-fg-muted">{t('common.cancel')}</button>
-        <button onClick={handleTest} disabled={testing || !url} className="px-3 py-1.5 text-sm text-fg-muted hover:text-slate-900 dark:hover:text-white disabled:opacity-50">{testing ? t('common.testing') : t('common.test')}</button>
-        <button onClick={submit} className={`px-3 py-1.5 ${primaryFill} rounded text-sm font-medium`}>{t('common.save')}</button>
+        <button onClick={onClose} className="touch-target px-3 py-1.5 text-sm text-fg-muted">{t('common.cancel')}</button>
+        <button onClick={handleTest} disabled={testing || !url} className="touch-target px-3 py-1.5 text-sm text-fg-muted hover:text-slate-900 dark:hover:text-white disabled:opacity-50">{testing ? t('common.testing') : t('common.test')}</button>
+        <button onClick={submit} disabled={saving} className={`touch-target px-3 py-1.5 ${primaryFill} rounded text-sm font-medium disabled:opacity-50`}>{saving ? t('common.saving') : t('common.save')}</button>
       </div>
     </div>
   )
@@ -791,16 +814,27 @@ function AddIndexerForm({ clients, onClose, onAdded }: { clients: DownloadClient
   const [downloadClientId, setDownloadClientId] = useState<number | null>(null)
   const [testing, setTesting] = useState(false)
   const [testResult, setTestResult] = useState<IndexerTestResult | null>(null)
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState<string | null>(null)
   const labelCls = 'block text-xs text-fg-muted mb-1'
 
   const submit = async () => {
-    const idx = await api.addIndexer({ name, url, apiKey, type, categories: parseCats(categories), includeParentCategories, priority: parsePriority(priority), enabled: true, seedRatio, seedTimeMinutes, inactiveSeedTimeMinutes, freeleechOnly, dailyQueryLimit, downloadClientId })
-    onAdded(idx)
+    setSaving(true)
+    setError(null)
+    try {
+      const idx = await api.addIndexer({ name, url, apiKey, type, categories: parseCats(categories), includeParentCategories, priority: parsePriority(priority), enabled: true, seedRatio, seedTimeMinutes, inactiveSeedTimeMinutes, freeleechOnly, dailyQueryLimit, downloadClientId })
+      onAdded(idx)
+    } catch (err: unknown) {
+      setError(errorText(err, t('settings.indexers.saveFailed')))
+    } finally {
+      setSaving(false)
+    }
   }
 
   const handleTest = async () => {
     setTesting(true)
     setTestResult(null)
+    setError(null)
     try {
       const r = await api.testIndexerConfig({ name, type, url, apiKey, categories: parseCats(categories) })
       setTestResult(r)
@@ -820,7 +854,7 @@ function AddIndexerForm({ clients, onClose, onAdded }: { clients: DownloadClient
         </div>
         <div className="w-40">
           <label htmlFor={`${fid}-2`} className={labelCls}>{t('settings.indexers.form.type')}</label>
-          <select id={`${fid}-2`} value={type} onChange={e => { setType(e.target.value as 'newznab' | 'torznab'); setDownloadClientId(clearPinOnProtocolChange(downloadClientId, e.target.value, clients)) }} className="w-full bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded px-3 py-2 text-sm">
+          <select id={`${fid}-2`} value={type} onChange={e => { setType(e.target.value as 'newznab' | 'torznab'); setDownloadClientId(clearPinOnProtocolChange(downloadClientId, e.target.value, clients)) }} className="w-full bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded px-3 py-2 text-sm pointer-coarse:min-h-11">
             <option value="newznab">{t('settings.indexers.form.typeNewznab')}</option>
             <option value="torznab">{t('settings.indexers.form.typeTorznab')}</option>
           </select>
@@ -852,10 +886,11 @@ function AddIndexerForm({ clients, onClose, onAdded }: { clients: DownloadClient
       <DailyQueryLimitField value={dailyQueryLimit} onChange={setDailyQueryLimit} />
       <DownloadClientField value={downloadClientId} onChange={setDownloadClientId} indexerType={type} clients={clients} />
       {testResult && <IndexerTestResultBanner r={testResult} />}
+      {error && <Alert tier="error" className="break-words">{error}</Alert>}
       <div className="flex gap-2 justify-end">
-        <button onClick={onClose} className="px-3 py-1.5 text-sm text-fg-muted">{t('common.cancel')}</button>
-        <button onClick={handleTest} disabled={testing || !url} className="px-3 py-1.5 text-sm text-fg-muted hover:text-slate-900 dark:hover:text-white disabled:opacity-50">{testing ? t('common.testing') : t('common.test')}</button>
-        <button onClick={submit} className={`px-3 py-1.5 ${primaryFill} rounded text-sm font-medium`}>{t('common.save')}</button>
+        <button onClick={onClose} className="touch-target px-3 py-1.5 text-sm text-fg-muted">{t('common.cancel')}</button>
+        <button onClick={handleTest} disabled={testing || !url} className="touch-target px-3 py-1.5 text-sm text-fg-muted hover:text-slate-900 dark:hover:text-white disabled:opacity-50">{testing ? t('common.testing') : t('common.test')}</button>
+        <button onClick={submit} disabled={saving} className={`touch-target px-3 py-1.5 ${primaryFill} rounded text-sm font-medium disabled:opacity-50`}>{saving ? t('common.saving') : t('common.save')}</button>
       </div>
     </div>
   )
@@ -916,8 +951,8 @@ function EditProwlarrForm({ instance, onClose, onSaved }: { instance: ProwlarrIn
         <div className="text-xs text-danger break-words">{error}</div>
       )}
       <div className="flex gap-2 justify-end">
-        <button onClick={onClose} className="px-3 py-1.5 text-sm text-fg-muted">{t('common.cancel')}</button>
-        <button onClick={submit} disabled={!url || saving} className={`px-3 py-1.5 ${primaryFill} rounded text-sm font-medium disabled:opacity-50`}>
+        <button onClick={onClose} className="touch-target px-3 py-1.5 text-sm text-fg-muted">{t('common.cancel')}</button>
+        <button onClick={submit} disabled={!url || saving} className={`touch-target px-3 py-1.5 ${primaryFill} rounded text-sm font-medium disabled:opacity-50`}>
           {saving ? t('common.saving') : t('common.save')}
         </button>
       </div>
@@ -985,8 +1020,8 @@ function AddProwlarrForm({ onClose, onAdded }: { onClose: () => void; onAdded: (
         <div className="text-xs text-danger break-words">{error}</div>
       )}
       <div className="flex gap-2 justify-end">
-        <button onClick={onClose} className="px-3 py-1.5 text-sm text-fg-muted">{t('common.cancel')}</button>
-        <button onClick={submit} disabled={!url || !apiKey || syncing} className={`px-3 py-1.5 ${primaryFill} rounded text-sm font-medium disabled:opacity-50`}>
+        <button onClick={onClose} className="touch-target px-3 py-1.5 text-sm text-fg-muted">{t('common.cancel')}</button>
+        <button onClick={submit} disabled={!url || !apiKey || syncing} className={`touch-target px-3 py-1.5 ${primaryFill} rounded text-sm font-medium disabled:opacity-50`}>
           {syncing ? t('settings.prowlarr.savingAndSyncing') : t('settings.prowlarr.saveAndSync')}
         </button>
       </div>

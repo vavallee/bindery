@@ -6,9 +6,13 @@ import { formatBytes } from '../util/format'
 import { useConfirmDialog } from '../components/useConfirmDialog'
 import { grabErrorText, grabWithForceConfirm } from '../util/forceGrab'
 import { primaryFill } from '../components/buttons'
+import Alert from '../components/Alert'
+import { useIsAdmin } from '../auth/AuthContext'
 import ReleaseSwarm from '../components/ReleaseSwarm'
 import { SoulseekBadge, SoulseekDetail, isSoulseek } from '../components/SoulseekRelease'
 import { errorText } from '../util/errorText'
+import { appendSourceResults } from '../util/appendSourceResults'
+import SourcesStatus, { SourcesPhase } from '../components/SourcesStatus'
 
 export default function SearchPage() {
   const { t } = useTranslation()
@@ -31,11 +35,28 @@ export default function SearchPage() {
   // right protocol has opted out of this release's media type (book/audiobook
   // eligibility checkboxes) rather than none being enabled at all.
   const [needsEligibleClient, setNeedsEligibleClient] = useState<'ebook' | 'audiobook' | null>(null)
+  // How many indexers are enabled, for the line under the search box. Admins
+  // only: the list is admin only on the server, as for SetupBanner. null until
+  // it is known and after a failed read, which show nothing rather than a
+  // wrong count.
+  const isAdmin = useIsAdmin()
+  const [enabledIndexers, setEnabledIndexers] = useState<number | null>(null)
+  useEffect(() => {
+    if (!isAdmin) return
+    let cancelled = false
+    api.listIndexers()
+      .then(list => { if (!cancelled) setEnabledIndexers(list.filter(i => i.enabled).length) })
+      .catch(() => { if (!cancelled) setEnabledIndexers(null) })
+    return () => { cancelled = true }
+  }, [isAdmin])
   const inputRef = useRef<HTMLInputElement>(null)
   const lastRun = useRef('')
   // Two quick header searches: only the latest one's answer is shown, even
   // when the earlier, slower one comes back last.
   const searchSeq = useRef(0)
+  const searchAbort = useRef<AbortController | null>(null)
+  useEffect(() => () => searchAbort.current?.abort(), [])
+  const [sourcesPhase, setSourcesPhase] = useState<SourcesPhase>('idle')
 
   useEffect(() => {
     document.title = `${t('search.pageTitle', 'Search')} · Bindery`
@@ -54,14 +75,33 @@ export default function SearchPage() {
     setNeedsClient(false)
     setNeedsEligibleClient(null)
     setResults(null)
+    setSourcesPhase('idle')
     const seq = ++searchSeq.current
+    // A newer search, or leaving the page, aborts this one, which also cancels
+    // the server's pending Soulseek search (#4604).
+    searchAbort.current?.abort()
+    const ctl = new AbortController()
+    searchAbort.current = ctl
     try {
-      const r = await api.searchIndexers(q)
-      if (seq === searchSeq.current) setResults(r)
+      const first = await api.searchIndexersPhase(q, 'defer', ctl.signal)
+      if (seq !== searchSeq.current) return
+      setResults(first.results ?? [])
+      setSearching(false)
+      if (!first.sourcesPending) return
+      setSourcesPhase('pending')
+      try {
+        const more = await api.searchIndexersPhase(q, 'only', ctl.signal)
+        if (seq !== searchSeq.current) return
+        setResults(prev => appendSourceResults(prev, more.results ?? []))
+        setSourcesPhase('idle')
+      } catch {
+        if (seq === searchSeq.current) setSourcesPhase('error')
+      }
     } catch (e) {
-      if (seq === searchSeq.current) setError(errorText(e, t('search.searchFailed', 'Search failed')))
-    } finally {
-      if (seq === searchSeq.current) setSearching(false)
+      if (seq === searchSeq.current) {
+        setError(errorText(e, t('search.searchFailed', 'Search failed')))
+        setSearching(false)
+      }
     }
   }
 
@@ -116,9 +156,10 @@ export default function SearchPage() {
       {confirmDialog}
       <h2 className="text-xl font-bold mb-6">{t('search.heading')}</h2>
 
+      <div className="mb-6">
       <form
         onSubmit={e => { e.preventDefault(); search() }}
-        className="flex gap-2 mb-6"
+        className="flex gap-2"
       >
         <input
           enterKeyHint="search"
@@ -135,11 +176,31 @@ export default function SearchPage() {
         <button
           type="submit"
           disabled={searching || !query.trim()}
-          className={`shrink-0 whitespace-nowrap px-4 py-2 ${primaryFill} disabled:opacity-50 rounded text-sm font-medium`}
+          className={`touch-target shrink-0 whitespace-nowrap px-4 py-2 ${primaryFill} disabled:opacity-50 rounded text-sm font-medium`}
         >
           {searching ? t('search.searching') : t('search.submit')}
         </button>
       </form>
+
+      {isAdmin && enabledIndexers !== null && (enabledIndexers > 0 ? (
+        <p className="mt-2 text-xs text-fg-muted">{t('search.indexersEnabled', { count: enabledIndexers })}</p>
+      ) : (
+        <Alert
+          tier="warning"
+          className="mt-3"
+          actions={
+            <Link
+              to="/settings?tab=indexers"
+              className={`touch-target inline-block px-3 py-1.5 ${primaryFill} rounded-md text-sm font-medium transition-colors`}
+            >
+              {t('search.noIndexers.action')}
+            </Link>
+          }
+        >
+          {t('search.noIndexers.body')}
+        </Alert>
+      ))}
+      </div>
 
       {error && (
         <div className="mb-4 px-3 py-2 bg-danger-subtle text-danger-strong rounded text-sm">
@@ -152,7 +213,7 @@ export default function SearchPage() {
           <p className="mb-2">{t('search.noClient.body')}</p>
           <Link
             to="/settings?tab=clients"
-            className={`inline-block px-3 py-1.5 ${primaryFill} rounded-md text-sm font-medium transition-colors`}
+            className={`touch-target inline-block px-3 py-1.5 ${primaryFill} rounded-md text-sm font-medium transition-colors`}
           >
             {t('search.noClient.action')}
           </Link>
@@ -164,14 +225,14 @@ export default function SearchPage() {
           <p className="mb-2">{t(needsEligibleClient === 'audiobook' ? 'search.noEligibleClient.bodyAudiobooks' : 'search.noEligibleClient.bodyBooks')}</p>
           <Link
             to="/settings?tab=clients"
-            className={`inline-block px-3 py-1.5 ${primaryFill} rounded-md text-sm font-medium transition-colors`}
+            className={`touch-target inline-block px-3 py-1.5 ${primaryFill} rounded-md text-sm font-medium transition-colors`}
           >
             {t('search.noEligibleClient.action')}
           </Link>
         </div>
       )}
 
-      {results !== null && results.length === 0 && (
+      {results !== null && results.length === 0 && sourcesPhase !== 'pending' && (
         <div className="text-center py-10 text-sm text-fg-muted border border-slate-200 dark:border-zinc-800 rounded-lg bg-slate-100 dark:bg-zinc-900">
           {t('search.noResults')}
         </div>
@@ -206,7 +267,7 @@ export default function SearchPage() {
                   <button
                     onClick={() => grab(r)}
                     disabled={grabbing !== null}
-                    className={`px-3 py-2 ${primaryFill} disabled:opacity-50 rounded text-[11px] font-medium flex-shrink-0`}
+                    className={`touch-target px-3 py-2 ${primaryFill} disabled:opacity-50 rounded text-[11px] font-medium flex-shrink-0`}
                   >
                     {grabbing === r.guid ? t('search.grabbing') : t('search.grab')}
                   </button>
@@ -216,6 +277,8 @@ export default function SearchPage() {
           </div>
         </div>
       )}
+
+      <SourcesStatus phase={sourcesPhase} />
     </div>
   )
 }

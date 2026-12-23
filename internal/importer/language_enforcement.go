@@ -62,7 +62,8 @@ func isManualImport(ctx context.Context) bool {
 // IndexerHandler.SearchBook): the author's metadata profile wins, and only
 // when that profile allows any language does search.preferredLanguage apply,
 // and then only its "en" value, the one indexer.FilterByLanguage acts on. The
-// file is held to the same rule its release name was, no stricter.
+// file is held to the same rule its release name was, no stricter. A locked
+// book language is added by the caller, as the two searches add it.
 //
 // Every failure reads as "no restriction": refusing a file because a profile
 // could not be loaded would block books for a reason the user cannot see.
@@ -256,11 +257,7 @@ func (s *Scanner) languageAllowance(ctx context.Context, book *models.Book, auth
 	if len(profileAllowed) == 0 {
 		return languageCheck{}, nil, ""
 	}
-	lc := languageCheck{allowed: slices.Clone(profileAllowed)}
-	if book.IsFieldLocked(models.BookFieldLanguage) && book.Language != "" {
-		lc.allowed = append(lc.allowed, models.NormalizeLanguageCode(book.Language))
-	}
-	return lc, profileAllowed, source
+	return languageCheck{allowed: book.WithLockedLanguage(profileAllowed)}, profileAllowed, source
 }
 
 // languageList renders codes as "Swedish (swe), German (ger)".

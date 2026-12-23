@@ -37,57 +37,62 @@ func (s universalStub) Sync(w http.ResponseWriter, _ *http.Request)             
 func (s universalStub) SearchQuery(w http.ResponseWriter, _ *http.Request)         { s.h(w) }
 func (s universalStub) LastSearchDebug(w http.ResponseWriter, _ *http.Request)     { s.h(w) }
 func (s universalStub) ImportCSV(w http.ResponseWriter, _ *http.Request)           { s.h(w) }
+func (s universalStub) ImportCSVStatus(w http.ResponseWriter, _ *http.Request)     { s.h(w) }
+func (s universalStub) CancelCSVImport(w http.ResponseWriter, _ *http.Request)     { s.h(w) }
 func (s universalStub) ImportReadarr(w http.ResponseWriter, _ *http.Request)       { s.h(w) }
 func (s universalStub) ImportReadarrStatus(w http.ResponseWriter, _ *http.Request) { s.h(w) }
 func (s universalStub) ImportGoodreadsPreview(w http.ResponseWriter, _ *http.Request) {
 	s.h(w)
 }
-func (s universalStub) ImportGoodreadsCommit(w http.ResponseWriter, _ *http.Request) { s.h(w) }
-func (s universalStub) Export(w http.ResponseWriter, _ *http.Request)                { s.h(w) }
-func (s universalStub) GetLevel(w http.ResponseWriter, _ *http.Request)              { s.h(w) }
-func (s universalStub) SetLevel(w http.ResponseWriter, _ *http.Request)              { s.h(w) }
-func (s universalStub) TestDiscovery(w http.ResponseWriter, _ *http.Request)         { s.h(w) }
-func (s universalStub) Scan(w http.ResponseWriter, _ *http.Request)                  { s.h(w) }
-func (s universalStub) ScanStatus(w http.ResponseWriter, _ *http.Request)            { s.h(w) }
-func (s universalStub) GetConfig(w http.ResponseWriter, _ *http.Request)             { s.h(w) }
-func (s universalStub) SetConfig(w http.ResponseWriter, _ *http.Request)             { s.h(w) }
-func (s universalStub) Start(w http.ResponseWriter, _ *http.Request)                 { s.h(w) }
-func (s universalStub) Status(w http.ResponseWriter, _ *http.Request)                { s.h(w) }
-func (s universalStub) SearchHardcover(w http.ResponseWriter, _ *http.Request)       { s.h(w) }
-func (s universalStub) Monitor(w http.ResponseWriter, _ *http.Request)               { s.h(w) }
-func (s universalStub) AddBook(w http.ResponseWriter, _ *http.Request)               { s.h(w) }
-func (s universalStub) RemoveBook(w http.ResponseWriter, _ *http.Request)            { s.h(w) }
-func (s universalStub) SetPrimaryBook(w http.ResponseWriter, _ *http.Request)        { s.h(w) }
-func (s universalStub) Fill(w http.ResponseWriter, _ *http.Request)                  { s.h(w) }
-func (s universalStub) ApplyGenres(w http.ResponseWriter, _ *http.Request)           { s.h(w) }
-func (s universalStub) ClearGenres(w http.ResponseWriter, _ *http.Request)           { s.h(w) }
-func (s universalStub) GetHardcoverLink(w http.ResponseWriter, _ *http.Request)      { s.h(w) }
-func (s universalStub) AutoLinkHardcover(w http.ResponseWriter, _ *http.Request)     { s.h(w) }
-func (s universalStub) PutHardcoverLink(w http.ResponseWriter, _ *http.Request)      { s.h(w) }
-func (s universalStub) DeleteHardcoverLink(w http.ResponseWriter, _ *http.Request)   { s.h(w) }
-func (s universalStub) HardcoverDiff(w http.ResponseWriter, _ *http.Request)         { s.h(w) }
-func (s universalStub) Merge(w http.ResponseWriter, _ *http.Request)                 { s.h(w) }
-func (s universalStub) Clear(w http.ResponseWriter, _ *http.Request)                 { s.h(w) }
-func (s universalStub) Retry(w http.ResponseWriter, _ *http.Request)                 { s.h(w) }
-func (s universalStub) Reset(w http.ResponseWriter, _ *http.Request)                 { s.h(w) }
-func (s universalStub) BookState(w http.ResponseWriter, _ *http.Request)             { s.h(w) }
-func (s universalStub) ListMine(w http.ResponseWriter, _ *http.Request)              { s.h(w) }
-func (s universalStub) Withdraw(w http.ResponseWriter, _ *http.Request)              { s.h(w) }
-func (s universalStub) Library(w http.ResponseWriter, _ *http.Request)               { s.h(w) }
-func (s universalStub) Queue(w http.ResponseWriter, _ *http.Request)                 { s.h(w) }
-func (s universalStub) PendingCount(w http.ResponseWriter, _ *http.Request)          { s.h(w) }
-func (s universalStub) Approve(w http.ResponseWriter, _ *http.Request)               { s.h(w) }
-func (s universalStub) Decline(w http.ResponseWriter, _ *http.Request)               { s.h(w) }
-func (s universalStub) Diagnose(w http.ResponseWriter, _ *http.Request)              { s.h(w) }
-func (s universalStub) Summary(w http.ResponseWriter, _ *http.Request)               { s.h(w) }
-func (s universalStub) Check(w http.ResponseWriter, _ *http.Request)                 { s.h(w) }
-func (s universalStub) Preview(w http.ResponseWriter, _ *http.Request)               { s.h(w) }
-func (s universalStub) Cleanup(w http.ResponseWriter, _ *http.Request)               { s.h(w) }
-func (s universalStub) Adopt(w http.ResponseWriter, _ *http.Request)                 { s.h(w) }
-func (s universalStub) Undo(w http.ResponseWriter, _ *http.Request)                  { s.h(w) }
-func (s universalStub) Ignore(w http.ResponseWriter, _ *http.Request)                { s.h(w) }
-func (s universalStub) Unignore(w http.ResponseWriter, _ *http.Request)              { s.h(w) }
-func (s universalStub) IgnoreMany(w http.ResponseWriter, _ *http.Request)            { s.h(w) }
+func (s universalStub) ImportGoodreadsStatus(w http.ResponseWriter, _ *http.Request)  { s.h(w) }
+func (s universalStub) CancelGoodreadsPreview(w http.ResponseWriter, _ *http.Request) { s.h(w) }
+func (s universalStub) ImportGoodreadsCommit(w http.ResponseWriter, _ *http.Request)  { s.h(w) }
+func (s universalStub) Export(w http.ResponseWriter, _ *http.Request)                 { s.h(w) }
+func (s universalStub) GetLevel(w http.ResponseWriter, _ *http.Request)               { s.h(w) }
+func (s universalStub) SetLevel(w http.ResponseWriter, _ *http.Request)               { s.h(w) }
+func (s universalStub) TestDiscovery(w http.ResponseWriter, _ *http.Request)          { s.h(w) }
+func (s universalStub) Scan(w http.ResponseWriter, _ *http.Request)                   { s.h(w) }
+func (s universalStub) ScanStatus(w http.ResponseWriter, _ *http.Request)             { s.h(w) }
+func (s universalStub) GetConfig(w http.ResponseWriter, _ *http.Request)              { s.h(w) }
+func (s universalStub) SetConfig(w http.ResponseWriter, _ *http.Request)              { s.h(w) }
+func (s universalStub) Start(w http.ResponseWriter, _ *http.Request)                  { s.h(w) }
+func (s universalStub) Status(w http.ResponseWriter, _ *http.Request)                 { s.h(w) }
+func (s universalStub) SearchHardcover(w http.ResponseWriter, _ *http.Request)        { s.h(w) }
+func (s universalStub) Monitor(w http.ResponseWriter, _ *http.Request)                { s.h(w) }
+func (s universalStub) AddBook(w http.ResponseWriter, _ *http.Request)                { s.h(w) }
+func (s universalStub) RemoveBook(w http.ResponseWriter, _ *http.Request)             { s.h(w) }
+func (s universalStub) SetPrimaryBook(w http.ResponseWriter, _ *http.Request)         { s.h(w) }
+func (s universalStub) Fill(w http.ResponseWriter, _ *http.Request)                   { s.h(w) }
+func (s universalStub) ApplyGenres(w http.ResponseWriter, _ *http.Request)            { s.h(w) }
+func (s universalStub) ClearGenres(w http.ResponseWriter, _ *http.Request)            { s.h(w) }
+func (s universalStub) GetHardcoverLink(w http.ResponseWriter, _ *http.Request)       { s.h(w) }
+func (s universalStub) AutoLinkHardcover(w http.ResponseWriter, _ *http.Request)      { s.h(w) }
+func (s universalStub) PutHardcoverLink(w http.ResponseWriter, _ *http.Request)       { s.h(w) }
+func (s universalStub) DeleteHardcoverLink(w http.ResponseWriter, _ *http.Request)    { s.h(w) }
+func (s universalStub) HardcoverDiff(w http.ResponseWriter, _ *http.Request)          { s.h(w) }
+func (s universalStub) Merge(w http.ResponseWriter, _ *http.Request)                  { s.h(w) }
+func (s universalStub) Clear(w http.ResponseWriter, _ *http.Request)                  { s.h(w) }
+func (s universalStub) Retry(w http.ResponseWriter, _ *http.Request)                  { s.h(w) }
+func (s universalStub) Reset(w http.ResponseWriter, _ *http.Request)                  { s.h(w) }
+func (s universalStub) BookState(w http.ResponseWriter, _ *http.Request)              { s.h(w) }
+func (s universalStub) ListMine(w http.ResponseWriter, _ *http.Request)               { s.h(w) }
+func (s universalStub) Withdraw(w http.ResponseWriter, _ *http.Request)               { s.h(w) }
+func (s universalStub) CreateRemoval(w http.ResponseWriter, _ *http.Request)          { s.h(w) }
+func (s universalStub) Library(w http.ResponseWriter, _ *http.Request)                { s.h(w) }
+func (s universalStub) Queue(w http.ResponseWriter, _ *http.Request)                  { s.h(w) }
+func (s universalStub) PendingCount(w http.ResponseWriter, _ *http.Request)           { s.h(w) }
+func (s universalStub) Approve(w http.ResponseWriter, _ *http.Request)                { s.h(w) }
+func (s universalStub) Decline(w http.ResponseWriter, _ *http.Request)                { s.h(w) }
+func (s universalStub) Diagnose(w http.ResponseWriter, _ *http.Request)               { s.h(w) }
+func (s universalStub) Summary(w http.ResponseWriter, _ *http.Request)                { s.h(w) }
+func (s universalStub) Check(w http.ResponseWriter, _ *http.Request)                  { s.h(w) }
+func (s universalStub) Preview(w http.ResponseWriter, _ *http.Request)                { s.h(w) }
+func (s universalStub) Cleanup(w http.ResponseWriter, _ *http.Request)                { s.h(w) }
+func (s universalStub) Adopt(w http.ResponseWriter, _ *http.Request)                  { s.h(w) }
+func (s universalStub) Undo(w http.ResponseWriter, _ *http.Request)                   { s.h(w) }
+func (s universalStub) Ignore(w http.ResponseWriter, _ *http.Request)                 { s.h(w) }
+func (s universalStub) Unignore(w http.ResponseWriter, _ *http.Request)               { s.h(w) }
+func (s universalStub) IgnoreMany(w http.ResponseWriter, _ *http.Request)             { s.h(w) }
 
 // registerEnumerableRoutes mounts every register* helper main() uses.
 func registerEnumerableRoutes(r chi.Router) {
@@ -108,6 +113,7 @@ func registerEnumerableRoutes(r chi.Router) {
 	registerMigrateRoutes(r, s)
 	registerRequestRoutes(r, s)
 	registerAdoptionRoutes(r, s)
+	registerBookMergeRoutes(r, s)
 }
 
 type requesterFixture struct {
@@ -248,6 +254,16 @@ func TestRequesterGuard_BothAPITreesAndURLBase(t *testing.T) {
 			{http.MethodGet, "/api/v1/book/7"},
 			{http.MethodGet, "/api/v1/book/7/file"},
 			{http.MethodDelete, "/api/v1/book/7"},
+			// Filing a removal request is a requester's only way to a book
+			// delete: the delete routes themselves stay closed, files included.
+			{http.MethodDelete, "/api/v1/book/7?deleteFiles=true"},
+			{http.MethodDelete, "/api/v1/book/7/file"},
+			{http.MethodPost, "/api/v1/book/bulk"},
+			{http.MethodPost, "/api/v1/book/7/merge"},
+			{http.MethodDelete, "/api/v1/author/7?deleteFiles=true"},
+			{http.MethodGet, "/api/v1/requests/removal"},
+			{http.MethodPut, "/api/v1/requests/removal"},
+			{http.MethodPost, "/api/v1/requests/removal/7"},
 			{http.MethodPost, "/api/v1/author"},
 			{http.MethodPost, "/api/v1/author/book"},
 			{http.MethodGet, "/api/v1/setting"},
@@ -275,6 +291,7 @@ func TestRequesterGuard_BothAPITreesAndURLBase(t *testing.T) {
 			{http.MethodGet, "/api/v1/images?url=https://covers.example/x.jpg"},
 			{http.MethodGet, "/api/v1/requests"},
 			{http.MethodPost, "/api/v1/requests"},
+			{http.MethodPost, "/api/v1/requests/removal"},
 			{http.MethodDelete, "/api/v1/requests/7"},
 			{http.MethodGet, "/api/v1/requests/library?search=dune"},
 		} {

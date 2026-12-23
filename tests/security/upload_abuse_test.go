@@ -99,11 +99,11 @@ func TestUpload_AcceptsValidCSV(t *testing.T) {
 	rec := httptest.NewRecorder()
 	h.ImportCSV(rec, req)
 
-	// Empty body → 200 with a zero-count result, or 400 if the import
+	// Empty body → 202 with a zero-row job, or 400 if the import
 	// considers empty CSV an error. Either is acceptable here — what's
 	// NOT acceptable is 415 or 500.
-	if rec.Code != http.StatusOK && rec.Code != http.StatusBadRequest {
-		t.Errorf("valid CSV: expected 200 or 400, got %d: %s", rec.Code, rec.Body.String())
+	if rec.Code != http.StatusAccepted && rec.Code != http.StatusBadRequest {
+		t.Errorf("valid CSV: expected 202 or 400, got %d: %s", rec.Code, rec.Body.String())
 	}
 }
 

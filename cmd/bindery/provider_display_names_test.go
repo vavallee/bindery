@@ -59,7 +59,7 @@ func TestEveryRegisteredProviderHasADisplayName(t *testing.T) {
 	}
 	// A sanity floor, so a fixture that stops registering sources cannot
 	// pass by checking nothing.
-	for _, want := range []string{"openlibrary", "hardcover", "googlebooks", "dnb", "nb", "bnf", "ranobedb"} {
+	for _, want := range []string{"openlibrary", "hardcover", "googlebooks", "dnb", "nb", "bnf", "bne", "ranobedb"} {
 		if !seen[want] {
 			t.Errorf("provider %q was not registered by any provider set", want)
 		}

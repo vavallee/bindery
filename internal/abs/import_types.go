@@ -134,6 +134,12 @@ type ImportStats struct {
 	// (#2173). Those items are not Failed, so without this the run summary
 	// read as clean while their series never linked.
 	SeriesLinkFailed int `json:"seriesLinkFailed"`
+	// ResumeSkipped counts items passed over because an earlier run that did
+	// not finish had already imported them unchanged (#4264).
+	ResumeSkipped int `json:"resumeSkipped"`
+
+	// progressRestarted is set once a full run has dropped the item progress.
+	progressRestarted bool
 
 	dryRunAuthors           map[string]struct{}
 	dryRunSeriesExternalIDs map[string]struct{}
@@ -238,6 +244,7 @@ type Importer struct {
 	conflicts              *db.ABSMetadataConflictRepo
 	seriesMatchState       *db.ABSSeriesMatchRepo
 	seriesMatchClock       func() time.Time
+	itemProgress           *db.ImportItemProgressRepo
 	meta                   *metadata.Aggregator
 	newClient              importClientFactory
 	hardcoverSeriesEnabled enhancedHardcoverSeriesEnabledFunc

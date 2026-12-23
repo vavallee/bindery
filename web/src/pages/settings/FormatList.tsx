@@ -46,10 +46,10 @@ export default function FormatList({
           {items.map((item, i) => (
             <li
               key={item.quality}
-              className="flex items-center gap-2 px-3 py-1.5 rounded border border-slate-200 dark:border-zinc-800 bg-slate-100 dark:bg-zinc-900"
+              className="flex items-center gap-2 pointer-coarse:gap-3 px-3 py-1.5 rounded border border-slate-200 dark:border-zinc-800 bg-slate-100 dark:bg-zinc-900"
             >
               <span className="text-[10px] w-4 text-right text-fg-muted">{i + 1}.</span>
-              <label className="flex items-center gap-2 cursor-pointer text-xs flex-1 min-w-0">
+              <label className="touch-target flex items-center gap-2 cursor-pointer text-xs flex-1 min-w-0">
                 <input
                   type="checkbox"
                   checked={item.allowed}
@@ -70,7 +70,7 @@ export default function FormatList({
                 onClick={() => move(i, -1)}
                 disabled={i === 0}
                 aria-label={t('settings.quality.moveUp')}
-                className="text-xs px-1.5 py-0.5 text-fg-muted hover:text-slate-900 dark:hover:text-white disabled:opacity-30"
+                className="touch-target text-xs px-1.5 py-0.5 text-fg-muted hover:text-slate-900 dark:hover:text-white disabled:opacity-30"
               >
                 {'↑'}
               </button>
@@ -79,7 +79,7 @@ export default function FormatList({
                 onClick={() => move(i, 1)}
                 disabled={i === items.length - 1}
                 aria-label={t('settings.quality.moveDown')}
-                className="text-xs px-1.5 py-0.5 text-fg-muted hover:text-slate-900 dark:hover:text-white disabled:opacity-30"
+                className="touch-target text-xs px-1.5 py-0.5 text-fg-muted hover:text-slate-900 dark:hover:text-white disabled:opacity-30"
               >
                 {'↓'}
               </button>
@@ -87,7 +87,7 @@ export default function FormatList({
                 type="button"
                 onClick={() => remove(item.quality)}
                 aria-label={t('common.remove')}
-                className={`text-xs px-1.5 py-0.5 ${dangerLink}`}
+                className={`touch-target text-xs px-1.5 py-0.5 ${dangerLink}`}
               >
                 {'×'}
               </button>
@@ -106,7 +106,7 @@ export default function FormatList({
               type="button"
               key={f}
               onClick={() => add(f)}
-              className="text-[11px] px-2 py-0.5 rounded border border-slate-300 dark:border-zinc-700 bg-slate-200 dark:bg-zinc-800 text-slate-700 dark:text-zinc-300 hover:border-slate-400 dark:hover:border-zinc-600"
+              className="touch-target text-[11px] px-2 py-0.5 rounded border border-slate-300 dark:border-zinc-700 bg-slate-200 dark:bg-zinc-800 text-slate-700 dark:text-zinc-300 hover:border-slate-400 dark:hover:border-zinc-600"
             >
               + {f}
             </button>

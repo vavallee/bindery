@@ -6,6 +6,7 @@
     "retrying": "Retrying…",
     "viewOnSource": "View on {{source}} ↗",
     "bnfSourceCredit": "Data from the BnF, Licence Ouverte / Open Licence 2.0, retrieved {{date}}",
+    "bneSourceCredit": "Origen de los datos: Biblioteca Nacional de España (CC0 1.0), retrieved {{date}}",
     "links": "Links",
     "gridView": "Grid view",
     "tableView": "Table view",
@@ -76,6 +77,7 @@
     "none": "Don’t add them"
   },
   "nav": {
+    "skipToContent": "Skip to content",
     "account": "Account",
     "library": "Library",
     "dashboard": "Dashboard",
@@ -131,6 +133,12 @@
       "fix": "Fix:",
       "open": "Open",
       "checks": {
+        "backup": {
+          "failed": {
+            "message": "Scheduled database backups have a problem: {{error}}",
+            "fix": "Check the free space and permissions of the backups folder and read the logs. If the disk is full, delete old backups by hand; Bindery does not remove any to make room."
+          }
+        },
         "indexer": {
           "refused": {
             "message": "Indexer {{name}} refused Bindery: {{error}}",
@@ -142,11 +150,15 @@
           },
           "failing": {
             "message": "Indexer {{name}} failed its last search: {{error}}",
-            "fix": "Test the indexer in Settings; check its URL and that it is reachable from Bindery."
+            "fix": "Test the saved indexer in Settings; a passing test clears this. If it fails, check its URL and that it is reachable from Bindery."
           },
           "unchecked": {
             "message": "Bindery could not read the indexers to check them.",
             "fix": "Check the logs for a database error."
+          },
+          "none": {
+            "message": "No indexer is enabled, so nothing can be searched.",
+            "fix": "Add or enable an indexer in Settings."
           }
         },
         "downloadClient": {
@@ -157,6 +169,10 @@
           "unchecked": {
             "message": "Bindery could not read the download clients to check them.",
             "fix": "Check the logs for a database error."
+          },
+          "none": {
+            "message": "No download client is enabled, so nothing can be downloaded or imported.",
+            "fix": "Add or enable a download client in Settings."
           }
         },
         "queue": {
@@ -353,6 +369,22 @@
     "metadataAuthorMissing": "Author name missing on this result",
     "metadataAdd": "Add and use",
     "metadataAdding": "Adding…",
+    "matchAll": "Match all",
+    "matchAllHint": "Suggests a match for each unresolved row, for you to check. Nothing is added until you import.",
+    "matchAllProgress": "Looking up {{done}} of {{total}}…",
+    "matchAllStop": "Stop",
+    "matchAllFound": "A Match all run for {{folder}} has looked up {{done}} of {{total}} rows.",
+    "matchAllResume": "Resume",
+    "matchAllDiscard": "Discard",
+    "matchAllDone": "Proposed a match for {{found}} of {{total}} rows. Check them before importing; nothing has been added yet.",
+    "matchAllLookupsFailed": "Lookups failed for {{failed}}.",
+    "matchAllStopped": "Stopped early: {{reason}}",
+    "matchAllFailed": "Matching failed",
+    "proposalAsin": "Proposed from the ASIN",
+    "proposalAsinDiffers": "The ASIN names a different title or author; check it",
+    "proposalScore": "Proposed, {{percent}}% match",
+    "proposalNew": "new book",
+    "clear": "Clear",
     "importFailed": "Import failed"
   },
   "importPage": {
@@ -566,6 +598,12 @@
     "searching": "Searching…",
     "noResults": "No results — try a different query or check your indexer configuration.",
     "resultCount": "{{count}} results",
+    "indexersEnabled_one": "{{count}} indexer enabled",
+    "indexersEnabled_other": "{{count}} indexers enabled",
+    "noIndexers": {
+      "body": "No indexer is enabled, so a search has nowhere to look.",
+      "action": "Open Settings, Indexers"
+    },
     "grab": "Grab",
     "grabbing": "Grabbing…",
     "grabbed": "Grabbed",
@@ -761,6 +799,7 @@
       "minPages": "{{count}} skipped for falling below the minimum page count",
       "missingIsbn": "{{count}} skipped for having no ISBN on any edition",
       "thinCluster": "{{count}} skipped because their title reported fewer editions than the minimum",
+      "fractionalPosition": "{{count}} skipped because every series number they have is a fraction, such as 7.5",
       "examples": "For example: {{titles}}",
       "sampleUnknownLanguage": "{{title}} (no language)",
       "anyLanguage": "any",
@@ -864,6 +903,7 @@
     "back": "Back",
     "aliasesHeading": "Also known as",
     "aliasSource": "From {{source}}",
+    "aliasSourceReview": "Chosen in the Audiobookshelf review queue",
     "noBooks": "No books tracked for this author yet.",
     "noFilterMatch": "No books match the current filters.",
     "ratings": "{{n}} ratings"
@@ -892,6 +932,7 @@
       "language_not_allowed": "Rejected by the language filter",
       "part_book": "Rejected as a box set or part-book",
       "missing_release_date": "Rejected because the release date is missing",
+      "fractional_series_position": "Rejected because every series number is a fraction",
       "below_minimum_pages": "Below the minimum page count",
       "missing_isbn": "No edition has an ISBN",
       "catalogue_filter": "Rejected by the catalogue filter"
@@ -1058,7 +1099,17 @@
     "uploadEpubSuccess": "Imported {{title}}.",
     "uploadEpubFailed": "Could not import the EPUB.",
     "changeFormat": "Change format for {{title}}",
-    "authorNotMonitored": "Author not monitored, so this is not searched automatically",
+    "authorNotMonitored": "Author not monitored",
+    "unmonitoredAuthorsTitle_one": "{{count}} book on this page is for an unmonitored author",
+    "unmonitoredAuthorsTitle_other": "{{count}} books on this page are for unmonitored authors",
+    "unmonitoredAuthorsBody": "Bindery never searches for a book on its own while its author is not monitored. You can still search each one by hand.",
+    "viewUnmonitoredAuthors": "View unmonitored authors",
+    "monitorAuthors_one": "Monitor {{count}} author on this page",
+    "monitorAuthors_other": "Monitor {{count}} authors on this page",
+    "monitorAuthorsConfirm_one": "Monitor {{count}} author from this page? Their other wanted books, including ones on other pages, are then searched automatically, but only while automatic grabbing is on and only for books that are wanted and monitored. A monitored author also joins the daily profile refresh. Authors that are not on this page are not changed.",
+    "monitorAuthorsConfirm_other": "Monitor {{count}} authors from this page? Their other wanted books, including ones on other pages, are then searched automatically, but only while automatic grabbing is on and only for books that are wanted and monitored. Monitored authors also joins the daily profile refresh. Authors that are not on this page are not changed.",
+    "monitorAuthorsConfirmLabel": "Monitor",
+    "monitorAuthorsPartial": "Monitored {{done}} of {{total}} authors. {{denied}} not found or not yours to change, {{failed}} failed.",
     "updateFailed": "Failed to update",
     "unmonitorReverted": "Couldn't update wanted list — reverted.",
     "grabFailed": "Grab failed",
@@ -1128,7 +1179,8 @@
       "bookRenamed": "File Renamed",
       "bookRebound": "Rebound",
       "bookFileMoved": "File Moved",
-      "bookLanguageCorrected": "Language Corrected"
+      "bookLanguageCorrected": "Language Corrected",
+      "bookMerged": "Book Merged"
     },
     "empty": "No history events found",
     "emptyHint": "Grabs, imports and failures land here as they happen.",
@@ -1561,6 +1613,7 @@
       "calibre": "Calibre",
       "abs": "Audiobookshelf",
       "grimmory": "Grimmory",
+      "mediaservers": "Media Servers",
       "bookorbit": "BookOrbit",
       "blocklist": "Blocklist",
       "apiKeys": "API Keys",
@@ -1621,7 +1674,8 @@
         "searchBook": "Book",
         "importing": "Importing…",
         "import": "Import",
-        "dismiss": "Dismiss"
+        "dismiss": "Dismiss",
+        "aliasConflict": "\"{{name}}\" is already an alias of {{author}}, so later imports will still read that name as {{author}}. This item will import to the author you picked. To keep your choice for later imports, remove the alias on the page of {{author}} before you import this item."
       },
       "errors": {
         "loadConflicts": "Failed to load enrichment conflicts",
@@ -2048,7 +2102,8 @@
       "healthAuthFail": "This indexer rejected the last search and will keep rejecting until someone fixes it: {{error}}",
       "healthFail": "Last search failed: {{error}}",
       "cooldown": "Rate limited. Searches resume at {{until}}: {{error}}",
-      "requestFailed": "Request failed"
+      "requestFailed": "Request failed",
+      "saveFailed": "Save failed"
     },
     "prowlarr": {
       "heading": "Prowlarr",
@@ -2224,7 +2279,7 @@
         "grab": "a release was sent to your download client",
         "import": "a finished download was added to your library",
         "failure": "a grab or a download failed, so nothing was added",
-        "upgrade": "reserved for a better file replacing one you already have. Nothing sends it yet.",
+        "upgrade": "a download brought a better format, at or above the cutoff, for an ebook only book whose file was below it, with upgrades on in its quality profile. Sent instead of the import event. Manual imports never send it.",
         "health": "an indexer or a download client started failing its checks",
         "bookAnnounced": "a refresh or the scheduled check found new books for an author you already follow",
         "requestCreated": "one of your users asked for a book or an author to be added"
@@ -2355,6 +2410,7 @@
       "skipMissingDate": "Skip missing date",
       "skipMissingIsbn": "Skip missing ISBN",
       "skipPartBooks": "Skip part books",
+      "skipFractionalSeriesPositions": "Skip novellas (x.5)",
       "deleteConfirm": "Delete this metadata profile?",
       "formName": "Name",
       "formNamePlaceholder": "e.g. English Only",
@@ -2370,6 +2426,8 @@
       "formSkipMissingDate": "Skip missing release date",
       "formSkipMissingIsbn": "Skip missing ISBN",
       "formSkipPartBooks": "Skip part books",
+      "formSkipFractionalSeriesPositions": "Skip books at a fractional series position (novellas, x.5)",
+      "formSkipFractionalSeriesPositionsHint": "Books whose every series number is a fraction, such as 0.5 or 7.5, are not added. A book is skipped only when every series number it has is a fraction, and a blank number is ignored. A book with a whole number in any series is kept. Some full-length prequels are numbered 0.5, so check the series before you turn this on. This works only when the metadata source gives a series number, which Hardcover does more often than OpenLibrary.",
       "saveChanges": "Save changes",
       "createProfile": "Create profile",
       "saveFail": "Failed to save profile",
@@ -2411,6 +2469,17 @@
       "page": "Page {{page}}",
       "deleteBackupConfirm": "Delete backup {{filename}}?",
       "deleteBackupTitle": "Delete backup",
+      "pendingRestore": {
+        "title": "A restore is waiting for the next restart",
+        "body": "{{source}} will replace the running database the next time Bindery starts. Everything saved after that backup is dropped, and the database it replaces is kept as bindery.db.pre-restore beside it.",
+        "bodyManual": "A backup file placed by hand will replace the running database the next time Bindery starts. Everything saved after that backup is dropped, and the database it replaces is kept as bindery.db.pre-restore beside it.",
+        "staged": "Staged {{when}}",
+        "expires": "Discarded if Bindery restarts after {{date}}",
+        "problem": "The next start will not apply it: {{problem}}",
+        "cancel": "Cancel restore",
+        "cancelling": "Cancelling…",
+        "cancelFailed": "Could not cancel the restore:"
+      },
       "age": {
         "justNow": "just now",
         "soon": "in a moment",
@@ -2556,6 +2625,28 @@
       "dbCheckCheckedAt": "Checked {{time}}",
       "dbCheckFailed": "The check failed: {{message}}",
       "dbCheckFailedGeneric": "Could not run the check.",
+      "forgetMissing": "Forget missing files",
+      "forgetMissingHint": "For files that were deleted or moved outside Bindery. Forgets the tracked files that no longer exist and never deletes anything on disk. A book that then lacks a monitored format goes back to Wanted, and Bindery will search for it and may download it. Files that still exist are not touched.",
+      "forgetMissingFormat": "Format",
+      "forgetMissingFormatEbook": "Ebooks",
+      "forgetMissingFormatAudiobook": "Audiobooks",
+      "forgetMissingFormatBoth": "Both",
+      "forgetMissingCheck": "Check",
+      "forgetMissingChecking": "Checking…",
+      "forgetMissingNone": "No missing files found.",
+      "forgetMissingFound": "{{files}} missing files in {{books}} books. {{wanted}} books would return to Wanted.",
+      "forgetMissingOutside": "{{count}} missing files are outside every library folder and will be left alone.",
+      "forgetMissingBlocked": "Not safe to forget: a library folder, or the first folder below it, that holds missing files is missing, unreadable, empty or a dead link. Check that it is mounted. Folders: {{roots}}",
+      "forgetMissingTooMany": "More than {{max}} files. Narrow it by format and run it again.",
+      "forgetMissingSearchWarning": "{{search}} of them are monitored: Bindery will search for them and may download them. Unmonitor books you do not want replaced first.",
+      "forgetMissingPending": "{{count}} folders below your library folders no longer exist or hold none of their tracked files, which also happens when a drive is not mounted. Read the whole list, because confirming forgets the files in all of them:",
+      "forgetMissingPendingList": "Folders to confirm",
+      "forgetMissingConfirm": "Forget {{files}} files",
+      "forgetMissingConfirming": "Forgetting…",
+      "forgetMissingCancel": "Cancel",
+      "forgetMissingDone": "Forgot {{files}} files in {{books}} books. {{wanted}} books returned to Wanted.",
+      "forgetMissingFailed": "Could not forget the missing files: {{message}}",
+      "forgetMissingSampleTitle": "Examples",
       "dbCheckRepairNote": "You can also do this from the command line, which works even when Bindery will not start: preview the affected rows with bindery db-check, then fix them with bindery db-repair and the yes flag. db-repair does not take a backup, so back up the database first.",
       "dbCheckDocsLink": "How db-repair works",
       "dbCleanupButton": "Preview cleanup",
@@ -2621,6 +2712,13 @@
       "backupCreating": "Creating…",
       "backupLabelPlaceholder": "Label (optional)",
       "existingBackups": "Existing backups:",
+      "backupScheduleLabel": "Scheduled backups",
+      "backupScheduleHint": "Bindery backs up its database on its own, into the same backups folder. Off by default. A change applies within an hour.",
+      "backupScheduleOff": "Off",
+      "backupScheduleDaily": "Daily",
+      "backupScheduleWeekly": "Weekly",
+      "backupKeepLabel": "Scheduled backups to keep",
+      "backupKeepHint": "Older scheduled backups are deleted. Backups you create yourself and safety backups are never deleted.",
       "security": "Security",
       "logRetention": "Log Retention",
       "logRetentionLabel": "Keep log entries for",
@@ -2633,12 +2731,14 @@
       "telemetryDetail": "Sends install_id (random UUID), version, OS, architecture, deploy method, feature-usage counts, and coarse error counters (ERROR/WARN totals over the last 24h plus the 5 most frequent fixed error-message strings — never log details, titles, paths, or URLs) to getbindery.dev once per day. Disable at any time.",
       "metadataProvider": "Metadata Provider",
       "metadataProviderLabel": "Primary metadata provider",
-      "metadataProviderHint": "Selects the source used for author and book search, and decides what an author's catalogue looks like. DNB (Deutsche Nationalbibliothek) is recommended for German, Austrian, and Swiss catalogues — it covers German-language publications since 1913 where OpenLibrary coverage is thin. Nasjonalbiblioteket (the National Library of Norway) is recommended for Norwegian catalogues — it holds every Norwegian publication by legal deposit, under its original Norwegian title where OpenLibrary often has only the English translation. BnF (Bibliothèque nationale de France) is recommended for French-language libraries: legal deposit puts nearly every book published in France in its catalogue, under the French edition title, translator included, where OpenLibrary often has only the original English title. Contains data from the Bibliothèque nationale de France under the Licence Ouverte / Open Licence 2.0, with the date each record was retrieved shown on its book and author pages; BnF does not endorse Bindery. Hardcover is a curated catalogue: fewer translation editions, omnibus bundles, and non-book entries than OpenLibrary, at the cost of a thinner long tail. OpenLibrary remains the default. Whichever you pick, the other providers are still used as enrichers, except Nasjonalbiblioteket and BnF, which are only queried when chosen as the primary.",
+      "metadataProviderHint": "Selects the source used for author and book search, and decides what an author's catalogue looks like. DNB (Deutsche Nationalbibliothek) is recommended for German, Austrian, and Swiss catalogues — it covers German-language publications since 1913 where OpenLibrary coverage is thin. Nasjonalbiblioteket (the National Library of Norway) is recommended for Norwegian catalogues — it holds every Norwegian publication by legal deposit, under its original Norwegian title where OpenLibrary often has only the English translation. BnF (Bibliothèque nationale de France) is recommended for French-language libraries: legal deposit puts nearly every book published in France in its catalogue, under the French edition title, translator included, where OpenLibrary often has only the original English title. Contains data from the Bibliothèque nationale de France under the Licence Ouverte / Open Licence 2.0, with the date each record was retrieved shown on its book and author pages; BnF does not endorse Bindery. BNE (Biblioteca Nacional de España) is recommended for Spanish-language libraries: legal deposit puts nearly every book published in Spain in its catalogue, under the Spanish edition title. Its records are CC0 1.0, credited on book and author pages (Origen de los datos: Biblioteca Nacional de España); BNE does not endorse Bindery. Hardcover is a curated catalogue: fewer translation editions, omnibus bundles, and non-book entries than OpenLibrary, at the cost of a thinner long tail. OpenLibrary remains the default. Whichever you pick, the other providers are still used as enrichers, except Nasjonalbiblioteket, BnF and BNE, which are only queried when chosen as the primary.",
       "metadataProviderOpenlibrary": "OpenLibrary (default)",
       "metadataProviderDnb": "DNB — Deutsche Nationalbibliothek (German/DACH)",
       "metadataProviderNb": "Nasjonalbiblioteket — National Library of Norway (Norwegian)",
       "metadataProviderBnf": "BnF, Bibliothèque nationale de France (French)",
+      "metadataProviderBne": "BNE, Biblioteca Nacional de España (Spanish)",
       "metadataProviderBnfCredit": "Contains data from the Bibliothèque nationale de France (BnF) under the Licence Ouverte / Open Licence 2.0, with the date each record was retrieved shown on its book and author pages. BnF does not endorse Bindery. Only BnF's catalogue records are used: no cover images are fetched, and BnF is contacted only while it is the primary provider.",
+      "metadataProviderBneCredit": "Origen de los datos: Biblioteca Nacional de España. The catalogue records are under CC0 1.0, and the date each record was retrieved is shown on its book and author pages. BNE does not endorse Bindery. No cover images are fetched, and BNE is contacted only while it is the primary provider.",
       "metadataProviderHardcover": "Hardcover (curated catalogue)",
       "metadataProviderHardcoverNoToken": "Hardcover — requires an API token (Settings → API Keys)",
       "metadataProviderLiveHint": "Takes effect from the next lookup, with no restart. Authors already in your library stay linked to the provider they were added from; the new primary applies to authors you add afterwards. To move an existing author, use \"Link metadata\" on their page.",
@@ -2719,6 +2819,8 @@
       "defaultMonitorLatestCountInvalid": "Enter a whole number of 1 or more.",
       "defaultMonitorNewItemsLabel": "Default for monitoring newly discovered books",
       "defaultMonitorNewItemsHint": "Applied to newly added authors. Choose whether a metadata refresh may add books it discovers later. Existing authors keep their own setting.",
+      "monitorOnBookAddLabel": "Monitor authors added with a book",
+      "monitorOnBookAddHint": "When you add one book (Add Book, Add by hand or an approved request) and its author is new, monitor that author so scheduled searches keep looking for the book. No other book is added or monitored: the author is set to “Don’t add them” for newly discovered books, whatever the default above. Change that on the author to follow new releases, which then follows their monitor mode, and “All books” can take in the back catalogue. Imports and existing authors are not affected.",
       "audiobookFileTemplate": "Audiobook file naming (per track)",
       "audiobookFileTemplateHint": "Leave empty to keep the download’s original file layout. Set a template to rename every audiobook track in playback order; it must include {Part}. A single-file audiobook is renamed too, as part 1, unless {Part} sits in a group with its own text, such as {Title}{ - Pt. Part:3}.{ext}, which is left out when there is only one file.",
       "saveFailed": "Save failed",
@@ -2784,6 +2886,14 @@
       "csvDescription": "One name per line, or CSV columns name, monitored. Each name is resolved against your primary metadata provider and its fallbacks, and the top match is added. A third column, if present, is ignored for backward compatibility.",
       "uploadCsv": "Upload CSV",
       "importingCsv": "Importing…",
+      "csvProgress": "{{done}} of {{total}} rows done",
+      "csvBackgroundHint": "This runs on the server. You can leave this page and come back for the result.",
+      "csvCancelled": "The import was stopped. Authors already added are kept.",
+      "csvFailed": "The import stopped early. Authors already added are kept.",
+      "csvLost": "The import is no longer on the server. It may have been dismissed in another tab or stopped by a server restart. Authors already added are kept, and uploading the file again skips them.",
+      "csvOtherRunning": "Another admin's author list import is running.",
+      "csvCancelOther": "Stop it",
+      "csvDismiss": "Dismiss",
       "readarrHeading": "Readarr database",
       "readarrDescription": "Upload readarr.db (typically under /config/readarr.db). Authors are resolved again against your primary metadata provider and its fallbacks. Indexers, download clients, and blocklist entries port directly. Run a library scan afterward to match existing book files.",
       "uploadReadarr": "Upload readarr.db",
@@ -2873,6 +2983,12 @@
       "goodreadsCommitResult": "{{added}} added · {{skipped}} skipped · {{failed}} failed",
       "goodreadsNoResolved": "No rows could be resolved — nothing to import. Try widening the shelf filter or check the unmatched rows below.",
       "goodreadsUploadFailed": "Upload failed",
+      "goodreadsProgress": "{{done}} of {{total}} rows checked",
+      "goodreadsBackgroundHint": "This runs on the server. You can leave this page and come back for the preview.",
+      "goodreadsPreviewFailed": "The preview failed. Check the server log, then upload the file again.",
+      "goodreadsPreviewLost": "The preview is no longer on the server. It may have been cancelled or used in another tab, expired, or been lost in a server restart. Upload the file again if you still need it.",
+      "goodreadsOtherRunning": "Another admin's Goodreads preview is running.",
+      "goodreadsCancelOther": "Stop it",
       "configureHardcoverToken": "Configure the Hardcover API token in API Keys settings →",
       "folderMovedHeading": "Import from a folder",
       "folderMovedBody": "Scanning a folder and importing what it matches is on the Import page now, beside the books a library scan could not match.",
@@ -2962,6 +3078,30 @@
       "sectionInternal": "Bindery's own bookkeeping",
       "sectionInert": "No longer used",
       "sectionUnknown": "Unrecognised keys"
+    },
+    "mediaservers": {
+      "heading": "Media servers",
+      "intro": "Ask Jellyfin, Emby or Plex to refresh their library after every import, so a new book appears without waiting for the server's own scan. A batch of imports shares one refresh per server. A server that is down never fails or slows an import.",
+      "add": "Add server",
+      "remove": "Remove",
+      "save": "Save",
+      "test": "Test",
+      "enabled": "Enabled",
+      "name": "Name",
+      "type": "Type",
+      "url": "Server URL",
+      "token": "API key or token",
+      "tokenConfigured": "(configured, leave blank to keep)",
+      "tokenHint": "Jellyfin and Emby: an API key from the server dashboard. Plex: your X-Plex-Token. Changing the URL needs the token entered again.",
+      "section": "Library section (optional)",
+      "sectionHint": "Plex only. The number of one library section, or blank to refresh all of them.",
+      "empty": "No media servers configured.",
+      "saved": "Saved",
+      "errors": {
+        "load": "Could not load media servers",
+        "save": "Save failed",
+        "test": "Test failed"
+      }
     },
     "grimmory": {
       "errors": {
@@ -3116,6 +3256,7 @@
         "dnb": "DNB (Deutsche Nationalbibliothek)",
         "nb": "Nasjonalbiblioteket",
         "bnf": "BnF (Bibliothèque nationale de France)",
+        "bne": "BNE (Biblioteca Nacional de España)",
         "hardcover": "Hardcover"
       }
     }
@@ -3414,6 +3555,7 @@
     "autoApproveEffectiveOff": "Waits for an admin",
     "autoApproveFor": "Auto-approve requests for {{username}}",
     "autoApproveHint": "Use default follows the requests.auto_approve_default setting in Settings, Advanced, which covers requesters only. Always adds this requester's requests straight away, Never queues them for an admin whatever the default says. A request for a book an admin excluded or skipped still waits for a person, and requests already waiting stay in the queue.",
+    "autoApproveRequestersOnly": "Applies to requesters only",
     "autoApproveFail": "Failed to change auto-approve",
     "createButton": "Create User",
     "promote": "Make admin",
@@ -3452,13 +3594,16 @@
   "requests": {
     "kindBook": "Book",
     "kindAuthor": "Author",
+    "kindRemoval": "Removal",
     "anyFormat": "Any format",
+    "defaultLanguage": "Default",
     "loadMore": "Load more",
     "status": {
       "pending": "Waiting for an admin",
       "approved": "Approved, not here yet",
       "available": "Available",
       "declined": "Declined",
+      "removed": "Removed",
       "authorProgress": "{{imported}} of {{total}} books here"
     },
     "confirm": {
@@ -3466,6 +3611,8 @@
       "authorHint": "An admin approves your request, or your account approves it on its own if auto approve is on. You can follow it under My requests.",
       "format": "Format",
       "formatLabel": "Format to request",
+      "language": "Language",
+      "languageLabel": "Language to request",
       "anyFormat": "Any format",
       "requestBook": "Request book",
       "requestAuthor": "Request author",
@@ -3491,7 +3638,14 @@
       "noMatches": "Nothing in the library matches. Try requesting it.",
       "loadFailed": "Could not load the library",
       "seriesWithPosition": "{{series}} #{{position}}",
-      "notYetAvailable": "Not available yet"
+      "notYetAvailable": "Not available yet",
+      "askRemoval": "Ask to remove",
+      "askRemovalLabel": "Ask to remove {{title}}",
+      "confirmRemoval": "Yes, ask to remove",
+      "confirmRemovalLabel": "Confirm asking to remove {{title}}",
+      "removalSent": "Your request to remove {{title}} was sent to an admin. You can follow it under My requests.",
+      "removed": "{{title}} was removed from the library.",
+      "removalFailed": "Could not send the removal request"
     },
     "admin": {
       "title": "Requests",
@@ -3527,10 +3681,18 @@
       "monitorMode": "Monitor",
       "format": "Format",
       "searchOnAdd": "Search indexers after adding",
+      "language": "Language",
       "confirmApprove": "Approve and add",
       "approving": "Adding…",
       "approveFailed": "Could not approve the request",
-      "qualityProfile": "Quality profile"
+      "qualityProfile": "Quality profile",
+      "removalBadge": "Removal",
+      "otherRequesters": "Also requested by {{usernames}}",
+      "removalExplain": "Approving removes this book from the library. The author, the series and other books are not touched.",
+      "removalOthersWarning": "Other people requested this book. Removing it takes it away from them too.",
+      "removalDeleteFiles": "Also delete the book's files from disk",
+      "confirmRemoval": "Approve and remove",
+      "removing": "Removing…"
     }
   },
   "bookStatus": {
@@ -3548,6 +3710,101 @@
     "abridged": "Abridged",
     "dramatized": "Dramatized",
     "full_cast": "Full cast"
+  },
+  "mergeBook": {
+    "menuItem": "Merge into another book…",
+    "menuHint": "Fold this book into another book by the same author",
+    "title": "Merge into another book",
+    "intro": "Choose the book to keep. “{{title}}” will be folded into it and removed.",
+    "searchLabel": "Search the other books by {{author}}",
+    "searchPlaceholder": "Filter by title",
+    "listLabel": "Book to keep (same author only)",
+    "noOtherBooks": "This author has no other book to merge into.",
+    "noMatch": "No book matches that title.",
+    "loadFailed": "Could not load this author's other books.",
+    "checkFailed": "Could not check the merge. Nothing was changed.",
+    "mergeFailed": "The merge failed. Nothing was changed.",
+    "forbidden": "Only an administrator can merge books.",
+    "hasFiles": "Has files",
+    "noFiles": "No files",
+    "monitored": "Monitored",
+    "unmonitored": "Not monitored",
+    "choose": "Check this merge",
+    "checking": "Checking what a merge would change…",
+    "back": "Choose another book",
+    "direction": "“{{loser}}” will be merged into “{{winner}}”. “{{winner}}” stays.",
+    "refused": "This merge cannot go ahead",
+    "movesHeading": "What moves to the book you keep",
+    "countsFailed": "Could not check what would move.",
+    "retry": "Try again",
+    "movesAfterLanguage": "What moves is shown once you confirm the language below.",
+    "refusedNow": "The server refused the merge, so nothing was changed. The reasons are listed above.",
+    "movesNothing": "Nothing else is linked to the book being removed.",
+    "moved": {
+      "editions_one": "{{count}} edition",
+      "editions_other": "{{count}} editions",
+      "files_one": "{{count}} file",
+      "files_other": "{{count}} files",
+      "history_one": "{{count}} history entry",
+      "history_other": "{{count}} history entries",
+      "series_one": "{{count}} series membership",
+      "series_other": "{{count}} series memberships",
+      "other_one": "{{count}} other linked record (downloads, blocklist and similar)",
+      "other_other": "{{count}} other linked records (downloads, blocklist and similar)"
+    },
+    "languageTitle": "The books are in different languages",
+    "languageConfirm": "These two books are the same book in different languages, merge them anyway",
+    "irreversibleTitle": "This cannot be undone",
+    "irreversibleLead": "“{{loser}}” will disappear from your library. “{{winner}}” is the book that stays.",
+    "keeps": "“{{winner}}” keeps its title and description. The title is locked so a metadata refresh cannot rename it.",
+    "dropsIds": "The alternate identifiers that “{{loser}}” was known by are dropped. They are remembered so the book is not added again.",
+    "noUndo": "There is no undo. To get the removed book back you would have to add it again by hand.",
+    "acknowledge": "I understand that “{{loser}}” will be removed and this cannot be undone",
+    "confirm": "Merge books",
+    "merging": "Merging…",
+    "merged": "Merged “{{loser}}” into “{{winner}}”.",
+    "languageUnknown": "unknown",
+    "refusal": {
+      "same_book": {
+        "what": "A book cannot be merged into itself.",
+        "todo": "Choose a different book to keep."
+      },
+      "not_found": {
+        "what": "One of the two books no longer exists.",
+        "todo": "Close this dialog and reload the page, then try again."
+      },
+      "excluded": {
+        "what": "One of the two books is excluded, and an excluded book cannot be merged.",
+        "todo": "Un-exclude it from its book page first, then try again."
+      },
+      "different_author": {
+        "what": "The two books belong to different authors.",
+        "todo": "Merging only works between books by the same author. Choose another book."
+      },
+      "different_owner": {
+        "what": "The two books belong to different users.",
+        "todo": "A merge covers one user's books only. Choose a book from the same library."
+      },
+      "both_have_files": {
+        "what": "Both books have files, and Bindery will not pick which files to keep.",
+        "todo": "Delete the files of one of the two books first (More, Delete all files), then merge."
+      },
+      "file_tracked_elsewhere": {
+        "what": "A file of one of the books is already tracked by a third book.",
+        "todo": "Use Fix match on that file to give it to the right book, then try again."
+      },
+      "different_language": {
+        "what": "One book is {{winnerLanguage}} and the other is {{loserLanguage}}. That is usually a translation, not the same book.",
+        "todo": "Tick the confirmation below only if they really are the same book."
+      },
+      "unknown": {
+        "todo": "Nothing was changed. Choose another book or close this dialog."
+      }
+    }
+  },
+  "searchSources": {
+    "pending": "Still searching Soulseek. Its results will be added below the ones shown.",
+    "failed": "The Soulseek search did not complete, so its results may be missing. The results above are from your indexers."
   },
   "bookDetail": {
     "back": "← Books",
@@ -3740,7 +3997,8 @@
       "downloadRequeued": "Download requeued",
       "bookRebound": "Rebound",
       "bookFileMoved": "File moved",
-      "bookLanguageCorrected": "Language corrected"
+      "bookLanguageCorrected": "Language corrected",
+      "bookMerged": "Book merged"
     },
     "seriesPosition": "{{series}} #{{position}}",
     "description": {

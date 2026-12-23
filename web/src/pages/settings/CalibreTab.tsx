@@ -514,7 +514,7 @@ function CalibreSection({
               { v: 'calibredb', label: t('settings.calibre.mode.calibredb', 'calibredb CLI'), desc: t('settings.calibre.mode.calibredbDesc', 'Run calibredb add --with-library after each import. Calibre copies the file into its own library, so it exists twice. Needs calibredb inside the Bindery container or process; the official distroless image does not ship it.') },
               { v: 'plugin', label: t('settings.calibre.mode.plugin', 'Calibre Bridge plugin'), desc: t('settings.calibre.mode.pluginDesc', 'Hand each import to the Bindery Bridge plugin running inside Calibre, in another container or host. With the push transport only the path and metadata are sent, so Calibre must see the Bindery library; with pull the plugin downloads each book from Bindery itself.') },
             ] as const).map(opt => (
-              <label key={opt.v} className="flex items-start gap-2 cursor-pointer">
+              <label key={opt.v} className="flex items-start gap-2 cursor-pointer pointer-coarse:py-3">
                 <input
                   type="radio"
                   name="calibre-mode"
@@ -579,7 +579,7 @@ function CalibreSection({
                 { v: 'push', label: t('settings.calibre.transport.push'), desc: t('settings.calibre.transport.pushDesc') },
                 { v: 'pull', label: t('settings.calibre.transport.pull'), desc: t('settings.calibre.transport.pullDesc') },
               ] as const).map(opt => (
-                <label key={opt.v} className="flex items-start gap-2 cursor-pointer">
+                <label key={opt.v} className="flex items-start gap-2 cursor-pointer pointer-coarse:py-3">
                   <input
                     type="radio"
                     name="calibre-transport"
@@ -997,7 +997,7 @@ function CalibreRunsList({
               <button
                 onClick={() => onRollback(run)}
                 disabled={rolledBack || running}
-                className={`px-3 py-1.5 rounded text-xs font-medium text-white disabled:opacity-50 ${
+                className={`touch-target px-3 py-1.5 rounded text-xs font-medium text-white disabled:opacity-50 ${
                   rolledBack ? 'bg-slate-500 cursor-not-allowed' : 'bg-warning-fill hover:bg-warning-fill-hover'
                 }`}
                 title={rolledBack ? t('settings.calibre.runs.rolledBack') : ''}
@@ -1173,7 +1173,7 @@ export function CalibreRollbackModal({
           <button
             onClick={closable ? onClose : undefined}
             disabled={!closable}
-            className="px-3 py-1.5 bg-slate-600 hover:bg-slate-500 rounded text-sm font-medium text-white disabled:opacity-50"
+            className="touch-target px-3 py-1.5 bg-slate-600 hover:bg-slate-500 rounded text-sm font-medium text-white disabled:opacity-50"
           >
             {t('settings.calibre.runs.cancel')}
           </button>
@@ -1181,7 +1181,7 @@ export function CalibreRollbackModal({
             <button
               onClick={apply}
               disabled={applying || previewLoading || !!error || nothingToRollBack}
-              className="px-3 py-1.5 bg-warning-fill hover:bg-warning-fill-hover rounded text-sm font-medium text-on-fill disabled:opacity-50"
+              className="touch-target px-3 py-1.5 bg-warning-fill hover:bg-warning-fill-hover rounded text-sm font-medium text-on-fill disabled:opacity-50"
             >
               {applying ? t('settings.calibre.runs.applying') : t('settings.calibre.runs.applyRollback')}
             </button>
@@ -1329,7 +1329,7 @@ export function CalibreSyncModal({
               delivery queue carries on without the modal. */}
           <button
             onClick={onClose}
-            className="px-3 py-1.5 bg-slate-600 hover:bg-slate-500 rounded text-sm font-medium disabled:opacity-50 text-white"
+            className="touch-target px-3 py-1.5 bg-slate-600 hover:bg-slate-500 rounded text-sm font-medium disabled:opacity-50 text-white"
           >
             {running ? t('settings.calibre.pushAll.closeAndKeepGoing') : t('settings.calibre.pushAll.close')}
           </button>

@@ -194,7 +194,8 @@ func (c *Client) SearchBooks(ctx context.Context, query string) ([]models.Book, 
 // name is linked elsewhere in the same results are linked from there first
 // (linkByName), and at most maxNameLookups names are looked up, so a search
 // costs at most that many extra requests. Best effort: a failed lookup
-// leaves the credit as it was.
+// leaves the credit as it was, and the lookups stop short of the caller's
+// deadline (nameLookupContext).
 func (c *Client) linkUnlinked(ctx context.Context, eds []edition) []edition {
 	eds = linkByName(eds)
 	resolved := make(map[string]string)
@@ -218,8 +219,10 @@ func (c *Client) linkUnlinked(ctx context.Context, eds []edition) []edition {
 	if len(names) > maxNameLookups {
 		names = names[:maxNameLookups]
 	}
+	lookupCtx, cancel := nameLookupContext(ctx)
+	defer cancel()
 	for _, name := range names {
-		ids, err := c.namesakes(ctx, name)
+		ids, err := c.namesakes(lookupCtx, name)
 		if err != nil || len(ids) != 1 {
 			continue // no one, or two people with this heading: ambiguous
 		}

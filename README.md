@@ -92,7 +92,7 @@ The container image is built for amd64 and arm64. Release binaries cover Linux (
 bindery migrate readarr /path/to/readarr.db
 ```
 
-Your authors, indexers, download clients and blocklist come across in one step. Authors are looked up again against Bindery's metadata providers, since Readarr's own backend is gone. Your files stay where they are: point a library scan at them and Bindery matches what it can and lists the rest on the Import page for you to adopt. Prefer the UI? **Settings, Import**. Full guide: [Migrating from Readarr](docs/Migrating-From-Readarr-Wiki.md).
+Your authors, indexers, download clients and blocklist come across in one step. Authors are looked up again against Bindery's metadata providers, since Readarr's own backend is gone. Your files stay where they are: point a library scan at them and Bindery matches what it can and lists the rest on the Import page for you to adopt. Prefer the UI? **Settings, Import / Migrate**. Full guide: [Migrating from Readarr](docs/Migrating-From-Readarr-Wiki.md).
 
 ## How Bindery fits
 
@@ -122,6 +122,7 @@ If you want to keep running Readarr itself, Readarr Redux and Bookshelf are the 
 | [Calibre-Web Automated](https://github.com/crocodilestick/Calibre-Web-Automated) | Web library and reader with Kobo and KOReader sync | Bindery copies each ebook into its ingest folder |
 | [BookOrbit](https://github.com/bookorbit/bookorbit) | Self hosted library for ebooks and audiobooks | Bindery imports an existing BookOrbit library and registers its files as owned, read only ([guide](docs/BookOrbit-Import.md)) |
 | [Grimmory](https://grimmory.org) | Web library for ebooks, comics and audiobooks | Bindery pushes imports to its BookDrop inbox (preview) |
+| [Jellyfin](https://jellyfin.org), [Emby](https://emby.media), [Plex](https://www.plex.tv) | Media servers | Bindery asks each one to refresh its library after every import |
 | [Kavita](https://github.com/Kareadita/Kavita), [Komga](https://github.com/gotson/komga) | Reading servers | Point them at Bindery's ebook folder |
 | [Shelfmark](https://github.com/calibrain/shelfmark) | On demand search and download across many sources | A different shape: Shelfmark for one off finds, Bindery for the authors you follow |
 | [AudioBookRequest](https://github.com/markbeep/AudioBookRequest) | Request front end for audiobooks | Bindery's request API can file a request on a user's behalf |
@@ -133,7 +134,7 @@ If you want to keep running Readarr itself, Readarr Redux and Bookshelf are the 
 Being upfront saves everyone time. These are tracked, and the [roadmap](docs/ROADMAP.md) says what is next:
 
 - **Upgrading an audiobook you already own.** Ebooks can be upgraded to a better format; audiobooks are not searched again once imported.
-- **Grouping editions and translations** of one work under a single book ([#1358](https://github.com/vavallee/bindery/issues/1358)).
+- **Searching indexers under a merged book's other title** ([#1358](https://github.com/vavallee/bindery/issues/1358)). An admin can merge two books of one author by hand, from **More → Merge into another book…** on the book page or through the API (`POST /api/v1/book/{id}/merge`, see the API reference); the merged book's title is not searched yet.
 - **Audio conversion, M4B merging and chapter editing.** Audiobookshelf's M4B encoder covers this well.
 - **A built in reader or player, or reading progress sync.** Audiobookshelf, Calibre-Web Automated, Kavita and Komga do this, and Bindery feeds them.
 - **Shadow libraries, IRC and magazines** are out of scope; see the roadmap's standing answers.
@@ -186,9 +187,9 @@ Being upfront saves everyone time. These are tracked, and the [roadmap](docs/ROA
 
 - Local accounts (argon2id), one instance API key that acts as the administrator, OIDC with any provider (setup guides for Google, GitHub through Dex, Authelia, Authentik and Keycloak), and forward auth from Authelia, Authentik or oauth2-proxy.
 - Multi user: admins manage indexers, clients and users. Accounts share one library by default; `BINDERY_ENFORCE_TENANCY` gives each user their own authors, books and downloads. See [docs/multi-user.md](docs/multi-user.md) for what stays shared.
-- Requests: a requester account browses read only and asks for books or authors. Admins approve from a queue and the added books belong to the person who asked. Accounts can auto approve with a daily quota, pending requests are capped (25 by default), and request front ends can file on a user's behalf.
-- Webhook notifications for grabs, imports, failures, new books found, new requests and health changes, ready for Apprise, ntfy, Home Assistant, Discord or Slack.
-- Backups on demand, restore from the UI, a database integrity check, and `bindery db-check` and `bindery db-repair` for an instance that will not start.
+- Requests: a requester account browses read only and asks for books or authors. A book request can name a language. Admins approve from a queue and the added books belong to the person who asked. Accounts can auto approve with a daily quota, pending requests are capped (25 by default), and request front ends can file on a user's behalf. Requesters can also ask for a book to be removed, and you can let them remove books they requested themselves without waiting for you.
+- Webhook notifications for grabs, imports, format upgrades, failures, new books found, new requests and health changes, ready for Apprise, ntfy, Home Assistant, Discord or Slack. They are sent in the background and retried, with a delivery log in **Settings, Notifications**.
+- Backups on demand or daily or weekly with rotation, restore from the UI, a database integrity check, and `bindery db-check` and `bindery db-repair` for an instance that will not start.
 - History records where each import came from: the release, indexer, download client and the exact files placed.
 - A log viewer with a runtime debug switch, log download for bug reports, and an *arr compatible queue at `/api/queue` for tools like Harpoon.
 
@@ -231,6 +232,7 @@ All public APIs, no scraping. Audible's catalogue endpoint and Audnex are open b
 | [DNB](https://www.dnb.de/) | None | German descriptions, language, year and publisher; can be the primary |
 | [Nasjonalbiblioteket](https://www.nb.no/) | None | Norwegian catalogues under their original titles, with series; opt in primary only |
 | [BnF](https://catalogue.bnf.fr/) | None | French editions under their French titles; opt in primary only. Data under the Licence Ouverte 2.0 ([credit and terms](docs/third-party-data.md#bibliothèque-nationale-de-france)) |
+| [BNE](https://catalogo.bne.es/) | None | Spanish editions under their Spanish titles; opt in primary only. Data under CC0 1.0 ([credit and terms](docs/third-party-data.md#biblioteca-nacional-de-españa)) |
 | [Audnex](https://api.audnex.us) | None | Audiobook narrator, duration and cover by ASIN |
 | [Audible](https://audible.com) | None | Audiobook ASINs the others miss |
 | [Wikidata](https://www.wikidata.org) | None | Author photos and bios, found by authority ID; off by default |
@@ -238,7 +240,7 @@ All public APIs, no scraping. Audible's catalogue endpoint and Audnex are open b
 
 Contains information from [RanobeDB](https://ranobedb.org), which is made available here under the [Open Database License (ODbL)](https://opendatacommons.org/licenses/odbl/1-0/). (Only when the opt in RanobeDB setting is on: it can give a light novel its official English title.)
 
-Each enricher can be switched off in **Settings, Metadata**. Covers are fetched and cached by the server, so your browser never contacts third party image hosts, and a book no provider has a cover for takes one from its own file.
+Each enricher can be switched off in **Settings, Metadata Profiles**. Covers are fetched and cached by the server, so your browser never contacts third party image hosts, and a book no provider has a cover for takes one from its own file.
 
 ## Configuration
 
@@ -272,7 +274,7 @@ The full reference, including path remapping, API key seeding, trusted proxies a
 | **Soulseek (opt in)** | slskd 0.26.0 or newer, added as a download client. It is off until you add one. Interactive search then shows Soulseek results and you can grab them by hand; the automatic search never uses Soulseek. The [setup guide](docs/DEPLOYMENT.md#slskd-soulseek) covers the privacy cost |
 | **Indexers** | Newznab and Torznab, with per indexer categories; Prowlarr indexer sync |
 | **Lists and imports** | Hardcover lists (synced), Goodreads CSV, Readarr database, Calibre `metadata.db`, Audiobookshelf, BookOrbit |
-| **Library tools** | Calibre (`calibredb` or the Bindery Bridge plugin), Calibre-Web Automated ingest, Grimmory (preview), a post import drop folder for anything that watches one ([guide](docs/Calibre-Integration-Wiki.md)) |
+| **Library tools** | Calibre (`calibredb` or the Bindery Bridge plugin), Calibre-Web Automated ingest, Grimmory (preview), Jellyfin, Emby and Plex library refresh, a post import drop folder for anything that watches one ([guide](docs/Calibre-Integration-Wiki.md)) |
 | **Notifications** | Webhooks for Apprise, ntfy, Home Assistant, Slack and Discord |
 | **Authentication** | Local accounts, API keys, OIDC, forward auth proxy |
 | **Reading apps** | OPDS 1.2 with search at `/opds/` |
@@ -295,7 +297,7 @@ Bindery is a single Go binary (chi router) with the React frontend embedded thro
 └────────────────────────────┘
     ▲                    ▲
     │                    │
-OpenLibrary      Hardcover, Google Books, DNB, NB, BnF, Audnex, Audible
+OpenLibrary      Hardcover, Google Books, DNB, NB, BnF, BNE, Audnex, Audible
 (default primary)          (enrichers and alternative primaries)
 ```
 

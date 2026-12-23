@@ -19,6 +19,7 @@ func TestProviderNameForForeignIDMatchesModels(t *testing.T) {
 		"dnb:118540238":        "dnb",
 		"nb:author:1":          "nb",
 		"bnf:cb48780493c":      "bnf",
+		"bne:author:Zm9vHw":    "bne",
 		"OL26320A":             "openlibrary",
 		"":                     "openlibrary",
 	}

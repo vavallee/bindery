@@ -3,15 +3,16 @@ import { Link } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import { api } from '../../api/client'
 import type { LibraryRequest } from '../../api/client'
-import { mediaTypeLabel, requestStatusClass, requestStatusLabel } from './requestLabels'
+import { mediaTypeLabel, requestStatusClass, requestStatusLabel, requestSubject } from './requestLabels'
 import { primaryFill } from '../../components/buttons'
+import { displayLanguageName } from '../../util/language'
 
 const PAGE_SIZE = 50
 
 // A requester's own requests, newest first, with what became of each one.
 // A pending request can be withdrawn.
 export default function MyRequestsPage() {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const [items, setItems] = useState<LibraryRequest[]>([])
   const [total, setTotal] = useState(0)
   const [loading, setLoading] = useState(true)
@@ -65,9 +66,9 @@ export default function MyRequestsPage() {
               <div className="min-w-0">
                 <div className="font-medium [overflow-wrap:anywhere]">{r.title}</div>
                 <div className="text-xs text-fg-muted mt-0.5">
-                  {r.kind === 'author' ? t('requests.kindAuthor') : r.authorName || t('requests.kindBook')}
-                  {' · '}
-                  {mediaTypeLabel(t, r.mediaType)}
+                  {requestSubject(t, r)}
+                  {r.kind !== 'book_removal' && <>{' · '}{mediaTypeLabel(t, r.mediaType)}</>}
+                  {r.language && <>{' · '}{displayLanguageName(r.language, i18n?.resolvedLanguage)}</>}
                   {' · '}
                   {new Date(r.createdAt).toLocaleDateString()}
                 </div>
@@ -82,7 +83,7 @@ export default function MyRequestsPage() {
                     type="button"
                     onClick={() => void withdraw(r)}
                     aria-label={t('requests.mine.withdrawLabel', { title: r.title })}
-                    className="text-xs text-fg-muted hover:text-slate-900 dark:hover:text-white"
+                    className="touch-target text-xs text-fg-muted hover:text-slate-900 dark:hover:text-white"
                   >
                     {t('requests.mine.withdraw')}
                   </button>

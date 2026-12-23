@@ -9,6 +9,7 @@ import type { UserRole } from '../auth/AuthContext'
 import { literalInputAttrs } from '../util/inputAttrs'
 import { BELOW_SM, useMediaQuery } from '../components/useMediaQuery'
 import { errorText } from '../util/errorText'
+import { userLabel, userNames } from '../util/userNames'
 
 const inputCls = 'w-full bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded px-3 py-2 text-sm'
 const btnCls = 'px-3 py-1.5 rounded text-sm font-medium transition-colors'
@@ -82,7 +83,7 @@ export default function UsersPage() {
   async function handleDelete(u: ManagedUser) {
     if (!await confirm({
       title: t('common.confirmTitle'),
-      body: t('users.deleteConfirm', { username: u.username }),
+      body: t('users.deleteConfirm', { username: userLabel(u) }),
       confirmLabel: t('common.delete'),
     })) return
     setError('')
@@ -138,8 +139,10 @@ export default function UsersPage() {
     }
   }
 
-  async function handleReset(id: number) {
-    const pw = prompt(t('users.resetPrompt', 'New password (min 8 characters):'))
+  async function handleReset(u: ManagedUser) {
+    const { id } = u
+    // The account goes on its own line, so the translated prompt stays as is.
+    const pw = prompt(`${userLabel(u)}\n${t('users.resetPrompt', 'New password (min 8 characters):')}`)
     if (!pw) return
     try {
       await api.resetUserPassword(id, pw)
@@ -156,12 +159,12 @@ export default function UsersPage() {
     <select
       value={u.role}
       onChange={e => void handleRoleChange(u, e.target.value as UserRole)}
-      aria-label={t('users.roleFor', { username: u.username })}
+      aria-label={t('users.roleFor', { username: userLabel(u) })}
       className={`px-2 py-0.5 rounded text-xs font-medium border border-slate-300 dark:border-zinc-700 ${
         u.role === 'admin'
           ? 'bg-warning-subtle text-warning-strong'
           : 'bg-slate-100 dark:bg-zinc-800 text-fg-muted'
-      }`}
+      } pointer-coarse:min-h-11`}
     >
       <option value="admin">{t('users.roleAdmin')}</option>
       <option value="user">{t('users.roleUser')}</option>
@@ -169,17 +172,24 @@ export default function UsersPage() {
     </select>
   )
 
-  // Only a requester queues requests, so the toggle is shown for that role.
-  // The value stays on the account if the role changes and comes back with it.
-  const autoApproveToggle = (u: ManagedUser) => u.role === 'requester' && (
+  // The control is shown for a requester, and for any account that already has
+  // a value of its own: the server honours an explicit Always or Never on any
+  // role, and hiding it would hide a setting that is in force. The system
+  // default, the only other source, reaches requesters alone. The value stays
+  // on the account if the role changes and comes back with it.
+  const hasAutoApproveControl = (u: ManagedUser) => u.role === 'requester' || u.autoApproveRequests != null
+  const autoApproveToggle = (u: ManagedUser) => hasAutoApproveControl(u) && (
     <div className="flex flex-col gap-1 text-xs text-fg-muted">
       <select
         value={autoApproveValue(u.autoApproveRequests)}
         onChange={e => void handleAutoApproveChange(u, autoApproveFromValue(e.target.value))}
-        aria-label={t('users.autoApproveFor', { username: u.username })}
-        className="rounded border border-border bg-surface px-2 py-1 text-xs text-fg"
+        aria-label={t('users.autoApproveFor', { username: userLabel(u) })}
+        className="rounded border border-border bg-surface px-2 py-1 text-xs text-fg pointer-coarse:min-h-11"
       >
-        <option value="default">{t('users.autoApproveDefault')}</option>
+        {/* Use default sends null, which for an admin or user account turns
+            the control into the dash, so the page could never set the value
+            again. Only a requester has a default to fall back to. */}
+        {u.role === 'requester' && <option value="default">{t('users.autoApproveDefault')}</option>}
         <option value="always">{t('users.autoApproveAlways')}</option>
         <option value="never">{t('users.autoApproveNever')}</option>
       </select>
@@ -189,6 +199,15 @@ export default function UsersPage() {
         </span>
       )}
     </div>
+  )
+
+  // In the table an empty cell reads as missing data, so an account the
+  // setting does not reach says so. The phone cards just leave it out.
+  const autoApproveCell = (u: ManagedUser) => hasAutoApproveControl(u) ? autoApproveToggle(u) : (
+    <span className="text-fg-muted" title={t('users.autoApproveRequestersOnly')}>
+      <span aria-hidden="true">—</span>
+      <span className="sr-only">{t('users.autoApproveRequestersOnly')}</span>
+    </span>
   )
 
   // The server refuses to delete your own account or the last admin, so the
@@ -205,8 +224,8 @@ export default function UsersPage() {
     return (
       <>
         <button
-          onClick={() => handleReset(u.id)}
-          className={`${btnCls} text-xs bg-slate-100 dark:bg-zinc-800 hover:bg-slate-200 dark:hover:bg-zinc-700 text-slate-700 dark:text-zinc-300 pointer-coarse:py-2.5`}
+          onClick={() => handleReset(u)}
+          className={`touch-target ${btnCls} text-xs bg-slate-100 dark:bg-zinc-800 hover:bg-slate-200 dark:hover:bg-zinc-700 text-slate-700 dark:text-zinc-300 pointer-coarse:py-3.5`}
         >
           {t('users.resetPassword')}
         </button>
@@ -214,10 +233,26 @@ export default function UsersPage() {
           onClick={() => handleDelete(u)}
           disabled={!!blocked}
           title={blocked}
-          className={`${btnCls} text-xs bg-danger-subtle hover:bg-danger-border/40 text-danger-strong pointer-coarse:py-2.5 disabled:opacity-50 disabled:cursor-not-allowed`}
+          className={`touch-target ${btnCls} text-xs bg-danger-subtle hover:bg-danger-border/40 text-danger-strong pointer-coarse:py-3.5 disabled:opacity-50 disabled:cursor-not-allowed`}
         >
           {t('common.delete')}
         </button>
+      </>
+    )
+  }
+
+  // Shared by the table and the phone cards, like the controls above.
+  const userName = (u: ManagedUser) => {
+    const { primary, others } = userNames(u)
+    return (
+      <>
+        {primary}
+        {u.username === status?.username && (
+          <span className="ml-2 text-xs text-fg-muted">({t('users.you')})</span>
+        )}
+        {others.length > 0 && (
+          <span className="block text-xs font-normal text-fg-muted">{others.join(' · ')}</span>
+        )}
       </>
     )
   }
@@ -231,7 +266,7 @@ export default function UsersPage() {
   }
 
   return (
-    <div className="space-y-8 max-w-2xl">
+    <div className="space-y-8 max-w-4xl">
       {confirmDialog}
       <h1 className="text-2xl font-bold">{t('users.title')}</h1>
 
@@ -266,10 +301,7 @@ export default function UsersPage() {
             <li key={u.id} className="p-3 bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-lg space-y-3">
               <div className="flex items-baseline justify-between gap-3">
                 <span className="font-medium min-w-0 [overflow-wrap:anywhere]">
-                  {u.username}
-                  {u.username === status?.username && (
-                    <span className="ml-2 text-xs text-fg-muted">({t('users.you')})</span>
-                  )}
+                  {userName(u)}
                 </span>
                 <span className="shrink-0 text-xs text-fg-muted">
                   {new Date(u.createdAt).toLocaleDateString()}
@@ -303,16 +335,13 @@ export default function UsersPage() {
               {users.map(u => (
                 <tr key={u.id}>
                   <td className="px-4 py-3 font-medium">
-                    {u.username}
-                    {u.username === status?.username && (
-                      <span className="ml-2 text-xs text-fg-muted">({t('users.you')})</span>
-                    )}
+                    {userName(u)}
                   </td>
                   <td className="px-4 py-3">
                     {roleSelect(u)}
                   </td>
                   <td className="px-4 py-3">
-                    {autoApproveToggle(u)}
+                    {autoApproveCell(u)}
                   </td>
                   <td className="px-4 py-3 text-fg-muted">
                     {new Date(u.createdAt).toLocaleDateString()}
@@ -329,7 +358,7 @@ export default function UsersPage() {
         </div>
       )}
 
-      <div className="bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-lg p-5">
+      <div className="bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-lg p-5 max-w-2xl">
         <h2 className="text-base font-semibold mb-4">{t('users.addHeading')}</h2>
         <form onSubmit={handleCreate} className="space-y-3">
           <div className="grid grid-cols-2 gap-3">
@@ -362,7 +391,7 @@ export default function UsersPage() {
             <label htmlFor={`${fid}-role`} className="block text-xs font-medium text-fg-muted mb-1">{t('users.fieldRole')}</label>
             <select
               id={`${fid}-role`}
-              className={inputCls}
+              className={`${inputCls} pointer-coarse:min-h-11`}
               value={newRole}
               onChange={e => setNewRole(e.target.value as UserRole)}
             >
@@ -376,7 +405,7 @@ export default function UsersPage() {
           <button
             type="submit"
             disabled={creating || !newUsername || !newPassword}
-            className={`${btnCls} bg-slate-800 dark:bg-zinc-100 text-white dark:text-zinc-900 hover:bg-slate-700 dark:hover:bg-zinc-200 disabled:opacity-50`}
+            className={`touch-target ${btnCls} bg-slate-800 dark:bg-zinc-100 text-white dark:text-zinc-900 hover:bg-slate-700 dark:hover:bg-zinc-200 disabled:opacity-50`}
           >
             {creating ? t('common.saving') : t('users.createButton')}
           </button>

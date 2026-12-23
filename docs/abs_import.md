@@ -35,6 +35,9 @@ Backend:
 - [../internal/abs/importer.go](../internal/abs/importer.go): import orchestration, dry-run execution, progress, resume handling, and client construction
 - [../internal/abs/import_author_matcher.go](../internal/abs/import_author_matcher.go): cached author and alias matching for an import run
 - [../internal/abs/import_upserts.go](../internal/abs/import_upserts.go): author, book, series, edition, provenance, and review upserts
+- [../internal/abs/import_hardcover_series.go](../internal/abs/import_hardcover_series.go): Hardcover series search, candidate selection, and catalog volume linking
+- [../internal/abs/import_series_match_state.go](../internal/abs/import_series_match_state.go): recorded Hardcover series match outcomes and the skip rules built on them
+- [../internal/abs/import_resume.go](../internal/abs/import_resume.go): per item progress for a source with no checkpoint of its own (BookOrbit)
 - [../internal/abs/import_files.go](../internal/abs/import_files.go): path remaps, file visibility checks, and owned-state reconciliation
 - [../internal/abs/import_conflicts.go](../internal/abs/import_conflicts.go): ABS versus upstream metadata merge and conflict recording
 - [../internal/abs/import_rollback.go](../internal/abs/import_rollback.go): recent run hydration, rollback planning, rollback preview, and rollback execution
@@ -52,12 +55,14 @@ Persistence:
 - [../internal/db/abs_imports.go](../internal/db/abs_imports.go): run, provenance, run-entity, and review repositories
 - [../internal/db/abs_metadata_conflicts.go](../internal/db/abs_metadata_conflicts.go): conflict persistence
 - [../internal/db/abs_series_match.go](../internal/db/abs_series_match.go): recorded series match outcomes
+- [../internal/db/import_item_progress.go](../internal/db/import_item_progress.go): per item progress of a stopped run (BookOrbit only)
 - [../internal/db/migrations/029_abs_imports.sql](../internal/db/migrations/029_abs_imports.sql)
 - [../internal/db/migrations/030_abs_metadata_conflicts.sql](../internal/db/migrations/030_abs_metadata_conflicts.sql)
 - [../internal/db/migrations/031_abs_import_run_tracking.sql](../internal/db/migrations/031_abs_import_run_tracking.sql)
 - [../internal/db/migrations/032_abs_review_queue.sql](../internal/db/migrations/032_abs_review_queue.sql)
 - [../internal/db/migrations/033_abs_review_resolution.sql](../internal/db/migrations/033_abs_review_resolution.sql)
 - [../internal/db/migrations/111_abs_series_match_state.sql](../internal/db/migrations/111_abs_series_match_state.sql)
+- [../internal/db/migrations/144_import_item_progress.sql](../internal/db/migrations/144_import_item_progress.sql)
 
 Frontend:
 
@@ -122,10 +127,32 @@ The deadline is a backstop. The stall that motivated it (#2578) came from the bo
 
 Resolution order:
 
-1. `abs_provenance` lookup for the ABS author id
-2. exact case-insensitive match in `authors.name`
-3. exact case-insensitive match in `author_aliases.name`
-4. create a new shared author
+1. `abs_provenance` lookup for the ABS author id. A link whose author no longer matches the ABS name is ignored as stale
+2. `authors.foreign_id = abs:author:<library_id>:<author_id>`
+3. exact case-insensitive match in `authors.name`
+4. exact case-insensitive match in `author_aliases.name`
+5. exact match after normalising initials, suffixes and "Last, First" order, against names and then aliases
+6. fuzzy match on the evidence weight from `textutil.MatchAuthorName`, taken only when the best candidate clears the automatic threshold with a clear margin over the next one
+7. create a new shared author
+
+Steps 3 to 6 run in `findAuthorByName`. When one of them finds a match it cannot settle (several candidates, or one too weak to trust), the item goes to the review queue as an ambiguous author. The exception is an audiobook with an ASIN, which carries on and can create a new author.
+
+Which aliases those steps honour is decided by `trustedAuthorAlias`, from the alias's source (`author_aliases.source_ol_id`):
+
+- A source other than `abs` is honoured whatever the two names are. That is a provider id left by a merge or a relink, or `abs-review`, the mark on a name a person linked in the review queue. There is no rule for `abs-review` in the matcher: it is honoured because it is a source.
+- No source, or the source `abs`, is honoured only while the alias still resembles the author's name (`textutil.StoredAuthorNameTrusted`, which also reads a one letter word as an initial).
+
+The Calibre importer reads the same table and honours every alias that has a source (`aliasBindsAuthor` in `internal/calibre/importer.go`), so a name linked in the ABS review queue binds there as well.
+
+#### Review choices
+
+Resolving a review item onto an author whose name differs from the ABS name stores the ABS name as an alias of that author with the source `abs-review` (#4463). `resolve-author` writes it when the author already exists in Bindery, and the importer writes it at approval otherwise. The rule is `AuthorAliasRepo.SaveReviewChoice`:
+
+- A later choice for the same name replaces an earlier one.
+- The choice takes the name from another author when that author's alias is one no importer honours: no source, or the source `abs`, on a name that does not resemble its holder's. That alias is usually why the item was queued. The move is logged.
+- The choice does not take a name another author holds under a provider source, or under a name that still resembles its holder (a Latin alias of an author written in another script counts). The item still imports to the chosen author, the alias stays where it is, and later imports of that name keep following it. The `resolve-author` response then carries `aliasConflict` (`name`, `authorId`, `authorName`), the review page shows a notice naming the other author, and the log has a warning. Removing the alias on that author's page before importing the item lets the choice be stored.
+
+Migration 148 marks aliases stored before this existed, where an alias with no source has exactly the name of a review row that was resolved to the same author. It matches by exact name, so an alias spelled or cased differently from the review row stays on the name rule, and it does not merge second authors that were already created.
 
 Imported/shared defaults:
 
@@ -171,7 +198,7 @@ ebook-only book to `both`, and because status is derived from the formats still
 missing, the book was then demoted from imported back to wanted while its ebook
 sat on disk and attached (#2169).
 
-The importer distinguishes an *unmatched* item from an *ambiguous* one. When the local matcher finds nothing close, the item is unmatched: the book is created directly (step 4 above) and `enrichBook` performs a confidence-gated upstream lookup. Only an *ambiguous* match — a close-but-uncertain local candidate — is parked in the review queue rather than guessed. The same distinction applies to author resolution. An ISBN match that only a fallback provider returned while the primary was not answering is not relinked: the row keeps its current identity, the result carries a `book relink skipped` reason naming the provider that failed, and the next import retries. A primary that answered without the ISBN still lets the fallback's record through (#2237). When the title lookup finds several equally good works by the author (or several equally good authors for a name), nothing is guessed and the result says the book or author was "not linked to a metadata provider", with none picked. That line only appears for a book or author that has no provider identity yet. One that already has its own provider link is not waiting for a relink, so it says nothing. A dry run remembers the authors and books it would create, so a later item in the same run is matched against them as the real import matches the rows they become: a second item holding the same work (an ebook and an audiobook of one title) is counted as linked to the first book, its series membership is counted once, and an author spelled another way ("Austen, Jane" after "Jane Austen") is counted as linked to the author the first spelling would create. Where a dry run does less than the real import its counts are still estimates, for example the Hardcover part of an item it skips (see dry runs under Hardcover series matching above).
+The importer distinguishes an *unmatched* item from an *ambiguous* one. When the local matcher finds nothing close, the item is unmatched: the book is created directly (step 5 above) and `enrichBook` performs a confidence-gated upstream lookup. Only an *ambiguous* match — a close-but-uncertain local candidate — is parked in the review queue rather than guessed. The same distinction applies to author resolution. An ISBN match that only a fallback provider returned while the primary was not answering is not relinked: the row keeps its current identity, the result carries a `book relink skipped` reason naming the provider that failed, and the next import retries. A primary that answered without the ISBN still lets the fallback's record through (#2237). When the title lookup finds several equally good works by the author (or several equally good authors for a name), nothing is guessed and the result says the book or author was "not linked to a metadata provider", with none picked. That line only appears for a book or author that has no provider identity yet. One that already has its own provider link is not waiting for a relink, so it says nothing. A dry run remembers the authors and books it would create, so a later item in the same run is matched against them as the real import matches the rows they become: a second item holding the same work (an ebook and an audiobook of one title) is counted as linked to the first book, its series membership is counted once, and an author spelled another way ("Austen, Jane" after "Jane Austen") is counted as linked to the author the first spelling would create. Where a dry run does less than the real import its counts are still estimates, for example the Hardcover part of an item it skips (see dry runs under Hardcover series matching above).
 
 Fields the user locked (see [Metadata-Editing-Wiki.md](Metadata-Editing-Wiki.md)) are left alone on update. Since the recording-field locks, that includes narrator, duration and ASIN, which the import otherwise takes from ABS. Rolling back a run leaves a locked narrator, duration or ASIN alone, even when its value is still the one the run wrote; every other field rolls back as before, locked or not, because the upstream metadata merge can still overwrite it and rollback is the way back. The importer's book writes carry the `updated_at` guard, so a lock set while a run is in progress is kept. A write the guard refuses three times is skipped by the import and retried on the next run; during a rollback it counts as failed and the book keeps its provenance link, so the run can be rolled back again.
 
@@ -233,6 +260,8 @@ Config is stored in existing settings rows for the single ABS source:
 - `abs.label`
 - `abs.path_remap`
 
+Two more rows hold run state, not config: `abs.import_checkpoint` (the resume checkpoint of the built in enumerator) and `abs.last_import_at`.
+
 `abs.library_ids` stores the ordered selected library IDs as JSON. `abs.library_id` remains the compatibility field and mirrors the first selected library. When `abs.library_ids` is empty or missing, Bindery falls back to `abs.library_id`.
 
 Saving config validates local syntax only. It does not authorize against ABS or verify selected library IDs; `POST /api/v1/abs/test`, `POST /api/v1/abs/libraries`, and import enumeration handle live ABS validation.
@@ -245,6 +274,7 @@ Run and provenance persistence adds these tables:
 - `abs_review_queue`: deferred/manual review work
 - `abs_metadata_conflicts`: source-choice conflicts between ABS and upstream metadata
 - `abs_series_match_state`: the recorded Hardcover series match outcome per item
+- `import_item_progress`: the items a stopped run already imported, for a source without a checkpoint (BookOrbit). Cleared when a run reaches the end
 
 This gives the importer idempotent reruns, traceability, and rollback planning without overloading the generic settings store with run state.
 
@@ -314,14 +344,15 @@ Covered behaviors:
 
 ## Other Sources On The Same Engine
 
-The BookOrbit import (`internal/bookorbit`, [BookOrbit-Import.md](./BookOrbit-Import.md)) is a second `abs.Importer` fed from a different server. Four hooks make that possible, and none of them changes an Audiobookshelf run:
+The BookOrbit import (`internal/bookorbit`, [BookOrbit-Import.md](./BookOrbit-Import.md)) is a second `abs.Importer` fed from a different server. Five hooks make that possible, and none of them changes an Audiobookshelf run:
 
 - `WithEnumerator` replaces the Audiobookshelf library walk with a function that yields `NormalizedLibraryItem` values from somewhere else.
 - `WithRunSource` scopes `RunsPage` to one `source_id`, so each source lists only its own rows from the shared `abs_import_runs` table. The Audiobookshelf importer is scoped to `DefaultSourceID`.
 - `WithRunGate` shares one `RunGate` between importers. They write the same authors, books and series, so only one may run at a time. The loser gets `ErrOtherImportRunning`, which also matches `ErrAlreadyRunning`.
 - `NormalizedLibraryItem.ExtraEbookPaths` registers further ebook formats of the same book. Audiobookshelf items never set it.
+- `WithItemProgress` records each imported item in `import_item_progress` with a hash of its inputs, so the next run passes over the items a stopped run already brought in while they are unchanged (#4264). A run that reaches the end clears the records. A dry run neither records nor clears, and `full: true` processes every item. The Audiobookshelf importer does not set it, because its enumerator keeps a checkpoint.
 
-A source built this way must keep its library ids out of the Audiobookshelf id space (BookOrbit prefixes them with `bookorbit-`), because provenance and checkpoints are keyed by source id plus library id. It gets no checkpoint or resume: `ResumeInterrupted` only picks up runs that stored a checkpoint, which the built in enumerator alone does.
+A source built this way must keep its library ids out of the Audiobookshelf id space (BookOrbit prefixes them with `bookorbit-`), because provenance and checkpoints are keyed by source id plus library id. It gets no checkpoint and no resume at startup: `ResumeInterrupted` only picks up runs that stored a checkpoint, which the built in enumerator alone does. `WithItemProgress` is what lets the next run started by hand continue where a stopped one left off.
 
 A dry run counts a new author once however many of their books it sees, tracked per run in `ImportStats`.
 

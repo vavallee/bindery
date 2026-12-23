@@ -140,6 +140,7 @@ type authorWorksResponse struct {
 type authorWorkEntry struct {
 	Key         string          `json:"key"` // "/works/OL123W"
 	Title       string          `json:"title"`
+	Subtitle    string          `json:"subtitle"`
 	Description interface{}     `json:"description"`
 	Covers      []int           `json:"covers"`
 	Subjects    subjectList     `json:"subjects"`
@@ -197,6 +198,7 @@ type editionsResponse struct {
 type editionEntry struct {
 	Key            string   `json:"key"` // "/books/OL123M"
 	Title          string   `json:"title"`
+	Subtitle       string   `json:"subtitle"`
 	ISBN13         []string `json:"isbn_13"`
 	ISBN10         []string `json:"isbn_10"`
 	Publishers     []string `json:"publishers"`

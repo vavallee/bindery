@@ -23,6 +23,7 @@ import (
 	"github.com/vavallee/bindery/internal/api"
 	"github.com/vavallee/bindery/internal/auth"
 	oidcauth "github.com/vavallee/bindery/internal/auth/oidc"
+	"github.com/vavallee/bindery/internal/backup"
 	"github.com/vavallee/bindery/internal/bookhydrate"
 	"github.com/vavallee/bindery/internal/bookorbit"
 	"github.com/vavallee/bindery/internal/calibre"
@@ -145,12 +146,14 @@ func main() {
 	checkPUIDPGID()
 
 	// Database
-	database, err := db.Open(cfg.DBPath)
+	database, err := db.Open(cfg.DBPath, dbOpenOptions(cfg)...)
 	if err != nil {
 		slog.Error("failed to open database", "error", err)
 		os.Exit(1)
 	}
 	defer database.Close()
+	readPool := openReadPool(cfg.DBPath) // polled reads off the writer (#2147)
+	defer closeReadPool(readPool)
 
 	// Repos
 	// Persistent log store — extend the slog pipeline to also write to SQLite.
@@ -422,6 +425,7 @@ func main() {
 		},
 	)
 
+	mediaServersHandler := wireMediaServers(importScanner, settingsRepo)
 	// The mode resolver is called from the importer on every scan; it must
 	// observe shutdown when the scheduler is mid-tick, so it captures appCtx
 	// (declared below) by closure rather than running on context.Background().
@@ -520,7 +524,8 @@ func main() {
 			WithStoragePaths(cfg.LibraryDir, cfg.AudiobookDir, rootFolderRepo).
 			WithMetadata(metaAgg).
 			WithJobs(bgJobs).
-			WithRunGate(importRunGate),
+			WithRunGate(importRunGate).
+			WithItemProgress(db.NewImportItemProgressRepo(database)), // resumes a stopped run (#4264)
 	).WithUserAgent(abs.UserAgent(version))
 	storedABS := api.LoadABSConfig(ctxBoot, settingsRepo)
 	resumeCfg := abs.ImportConfig{
@@ -580,6 +585,8 @@ func main() {
 	sched := scheduler.New(appCtx, importScanner, idxSearcher, metaAgg,
 		authorRepo, bookRepo, indexerRepo, downloadRepo, dlClientRepo, settingsRepo, blocklistRepo)
 	sched.WithHistory(historyRepo)
+	backupSchedule := backup.NewSchedule(backup.NewStore(database, cfg.DBPath, cfg.DataDir), settingsRepo)
+	sched.WithBackups(backupSchedule)
 	sched.WithBookFileSizes(db.NewBookFileRepo(database))
 	sched.WithAliases(authorAliasRepo)
 	sched.WithSeries(seriesRepo)
@@ -696,7 +703,7 @@ func main() {
 	duplicateReviewHandler := api.NewDuplicateReviewHandler(bookRepo, seriesRepo)
 	// Collection dashboard figures (GET /stats/collection), cached per scope.
 	statsHandler := api.NewStatsHandler(db.NewStatsRepo(database), bookRepo, settingsRepo, cfg.EnhancedHardcoverAPI)
-	systemHealthHandler := newSystemHealthHandler(indexerRepo, idxSearcher, dlClientRepo, downloadHealth, downloadRepo, rootFolderRepo, sched)
+	systemHealthHandler := newSystemHealthHandler(indexerRepo, idxSearcher, dlClientRepo, downloadHealth, downloadRepo, rootFolderRepo, sched, backupSchedule)
 	// Library-root containment checker (Wave 1 / Bundle B): used by the book
 	// and author delete handlers to refuse on-disk removal of any path that
 	// isn't inside a configured root. Defaults to the legacy single-root env
@@ -756,7 +763,8 @@ func main() {
 		WithStoragePaths(cfg.DownloadDir, cfg.AudiobookDownloadDir).
 		WithDownloadPathRemap(cfg.DownloadPathRemap).
 		WithIndexers(indexerRepo).
-		WithSearchResults(searchResults)
+		WithSearchResults(searchResults).
+		WithReadPool(readPool)
 	// Manual/bulk import may read from the download dirs as well as the library
 	// roots — a Readarr/qBittorrent migrant's backlog sits in the download dir,
 	// not the library (#1373). These are trusted, configured source dirs the
@@ -766,7 +774,8 @@ func main() {
 	manualImportHandler := api.NewManualImportHandler(importScanner, downloadRepo, bookRepo).
 		WithRoots(importRoots).
 		WithExcludedDirs(manualImportExcludedDirs(cfg)...).
-		WithJobs(bgJobs) // drain in-flight batch imports and reassigns on shutdown (#2371)
+		WithJobs(bgJobs).                    // drain in-flight batch imports and reassigns on shutdown (#2371)
+		WithMatchAll(metaAgg, authorHandler) // "Match all" proposals (#4200)
 	pendingHandler := api.NewPendingHandler(pendingReleaseRepo, queueHandler, downloadRepo, bookRepo)
 	reorganizeHandler := api.NewReorganizeHandler(importScanner)
 	importScanner.WithSettings(settingsRepo)
@@ -900,9 +909,9 @@ func main() {
 		func() calibre.Config { return api.LoadCalibreConfig(appCtx, settingsRepo) },
 		func() calibre.Mode { return api.LoadCalibreMode(appCtx, settingsRepo) },
 	).WithTransport(func() calibre.Transport { return api.LoadCalibreTransport(appCtx, settingsRepo) })
-	// Requester requests: approval adds through authorHandler's add cores.
+	// Requester requests: approval adds through authorHandler's add cores and removes through bookHandler's delete.
 	requestHandler := api.NewRequestHandler(db.NewRequestRepo(database), bookRepo, authorRepo, settingsRepo, userRepo, metaAgg, authorHandler).
-		WithNotifier(notif)
+		WithNotifier(notif).WithRemover(bookHandler)
 	recHandler := api.NewRecommendationHandler(recRepo, recEngine, authorRepo, bookRepo, sched).
 		WithFinder(seriesRepo, importScanner).
 		WithEditionHydration(editionRepo, metaAgg).
@@ -920,7 +929,7 @@ func main() {
 		// Pass an empty media type so the handler falls back to the global
 		// default.media_type setting for each newly-created book.
 		func(a *models.Author) { authorHandler.FetchAuthorBooks(a, false, "") },
-	)
+	).WithJobs(bgJobs) // drain running CSV and Goodreads imports on shutdown
 
 	// Router
 	r := chi.NewRouter()
@@ -947,6 +956,7 @@ func main() {
 		proxyProvision: cfg.ProxyAutoProvision,
 		proxyCIDRs:     trustedCIDRs,
 		revocations:    sessionRevocations,
+		readUsers:      readOnlyUsers(readPool),
 
 		localAuthEnabled: cfg.LocalAuthEnabled,
 	}
@@ -1104,7 +1114,7 @@ func main() {
 		r.Put("/book/{id}/edition/{editionId}", bookHandler.UpdateEdition)
 		r.Post("/book/{id}/rebind", bookHandler.Rebind)
 		r.Post("/book/{id}/enrich-audiobook", bookHandler.EnrichAudiobook)
-		registerBookCoverRoutes(r, bookHandler)
+		registerBookUploadAndMergeRoutes(r, bookHandler)
 		r.Post("/book/{id}/search", indexerHandler.SearchBook)
 		r.Get("/book/{id}/file", fileHandler.Download)
 		r.Get("/book/{id}/files", fileHandler.ListFileNames)
@@ -1153,6 +1163,10 @@ func main() {
 			// warns that the file will be moved and renamed, and names where.
 			r.Get("/queue/manual-import/reassign/preview", manualImportHandler.ReassignPreview)
 			r.Post("/queue/manual-import/match", manualImportHandler.MatchDownload)
+			// "Match all" (#4200): proposals only, nothing is written.
+			r.Post("/queue/manual-import/match-all", manualImportHandler.StartMatchAll)
+			r.Get("/queue/manual-import/match-all", manualImportHandler.MatchAllStatus)
+			r.Delete("/queue/manual-import/match-all", manualImportHandler.CancelMatchAll)
 
 			// Library reorganize (#1181) — admin-only: recomputes tracked files'
 			// paths from the current naming template and moves them in place.
@@ -1270,18 +1284,8 @@ func main() {
 		// registerMetadataProfileRoutes).
 		registerMetadataProfileRoutes(r, metadataProfileHandler)
 
-		// Backups — Restore replaces the live database (staged now, swapped
-		// in by db.ApplyPendingRestore at the next start), Delete removes
-		// stored backups, and List leaks filenames containing timestamps that
-		// help an attacker target Restore. Admin-only across the whole
-		// surface.
-		r.Group(func(r chi.Router) {
-			r.Use(auth.RequireAdmin)
-			r.Get("/backup", backupHandler.List)
-			r.Post("/backup", backupHandler.Create)
-			r.Post("/backup/{filename}/restore", backupHandler.Restore)
-			r.Delete("/backup/{filename}", backupHandler.Delete)
-		})
+		// Backups, admin-only (see registerBackupRoutes).
+		registerBackupRoutes(r, backupHandler)
 
 		// System logs — admin-only (see registerSystemLogRoutes).
 		registerSystemLogRoutes(r, logHandler)
@@ -1300,6 +1304,8 @@ func main() {
 		registerLibraryScanStatusRoute(r, libraryHandler)
 		// Library adoption, admin only (see registerAdoptionRoutes).
 		registerAdoptionRoutes(r, adoptionHandler)
+		// Bulk forget of book_files rows whose file is gone, admin only (#4516).
+		registerForgetMissingRoute(r, api.NewForgetMissingHandler(bookRepo, historyRepo, libraryRoots))
 
 		// Refresh metadata for ALL authors (background job, #863). Per-selection
 		// bulk refresh lives at /author/bulk; this is the "populate everything"
@@ -1310,6 +1316,7 @@ func main() {
 		// Grimmory integration — GetConfig open (redacts the key), writes admin.
 		// See registerGrimmoryRoutes.
 		registerGrimmoryRoutes(r, grimmoryHandler)
+		registerMediaServersRoutes(r, mediaServersHandler)
 		// BookOrbit import (#1927): admin only. See registerBookOrbitRoutes.
 		registerBookOrbitRoutes(r, bookOrbitHandler)
 		registerGrimmorySyncRoutes(r, grimmorySyncHandler)
@@ -1632,6 +1639,8 @@ type dbAuthProvider struct {
 	localAuthEnabled bool
 	// revocations is the logout denylist shared with the AuthHandler.
 	revocations *db.SessionRevocations
+	// readUsers serves the per request user lookups from the read pool (#2147).
+	readUsers *db.UserRepo
 }
 
 func (p *dbAuthProvider) Mode() auth.Mode {
@@ -1672,7 +1681,7 @@ func (p *dbAuthProvider) SessionSecrets() [][]byte {
 }
 
 func (p *dbAuthProvider) SetupRequired() bool {
-	n, err := p.users.Count(context.Background())
+	n, err := p.userReads().Count(context.Background())
 	return err == nil && n == 0
 }
 
@@ -1685,7 +1694,7 @@ func (p *dbAuthProvider) TrustedProxyCIDRs() []*net.IPNet { return p.proxyCIDRs 
 // lookup on a tiny table, and it must stay live rather than cached at startup
 // because the first admin is created during first-run setup.
 func (p *dbAuthProvider) OperatorUserID(ctx context.Context) int64 {
-	id, err := p.users.FirstAdminID(ctx)
+	id, err := p.userReads().FirstAdminID(ctx)
 	if err != nil {
 		slog.Warn("auth: failed to resolve operator user id", "error", err)
 		return 0
@@ -1694,7 +1703,7 @@ func (p *dbAuthProvider) OperatorUserID(ctx context.Context) int64 {
 }
 
 func (p *dbAuthProvider) UserRole(ctx context.Context, userID int64) string {
-	u, err := p.users.GetByID(ctx, userID)
+	u, err := p.userReads().GetByID(ctx, userID)
 	if err != nil || u == nil {
 		return ""
 	}
@@ -1712,7 +1721,7 @@ func (p *dbAuthProvider) UserRole(ctx context.Context, userID int64) string {
 // 047 migration carry epoch >= 1). The middleware now treats a non-nil error
 // as a server-side failure (5xx) instead of a forced logout.
 func (p *dbAuthProvider) UserSessionEpoch(ctx context.Context, userID int64) (int64, error) {
-	return p.users.GetSessionEpoch(ctx, userID)
+	return p.userReads().GetSessionEpoch(ctx, userID)
 }
 
 // SessionRevoked reports whether the token was signed out via /auth/logout.
@@ -1904,19 +1913,4 @@ func buildTelemetryGatherer(
 
 		return f
 	}
-}
-
-// settingTruthy reads a setting key and returns true when the stored value
-// represents "on" ("true" / "1" / "yes"). Missing keys and errors return
-// false; the gatherer treats both as "not enabled."
-func settingTruthy(ctx context.Context, settings *db.SettingsRepo, key string) bool {
-	v, err := settings.Get(ctx, key)
-	if err != nil || v == nil {
-		return false
-	}
-	switch strings.ToLower(strings.TrimSpace(v.Value)) {
-	case "true", "1", "yes", "on":
-		return true
-	}
-	return false
 }

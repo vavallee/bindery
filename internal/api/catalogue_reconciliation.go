@@ -27,6 +27,7 @@ const (
 	reconcileReasonLanguage        = "language_not_allowed"
 	reconcileReasonPartBook        = "part_book"
 	reconcileReasonMissingDate     = "missing_release_date"
+	reconcileReasonFractional      = "fractional_series_position"
 	reconcileReasonPages           = "below_minimum_pages"
 	reconcileReasonISBN            = "missing_isbn"
 	reconcileReasonCatalogueFilter = "catalogue_filter"
@@ -209,6 +210,7 @@ type reconciliationProfile struct {
 	unknownFail     bool
 	skipPartBooks   bool
 	skipMissingDate bool
+	skipFractional  bool
 	minPages        int
 	skipMissingISBN bool
 }
@@ -228,6 +230,7 @@ func (h *AuthorHandler) reconciliationProfile(ctx context.Context, author *model
 		unknownFail:     profile.UnknownLanguageBehavior == models.UnknownLanguageFail,
 		skipPartBooks:   profile.SkipPartBooks,
 		skipMissingDate: profile.SkipMissingDate,
+		skipFractional:  profile.SkipFractionalSeriesPositions,
 		minPages:        profile.MinPages,
 		skipMissingISBN: profile.SkipMissingISBN,
 	}, nil
@@ -276,7 +279,7 @@ func (h *AuthorHandler) buildCatalogueReconciliation(ctx context.Context, author
 			if provider == "dnb" {
 				return
 			}
-			// NB and BnF works come from the author catalogue with every
+			// NB, BnF and BNE works come from the author catalogue with every
 			// edition already attached, and their per-work editions lookup
 			// is a full GetBook, so the work's own editions are the
 			// evidence. None attached is not evidence of no ISBN or too few
@@ -285,7 +288,7 @@ func (h *AuthorHandler) buildCatalogueReconciliation(ctx context.Context, author
 			// is always partial while its 2026 record migration runs, so its
 			// works stay indeterminate here rather than costing a BnF
 			// request each.
-			if provider == "nb" || provider == "bnf" {
+			if provider == "nb" || provider == "bnf" || provider == "bne" {
 				if snapshot.Complete && len(work.Editions) > 0 {
 					mu.Lock()
 					editions[work.ForeignID] = editionEvidence{editions: work.Editions, known: true}
@@ -477,6 +480,9 @@ func reconciliationRejectReason(work models.Book, normalizedAuthor string, profi
 	}
 	if profile.skipMissingDate && work.ReleaseDate == nil {
 		return reconcileReasonMissingDate, ""
+	}
+	if profile.skipFractional && onlyFractionalSeriesPositions(&work) {
+		return reconcileReasonFractional, ""
 	}
 	if profile.minPages > 0 || profile.skipMissingISBN {
 		if !evidence.known {

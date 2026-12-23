@@ -42,6 +42,9 @@ an arbitrary release is unreliable. The escape hatches:
 - **Search Indexers** (`/search`) — free-text search across all your
   indexers; any result can be grabbed. Reach it from the header search: type
   the text and pick *Search indexers for "…"*.
+  An admin sees a line under the search box with how many indexers are
+  enabled, or a warning with a link to Settings, Indexers when none is. Other
+  accounts see neither.
 - **Import** (`/import`): **In your library** lists the books a library scan
   could not match, for you to adopt in place ([Adopting files already in your
   library](#adopting-files-already-in-your-library)). **From a folder** points
@@ -54,7 +57,7 @@ an arbitrary release is unreliable. The escape hatches:
   the drop fails or is blocked, or its Queue row is removed.
   The folder browser starts at your root folders, the download directories and
   any **import source folders** an admin lists under Settings, File Naming, Import
-  (`import.source_folders`, one absolute path per line). A source folder is a
+  source folders (`import.source_folders`, one absolute path per line). A source folder is a
   place to import from, for example an old library: it is not a root folder, no
   author is filed there and it is never scanned as a library. Bindery never
   writes new files into it, but with the import mode set to move, imported files
@@ -70,7 +73,9 @@ an arbitrary release is unreliable. The escape hatches:
 
   In **From a folder**, an audiobook's ASIN is read from its audio tags and
   from its file or folder name. A `B...` ASIN written in the name matches a
-  library book with that ASIN outright, as before. An ASIN from the tags alone
+  library book with that ASIN outright, as before. A name counts as holding an
+  ASIN only if the `B...` word contains a digit, so a capitalised title word such
+  as `BEGINNINGS` stays in the title. An ASIN from the tags alone
   never ticks a row: a library book carrying it is offered as a candidate for
   you to pick. The metadata search box starts with the ASIN, and **Search**
   looks up that exact audiobook; **Search by title and author instead** is
@@ -80,6 +85,21 @@ an arbitrary release is unreliable. The escape hatches:
   square brackets. For a folder, up to five tracks spread across it are read and
   all must carry the same ASIN tag. The lookup needs the audnex source turned on
   in Settings, Metadata. The library scan is not affected.
+
+  **Match all** looks up every row that has no book yet and fills in a proposal
+  for you to check. A row with an ASIN is looked up by it first; otherwise the
+  title and author are searched on your primary metadata provider. A proposal
+  starts ticked only when it is certain: the same title by the same author, or
+  an ASIN record that agrees with the file. Weaker ones are shown unticked, and
+  a row with no good match gets none. Each proposal has **Change** and
+  **Clear**. Nothing is added to your library until you import; the book and,
+  if needed, its author are then added unmonitored in the files' format, with no
+  indexer search, and removed again if the import fails. The lookups run in the
+  background, a few at a time, with a **Stop** button, and stop early if the
+  provider's quota runs out. Moving to another page ends the run; after a reload
+  or a closed tab the page offers to resume or stop it. A row is also left
+  unticked when its library book already has a file, or when unrelated files
+  were proposed as the same book.
 
 Both still end by attaching a file to a catalogue record.
 
@@ -96,10 +116,10 @@ retyping. Pressing Enter with nothing highlighted opens that dialog too, even
 when the list has library hits; use the arrow keys to pick a hit instead. The
 library search itself never queries indexers; only that one row does.
 
-**Where the pages live.** The top bar carries five entries. **Library** holds
+**Where the pages live.** The top bar carries six entries. **Library** holds
 Authors, Books and Series; **Activity** holds Wanted, Queue and History (plus
-Requests for an admin); **Import**, **Calendar** and **Discover** are pages of
-their own. Opening a group lands on its first page and a row of tabs above the
+Requests for an admin); **Dashboard**, **Import**, **Calendar** and **Discover**
+are pages of their own. Opening a group lands on its first page and a row of tabs above the
 content switches between the rest, so every page keeps the address it always
 had (`/activity` itself goes to Wanted). For an admin, Import carries the
 number of books waiting on a decision, and Activity and its Queue tab carry
@@ -180,7 +200,16 @@ sweep grabbing their catalogue, and you do not have to get every book right
 first. Searches you start by hand still run, on the book page, from the Wanted
 page, from the author page, from series Fill and when you accept a
 recommendation, so an unmonitored author is still a library you can fetch from
-one book at a time. A Wanted row held back this way says so.
+one book at a time. A Wanted row held back this way says so. When any row on the
+current Wanted page belongs to an unmonitored author, one notice above the list
+says how many, and each such row carries a short "Author not monitored" marker.
+**Monitor N authors** in that notice, after a confirm, turns on monitoring for
+the authors of the rows on that page only (not every page), and **View
+unmonitored authors** opens Authors filtered to them. Monitoring an author also
+adds them to the daily profile refresh. If the server refuses some of those
+authors (they were deleted meanwhile, or, with several users, they are shared
+authors only an admin may change), the message after the click says how many
+were changed and how many were not found or not yours to change.
 
 Turning an author's switch off does not rewrite their books' own switches
 unless you ask it to. Both the author edit dialog and the Authors page bulk
@@ -299,9 +328,14 @@ monitored.
 | **Series checking** (Settings → Schedules, off by default) | New books of a shortlisted series, wanted + monitored ([guide](Hardcover-Series-Wiki.md#monitoring-a-series)) |
 | **Import lists** (Settings → Import / Migrate, Hardcover reading lists) | Every list item, re-synced on the Hardcover list sync interval (Settings → Schedules, 24h by default). Whether the items are also marked wanted is the per-list **Download books from this list** checkbox: on (the default) creates them monitored and queues downloads; off catalogues them unmonitored, so you can browse a Want to Read shelf in Bindery and fetch books one at a time. Authors created by a list never pull their back-catalogue in — only the listed books are added. **Sync now** starts the sync in the background and the row reports its progress, so a large shelf isn't cut short by a request timeout |
 | **Library imports** (Calibre, Readarr, ABS, Goodreads CSV, author list) | Your existing catalogue — see the next section |
+| **A request** from a requester account, approved by an admin on Activity → Requests | The requested book or author, added the way Add Book or Add Author would. A book request can name a language (**Default** asks for none); the admin can change or clear it when approving, and the new book gets that language locked before any search runs. A book already in the library is never changed ([multi-user.md](multi-user.md#requester)) |
 
 **Add Author** and **Add Book** open the same dialog. Type an author name, a
-title, an ISBN or an ASIN and press Enter. If a book has a page on Hardcover
+title, an ISBN or an ASIN and press Enter. A query counts as an ASIN when it is
+ten characters, starts with `B` and has at least one digit, so a ten letter word
+such as `barchester` is searched as a title. If an ASIN lookup fails or finds
+nothing, the dialog tries a title search and shows the lookup error only when
+that finds nothing as well. If a book has a page on Hardcover
 that the search does not return, paste the page's address
 (`https://hardcover.app/books/<slug>`) or type `hc:<slug>`: that fetches the
 one book straight from Hardcover and offers it like any other result, so you
@@ -342,7 +376,8 @@ you already have the file for).
 
 - **Author.** An author already in your library with that name is reused.
   Any other name becomes a new author with no metadata, unmonitored like any
-  author Add Book brings in. **Link metadata** on that author's page, or adding
+  author Add Book brings in (see
+  [Authors added with a book](#authors-added-with-a-book)). **Link metadata** on that author's page, or adding
   the real author with Add Author, connects it to a metadata source later and
   keeps its books.
 - **Series.** The book joins the series of that title its author is already
@@ -367,6 +402,35 @@ spacing and a bracketed suffix such as "(Unabridged)"), the add is refused with
 a link to the existing one. A title with a subtitle, such as "Mistborn: Secret
 History" beside "Mistborn", counts as a different book. The same title at a different position in the same
 series counts as a different book.
+
+#### Authors added with a book
+
+When you add one book and Bindery does not have its author yet, the author is
+created **unmonitored**. The search you ask for at add time still runs, but the
+scheduled searches skip every book of an unmonitored author.
+
+Turn on **Settings → Metadata Profiles → Library Defaults → Monitor authors
+added with a book** to have those authors come in monitored, so a wanted book
+that is not available yet keeps being searched. It is off by default and covers
+Add Book, Add by hand and approved book requests.
+
+It does not take in the rest of the author's books. Adding one book creates one
+book, and an author created this way has **Monitor new items** set to *Don't add
+them*, whatever the default for that setting says, so a metadata refresh adds
+nothing either. To follow new releases, edit the author and choose *Follow
+monitor mode*. The author's monitor mode then applies to what a refresh finds,
+and with *All books* that includes the whole back catalogue, monitored and
+searched. Pick *Future books only* if you want new releases alone.
+
+The setting does not change authors you already have, the Add Author dialog, or
+imports (Calibre, Audiobookshelf, Readarr, CSV, Goodreads, import lists,
+library adoption and Manual Import's **Match all** proposals).
+
+One part of Manual Import is covered. Picking **add from catalogue** on a folder
+import row is an ordinary Add Book without the search on add. With the setting
+on, a new author added that way is monitored and so is the book. If you then do
+not import the file, the book stays wanted and a scheduled search can grab a
+copy of it.
 
 Two settings decide whether an author add stays a trickle or becomes a flood:
 
@@ -585,8 +649,8 @@ on its own, so check this notice after upgrading.
 prefer narrators and an edition type for audiobooks (#1358). Both are off
 unless you set them, and a profile that sets neither ranks and grabs exactly as
 before. Preferred narrators are one name per line, best first; a release ranks
-higher when its title says "read by" or "narrated by" one of them, written the
-same way. The audiobook edition setting is Prefer unabridged, which ranks
+higher when its title says "read by", "narrated by" or "performed by" one of
+them, or names one as "NAME (narrator)", written the same way. The audiobook edition setting is Prefer unabridged, which ranks
 releases that say unabridged above ones that do not say and ones that say
 abridged below, or Reject abridged, which refuses a release that says abridged.
 A release whose title does not say is never rejected, because a missing word is
@@ -706,10 +770,46 @@ later moves only authors you have not created yet. In 1.32.1 and earlier the
 dialog seeded from the first root folder in the list instead of from the
 setting, which made the setting unreachable for authors added that way (#2166);
 correct one from the author's own edit dialog.
+
+**Jellyfin, Emby and Plex refresh.** Settings, Media Servers lists the servers
+Bindery asks to rescan after an import, so a new book shows up without waiting
+for the server's own schedule. Add one entry per server: a name, the type, the
+base URL, and a token (a Jellyfin or Emby API key made in the server's
+dashboard under API Keys, or a Plex token). For Plex you can also give a library
+section number, otherwise every section is refreshed. Test makes one
+authenticated read and refreshes nothing. After an ebook or audiobook import
+each enabled server gets one full library refresh, and a batch of imports within
+30 seconds shares one refresh. Bindery does not wait for the refresh, and a
+server that is down or rejects the token never fails or slows an import; the
+reason is in the log, without the token. The token is stored in plain text in Bindery's
+database, the same way the Audiobookshelf key is, so a backup of the database
+carries it. It is never shown again (the field reads configured, leave blank to
+keep), and changing a server's URL requires entering the token again. Only an
+admin can see or change these entries. Bindery does not follow redirects from
+a media server (the token would travel with it), so use the address the server
+answers on directly, and put no username or password in the URL. Addresses on link-local or cloud
+metadata ranges are refused. The refresh covers the whole library: Bindery does
+not translate paths, so it cannot ask a server to look at one folder. Jellyfin
+refresh was checked against its published API description. Emby and Plex follow
+their documented APIs and were not run against a live server for this release,
+so tell us if one of them answers differently.
+
 After import, Bindery fans out to whatever integrations you enabled: Calibre,
 a CWA ingest folder, Grimmory's BookDrop, an Audiobookshelf library scan,
-webhooks. The three ways of reaching Calibre or CWA are easy to mix up; the
+a Jellyfin, Emby or Plex library refresh, webhooks. The three ways of reaching Calibre or CWA are easy to mix up; the
 [Calibre integration guide](Calibre-Integration-Wiki.md) tells them apart.
+
+**A locked book language is allowed for that book.** When you change a book's
+language in the edit dialog the value is locked, and every search for that book
+(interactive, automatic, bulk and series fill) allows it on top of the languages
+on the author's metadata profile, or on top of English when the profile allows
+any language and the preferred search language is English. The import check
+below does the same. The lock only adds: releases in the profile's languages are
+still accepted, and a release tagged with one of them ranks level with one tagged
+with the locked language, so automatic search can still take it. To be sure of
+the translated edition, pick it in the book's interactive search. A language
+filled in by a metadata provider, never edited by you, changes nothing, and a
+profile that allows any language stays that way.
 
 **The release name's language is read at search time.** Bindery looks for a
 language name or a local word like "Hörbuch" as a whole word in the release
@@ -719,7 +819,8 @@ two letter codes ("it", "de", "no") are only read in the scene suffix of a
 name, never inside a joined word, because they are ordinary words too. A
 joined name whose first or last part is a language word (for example
 `DutchOven` or `FrenchPress`) is treated like its spaced form, so an English
-only profile drops those as well.
+only profile drops those as well. A name whose accented letters arrived garbled
+(`UngekÃ¼rzt` for `Ungekürzt`) is read as the word it was.
 
 **The indexer's language attribute is read when the name says nothing.** Some
 indexers send a `language` attribute with each result. When the release name
@@ -792,7 +893,7 @@ To keep a rejected file anyway, use **Match to book** on the Queue row, or
 import it through **Import → From a folder**. A manual import is your own
 choice and is never refused for its language. If you locked a book's language
 by editing it, a file in that language is accepted for that book even when the
-profile does not allow it. Only downloads are checked: a library scan,
+profile does not allow it, as it is at search time. Only downloads are checked: a library scan,
 adopting files already in your library, and books imported before this check
 existed are left alone. With the import mode set to **External**, Bindery
 hands the download to your other tool without opening its files, so nothing
@@ -893,7 +994,67 @@ One limit: a sequel whose title extends the wanted one (`Dune Messiah` for
 inside it as whole words and counts as a match.
 
 A wanted box set or omnibus is not compared. If a release holds several EPUBs, it is flagged
-only when every one that could be read is a definite mismatch. A release with more
+only when every one that could be read is a definite mismatch. In `block` mode, when
+some of the EPUBs are another book and at least one is not, the release is kept but
+the other books are never placed: they stay in the download folder, the log names
+each one, and the History row carries a `contentCheck` object with `skippedFiles`.
+A file the check positively recognises as the book is placed before any other file.
+A file that is only probably another book, because its title is another book of the
+same author in your catalogue but no series positions prove it (a German `Die Tribute
+von Panem` beside `Catching Fire` for a book with no series links), is left out the same
+way when another file of the release is not suspected at all. When every file is
+suspected, or the only file is, the release is noted and imported as before, because
+without series positions a duplicate row of the wanted book looks the same as the next
+book. Add the series to the book to make that case refuse. A release that holds an
+unrelated EPUB beside a PDF, comic archive (CBZ, CBR), FB2, DjVu or LIT file is kept
+in `block` mode only when that file's NAME is the book's full title, apart from a year, the author's surname and a leading article. The check
+cannot open those formats, so the name is all it has, and the rule is strict. From the
+file name Bindery takes out the author's name (in either order, `Last, First`, or a
+bare surname at either end), words such as `pdf`, `ebook`, `retail`, `scan`, `ocr`,
+`edition` and `by`, a year (unless the title itself has a year in it) and punctuation.
+What is left must equal the book's FULL title or its FULL original title, ignoring
+case, accents, punctuation and a leading `The`, `A` or `An`. Nothing is taken out of
+the title: no subtitle shortcut, no bracket stripping. So `Dune.pdf` and `Frank
+Herbert - Dune (1965).pdf` keep the release for `Dune`, `1984.pdf` for `1984`, and
+`Mistborn The Final Empire.pdf` for `Mistborn: The Final Empire`. These do not, and the
+release is blocked as before: `Dune Messiah.pdf` and `Dune.pdf` for `Dune: House
+Atreides`, `The Hunger Games.pdf` for `The Hunger Games: Catching Fire`, `Mistborn.pdf`
+for `Mistborn: The Hero of Ages`, `Berserk.pdf` for `Berserk (Vol. 1)` or `(Vol. 2)`,
+`Hunger Games Trilogy.pdf`, `Harry Potter and the Prisoner of Azkaban.pdf` for
+`Chamber of Secrets`, `A Court of Wings and Ruin.pdf` for `A Court of Mist and Fury`,
+`Count Zero.pdf` for `Neuromancer`, and `The Sea.pdf` for `By the Sea`. A title that has
+a noise word in it (`By the Sea`, `The Scan`, `Limited Edition`) never matches by name.
+Wrong PDFs that can still import, because the contents are never read: a file named
+exactly like the full title for a different edition or a different book with the same
+title (a bare `Emma.pdf`, `Persuasion.pdf`, `Ulysses.pdf`, `Atonement.pdf` or
+`Matilda.pdf`, whatever the author), `Dune - Herbert.pdf` for Frank Herbert's `Dune`
+when the book is Brian Herbert's (a bare surname cannot tell two Herberts apart), a
+different year (`Dune 2021.pdf`, `Matilda 1996.pdf`) because a
+year is ignored, and `A Man.pdf` for `Man` or `Stand.pdf` for `The Stand` because a
+leading article is ignored. Right PDFs that stay blocked: a book whose title is the
+author's surname (`Stephen King - King.pdf` for `King`, `Harper Lee.pdf` for `Lee`), a
+year in the name when the title already has one (`George Orwell - 1984 (1949).pdf` for
+`1984`), a title with a noise word in it, a US or UK edition name that is not the
+title or original title on record (the other title of Harry Potter's first book), and
+any name that is not the full title: `Mistborn.pdf` for a subtitled title, `The Hunger
+Games (Book 1).pdf`, `Chamber of Secrets.pdf` for `Harry Potter and the Chamber of
+Secrets`, `ACOTAR.pdf`, an ISBN, a translated title with no original title on record,
+or a title that is nothing but punctuation. **Match to book** or setting the check to
+Warn imports it. A sole unread file is not trusted on the release name alone,
+because a release grabbed for a book nearly always carries that book's name. An unread
+file never causes a probable sibling EPUB to be left out; only a readable EPUB that is
+not suspected does. A plain text or RTF file
+does not count, so an unrelated EPUB beside a readme is still refused.
+If the files that are left are all disallowed by the language or format settings, the
+download is blocked with a message and every file stays in the download folder.
+A creator that names nobody (`.`, `-`, `Unknown`, `Various`, initials or
+punctuation only) does not count as an author that agrees. When a file has such a
+creator and a title sharing no word of four letters or more with the book's title or
+original title, it is a definite mismatch. A file with no creator at all, a title
+that shares a word with the book (a variant or subtitle), or a creator who matches
+the author is unaffected, so a translated title by the right author still imports.
+The remaining risk is a translated title with a placeholder creator, which `block`
+mode now refuses; **Match to book** keeps it. A release with more
 than 20 EPUBs is not judged (a verdict on a prefix could condemn the right book),
 and the `contentCheck` note says `truncated`. The object lists at most 10
 mismatches and says how many more there were.
@@ -1138,6 +1299,13 @@ to the records. Things worth knowing before you judge the results:
   mount the library writable or keep Calibre running; for a network mount
   there is no workaround on the Bindery side, and Calibre itself does not
   recommend keeping a library on one.
+  On macOS, a library on an SMB or AFP share is always read this way,
+  without trying the normal open first, because that attempt would end the
+  Bindery process (#4515). For a library Calibre keeps in write-ahead-log
+  mode this means Bindery sees it as of the last checkpoint; a library in
+  the default rollback-journal mode is read as it is on disk. Bindery takes
+  no lock for this read, so avoid running an import while Calibre is in the
+  middle of writing to that library.
 - The scan only matches files whose **author already exists** in Bindery, by
   normalised name — `B. Sanderson/` on disk won't match a "Brandon Sanderson"
   author row.
@@ -1178,7 +1346,12 @@ to the records. Things worth knowing before you judge the results:
   an audiobook folder that also holds a file another book tracks cannot be
   moved this way, since the other file would go with it: the preview shows the
   reason and the move button stays off, while **Correct the match only** still
-  works (#3556).
+  works (#3556). A move never replaces a file that is already at the
+  destination and that no book tracks: the file arrives under a free name with
+  a number added, like a normal import. A file that already sits at its own
+  destination is only attached to the book you picked and is not moved. If the
+  move is refused or fails, the file goes back onto the book it came from
+  instead of being left on no book.
 - **An import never takes a file another book already tracks.** If a download
   or a manual import lands on a path that a different book already has, the
   import stops with **Import Blocked** and the Queue row names that book and
@@ -1280,6 +1453,13 @@ them: `Fjellvinden (2002)/Fjellvinden Disc 1`) is one row named after it, and `D
 system folder such as `@eaDir`, does not stop a disc set from grouping.
 Folders named `1`, `2`, `Book 1` or `Part 1` stay separate rows; when they are
 really one book, adopt each of them into it.
+
+A folder is one row only when its audio is the parts of one book. A folder that
+holds several single file audiobooks (`Author/Series/One.m4b`, `Two.m4b`), and a
+lone file directly in an author folder, give one row per book, and each book is
+registered by its file, never by the shared folder. Names that differ only by a
+number (`Saga 1.m4b`, `Saga 2.m4b`) or all start with their number
+(`01 - Foo.m4b`, `02 - Bar.m4b`) read as parts of one book.
 
 **Adopting registers the files where they are.** Nothing is moved, renamed or
 queued, and no indexer search starts. It is the scan's own match with you
@@ -1458,6 +1638,12 @@ book pointing at a path that no longer exists. Move that file out of the
 folder, or use Forget this file on the book it belongs to, and run Rename files
 again.
 
+When a book's ebook sits inside its own audiobook folder, Rename files moves
+the folder first and repoints the ebook's row at its new place inside it, so the
+ebook does not show as missing and the book is not split into two folders. An
+author folder that is a symlink is never removed when a move leaves a folder
+under it empty.
+
 The file extension comes from the file's current name. If a file has lost its
 extension (for example from a template with `{Title}{ext}` and no dot), Bindery
 takes it back from the file's rename history, or failing that from what is
@@ -1501,9 +1687,14 @@ like everything else on that tab that names server paths.
   of Norway: Norwegian books under their original titles, only used when chosen
   as primary), **BnF** (Bibliothèque nationale de France: French editions under
   their French titles, translations included, only used when chosen as primary),
-  and **Hardcover**. Switching the primary away from Nasjonalbiblioteket or BnF
-  switches it off entirely, so authors linked to it stop syncing until you
+  **BNE** (Biblioteca Nacional de España: Spanish editions under their Spanish
+  titles, only used when chosen as primary),
+  and **Hardcover**. Switching the primary away from Nasjonalbiblioteket, BnF or
+  BNE switches it off entirely, so authors linked to it stop syncing until you
   relink each one with "Link metadata" on their page.
+  A search from Add Book gives the primary provider 20 seconds to answer and
+  every other provider 8, so a slow primary can make a search take up to 20
+  seconds; a provider that misses its deadline is left out of the results.
 - **BnF** suits a library of French editions whose indexers name releases
   after the French title ("Alice au pays des merveilles", not "Alice's
   Adventures in Wonderland"). Its data is under the Licence Ouverte / Open
@@ -1519,6 +1710,24 @@ like everything else on that tab that names server paths.
   BnF did not list it. BnF publishes no rate limit, so Bindery sends it at most
   one request a second; refreshing an author with a long catalogue can take
   around fifteen seconds.
+- **BNE** suits a library of Spanish editions. Its catalogue records are CC0
+  1.0 and are credited as "Origen de los datos: Biblioteca Nacional de España",
+  with the retrieval date, on each BNE book and author page. Bindery fetches no
+  covers from BNE, so covers come from the other providers. BNE's records name
+  authors by heading only, with no author identifier, so an author is the name
+  heading alone and their catalogue is a search for that name. Two people
+  catalogued under the same heading are one author, and one person under two
+  spellings of the heading is two. The dates in a heading appear in search
+  results but are not part of the author, so they are lost when the author is
+  added. A heading longer than 84 bytes cannot be turned into an author ID, so
+  such an author is left out of author search and its books come without an
+  author. The search reads the newest 1000 records at
+  most and is never treated as complete, so catalogue reconciliation does
+  not offer to remove a book because BNE did not list it. BNE has no author
+  photos or biographies and few book summaries, and Bindery does not read its
+  publisher series. BNE publishes no rate limit, so Bindery sends it at most one
+  request a second; refreshing an author with a long catalogue can take a
+  minute or more.
 - **Hardcover** is an enricher by default — it improves search results,
   ratings, and series data, and powers import lists and the Discover wishlist
   row. **Without an API token (Settings → API Keys) Hardcover is silently
@@ -1612,7 +1821,7 @@ known by. That is the thing to check before deciding a book needs re-binding,
 and the id is what to quote in a bug report. Hover or activate **Links** while
 confirming a book in the Add to library dialog or in the book header to open
 trustworthy upstream pages for OpenLibrary, Google Books, Hardcover, DNB,
-Nasjonalbiblioteket and BnF records.
+Nasjonalbiblioteket, BnF and BNE records.
 Calibre and Audiobookshelf ids remain visible only under **Metadata source**
 because they do not map to stable public pages.
 
@@ -1630,7 +1839,8 @@ When metadata is wrong, you have three levels of fix:
    new provider, so a differently titled book can be added twice and, with
    automatic grabbing on, downloaded again.
 3. A **metadata profile** (languages, minimum page count, minimum edition
-   count, skip part books) filters what a catalogue sync lets in, and what
+   count, skip part books, skip fractional series positions) filters what a
+   catalogue sync lets in, and what
    **Fill gaps** or **add all** on a series creates
    ([#2208](https://github.com/vavallee/bindery/issues/2208)). Adding a single
    row from a series is an explicit pick and is not filtered. Filters screen
@@ -1651,6 +1861,24 @@ such as "Top 100 Books", is caught too. A title that merely starts with a
 number, like "10 Books That Changed America", is not touched. Neither filter
 touches "Trilogy". A bundle already in your library is left alone; it just stops
 being offered back by the catalogue.
+
+Novellas need a setting. Many series number their novellas and short stories
+with a fraction: a prequel novella at 0.5, or a story between books 7 and 8 at
+7.5. **Skip books at a fractional series position** in the metadata profile
+keeps these books out
+([#4453](https://github.com/vavallee/bindery/issues/4453)). It is off by
+default. When it is on, Bindery skips a book only if every series number the
+book has is a fraction. A book with a whole number in any series is kept, for
+example a novella that is 7.5 in the main series and 1 in a separate novellas
+series. A blank series number is ignored, so a book with a fraction in one series and a blank number in another is skipped, and a book with no series number at all is kept. Some full-length prequels are
+numbered 0.5, so check the series before you turn the setting on. The filter can
+only use the series numbers that the metadata source supplies. Hardcover
+supplies them more often than OpenLibrary, so on OpenLibrary fewer novellas are
+skipped. The filter never skips or removes a book that has a file, and it does
+not apply to a single book that you add by hand. For books that are already
+stored and have no file, an author refresh keeps them. **Fill gaps** does not
+put an unmonitored one back on Wanted, and **Reconcile catalogue** offers a
+wanted one for removal.
 
 A **metadata refresh** re-syncs an author's metadata from the provider:
 covers, descriptions, ratings, genres and series links on the books you
@@ -1675,7 +1903,7 @@ running waits for that one instead of starting another. If the refresh
 already running was a scheduled, bulk or Refresh all one, which read the
 cached copy, the page waits for it to finish and then runs its own refresh.
 
-A refresh also corrects the release date of books you already have. When the provider's record for a book carries a different release date than yours, the book takes the provider's, and a book with no description takes the provider's. The release year feeds the `{Year}` naming token and the year used when searching, so a corrected date can change the folder or file name the next time that book is imported or reorganised. It never empties a field and never touches a field you edited (those are locked). It never replaces a description you already have, and a provider date that only gives the year does not replace a more precise date in the same year. It also leaves alone a field you settled on the Audiobookshelf conflicts page, a date the primary provider did not supply itself (one filled in from a secondary provider), and books you excluded. The book must come from the same provider that answers: a book from another provider, for example an OpenLibrary book while Hardcover is the primary, is skipped, and so is a book that was matched by title or by another work's id rather than by its own id. Language, genres and titles are not updated by a refresh. To make a refresh stop changing a date, edit it so it locks.
+A refresh also corrects the release date of books you already have. When the provider's record for a book carries a different release date than yours, the book takes the provider's, and a book with no description takes the provider's. The release year feeds the `{Year}` naming token and the year used when searching, so a corrected date can change the folder or file name the next time that book is imported or reorganised. It never empties a field and never touches a field you edited (those are locked). It never replaces a description you already have, and a provider date that only gives the year does not replace a more precise date in the same year. It also leaves alone a field you settled on the Audiobookshelf conflicts page, a date the primary provider did not supply itself (one filled in from a secondary provider), and books you excluded. The book must come from the same provider that answers: a book from another provider, for example an OpenLibrary book while Hardcover is the primary, is skipped, and so is a book that was matched by title or by another work's id rather than by its own id. A refresh also fills a language for a book that has no file yet (a book with a file takes its language from the file) and never replaces a language that is already there. It fills genres the book lacks, and when Hardcover matches the book its genres replace the current ones unless you edited them. Titles are not updated by a refresh. To make a refresh stop changing a date, edit it so it locks.
 
 When a provider fails outright, Bindery keeps the copy it fetched in the last
 24 hours rather than replacing it. How well a refresh can spot a catalogue
@@ -1829,8 +2057,8 @@ series positions by number, so "1" and "1.0" agree. An unknown year, language
 **Keep: has files**. If the rows also have no disagreement, and something
 positively ties each empty row to that one (a shared ISBN or ASIN, the same
 series position, or a title that is the same apart from punctuation, a leading
-article or an edition marker), the group offers **Exclude the empty rows in
-this group**, which shows you the rows it will exclude and asks you to confirm
+article or an edition marker), the group offers **Exclude the N empty row(s)
+in this group**, which shows you the rows it will exclude and asks you to confirm
 before it does anything. A title that only contains the other one, such as
 "Mistborn" and "Mistborn: The Hero of Ages", is not enough on its own. It is
 never offered when the rows disagree, or when more than one row has files,
@@ -1853,6 +2081,53 @@ title as "A Trace of Death", both here and when a refresh decides whether a
 book is already in your library, so a refresh no longer adds a second row for
 it. Pairs that already exist are never merged for you. They stay as two rows
 and appear here as a group, and you choose which to exclude.
+
+### Merging two books by hand
+
+When a provider lists one work as two or three separate books (three
+"Mortal Engines" entries that each hold one edition, or a translated title that
+never joined the original), an admin can merge them. Open the book that should
+go away, choose **More → Merge into another book…** and pick the book to keep
+from the list of that author's other books (it shows each one's year, format,
+whether it has files and whether it is monitored). Bindery then runs a check
+that changes nothing: it lists what would move and, for anything it refuses,
+says why and what to do about it. The **Merge books** button stays disabled
+until you tick that you understand the merge cannot be undone, and, when the two
+books are in different languages, until you also confirm that. The menu item
+is not shown to other users or to requesters. The same merge is available as
+`POST /api/v1/book/{id}/merge` with `{"winnerId": N}`, described in the
+[API reference](API.md); add `"dryRun": true` first to see what would move and
+whether anything refuses it.
+
+The book you name as the winner stays, with its title, description, language
+and monitored state. The other book's editions, files, history, series
+membership and the rest move onto it, and the other book is deleted. Its
+provider ids are remembered, so a refresh, Add Book or a series fill does not
+bring it back; Add Book answers with the book it was merged into.
+
+Bindery refuses when the books have different authors or belong to different
+users, when both already have files (delete the files of one first), when
+either is excluded, and when both have a language and the languages differ
+(send `"confirmLanguage": true` to merge anyway). Nothing here compares titles
+or proposes a merge: you pick both books.
+
+**A merge cannot be undone.** Bindery keeps a record of the merged book's
+title and ids, and the book's history says who merged it, but the book itself
+is gone.
+
+**What happens to the merged book's ids.** They are dropped: nothing looks the
+book up by them any more, and they are remembered only so the book is not
+created again. A file that carries the merged book's ISBN still finds the
+editions, which moved to the book you kept, but the library scan, manual
+import, drop folder, Calibre and OPDS do not match files by ISBN alone.
+Audiobookshelf does look books up by ISBN or ASIN: when that lookup lands on
+the merged book's id, the import skips linking that item and says so, so the
+merged book does not come back. A book whose only file is an audiobook, merged
+into a book you want as an ebook, stays wanted, as any audiobook only book
+does. If a file path stored only on one of the books is already tracked by a
+third book, the merge is refused until that is fixed. If you use Calibre and the book you kept already has
+a Calibre entry of its own, the other Calibre entry is skipped on every import
+and counted as "merged away" in the import summary.
 
 ## How author names are filed
 
@@ -1974,11 +2249,14 @@ not reading (Bindery has no reader). From top to bottom:
 - **Health** (admins only): anything that needs your attention, worst first.
   Each entry says Error or Warning, what is wrong, how to fix it, and has an
   **Open** link to the right place: an indexer that keeps failing or refused
-  its API key, a download client in error, failed downloads in the queue, a
-  root folder that is missing or nearly full, or a background job that has
-  stopped finishing. When everything is fine it is a single line, "All N
-  checks passing". It is checked when the page opens; reload to check again.
-  Other users do not see it.
+  its API key (a passing **Test** of the saved indexer in Settings → Indexers
+  clears a failing entry, as long as the test search answers too; testing
+  edited values you have not saved clears nothing, and a rate limit hold still
+  runs its course), a download client in error, failed downloads in the queue, a
+  root folder that is missing or nearly full, a failed scheduled backup, or a
+  background job that has stopped finishing. When everything is fine it is a
+  single line, "All N checks passing". It is checked when the page opens;
+  reload to check again. Other users do not see it.
 - **Four figures**: books in the library, wanted books, complete series and
   authors. Each one is a link, and the list it opens shows the same number:
   In library opens the Books page filtered to In library, Wanted opens the
@@ -2030,6 +2308,18 @@ desktop can differ. Library, Activity and Settings cannot be hidden.
 
 ---
 
+## Keyboard and screen readers
+
+The app pages, the sign in page and the setup page start with a **Skip to
+content** link. The brief loading screen shown while a page loads does not have
+one. The link stays hidden until it has focus: it is the first Tab stop on the
+app pages, and on the sign in page, where the Username field has focus when the
+page opens, **Shift+Tab** reaches it. Pressing **Enter** on it moves focus to the
+page content, so you do not have to Tab through the header first, and the
+address and the browser history stay as they were. On the sign in page a failed
+attempt is read out by a screen reader, and the Username and Password fields are
+marked invalid and linked to the message.
+
 ## Where settings live
 
 General used to be one long page. It is now four, each with a one line
@@ -2046,6 +2336,11 @@ File Naming and Storage sit under Library in the sidebar, Schedules under
 System. An old link such as `/settings?tab=general#import.mode` still works:
 the setting key in the link decides the tab, so it opens File Naming and lands
 on that field.
+
+Each entry in the Settings sidebar is a real link to `/settings?tab=<name>`.
+You can middle click it, ctrl or cmd click it, or use your browser's copy link
+to open a tab in a new browser tab. A plain click still switches the tab in
+place. On a phone the sidebar is a select, which has no links.
 
 ### Appearance
 
@@ -2164,7 +2459,8 @@ wanted books never uses it.
   then how many files are done. A download is complete only when every file
   arrived. If one file fails, the whole download fails and the rest is cleaned
   up, and you can pick another result. A download that sits queued for 30
-  minutes, or stops receiving bytes for 10 minutes, is cancelled and failed the
+  minutes (change it with `slskd.queue_stall_minutes` in **Settings, Advanced**,
+  5 to 1440 minutes), or stops receiving bytes for 10 minutes, is cancelled and failed the
   same way. Removing it from the Queue cancels it in slskd.
 - Files from peers are checked in block mode when they are imported. An EPUB or
   Kindle file that will not open, one that is a different book, audiobook tags
@@ -2177,10 +2473,27 @@ wanted books never uses it.
   `bindery/<download id>/` inside it. See the
   [deployment guide](DEPLOYMENT.md#slskd-soulseek).
 - A search usually takes about 15 seconds longer while slskd waits for peers,
-  and slskd runs only one search at a time. Bindery waits at most 20 seconds
-  for slskd, so the worst case is 20 extra seconds. After that you get your
-  indexer results without Soulseek, and the search debug view lists slskd as
-  timed out.
+  and slskd runs only one search at a time. Bindery waits at most 45 seconds
+  for slskd by default, so the worst case is 45 extra seconds. Change it with
+  `slskd.search_wait_seconds` in **Settings, Advanced** (5 to 50 seconds). A hung slskd can add up to 13 seconds to the wait of the request that waits for it, so keep it
+  at 45 or less if Bindery sits behind a reverse proxy with a 60 second read
+  timeout, which is the nginx default. Values above 45 need a longer proxy
+  timeout. When the wait runs out, Bindery stops the search in slskd and shows the results
+  peers had already sent. If slskd gave nothing in time you get your indexer
+  results without Soulseek, and the search debug view lists slskd as timed out.
+- On the book page and the Search page your indexer results show as soon as
+  they are ready, without waiting for slskd. While slskd is still searching, a
+  line under the results says "Still searching Soulseek". When slskd answers,
+  its results are added below the ones already shown. Rows you can already see
+  never move, so a Grab button does not slide away as you reach for it, and the
+  Soulseek results are ranked among themselves, not mixed into the indexer
+  rows. If the Soulseek request fails, or on the book page slskd reports an
+  error or a timeout, a note under the results says the Soulseek results may
+  be missing and the indexer results stay. The Search page cannot see slskd's
+  own errors, so there a slskd timeout simply adds no rows (the debug view on
+  the book page lists it). Starting another search, or leaving the page, cancels the one
+  still waiting on slskd. The Wanted page search still waits for both before it
+  shows anything.
 - The title and the author's last name leave your machine as search text on the
   Soulseek network. See the privacy note in the
   [deployment guide](DEPLOYMENT.md#slskd-soulseek).
@@ -2229,7 +2542,7 @@ URL, is found by search but the link has nothing to land on until that option is
 set.
 
 Not searchable yet: the profile forms on the Quality tab and the fields of the
-Audiobookshelf, BookOrbit, Grimmory, Import and Notifications tabs, which save
+Audiobookshelf, BookOrbit, Grimmory, Media Servers, Import and Notifications tabs, which save
 through their own forms rather than as stored settings, and rows you created yourself (individual indexers, download
 clients, notification targets). Those are found through their tab or section.
 Non admins are only offered the tabs, sections and settings they can see: the
@@ -2344,7 +2657,47 @@ path. The old entry stays listed under the book's **Files**; **Forget this
 file** clears it without touching the disk. Use **Rename files** rather than
 moving things by hand and it never happens
 ([Restyling files you already have](#restyling-files-you-already-have)).
-([troubleshooting](Troubleshooting-Wiki.md))
+
+**Many files were deleted outside Bindery and the books still show as
+imported.** Admins can clear them in one go under **Settings, General, Forget
+missing files** (#4516). Pick ebooks, audiobooks or both and press **Check**:
+Bindery counts the tracked files that no longer exist, shows examples, and
+changes nothing. **Forget** then drops those entries and never deletes
+anything on disk.
+
+Read this before you confirm: a book that then lacks a monitored format goes
+back to **Wanted**, and Bindery searches for every monitored Wanted book and
+may download a replacement. That includes a book with both formats that keeps
+one of them but loses the other. The check tells you how many books return to
+Wanted and how many of those are monitored; unmonitor the ones you do not want
+replaced first. Skipped and excluded books keep their status. Each book gets
+one history entry, written as its entries are dropped.
+
+It fails toward keeping entries. An entry is forgotten only when the file is
+confirmed absent: a file that exists, a dangling symlink, a name that differs
+only in case or Unicode form, and any error other than "not found" all keep
+it. It refuses, and lists the folder, when a library folder that holds missing
+files is itself missing, unreadable or empty (an unmounted share looks exactly
+like a deleted library), and likewise when the first folder below it (for
+example `/books/audio`) is empty or a symlink that leads nowhere, as an
+unmounted drive often is. Some folders are listed for you to confirm instead:
+a first level folder that no longer exists, and one that exists but holds none
+of its tracked files (only `.DS_Store`, `Thumbs.db` or empty folders, which is
+what a mount point or a half synced placeholder looks like). A removed author
+folder and a drive that is not mounted look the same, so the check shows the
+whole list, scrollable, with its count, and the confirm applies to exactly that
+list. A folder that still holds some of its tracked files does not need
+confirming, however many of its other files are missing, and a file of either
+format counts: a missing ebook beside an audiobook that is still there is
+forgotten without confirmation. A drive mounted one level deeper, such as
+`Author/ebooks`, is not detected. Each entry is checked again just
+before it is dropped, so a root or first level folder that goes away or empties
+mid run stops it, and the
+confirm only applies to exactly the entries the check counted. Files outside
+every configured library folder are left alone, and one run handles at most
+5000 files. A network share that hangs, such as a hard mounted NFS, cannot be
+interrupted by Bindery: the request waits until the mount answers. The same
+action is available through `POST /api/v1/library/forget-missing`.
 
 **I added one book and got the author's whole back catalogue.**
 Fixed (#1816). Adding one book adds one book; a refresh only adds

@@ -1,2 +1,0 @@
-### Fixed
-- **A partly downloaded audiobook is no longer marked imported** (#4361). When a torrent client called a download complete while some of its audio files were not on disk, Bindery imported the files that were there and marked the download imported. It now imports nothing, shows the download as failed with the number of missing files, and imports it once they all arrive. Files you deselected in the client are not waited for. If they never arrive the download is blocked after about 30 minutes; use manual import to take only what you have.

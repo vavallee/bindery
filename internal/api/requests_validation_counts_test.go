@@ -29,8 +29,8 @@ func TestRequestsCreateCoverageValidation(t *testing.T) {
 	cases := []struct {
 		name, body, want string
 	}{
-		{"unknown field", `{"kind":"book","foreignId":"OL27482W","title":"spoofed"}`, "A request takes only kind, foreignId and mediaType."},
-		{"trailing data", `{"kind":"book","foreignId":"OL27482W"} {}`, "A request takes only kind, foreignId and mediaType."},
+		{"unknown field", `{"kind":"book","foreignId":"OL27482W","title":"spoofed"}`, "A request takes only kind, foreignId, mediaType and language."},
+		{"trailing data", `{"kind":"book","foreignId":"OL27482W"} {}`, "A request takes only kind, foreignId, mediaType and language."},
 		{"bad kind", `{"kind":"series","foreignId":"OL27482W"}`, "kind must be book or author."},
 		{"empty foreign id", `{"kind":"book","foreignId":"   "}`, "foreignId is missing or not a provider id."},
 		{"control char in foreign id", `{"kind":"book","foreignId":"OL\u0001X"}`, "foreignId is missing or not a provider id."},

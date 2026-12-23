@@ -2,10 +2,12 @@ import { useCallback, useEffect, useRef, useState, useId } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api, BINDERY_BASE, Book, HardcoverList, ImportList, ImportListSyncProgress, ManagedUser, ManualImportLookup, MigrateResult, ReadarrImportProgress } from '../../api/client'
 import { inputCls } from './formStyles'
+import CsvImportSection from './CsvImportSection'
 import GoodreadsImportSection from './GoodreadsImportSection'
 import { secretInputAttrs } from '../../util/inputAttrs'
 import { primaryFill } from '../../components/buttons'
 import { errorText } from '../../util/errorText'
+import { userLabel } from '../../util/userNames'
 
 // onNavigate threads SettingsPage's soft (no-reload) tab switch into the
 // "Configure … in General settings →" link so it doesn't full-page-reload.
@@ -15,35 +17,25 @@ export interface ImportTabProps {
 
 export default function ImportTab({ onNavigate }: ImportTabProps = {}) {
   const { t } = useTranslation()
-  const [csvResult, setCsvResult] = useState<MigrateResult | null>(null)
   const [readarrProgress, setReadarrProgress] = useState<ReadarrImportProgress | null>(null)
-  const [uploading, setUploading] = useState<'csv' | 'readarr' | null>(null)
+  const [uploading, setUploading] = useState(false)
   const [err, setErr] = useState<string | null>(null)
   const uploadStartedRef = useRef(false)
 
-  const upload = async (endpoint: 'csv' | 'readarr', file: File) => {
-    setUploading(endpoint)
+  const uploadReadarr = async (file: File) => {
+    setUploading(true)
     setErr(null)
-    setCsvResult(null)
-    // Only a new Readarr upload clears the Readarr view. A CSV upload must not
-    // hide a catalogue backfill that is still running.
-    if (endpoint === 'readarr') {
-      uploadStartedRef.current = true
-      setReadarrProgress(null)
-    }
+    uploadStartedRef.current = true
+    setReadarrProgress(null)
     try {
       const fd = new FormData()
       fd.append('file', file)
-      if (endpoint === 'csv') {
-        setCsvResult(await api.uploadMigrate<MigrateResult>(endpoint, fd))
-      } else {
-        // 202: the import runs in the background and is followed by polling.
-        setReadarrProgress(await api.uploadMigrate<ReadarrImportProgress>(endpoint, fd))
-      }
+      // 202: the import runs in the background and is followed by polling.
+      setReadarrProgress(await api.uploadMigrate<ReadarrImportProgress>('readarr', fd))
     } catch (e) {
       setErr(errorText(e, t('settings.import.uploadFailed', 'Upload failed')))
     } finally {
-      setUploading(null)
+      setUploading(false)
     }
   }
 
@@ -95,7 +87,7 @@ export default function ImportTab({ onNavigate }: ImportTabProps = {}) {
         </div>
         {r.failures && Object.keys(r.failures).length > 0 && (
           <details className="text-xs">
-            <summary className="cursor-pointer text-danger">{t('settings.import.showFailures', { count: Object.keys(r.failures).length, defaultValue: 'Show {{count}} failures' })}</summary>
+            <summary className="cursor-pointer text-danger pointer-coarse:py-3.5">{t('settings.import.showFailures', { count: Object.keys(r.failures).length, defaultValue: 'Show {{count}} failures' })}</summary>
             <ul className="mt-2 space-y-0.5 font-mono">
               {Object.entries(r.failures).map(([name, reason]) => (
                 <li key={name}><span className="text-slate-800 dark:text-zinc-200">{name}</span>: <span className="text-fg-muted">{reason}</span></li>
@@ -109,23 +101,7 @@ export default function ImportTab({ onNavigate }: ImportTabProps = {}) {
 
   return (
     <div className="space-y-8 max-w-2xl">
-      <section>
-        <h3 className="text-base font-semibold mb-2 text-slate-800 dark:text-zinc-200">{t('settings.import.csvHeading')}</h3>
-        <p className="text-xs text-fg-muted mb-3">
-          {t('settings.import.csvDescription')}
-        </p>
-        <label className={`inline-flex items-center gap-2 px-3 py-2 ${primaryFill} rounded text-sm font-medium cursor-pointer`}>
-          {uploading === 'csv' ? t('settings.import.importingCsv') : t('settings.import.uploadCsv')}
-          <input
-            type="file"
-            accept=".csv,.txt,text/csv,text/plain"
-            className="hidden"
-            disabled={uploading !== null}
-            onChange={e => { const f = e.target.files?.[0]; if (f) upload('csv', f); e.currentTarget.value = '' }}
-          />
-        </label>
-        {csvResult && <div className="mt-4">{renderResult(csvResult, t('settings.import.resultAuthors', 'Authors'))}</div>}
-      </section>
+      <CsvImportSection renderResult={renderResult} />
 
       <section>
         <h3 className="text-base font-semibold mb-2 text-slate-800 dark:text-zinc-200">{t('settings.import.readarrHeading')}</h3>
@@ -133,13 +109,13 @@ export default function ImportTab({ onNavigate }: ImportTabProps = {}) {
           {t('settings.import.readarrDescription')}
         </p>
         <label className={`inline-flex items-center gap-2 px-3 py-2 ${primaryFill} rounded text-sm font-medium cursor-pointer`}>
-          {uploading === 'readarr' ? t('settings.import.importingReadarr') : t('settings.import.uploadReadarr')}
+          {uploading ? t('settings.import.importingReadarr') : t('settings.import.uploadReadarr')}
           <input
             type="file"
             accept=".db,.sqlite,application/x-sqlite3,application/octet-stream"
             className="hidden"
-            disabled={uploading !== null || readarrProgress?.running === true}
-            onChange={e => { const f = e.target.files?.[0]; if (f) upload('readarr', f); e.currentTarget.value = '' }}
+            disabled={uploading || readarrProgress?.running === true}
+            onChange={e => { const f = e.target.files?.[0]; if (f) uploadReadarr(f); e.currentTarget.value = '' }}
           />
         </label>
         {readarrProgress?.running && (
@@ -264,7 +240,7 @@ function ManualImportSection() {
             <div className="space-y-1">
               <p className="text-sm text-slate-700 dark:text-zinc-300">{t('settings.import.manualImportAmbiguous')}</p>
               <select
-                className={inputCls}
+                className={`${inputCls} pointer-coarse:min-h-11`}
                 value={selectedBook?.id ?? ''}
                 onChange={e => {
                   const id = Number(e.target.value)
@@ -286,7 +262,7 @@ function ManualImportSection() {
             <div className="flex items-center gap-3">
               <div>
                 <label htmlFor={`${fid}-1`} className="block text-xs text-fg-muted mb-1">{t('settings.import.manualImportFormatLabel')}</label>
-                <select id={`${fid}-1`} className={inputCls} value={format} onChange={e => setFormat(e.target.value)}>
+                <select id={`${fid}-1`} className={`${inputCls} pointer-coarse:min-h-11`} value={format} onChange={e => setFormat(e.target.value)}>
                   <option value="">{t('settings.import.manualImportFormatAuto')}</option>
                   <option value="ebook">{t('settings.import.manualImportFormatEbook')}</option>
                   <option value="audiobook">{t('settings.import.manualImportFormatAudiobook')}</option>
@@ -326,7 +302,7 @@ function FolderImportLink() {
         <p className="text-xs text-fg-muted max-w-xl">
           {t('settings.import.folderMovedBody', 'Scanning a folder and importing what it matches is on the Import page now, beside the books a library scan could not match.')}
         </p>
-        <a href={`${BINDERY_BASE}/import?view=folder`} className={`px-3 py-1.5 rounded-md text-sm font-medium ${primaryFill}`}>
+        <a href={`${BINDERY_BASE}/import?view=folder`} className={`inline-block touch-target px-3 py-1.5 rounded-md text-sm font-medium ${primaryFill}`}>
           {t('settings.import.folderMovedLink', 'Open Import')}
         </a>
       </div>
@@ -610,7 +586,7 @@ function HardcoverListsSection({ onNavigate }: { onNavigate?: (tab: string) => v
     <section>
       <div className="flex justify-between items-center mb-2">
         <h3 className="text-base font-semibold text-slate-800 dark:text-zinc-200">{t('settings.import.hardcoverHeading')}</h3>
-        <button onClick={() => loadLists(activePickerToken)} disabled={loadingLists} className="px-3 py-1.5 bg-slate-300 dark:bg-zinc-700 hover:bg-slate-400 dark:hover:bg-zinc-600 disabled:opacity-50 rounded text-xs font-medium">
+        <button onClick={() => loadLists(activePickerToken)} disabled={loadingLists} className="touch-target px-3 py-1.5 bg-slate-300 dark:bg-zinc-700 hover:bg-slate-400 dark:hover:bg-zinc-600 disabled:opacity-50 rounded text-xs font-medium">
           {loadingLists ? t('settings.import.hardcoverListLoading') : t('common.refresh', 'Refresh')}
         </button>
       </div>
@@ -630,7 +606,7 @@ function HardcoverListsSection({ onNavigate }: { onNavigate?: (tab: string) => v
         <button
           onClick={handleLoadOverrideLists}
           disabled={!pickerToken.trim() || loadingLists}
-          className="px-3 py-2 bg-slate-300 dark:bg-zinc-700 hover:bg-slate-400 dark:hover:bg-zinc-600 disabled:opacity-50 rounded text-xs font-medium"
+          className="touch-target px-3 py-2 bg-slate-300 dark:bg-zinc-700 hover:bg-slate-400 dark:hover:bg-zinc-600 disabled:opacity-50 rounded text-xs font-medium"
         >
           {t('settings.import.hardcoverLoadOverride', 'Load token lists')}
         </button>
@@ -638,7 +614,7 @@ function HardcoverListsSection({ onNavigate }: { onNavigate?: (tab: string) => v
           <button
             onClick={handleUseSavedToken}
             disabled={loadingLists}
-            className="px-3 py-2 bg-slate-300 dark:bg-zinc-700 hover:bg-slate-400 dark:hover:bg-zinc-600 disabled:opacity-50 rounded text-xs font-medium"
+            className="touch-target px-3 py-2 bg-slate-300 dark:bg-zinc-700 hover:bg-slate-400 dark:hover:bg-zinc-600 disabled:opacity-50 rounded text-xs font-medium"
           >
             {t('settings.import.hardcoverUseSavedToken', 'Use saved token')}
           </button>
@@ -658,7 +634,7 @@ function HardcoverListsSection({ onNavigate }: { onNavigate?: (tab: string) => v
           return (
             <div key={rowKey} className="p-3 border border-slate-200 dark:border-zinc-800 rounded-lg bg-slate-100 dark:bg-zinc-900">
               <div className="flex items-start justify-between gap-3">
-                <label className="flex items-start gap-3 min-w-0 cursor-pointer">
+                <label className="flex items-start gap-3 min-w-0 cursor-pointer pointer-coarse:py-3">
                   <input
                     type="checkbox"
                     className="mt-1"
@@ -688,7 +664,7 @@ function HardcoverListsSection({ onNavigate }: { onNavigate?: (tab: string) => v
                 {il && (
                   <div className="flex flex-wrap justify-end gap-2">
                     <label
-                      className="flex items-center gap-1.5 text-xs px-2 py-1 rounded bg-slate-200 dark:bg-zinc-800 text-slate-700 dark:text-zinc-300 cursor-pointer"
+                      className="flex items-center gap-1.5 text-xs px-2 py-1 rounded bg-slate-200 dark:bg-zinc-800 text-slate-700 dark:text-zinc-300 cursor-pointer pointer-coarse:py-3"
                       title={t('settings.import.downloadBooksHint', 'On: books synced from this list are marked wanted and downloaded. Off: they are added to your library unmonitored, so nothing is downloaded until you monitor one.')}
                     >
                       <input
@@ -703,7 +679,7 @@ function HardcoverListsSection({ onNavigate }: { onNavigate?: (tab: string) => v
                       onChange={e => handleMediaTypeChange(il, e.target.value)}
                       aria-label={t('settings.import.hardcoverMediaType', 'Media type')}
                       title={t('settings.import.hardcoverMediaTypeHint', 'Format synced books are created as. Auto uses what Hardcover reports.')}
-                      className="text-xs px-2 py-1 rounded bg-slate-200 dark:bg-zinc-800 text-slate-700 dark:text-zinc-300"
+                      className="text-xs px-2 py-1 rounded bg-slate-200 dark:bg-zinc-800 text-slate-700 dark:text-zinc-300 pointer-coarse:min-h-11"
                     >
                       <option value="">{t('settings.import.mediaTypeAuto', 'Auto')}</option>
                       <option value="ebook">{t('settings.import.mediaTypeEbook', 'Ebook')}</option>
@@ -715,11 +691,11 @@ function HardcoverListsSection({ onNavigate }: { onNavigate?: (tab: string) => v
                       onChange={e => handleOwnerChange(il, e.target.value)}
                       aria-label={t('settings.import.ownerLabel', 'Owner')}
                       title={t('settings.import.ownerHint', 'Who sees books synced from this list. Global shows them to all users.')}
-                      className="text-xs px-2 py-1 rounded bg-slate-200 dark:bg-zinc-800 text-slate-700 dark:text-zinc-300"
+                      className="text-xs px-2 py-1 rounded bg-slate-200 dark:bg-zinc-800 text-slate-700 dark:text-zinc-300 pointer-coarse:min-h-11"
                     >
                       <option value="">{t('settings.import.ownerGlobal', 'Global (all users)')}</option>
                       {users.map(u => (
-                        <option key={u.id} value={u.id}>{u.username}</option>
+                        <option key={u.id} value={u.id}>{userLabel(u)}</option>
                       ))}
                     </select>
                     <button
@@ -727,17 +703,17 @@ function HardcoverListsSection({ onNavigate }: { onNavigate?: (tab: string) => v
                       // One sync runs at a time server-side (409 otherwise), so
                       // every row's button is disabled while any sync is in flight.
                       disabled={syncRunning || !il.enabled}
-                      className="text-xs px-2 py-1 rounded bg-slate-200 dark:bg-zinc-800 text-slate-700 dark:text-zinc-300 hover:bg-slate-300 dark:hover:bg-zinc-700 disabled:opacity-50"
+                      className="touch-target text-xs px-2 py-1 rounded bg-slate-200 dark:bg-zinc-800 text-slate-700 dark:text-zinc-300 hover:bg-slate-300 dark:hover:bg-zinc-700 disabled:opacity-50"
                     >
                       {syncRunning && syncProgress?.listId === il.id ? t('settings.import.hardcoverSyncing', 'Syncing…') : t('settings.import.hardcoverSyncNow', 'Sync now')}
                     </button>
                     <button
                       onClick={() => setOverrideOpen(prev => ({ ...prev, [il.id]: !prev[il.id] }))}
-                      className="text-xs px-2 py-1 rounded bg-slate-200 dark:bg-zinc-800 text-slate-700 dark:text-zinc-300 hover:bg-slate-300 dark:hover:bg-zinc-700"
+                      className="touch-target text-xs px-2 py-1 rounded bg-slate-200 dark:bg-zinc-800 text-slate-700 dark:text-zinc-300 hover:bg-slate-300 dark:hover:bg-zinc-700"
                     >
                       {t('settings.import.hardcoverTokenOverride', 'Token override')}
                     </button>
-                    <button onClick={() => handleDelete(il.id)} className="text-xs text-danger hover:underline">{t('common.delete')}</button>
+                    <button onClick={() => handleDelete(il.id)} className="touch-target text-xs text-danger hover:underline">{t('common.delete')}</button>
                   </div>
                 )}
               </div>
@@ -770,7 +746,7 @@ function HardcoverListsSection({ onNavigate }: { onNavigate?: (tab: string) => v
                   <button
                     onClick={() => handleSaveOverride(il)}
                     disabled={busy || !(overrideDraft[il.id] ?? '').trim()}
-                    className={`px-3 py-2 ${primaryFill} disabled:opacity-50 rounded text-xs font-medium`}
+                    className={`touch-target px-3 py-2 ${primaryFill} disabled:opacity-50 rounded text-xs font-medium`}
                   >
                     {t('common.save')}
                   </button>
@@ -778,7 +754,7 @@ function HardcoverListsSection({ onNavigate }: { onNavigate?: (tab: string) => v
                     <button
                       onClick={() => handleClearOverride(il)}
                       disabled={busy}
-                      className="px-3 py-2 bg-slate-300 dark:bg-zinc-700 hover:bg-slate-400 dark:hover:bg-zinc-600 disabled:opacity-50 rounded text-xs font-medium"
+                      className="touch-target px-3 py-2 bg-slate-300 dark:bg-zinc-700 hover:bg-slate-400 dark:hover:bg-zinc-600 disabled:opacity-50 rounded text-xs font-medium"
                     >
                       {t('settings.import.hardcoverClearOverride', 'Clear override')}
                     </button>

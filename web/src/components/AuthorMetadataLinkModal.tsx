@@ -19,6 +19,7 @@ function providerLabel(author: Author): string {
   if (provider === 'dnb' || author.foreignAuthorId.startsWith('dnb:')) return 'DNB'
   if (provider === 'nb' || author.foreignAuthorId.startsWith('nb:')) return 'Nasjonalbiblioteket'
   if (provider === 'bnf' || author.foreignAuthorId.startsWith('bnf:')) return 'BnF'
+  if (provider === 'bne' || author.foreignAuthorId.startsWith('bne:')) return 'BNE'
   if (provider) return provider
   return 'Metadata'
 }
@@ -210,7 +211,7 @@ export default function AuthorMetadataLinkModal({ author, onClose, onLinked }: P
                   type="button"
                   onClick={() => link(candidate)}
                   disabled={linking !== null}
-                  className={`px-3 py-1.5 ${primaryFill} disabled:opacity-50 rounded text-xs font-medium flex-shrink-0`}
+                  className={`touch-target px-3 py-1.5 ${primaryFill} disabled:opacity-50 rounded text-xs font-medium flex-shrink-0`}
                 >
                   {linking === candidate.foreignAuthorId ? t('authorMetadataLink.linking', 'Linking…') : t('authorMetadataLink.link', 'Link')}
                 </button>

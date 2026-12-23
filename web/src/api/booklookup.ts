@@ -6,7 +6,21 @@ import type { Book } from './client'
 const ISBN_RE = /^97[89]\d{10}$|^\d{9}[\dX]$/
 // An Audible/Amazon ASIN: 10 characters starting with B. Checked after ISBN;
 // the two patterns do not overlap.
-const ASIN_RE = /^B[0-9A-Z]{9}$/i
+const ASIN_SHAPE_RE = /^B[0-9A-Z]{9}$/i
+
+// isAsinQuery is the one definition of "this query is an ASIN", used by
+// resolveBookQuery and by the Add Book dialog's query kind check. The shape
+// alone also matches ten letter words that start with B ("barchester",
+// "brideshead", "bitterblue", #4620), which are titles. Every real Audible ASIN
+// is "B0" plus eight letters or digits, so it always has a digit, and a word
+// has none. The digit is required anywhere rather than B0 specifically so no
+// ASIN of an older or unusual form is turned away; the cost is that a ten
+// character word with a digit in it still goes to the ASIN lookup first, and
+// resolveBookQuery falls back to the title search when that lookup fails.
+export function isAsinQuery(query: string): boolean {
+  const q = query.trim()
+  return ASIN_SHAPE_RE.test(q) && /\d/.test(q)
+}
 
 // Everything that can stand in for the hyphen in a written ISBN, plus
 // whitespace. An ISBN copied out of a PDF, a publisher's page or a word
@@ -62,10 +76,36 @@ export async function resolveBookQuery(query: string): Promise<Book[]> {
   if (!q) return []
   const isbn = isbnFromQuery(q)
   if (isbn) return [await api.lookupISBN(isbn)]
-  if (ASIN_RE.test(q)) return [await api.lookupASIN(q.toUpperCase())]
+  if (isAsinQuery(q)) return resolveASINQuery(q)
   const hardcoverSlug = hardcoverSlugFromQuery(q)
   if (hardcoverSlug) return [await api.lookupHardcover(hardcoverSlug)]
   // A backend that encodes an empty search as `null` rather than `[]` must not
   // reach the callers' `.map()`.
   return (await api.searchBooks(q)) ?? []
+}
+
+// resolveASINQuery looks an ASIN up and, when that fails or finds nothing,
+// runs the title search instead, since a ten character string starting with B
+// is not always an ASIN. The lookup's failure is rethrown only when the title
+// search finds nothing as well, so a provider outage is still reported as one
+// rather than as "no results", and a title search that works is never hidden
+// behind a lookup error.
+async function resolveASINQuery(q: string): Promise<Book[]> {
+  let lookupError: unknown = null
+  try {
+    const book = await api.lookupASIN(q.toUpperCase())
+    if (book) return [book]
+  } catch (err) {
+    lookupError = err
+  }
+  let found: Book[] = []
+  let searchError: unknown = null
+  try {
+    found = (await api.searchBooks(q)) ?? []
+  } catch (err) {
+    searchError = err
+  }
+  if (found.length > 0) return found
+  if (lookupError ?? searchError) throw lookupError ?? searchError
+  return []
 }

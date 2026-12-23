@@ -218,7 +218,7 @@ export default function MoreMenu({
               title={item.title}
               tabIndex={i === activeIndex ? 0 : -1}
               onClick={() => select(item)}
-              className={`block w-full px-3 py-1.5 pointer-coarse:py-2.5 text-left text-sm disabled:opacity-40 disabled:cursor-not-allowed rounded focus-visible:-outline-offset-2 focus:bg-slate-200 dark:focus:bg-zinc-800 ${
+              className={`touch-target block w-full px-3 py-1.5 pointer-coarse:py-2.5 text-left text-sm disabled:opacity-40 disabled:cursor-not-allowed rounded focus-visible:-outline-offset-2 focus:bg-slate-200 dark:focus:bg-zinc-800 ${
                 item.danger
                   ? 'text-danger hover:bg-danger-subtle'
                   : item.caution

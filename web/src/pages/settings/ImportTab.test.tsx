@@ -13,6 +13,8 @@ vi.mock('../../api/client', () => ({
   BINDERY_BASE: '',
   api: {
     uploadMigrate: vi.fn(),
+    csvImportStatus: vi.fn().mockResolvedValue({ status: 'idle', total: 0, done: 0 }),
+    csvImportCancel: vi.fn(),
     readarrImportStatus: vi.fn(),
     lookupManualImport: vi.fn(),
     manualImport: vi.fn(),
@@ -25,6 +27,7 @@ vi.mock('../../api/client', () => ({
     syncImportList: vi.fn(),
     importListSyncStatus: vi.fn(),
     goodreadsPreview: vi.fn(),
+    goodreadsPreviewStatus: vi.fn().mockResolvedValue({ status: 'idle', total: 0, done: 0 }),
   },
 }))
 
@@ -86,12 +89,14 @@ describe('ImportTab coverage', () => {
     mocked.listUsers.mockResolvedValue([{ id: 2, username: 'alice', role: 'user' }])
     mocked.importListSyncStatus.mockResolvedValue(progress())
     mocked.readarrImportStatus.mockResolvedValue({ running: false })
+    mocked.csvImportStatus.mockResolvedValue({ status: 'idle', total: 0, done: 0 })
   })
 
 
   it('uploads a CSV and shows the per-author failures', async () => {
     mocked.uploadMigrate.mockResolvedValue({
-      requested: 3, added: 1, skipped: 1, errors: 1, failures: { 'Bad Author': 'not found' },
+      status: 'completed', total: 3, done: 3,
+      result: { requested: 3, added: 1, skipped: 1, errors: 1, failures: { 'Bad Author': 'not found' } },
     })
     const { container } = render(<ImportTab />)
     const file = new File(['name\nFrank Herbert'], 'authors.csv', { type: 'text/csv' })
@@ -200,7 +205,7 @@ describe('ImportTab coverage', () => {
 
     it('does not hide a running backfill when a CSV is uploaded', async () => {
       mocked.readarrImportStatus.mockResolvedValue({ running: false, catalogueRunning: true, catalogueTotal: 40, catalogueDone: 12 })
-      mocked.uploadMigrate.mockResolvedValue({ requested: 1, added: 1, skipped: 0, errors: 0 })
+      mocked.uploadMigrate.mockResolvedValue({ status: 'completed', total: 1, done: 1, result: { requested: 1, added: 1, skipped: 0, errors: 0 } })
       const { container } = render(<ImportTab />)
       expect(await screen.findByText(FETCHING(12, 40))).toBeInTheDocument()
       fireEvent.change(fileInput(container, '.csv'), { target: { files: [new File(['a'], 'a.csv')] } })
@@ -317,6 +322,15 @@ describe('ImportTab coverage', () => {
     render(<ImportTab />)
     expect(await screen.findByText('settings.import.hardcoverEmpty')).toBeInTheDocument()
     expect(mocked.hardcoverLists).toHaveBeenCalledWith(undefined)
+  })
+
+  // #4400: an OIDC username can be a bare subject ID.
+  it('names accounts in the owner picker by display name and email', async () => {
+    mocked.listUsers.mockResolvedValue([{ id: 2, username: '100200300', role: 'user', displayName: 'Jane Doe', email: 'jane@example.com' }])
+    mocked.listImportLists.mockResolvedValue([importList()])
+    render(<ImportTab />)
+    const owner = within(await rowFor('Want to Read')).getByRole('combobox', { name: 'settings.import.ownerLabel' })
+    expect(await within(owner).findByRole('option', { name: 'Jane Doe (jane@example.com, 100200300)' })).toBeInTheDocument()
   })
 
   it('renders saved, remote only and stale rows and edits a saved list', async () => {

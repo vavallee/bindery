@@ -1290,7 +1290,6 @@
         "grab": "en release skickades till din nedladdningsklient",
         "import": "en färdig nedladdning lades till i ditt bibliotek",
         "failure": "en hämtning eller nedladdning misslyckades, så inget lades till",
-        "upgrade": "reserverad för när en bättre fil ersätter en som du redan har. Inget skickar den ännu.",
         "health": "en indexerare eller nedladdningsklient började misslyckas med sina kontroller",
         "bookAnnounced": "en uppdatering eller den schemalagda kontrollen hittade nya böcker av en författare som du redan följer",
         "requestCreated": "en av dina användare bad om att en bok eller författare skulle läggas till"

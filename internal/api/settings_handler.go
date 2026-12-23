@@ -92,7 +92,7 @@ const SettingDefaultAudiobookRootFolderID = "library.defaultAudiobookRootFolderI
 
 // SettingMetadataPrimaryProvider is the KV key that selects the primary
 // metadata provider used for author/book search and lookup. Valid values are
-// "openlibrary" (default), "dnb", "nb", "bnf", and "hardcover". Empty or unset falls back to
+// "openlibrary" (default), "dnb", "nb", "bnf", "bne", and "hardcover". Empty or unset falls back to
 // "openlibrary" for backwards compatibility.
 //
 // "hardcover" requires a Hardcover API token (SettingHardcoverAPIToken) —
@@ -133,7 +133,7 @@ const SettingMetadataEnrichersDisabled = "metadata.enrichers_disabled"
 
 // MetadataEnrichers lists the providers that run as enrichers and so may be
 // named in SettingMetadataEnrichersDisabled, in the order the UI presents
-// them. Nasjonalbiblioteket and BnF are not here: they are only ever queried
+// them. Nasjonalbiblioteket, BnF and BNE are not here: they are only ever queried
 // as the primary.
 var MetadataEnrichers = []string{"openlibrary", "hardcover", "googlebooks", "dnb"}
 
@@ -180,7 +180,7 @@ func IsMetadataSourceToggleName(name string) bool {
 // MetadataPrimaryProviders lists the accepted values of
 // SettingMetadataPrimaryProvider, in the order the UI presents them. The first
 // entry is the default used when the setting is empty or unset.
-var MetadataPrimaryProviders = []string{"openlibrary", "dnb", "nb", "bnf", "hardcover"}
+var MetadataPrimaryProviders = []string{"openlibrary", "dnb", "nb", "bnf", "bne", "hardcover"}
 
 // IsMetadataPrimaryProviderValid reports whether value names a provider that
 // may be promoted to primary. The empty string is valid and means "default".
@@ -643,7 +643,7 @@ func isSecretSetting(key string) bool {
 		SettingABSAPIKey,
 		SettingHardcoverAPIToken,
 		SettingCalibrePluginAPIKey,
-		SettingGrimmoryAPIKey,
+		SettingGrimmoryAPIKey, SettingMediaServers,
 		SettingGoogleBooksAPIKey,
 		LegacySettingGoogleBooksAPIKey:
 		return true
@@ -1224,8 +1224,8 @@ func validateSettingValue(key, value string) error {
 	if !ok {
 		return fmt.Errorf("unknown setting key %q: bindery does not read this key, so storing it would change nothing. GET /api/v1/settings/descriptors lists every key it knows", key)
 	}
-	if d.Type == SettingTypeInt {
-		return validateIntSetting(d, value)
+	if d.Type == SettingTypeInt || key == SettingBackupSchedule {
+		return validateScalarSetting(d, value)
 	}
 	switch key {
 	case SettingHardcoverAPIToken:
@@ -1394,13 +1394,13 @@ func validateSettingValue(key, value string) error {
 		default:
 			return fmt.Errorf("default.media_type %q is not one of: ebook, audiobook, both", value)
 		}
-	case SettingDefaultMediaTypeStrict:
+	case SettingDefaultMediaTypeStrict, SettingAuthorMonitorOnBookAdd, SettingRequestsRemovalSelfService, SettingRequestsRemovalSelfServiceDeleteFiles:
 		// Boolean flag; empty or "false" = off. Only accept the two canonical
 		// values so a typo can't be misread as truthy.
 		if value == "" || value == "true" || value == "false" {
 			return nil
 		}
-		return fmt.Errorf("default.media_type_strict %q is not one of: true, false", value)
+		return fmt.Errorf("%s %q is not one of: true, false", key, value)
 	case SettingAuthorDefaultMonitorMode:
 		if value == "" {
 			return nil

@@ -21,6 +21,7 @@ import { CommitInput, CommitTextarea } from './CommitField'
 import FieldValue from './FieldValue'
 import { fieldValueId } from './fieldValueId'
 import DatabaseCheckSection from './DatabaseCheckSection'
+import ForgetMissingSection from './ForgetMissingSection'
 import { btn, slateFill, primaryFill } from '../../components/buttons'
 import { errorText } from '../../util/errorText'
 import type { GeneralSection } from './generalSections'
@@ -364,7 +365,7 @@ export function GeneralSettings({ sections, onNavigate }: GeneralSettingsProps) 
                     setSettings(s => ({ ...s, 'import.mode': m }))
                     await autoSave('import.mode', () => api.setSetting('import.mode', m), { value: importModeLabel(m), previous: settings['import.mode'], next: m, revert: to => restoreSetting(setSettings, 'import.mode', to) })
                   }}
-                  className={`px-3 py-1.5 rounded text-xs font-medium border transition-colors ${
+                  className={`touch-target px-3 py-1.5 rounded text-xs font-medium border transition-colors ${
                     importMode === m
                       ? 'bg-accent-fill border-accent-fill text-on-fill'
                       : 'border-slate-300 dark:border-zinc-700 text-fg-muted hover:text-slate-900 dark:hover:text-white'
@@ -406,7 +407,7 @@ export function GeneralSettings({ sections, onNavigate }: GeneralSettingsProps) 
                 setSettings(s => ({ ...s, 'import.audiobook.mode': v }))
                 await autoSave('import.audiobook.mode', () => api.setSetting('import.audiobook.mode', v), { previous: settings['import.audiobook.mode'], next: v, revert: to => restoreSetting(setSettings, 'import.audiobook.mode', to) })
               }}
-              className={inputCls}
+              className={`${inputCls} pointer-coarse:min-h-11`}
             >
               <option value="">{t('settings.general.audiobookImportModeSame')}</option>
               {(['auto', 'move', 'copy', 'hardlink', 'external'] as const).map(m => (
@@ -416,7 +417,7 @@ export function GeneralSettings({ sections, onNavigate }: GeneralSettingsProps) 
           </div>
           {['copy', 'hardlink'].includes(audiobookMode) && (
             <div id="import.audiobook.flatten_multi_disc" className="border-t border-slate-200 dark:border-zinc-800 pt-3">
-              <label className="flex items-start gap-2 cursor-pointer">
+              <label className="flex items-start gap-2 cursor-pointer pointer-coarse:py-3">
                 <input
                   type="checkbox"
                   className="mt-0.5"
@@ -456,7 +457,7 @@ export function GeneralSettings({ sections, onNavigate }: GeneralSettingsProps) 
                 setSettings(s => ({ ...s, 'import.ebook.content_check': v }))
                 await autoSave('import.ebook.content_check', () => api.setSetting('import.ebook.content_check', v), { previous: settings['import.ebook.content_check'], next: v, revert: to => restoreSetting(setSettings, 'import.ebook.content_check', to) })
               }}
-              className={inputCls}
+              className={`${inputCls} pointer-coarse:min-h-11`}
             >
               <option value="off">{t('settings.general.contentCheckOff')}</option>
               <option value="warn">{t('settings.general.contentCheckWarn')}</option>
@@ -481,7 +482,7 @@ export function GeneralSettings({ sections, onNavigate }: GeneralSettingsProps) 
                 setSettings(s => ({ ...s, 'import.audiobook.content_check': v }))
                 await autoSave('import.audiobook.content_check', () => api.setSetting('import.audiobook.content_check', v), { previous: settings['import.audiobook.content_check'], next: v, revert: to => restoreSetting(setSettings, 'import.audiobook.content_check', to) })
               }}
-              className={inputCls}
+              className={`${inputCls} pointer-coarse:min-h-11`}
             >
               <option value="off">{t('settings.general.contentCheckOff')}</option>
               <option value="warn">{t('settings.general.contentCheckWarn')}</option>
@@ -549,7 +550,7 @@ export function GeneralSettings({ sections, onNavigate }: GeneralSettingsProps) 
                       setSettings(s => ({ ...s, 'import.drop_layout': v }))
                       await autoSave('import.drop_layout', () => api.setSetting('import.drop_layout', v), { previous: settings['import.drop_layout'], next: v, revert: to => restoreSetting(setSettings, 'import.drop_layout', to) })
                     }}
-                    className={inputCls}
+                    className={`${inputCls} pointer-coarse:min-h-11`}
                   >
                     <option value="flat">{t('settings.general.dropLayoutFlat', 'Flat (file in folder root)')}</option>
                     <option value="templated">{t('settings.general.dropLayoutTemplated', 'Templated ({Author}/{Title}…)')}</option>
@@ -565,7 +566,7 @@ export function GeneralSettings({ sections, onNavigate }: GeneralSettingsProps) 
                       setSettings(s => ({ ...s, 'import.drop_link_mode': v }))
                       await autoSave('import.drop_link_mode', () => api.setSetting('import.drop_link_mode', v), { previous: settings['import.drop_link_mode'], next: v, revert: to => restoreSetting(setSettings, 'import.drop_link_mode', to) })
                     }}
-                    className={inputCls}
+                    className={`${inputCls} pointer-coarse:min-h-11`}
                   >
                     <option value="copy">{t('settings.general.dropLinkCopy', 'Copy')}</option>
                     <option value="hardlink">{t('settings.general.dropLinkHardlink', 'Hardlink (same filesystem)')}</option>
@@ -599,7 +600,7 @@ export function GeneralSettings({ sections, onNavigate }: GeneralSettingsProps) 
             {sourcesErr && <p className="text-xs text-danger mt-1">{sourcesErr}</p>}
           </div>
           <div id="import.write_opf_sidecar" className="border-t border-slate-200 dark:border-zinc-800 pt-3">
-            <label className="flex items-start gap-2 cursor-pointer">
+            <label className="flex items-start gap-2 cursor-pointer pointer-coarse:py-3">
               <input
                 type="checkbox"
                 className="mt-0.5"
@@ -621,7 +622,7 @@ export function GeneralSettings({ sections, onNavigate }: GeneralSettingsProps) 
             </label>
           </div>
           <div id="import.extract_zip" className="border-t border-slate-200 dark:border-zinc-800 pt-3">
-            <label className="flex items-start gap-2 cursor-pointer">
+            <label className="flex items-start gap-2 cursor-pointer pointer-coarse:py-3">
               <input
                 type="checkbox"
                 className="mt-0.5"
@@ -779,6 +780,9 @@ export function GeneralSettings({ sections, onNavigate }: GeneralSettingsProps) 
       {/* Database drift check (#3356): read only, runs only on click. Inside the isAdmin block like Storage, so a non admin never sees it. */}
       <DatabaseCheckSection />
 
+      {/* Bulk forget of tracked files that are gone from disk (#4516): dry run first, admin only. */}
+      <ForgetMissingSection />
+
       {/* Library */}
       <section>
         <h3 className="text-base font-semibold mb-3 text-slate-800 dark:text-zinc-200">{t('settings.general.library')}</h3>
@@ -846,7 +850,7 @@ export function GeneralSettings({ sections, onNavigate }: GeneralSettingsProps) 
               {(lastScan.unmatched_units ?? 0) > 0 && (
                 <p className="mt-2 flex flex-wrap items-center gap-x-2 text-slate-700 dark:text-zinc-300">
                   <span>{t('settings.general.unmatchedUnits', { count: lastScan.unmatched_units, defaultValue: '{{count}} books need a decision.' })}</span>
-                  <a href={`${BINDERY_BASE}/import`} className="font-medium text-accent-text hover:underline">
+                  <a href={`${BINDERY_BASE}/import`} className="font-medium text-accent-text hover:underline inline-block touch-target">
                     {t('settings.general.reviewUnmatched', { count: lastScan.unmatched_units, defaultValue: 'Review {{count}} unmatched books' })}
                   </a>
                 </p>
@@ -921,7 +925,7 @@ export function GeneralSettings({ sections, onNavigate }: GeneralSettingsProps) 
                     revert: to => restoreSetting(setSettings, 'search.preferredLanguage', to),
                   })
                 }}
-                className="grow basis-48 min-w-0 bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded px-3 py-2 text-sm"
+                className="grow basis-48 min-w-0 bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded px-3 py-2 text-sm pointer-coarse:min-h-11"
               >
                 <option value="any">{t('settings.general.preferredLanguageAny')}</option>
                 <option value="en">{t('settings.general.preferredLanguageEn')}</option>
@@ -970,7 +974,7 @@ export function GeneralSettings({ sections, onNavigate }: GeneralSettingsProps) 
                 setSettings(s => ({ ...s, 'search.interval': next }))
                 await autoSave('search.interval', () => api.setSetting('search.interval', next), { previous: settings['search.interval'], next, revert: to => restoreSetting(setSettings, 'search.interval', to) })
               }}
-              className="bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded-md px-3 py-2 text-sm"
+              className="bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded-md px-3 py-2 text-sm pointer-coarse:min-h-11"
             >
               <option value="6h">{t('settings.general.interval.hours', { count: 6 })}</option>
               <option value="12h">{t('settings.general.interval.withDefault', { interval: t('settings.general.interval.hours', { count: 12 }) })}</option>
@@ -1008,7 +1012,7 @@ export function GeneralSettings({ sections, onNavigate }: GeneralSettingsProps) 
                 setSettings(s => ({ ...s, 'hardcover.sync_interval': next }))
                 await autoSave('hardcover.sync_interval', () => api.setSetting('hardcover.sync_interval', next), { previous: settings['hardcover.sync_interval'], next, revert: to => restoreSetting(setSettings, 'hardcover.sync_interval', to) })
               }}
-              className="bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded-md px-3 py-2 text-sm"
+              className="bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded-md px-3 py-2 text-sm pointer-coarse:min-h-11"
             >
               <option value="1h">{t('settings.general.interval.hours', { count: 1 })}</option>
               <option value="3h">{t('settings.general.interval.hours', { count: 3 })}</option>
@@ -1053,7 +1057,7 @@ export function GeneralSettings({ sections, onNavigate }: GeneralSettingsProps) 
                 setSettings(s => ({ ...s, 'library.scan_interval': next }))
                 await autoSave('library.scan_interval', () => api.setSetting('library.scan_interval', next), { previous: settings['library.scan_interval'], next, revert: to => restoreSetting(setSettings, 'library.scan_interval', to) })
               }}
-              className="bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded-md px-3 py-2 text-sm"
+              className="bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded-md px-3 py-2 text-sm pointer-coarse:min-h-11"
             >
               <option value="15m">{t('settings.general.interval.minutes', { count: 15 })}</option>
               <option value="30m">{t('settings.general.interval.minutes', { count: 30 })}</option>
@@ -1098,7 +1102,7 @@ export function GeneralSettings({ sections, onNavigate }: GeneralSettingsProps) 
                 setSettings(s => ({ ...s, 'authors.discovery.interval': next }))
                 await autoSave('authors.discovery.interval', () => api.setSetting('authors.discovery.interval', next), { previous: settings['authors.discovery.interval'], next, revert: to => restoreSetting(setSettings, 'authors.discovery.interval', to) })
               }}
-              className="bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded-md px-3 py-2 text-sm"
+              className="bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded-md px-3 py-2 text-sm pointer-coarse:min-h-11"
             >
               <option value="off">{t('settings.general.discoveryOff')}</option>
               <option value="24h">{t('settings.general.discoveryDaily')}</option>
@@ -1135,7 +1139,7 @@ export function GeneralSettings({ sections, onNavigate }: GeneralSettingsProps) 
                 setSettings(s => ({ ...s, 'series.monitoring.interval': next }))
                 await autoSave('series.monitoring.interval', () => api.setSetting('series.monitoring.interval', next), { previous: settings['series.monitoring.interval'], next, revert: to => restoreSetting(setSettings, 'series.monitoring.interval', to) })
               }}
-              className="bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded-md px-3 py-2 text-sm"
+              className="bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded-md px-3 py-2 text-sm pointer-coarse:min-h-11"
             >
               <option value="off">{t('settings.general.discoveryOff')}</option>
               <option value="24h">{t('settings.general.discoveryDaily')}</option>
@@ -1290,7 +1294,7 @@ function SecuritySection({ initialCfg }: { initialCfg: AuthConfig }) {
             value={cfg.mode}
             onChange={e => setMode(e.target.value as AuthStatus['mode'])}
             disabled={savingMode}
-            className="w-full bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded px-3 py-2 text-sm"
+            className="w-full bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded px-3 py-2 text-sm pointer-coarse:min-h-11"
           >
             <option value="enabled">{t('settings.general.auth.modeEnabled', 'Enabled')}</option>
             <option value="local-only">{t('settings.general.auth.modeLocalOnly', 'Local only (bypass for private IPs)')}</option>
@@ -1319,15 +1323,15 @@ function SecuritySection({ initialCfg }: { initialCfg: AuthConfig }) {
             <code className="flex-1 min-w-[12rem] bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded px-3 py-2 text-sm font-mono text-slate-700 dark:text-zinc-300 truncate">
               {showKey ? cfg.apiKey : '••••••••••••••••••••••••••••••••'}
             </code>
-            <button onClick={() => setShowKey(s => !s)} className="px-3 py-2 bg-slate-200 dark:bg-zinc-800 hover:bg-slate-300 dark:hover:bg-zinc-700 rounded text-xs font-medium">
+            <button onClick={() => setShowKey(s => !s)} className="touch-target px-3 py-2 bg-slate-200 dark:bg-zinc-800 hover:bg-slate-300 dark:hover:bg-zinc-700 rounded text-xs font-medium">
               {showKey ? t('settings.general.auth.hideKey', 'Hide') : t('settings.general.auth.showKey', 'Show')}
             </button>
-            <button onClick={copyKey} className="px-3 py-2 bg-slate-200 dark:bg-zinc-800 hover:bg-slate-300 dark:hover:bg-zinc-700 rounded text-xs font-medium">
+            <button onClick={copyKey} className="touch-target px-3 py-2 bg-slate-200 dark:bg-zinc-800 hover:bg-slate-300 dark:hover:bg-zinc-700 rounded text-xs font-medium">
               {apiKeyClipboard.status === 'copied' ? t('common.copied', 'Copied') : t('common.copy', 'Copy')}
             </button>
             {/* Outline, not a filled amber button: a destructive, rarely used
                 action should not be the loudest control on the tab. */}
-            <button onClick={regenerate} disabled={regenerating} className={`${btn.danger} px-3 py-2 text-xs`}>
+            <button onClick={regenerate} disabled={regenerating} className={`touch-target ${btn.danger} px-3 py-2 text-xs`}>
               {regenerating ? '...' : t('settings.general.auth.regenerate', 'Regenerate')}
             </button>
           </div>
@@ -1346,7 +1350,7 @@ function SecuritySection({ initialCfg }: { initialCfg: AuthConfig }) {
           <p className="text-xs text-fg-muted mb-2">
             {t('settings.general.auth.sessionSecretHint', 'Signs session cookies. Rotating it generates a new secret while keeping the previous one valid for a rotation window, so existing logins are not dropped immediately. Rotate twice to fully invalidate sessions signed with the old secret.')}
           </p>
-          <button onClick={rotateSessionSecret} disabled={rotatingSecret} className={`${btn.danger} px-3 py-2 text-xs`}>
+          <button onClick={rotateSessionSecret} disabled={rotatingSecret} className={`touch-target ${btn.danger} px-3 py-2 text-xs`}>
             {rotatingSecret ? '...' : t('settings.general.auth.rotateSecret', 'Rotate session secret')}
           </button>
         </div>
@@ -1404,7 +1408,7 @@ function ChangePasswordForm({ username }: { username: string }) {
       <input type="password" autoComplete="new-password" placeholder={t('settings.general.password.confirm', 'Confirm new password')} value={confirmPw} onChange={e => setConfirmPw(e.target.value)} className={inputCls} />
       {error && <div className="text-xs text-danger">{error}</div>}
       {success && <div className="text-xs text-success">{t('settings.general.password.updated', 'Password updated')}</div>}
-      <button type="submit" disabled={submitting || !current || !next} className={`px-3 py-2 ${primaryFill} rounded text-xs font-medium disabled:opacity-50`}>
+      <button type="submit" disabled={submitting || !current || !next} className={`touch-target px-3 py-2 ${primaryFill} rounded text-xs font-medium disabled:opacity-50`}>
         {submitting ? t('settings.general.password.updating', 'Updating…') : t('settings.general.password.change', 'Change password')}
       </button>
     </form>

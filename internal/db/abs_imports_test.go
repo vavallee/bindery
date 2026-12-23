@@ -199,8 +199,8 @@ func TestABSReviewItemRepoResolveAuthorForPrimaryRecordsAlias(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ResolveAuthorForPrimary: %v", err)
 	}
-	if updated != 1 {
-		t.Fatalf("updated = %d, want 1", updated)
+	if updated.Updated != 1 {
+		t.Fatalf("updated = %d, want 1", updated.Updated)
 	}
 	aliases, err := aliasRepo.ListByAuthor(ctx, author.ID)
 	if err != nil {

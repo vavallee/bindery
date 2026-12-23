@@ -13,7 +13,9 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/vavallee/bindery/internal/auth"
 	"github.com/vavallee/bindery/internal/db"
+	"github.com/vavallee/bindery/internal/jobs"
 	"github.com/vavallee/bindery/internal/metadata"
 	"github.com/vavallee/bindery/internal/migrate"
 	"github.com/vavallee/bindery/internal/models"
@@ -70,6 +72,9 @@ type MigrateHandler struct {
 	// each author is resolved against the metadata providers.
 	readarrImporter *migrate.ReadarrImporter
 
+	// csvImporter runs the author list CSV import in the background.
+	csvImporter *migrate.CSVImporter
+
 	// goodreadsImporter coordinates the two-step Goodreads CSV import:
 	// a dry-run preview followed by a commit of the resolved books.
 	goodreadsImporter *migrate.GoodreadsImporter
@@ -92,6 +97,7 @@ func NewMigrateHandler(
 		readarrImporter: migrate.NewReadarrImporter(
 			authors, indexers, clients, blocklist, settings, meta, onNewAuthor,
 		),
+		csvImporter:       migrate.NewCSVImporter(authors, settings, meta, onNewAuthor),
 		goodreadsImporter: migrate.NewGoodreadsImporter(authors, settings, books, meta),
 	}
 }
@@ -102,6 +108,9 @@ func NewMigrateHandler(
 // fallbacks, and the first match carrying a provider id is chosen, subject to
 // the primary provider guard (#2332). A third column, if present, is ignored
 // for backward compatibility (#966).
+//
+// A long list takes minutes, so the import runs in the background (#4427): this
+// answers 202 and the caller polls ImportCSVStatus.
 func (h *MigrateHandler) ImportCSV(w http.ResponseWriter, r *http.Request) {
 	file, err := acceptUpload(w, r, 5<<20) // 5 MB cap — CSV of names is tiny
 	if err != nil {
@@ -110,12 +119,42 @@ func (h *MigrateHandler) ImportCSV(w http.ResponseWriter, r *http.Request) {
 	}
 	defer file.Close()
 
-	result, err := migrate.ImportCSVAuthors(r.Context(), file, h.authors, h.settings, h.meta, h.onNewAuthor)
-	if err != nil {
+	// The job outlives the request.
+	userID := auth.UserIDFromContext(r.Context())
+	err = h.csvImporter.Start(context.WithoutCancel(r.Context()), userID, file)
+	switch {
+	case errors.Is(err, migrate.ErrCSVRunning):
+		writeJSON(w, http.StatusConflict, map[string]string{"error": err.Error()})
+		return
+	case err != nil:
 		writeMigrateError(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, result)
+	writeJSON(w, http.StatusAccepted, h.csvImporter.Status(userID))
+}
+
+// ImportCSVStatus answers GET /migrate/csv with the caller's own import job.
+// Another user's result is never included.
+func (h *MigrateHandler) ImportCSVStatus(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, h.csvImporter.Status(auth.UserIDFromContext(r.Context())))
+}
+
+// CancelCSVImport answers DELETE /migrate/csv: it stops the caller's running
+// import. With ?dismiss=true it instead forgets the caller's finished one, and
+// with ?other=true it stops another admin's running import. Stopping and
+// dismissing are separate so that a stop which arrives just after the run ended
+// does not throw the result away.
+func (h *MigrateHandler) CancelCSVImport(w http.ResponseWriter, r *http.Request) {
+	userID := auth.UserIDFromContext(r.Context())
+	switch q := r.URL.Query(); {
+	case q.Get("other") == "true":
+		h.csvImporter.CancelOthers(userID)
+	case q.Get("dismiss") == "true":
+		h.csvImporter.Dismiss(userID)
+	default:
+		h.csvImporter.Cancel(userID)
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 // ImportReadarr accepts a multipart form with a "file" field containing
@@ -212,17 +251,22 @@ func acceptUpload(w http.ResponseWriter, r *http.Request, maxBytes int64) (io.Re
 	return f, nil
 }
 
+// WithJobs drains a running CSV import or Goodreads preview on shutdown.
+func (h *MigrateHandler) WithJobs(g *jobs.Group) *MigrateHandler {
+	h.csvImporter.WithJobs(g)
+	h.goodreadsImporter.WithJobs(g)
+	return h
+}
+
 // ImportGoodreadsPreview accepts a multipart form with a "file" field holding
 // a Goodreads library CSV export and an optional "shelves" field (a
 // comma-separated subset of to-read,read,currently-reading; defaults to
-// to-read). It parses the CSV and resolves every in-scope row against the
-// metadata providers WITHOUT writing anything, returning a dry-run preview
-// with a token. The UI shows the counts, then POSTs the token to
-// /migrate/goodreads/commit to actually add the books.
+// to-read). It parses the CSV, starts resolving every in-scope row against the
+// metadata providers WITHOUT writing anything, and answers 202.
 //
-// Resolution can take a while for a large export — every row makes at least
-// one metadata provider call and the importer paces itself. The work runs on a
-// context detached from the request so a client timeout does not abort it.
+// Resolution takes minutes for a large export (#4403), so it runs in the
+// background: the UI polls ImportGoodreadsStatus for progress and the finished
+// preview, then POSTs its token to /migrate/goodreads/commit.
 func (h *MigrateHandler) ImportGoodreadsPreview(w http.ResponseWriter, r *http.Request) {
 	file, err := acceptUpload(w, r, 20<<20) // 20 MB cap — a big Goodreads export
 	if err != nil {
@@ -246,19 +290,37 @@ func (h *MigrateHandler) ImportGoodreadsPreview(w http.ResponseWriter, r *http.R
 	// FormValue (which would re-trigger the body-reading parse path).
 	opts := migrate.GoodreadsImportOptions{Shelves: parseShelfFilter(r.Form.Get("shelves"))}
 
-	// Detach from the request context: a slow browser must not abort a
-	// resolution pass that may run for minutes on a large library.
-	preview, err := h.goodreadsImporter.Preview(context.WithoutCancel(r.Context()), rows, opts)
-	if err != nil {
-		if errors.Is(err, migrate.ErrGoodreadsRunning) {
-			writeJSON(w, http.StatusConflict, map[string]string{"error": err.Error()})
-			return
-		}
-		slog.Error("goodreads import: preview failed", "error", err)
+	// The job outlives the request.
+	userID := auth.UserIDFromContext(r.Context())
+	err = h.goodreadsImporter.Start(context.WithoutCancel(r.Context()), userID, rows, opts)
+	switch {
+	case errors.Is(err, migrate.ErrGoodreadsRunning):
+		writeJSON(w, http.StatusConflict, map[string]string{"error": err.Error()})
+		return
+	case err != nil:
 		writeServerError(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, preview)
+	writeJSON(w, http.StatusAccepted, h.goodreadsImporter.Status(userID))
+}
+
+// ImportGoodreadsStatus answers GET /migrate/goodreads/preview with the
+// caller's own preview job. Another user's preview is never included.
+func (h *MigrateHandler) ImportGoodreadsStatus(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, h.goodreadsImporter.Status(auth.UserIDFromContext(r.Context())))
+}
+
+// CancelGoodreadsPreview answers DELETE /migrate/goodreads/preview: it stops
+// the caller's running preview or discards a finished one. With ?other=true it
+// instead stops another admin's running preview.
+func (h *MigrateHandler) CancelGoodreadsPreview(w http.ResponseWriter, r *http.Request) {
+	userID := auth.UserIDFromContext(r.Context())
+	if r.URL.Query().Get("other") == "true" {
+		h.goodreadsImporter.CancelOthers(userID)
+	} else {
+		h.goodreadsImporter.Cancel(userID)
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 // ImportGoodreadsCommit persists the resolved books from a preview token. The
@@ -277,7 +339,7 @@ func (h *MigrateHandler) ImportGoodreadsCommit(w http.ResponseWriter, r *http.Re
 		return
 	}
 
-	result, err := h.goodreadsImporter.Commit(context.WithoutCancel(r.Context()), body.Token)
+	result, err := h.goodreadsImporter.Commit(context.WithoutCancel(r.Context()), auth.UserIDFromContext(r.Context()), body.Token)
 	if err != nil {
 		if errors.Is(err, migrate.ErrGoodreadsPreviewNotFound) {
 			writeJSON(w, http.StatusNotFound, map[string]string{"error": err.Error()})

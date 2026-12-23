@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -61,6 +62,12 @@ type ManualImportHandler struct {
 	// imported: the download folders, as in the library scan. Cleaned and
 	// symlink-resolved at setup (see WithExcludedDirs).
 	excluded []string
+	// match holds the "Match all" runs (#4200); nil until WithMatchAll.
+	match *matchAllRuns
+	// proposedMu is held for reading while a batch picks its books and creates
+	// their downloads, and for writing while a failed proposal's book is
+	// removed, so a book is never removed under a request that is taking it.
+	proposedMu sync.RWMutex
 }
 
 // WithExcludedDirs sets folders folder import leaves out when they sit inside
@@ -232,33 +239,15 @@ func (h *ManualImportHandler) prepareImport(ctx context.Context, rawPath string,
 // inside a library root and loads the book, creating nothing. On failure the
 // book is nil and status and message describe why.
 func (h *ManualImportHandler) validateImport(ctx context.Context, rawPath string, bookID int64, format string) (string, *models.Book, int, string) {
-	path := filepath.Clean(rawPath)
-	if path == "" || path == "." {
-		return "", nil, http.StatusBadRequest, "path is required"
-	}
-	if !filepath.IsAbs(path) {
-		return "", nil, http.StatusBadRequest, "path must be absolute"
-	}
-	// Resolve symlinks and confirm containment so a symlink inside a root that
-	// points outside it can't redirect the read/move to an arbitrary file.
-	resolved, res := h.roots.CheckContained(ctx, path)
-	if res != ContainOK {
-		status, msg := h.containFailure(ctx, path, res)
+	path, status, msg := h.resolveImportPath(ctx, rawPath)
+	if path == "" {
 		return "", nil, status, msg
 	}
-	path = resolved
 	if bookID <= 0 {
 		return "", nil, http.StatusBadRequest, "bookId is required"
 	}
-	if format != "" && format != models.MediaTypeEbook && format != models.MediaTypeAudiobook {
-		return "", nil, http.StatusBadRequest, "format must be \"ebook\" or \"audiobook\""
-	}
-	info, err := os.Stat(path) //nolint:gosec // #nosec G304 -- path is symlink-resolved and confirmed inside a configured library root; RequireAdmin middleware enforced at route level
-	if err != nil {
-		return "", nil, http.StatusBadRequest, pathNotAccessible(path, err)
-	}
-	if !info.IsDir() && !importer.IsBookFile(path) {
-		return "", nil, http.StatusBadRequest, "path is not a recognised book file"
+	if status, msg = checkImportFile(path, format); status != 0 {
+		return "", nil, status, msg
 	}
 	book, err := h.books.GetByID(ctx, bookID)
 	if err != nil {
@@ -269,6 +258,42 @@ func (h *ManualImportHandler) validateImport(ctx context.Context, rawPath string
 		return "", nil, http.StatusBadRequest, "book not found"
 	}
 	return path, book, 0, ""
+}
+
+// resolveImportPath resolves rawPath inside a library root. On failure the
+// returned path is empty and status and message describe why.
+func (h *ManualImportHandler) resolveImportPath(ctx context.Context, rawPath string) (string, int, string) {
+	path := filepath.Clean(rawPath)
+	if path == "" || path == "." {
+		return "", http.StatusBadRequest, "path is required"
+	}
+	if !filepath.IsAbs(path) {
+		return "", http.StatusBadRequest, "path must be absolute"
+	}
+	// Resolve symlinks and confirm containment so a symlink inside a root that
+	// points outside it can't redirect the read/move to an arbitrary file.
+	resolved, res := h.roots.CheckContained(ctx, path)
+	if res != ContainOK {
+		status, msg := h.containFailure(ctx, path, res)
+		return "", status, msg
+	}
+	return resolved, 0, ""
+}
+
+// checkImportFile checks the format and file of a path resolveImportPath
+// returned. A zero status means both are fine.
+func checkImportFile(path, format string) (int, string) {
+	if format != "" && format != models.MediaTypeEbook && format != models.MediaTypeAudiobook {
+		return http.StatusBadRequest, "format must be \"ebook\" or \"audiobook\""
+	}
+	info, err := os.Stat(path) //nolint:gosec // #nosec G304 -- path is symlink-resolved and confirmed inside a configured library root; RequireAdmin middleware enforced at route level
+	if err != nil {
+		return http.StatusBadRequest, pathNotAccessible(path, err)
+	}
+	if !info.IsDir() && !importer.IsBookFile(path) {
+		return http.StatusBadRequest, "path is not a recognised book file"
+	}
+	return 0, ""
 }
 
 // createManualDownload creates the synthetic Download record a manual import
@@ -395,6 +420,7 @@ func (h *ManualImportHandler) Reassign(w http.ResponseWriter, r *http.Request) {
 	// away, so a later delete of the "empty-looking" source removes the target's
 	// file. Detach against the caller's raw path (what the frontend read from the
 	// DB) first, then fall back to the resolved form.
+	detached := h.trackedRow(r.Context(), req.Path, path)
 	source := h.detachSourceFile(r.Context(), req.Path, path)
 	if source == nil {
 		slog.Warn("reassign: source file not tracked under raw or resolved path; source book may retain a stale reference",
@@ -417,6 +443,9 @@ func (h *ManualImportHandler) Reassign(w http.ResponseWriter, r *http.Request) {
 		// Marked here rather than on the outer ctx: with a jobs group wired
 		// the job runs on the group's context, not the one passed above.
 		h.scanner.ImportFromPath(importer.WithFixMatch(ctx, fm), dl, path, req.Format)
+		if h.restoreSourceIfNotImported(ctx, dl.ID, detached) {
+			return
+		}
 		h.removeStaleSource(ctx, path, targetID, preexisting)
 	}) {
 		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "server is shutting down"})
@@ -521,6 +550,58 @@ func (h *ManualImportHandler) ReassignPreview(w http.ResponseWriter, r *http.Req
 		Status:      preview.Status,
 		Message:     preview.Message,
 	})
+}
+
+// trackedRow returns the book_files row that tracks the file being reassigned,
+// looked up under the raw path first and then the resolved one (see
+// detachSourceFile), or nil when no book tracks it.
+func (h *ManualImportHandler) trackedRow(ctx context.Context, rawPath, resolvedPath string) *models.BookFile {
+	for _, p := range []string{filepath.Clean(rawPath), resolvedPath} {
+		owner, err := h.books.GetByTrackedPath(ctx, p)
+		if err != nil || owner == nil {
+			continue
+		}
+		files, err := h.books.ListBookFiles(ctx, owner.ID)
+		if err != nil {
+			continue
+		}
+		for i := range files {
+			if files[i].Path == p {
+				row := files[i]
+				return &row
+			}
+		}
+	}
+	return nil
+}
+
+// restoreSourceIfNotImported puts the row Fix match detached back on its book
+// when the import did not end in StateImported (target already has that
+// format, language gate, unwritable destination, ...), so a refused or failed
+// Fix match leaves the file tracked by the book it was on instead of by
+// nobody with that book Wanted again. It does nothing when the file is gone
+// from disk or another book now tracks it. It reports whether it restored the
+// row, so the caller skips the stale source cleanup.
+func (h *ManualImportHandler) restoreSourceIfNotImported(ctx context.Context, downloadID int64, row *models.BookFile) bool {
+	if row == nil {
+		return false
+	}
+	if dl, err := h.downloads.GetByID(ctx, downloadID); err == nil && dl != nil && dl.Status == models.StateImported {
+		return false
+	}
+	if _, err := os.Lstat(row.Path); err != nil {
+		return false
+	}
+	if owner, err := h.books.GetByTrackedPath(ctx, row.Path); err != nil || owner != nil {
+		return false
+	}
+	if err := h.books.AddBookFile(ctx, row.BookID, row.Format, row.Path); err != nil {
+		slog.Warn("reassign: could not put the source file back on its book after a refused Fix match",
+			"bookID", row.BookID, "path", row.Path, "error", err)
+		return false
+	}
+	slog.Info("reassign: Fix match did not import, source file re-attached to its book", "bookID", row.BookID, "path", row.Path)
+	return true
 }
 
 // detachSourceFile removes the book_files association for the file being
@@ -1073,6 +1154,15 @@ type BatchImportItem struct {
 	Path   string `json:"path"`
 	BookID int64  `json:"bookId"`
 	Format string `json:"format"`
+	// Proposal, sent in place of BookID, is a "Match all" proposal the person
+	// confirmed: the book is added first, then imported into (#4200).
+	Proposal *batchProposal `json:"proposal,omitempty"`
+}
+
+type batchProposal struct {
+	ForeignBookID   string `json:"foreignBookId"`
+	ForeignAuthorID string `json:"foreignAuthorId"`
+	AuthorName      string `json:"authorName"`
 }
 
 // BatchImportResult reports the per-item outcome of validation. The actual
@@ -1142,8 +1232,29 @@ func (h *ManualImportHandler) ImportBatch(w http.ResponseWriter, r *http.Request
 	tracksByBook := make(map[int64][]validItem)
 	var trackBooks []int64
 	resp := BatchImportResponse{}
+	proposed := map[string]bool{}
+	for _, it := range items {
+		if it.Proposal != nil && it.BookID <= 0 {
+			proposed[it.Proposal.ForeignBookID] = true
+		}
+	}
+	if len(proposed) > maxProposedBooksPerBatch {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": fmt.Sprintf("too many new books in one request (max %d)", maxProposedBooksPerBatch)})
+		return
+	}
+	// One add per proposed book, however many rows carry it.
+	added := map[string]*proposedAdd{}
+	h.proposedMu.RLock()
+	unlock := sync.OnceFunc(h.proposedMu.RUnlock)
+	defer unlock()
 	for i, it := range items {
-		path, book, _, msg := h.validateImport(r.Context(), it.Path, it.BookID, it.Format)
+		var path, msg string
+		var book *models.Book
+		if it.Proposal != nil && it.BookID <= 0 {
+			path, book, msg = h.addForProposal(r.Context(), it, added)
+		} else {
+			path, book, _, msg = h.validateImport(r.Context(), it.Path, it.BookID, it.Format)
+		}
 		if book == nil {
 			results[i] = BatchImportResult{Path: it.Path, Accepted: false, Error: msg}
 			resp.Failed++
@@ -1199,6 +1310,14 @@ func (h *ManualImportHandler) ImportBatch(w http.ResponseWriter, r *http.Request
 		accept([]validItem{v}, dl)
 	}
 	resp.Results = results
+	unlock()
+	// A book added for rows that then got no download record is removed.
+	for id, a := range added {
+		if a.res.Book != nil && !slices.ContainsFunc(jobs, func(j job) bool { return *j.dl.BookID == a.res.Book.ID }) {
+			h.removeIfUnused(context.WithoutCancel(r.Context()), a, nil)
+			delete(added, id)
+		}
+	}
 
 	if len(jobs) > 0 {
 		started := h.goBackground("manual-batch-import", context.WithoutCancel(r.Context()), func(ctx context.Context) {
@@ -1218,8 +1337,16 @@ func (h *ManualImportHandler) ImportBatch(w http.ResponseWriter, r *http.Request
 				}(j)
 			}
 			wg.Wait()
+			if len(added) > 0 {
+				downloads := make([]*models.Download, len(jobs))
+				for i, j := range jobs {
+					downloads[i] = j.dl
+				}
+				h.undoFailedProposals(ctx, added, downloads)
+			}
 		})
 		if !started {
+			h.undoFailedProposals(r.Context(), added, nil)
 			writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "server is shutting down"})
 			return
 		}

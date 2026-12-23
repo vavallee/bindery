@@ -81,6 +81,9 @@ var RequesterAllowList = []RequesterRoute{
 	// limit holds even if this table changes.
 	{Method: http.MethodGet, Pattern: "/api/v1/requests"},
 	{Method: http.MethodPost, Pattern: "/api/v1/requests", Limit: LimitProvider},
+	// Asking for a library book to be removed. It reaches no provider, and
+	// the pending cap bounds how many can wait, so it spends no bucket.
+	{Method: http.MethodPost, Pattern: "/api/v1/requests/removal"},
 	{Method: http.MethodDelete, Pattern: "/api/v1/requests/{id}"},
 	{Method: http.MethodGet, Pattern: "/api/v1/requests/library"},
 }

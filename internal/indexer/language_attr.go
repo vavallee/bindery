@@ -42,6 +42,7 @@ func attrLanguageCode(value string) string {
 // filterNameLanguageCodes is every language the release name is tagged with,
 // as the filter reads it.
 func filterNameLanguageCodes(title string) []string {
+	title = repairMojibake(title)
 	return append(append(releaseLanguageCodes(NormalizeRelease(title)), sceneLanguageCodes(title)...), gluedLanguageCodes(title)...)
 }
 

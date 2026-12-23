@@ -1,5 +1,5 @@
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useLocation, useNavigate, useSearchParams } from 'react-router'
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router'
 import { lazyWithReload } from '../util/lazyWithReload'
 import { useTranslation } from 'react-i18next'
 import { SettingsToastHost } from './settings/autoSave'
@@ -38,6 +38,7 @@ const MetadataTab = lazyWithReload(() => import('./settings/MetadataTab'), './se
 const RootFoldersTab = lazyWithReload(() => import('./settings/RootFoldersTab'), './settings/RootFoldersTab')
 const CalibreTab = lazyWithReload(() => import('./settings/CalibreTab'), './settings/CalibreTab')
 const ABSTab = lazyWithReload(() => import('./settings/ABSTab'), './settings/ABSTab')
+const MediaServersTab = lazyWithReload(() => import('./settings/MediaServersTab'), './settings/MediaServersTab')
 const GrimmoryTab = lazyWithReload(() => import('./settings/GrimmoryTab'), './settings/GrimmoryTab')
 const BookOrbitTab = lazyWithReload(() => import('./settings/BookOrbitTab'), './settings/BookOrbitTab')
 const ApiKeysTab = lazyWithReload(() => import('./settings/ApiKeysTab'), './settings/ApiKeysTab')
@@ -47,14 +48,14 @@ const LogsTab = lazyWithReload(() => import('./settings/LogsTab'), './settings/L
 const AdvancedTab = lazyWithReload(() => import('./settings/AdvancedTab'), './settings/AdvancedTab')
 const AboutTab = lazyWithReload(() => import('./settings/AboutTab'), './settings/AboutTab')
 
-type Tab = 'naming' | 'storage' | 'schedules' | 'indexers' | 'clients' | 'notifications' | 'quality' | 'metadata' | 'general' | 'import' | 'rootfolders' | 'logs' | 'blocklist' | 'calibre' | 'abs' | 'bookorbit' | 'grimmory' | 'api-keys' | 'advanced' | 'about'
+type Tab = 'naming' | 'storage' | 'schedules' | 'indexers' | 'clients' | 'notifications' | 'quality' | 'metadata' | 'general' | 'import' | 'rootfolders' | 'logs' | 'blocklist' | 'calibre' | 'abs' | 'bookorbit' | 'grimmory' | 'mediaservers' | 'api-keys' | 'advanced' | 'about'
 
 // Classes added to a field for a moment after search or a deep link lands on it.
 const HIGHLIGHT_CLASSES = ['ring-2', 'ring-accent-ring', 'ring-offset-2', 'dark:ring-offset-zinc-950', 'rounded-md']
 const FIELD_CONTROL = 'input:not([type=hidden]):not(:disabled), select:not(:disabled), textarea:not(:disabled)'
 const FOCUSABLE = 'input:not([type=hidden]):not(:disabled), select:not(:disabled), textarea:not(:disabled), button:not(:disabled)'
 
-const ADMIN_TABS: Tab[] = ['naming', 'storage', 'schedules', 'indexers', 'clients', 'notifications', 'quality', 'metadata', 'import', 'rootfolders', 'logs', 'blocklist', 'calibre', 'abs', 'bookorbit', 'grimmory', 'api-keys', 'advanced']
+const ADMIN_TABS: Tab[] = ['naming', 'storage', 'schedules', 'indexers', 'clients', 'notifications', 'quality', 'metadata', 'import', 'rootfolders', 'logs', 'blocklist', 'calibre', 'abs', 'bookorbit', 'grimmory', 'mediaservers', 'api-keys', 'advanced']
 
 // 'general' and 'about' are visible to every authenticated user — About is where
 // the in-app update message and bug_report.yml ("check Settings → About") point
@@ -78,7 +79,7 @@ const ADMIN_GROUPS: TabGroup[] = [
   // Clients, which it is not: nothing comes in from it. A webhook, Discord or
   // Apprise target is an outbound connection to another service, so it
   // belongs here.
-  { key: 'integrations', tabs: ['notifications', 'calibre', 'abs', 'bookorbit', 'grimmory', 'api-keys'] },
+  { key: 'integrations', tabs: ['notifications', 'calibre', 'abs', 'bookorbit', 'grimmory', 'mediaservers', 'api-keys'] },
   // Advanced is last on purpose: it is the escape hatch for the rare keys,
   // not a place to start (#2311).
   { key: 'system', tabs: ['schedules', 'import', 'blocklist', 'logs', 'advanced'] },
@@ -89,11 +90,25 @@ const ADMIN_GROUPS: TabGroup[] = [
 const PREVIEW_TABS: Tab[] = ['grimmory']
 
 function SettingsNavLink({ tab, active, onSelect, label, badge }: { tab: Tab; active: Tab; onSelect: (t: Tab) => void; label: string; badge?: string }) {
+  // The href keeps the other query params, as setTab does for a plain click,
+  // so a link opened in a new tab lands where a click would have.
+  const [searchParams] = useSearchParams()
+  const params = new URLSearchParams(searchParams)
+  params.set('tab', tab)
   return (
-    <button
-      onClick={() => onSelect(tab)}
+    <Link
+      to={`?${params}`}
+      onClick={e => {
+        // A plain left click switches the tab through setTab, which decides
+        // between push and replace and resets the scroll. A ctrl, cmd,
+        // shift or middle click is left to the browser so the tab opens in a
+        // new tab or window from the link's href.
+        if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
+        e.preventDefault()
+        onSelect(tab)
+      }}
       aria-current={active === tab ? 'page' : undefined}
-      className={`w-full text-left px-3 py-1.5 rounded-md text-sm transition-colors ${badge ? 'flex items-center gap-2 ' : ''}${
+      className={`w-full text-left px-3 py-1.5 rounded-md text-sm transition-colors ${badge ? 'flex items-center gap-2 ' : 'block '}${
         active === tab
           ? 'bg-slate-200 dark:bg-zinc-800 text-slate-900 dark:text-white font-medium'
           : 'text-fg-muted hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-zinc-800/50'
@@ -107,7 +122,7 @@ function SettingsNavLink({ tab, active, onSelect, label, badge }: { tab: Tab; ac
           </span>
         </>
       ) : label}
-    </button>
+    </Link>
   )
 }
 
@@ -363,6 +378,7 @@ export default function SettingsPage() {
       case 'abs': return <ABSTab />
       case 'bookorbit': return <BookOrbitTab />
       case 'grimmory': return <GrimmoryTab />
+      case 'mediaservers': return <MediaServersTab />
       case 'import': return <ImportTab onNavigate={navigateToTab} />
       case 'blocklist': return <BlocklistTab />
       case 'logs': return <LogsTab />
@@ -395,7 +411,7 @@ export default function SettingsPage() {
             value={tab}
             onChange={e => setTab(e.target.value as Tab)}
             aria-label={t('settings.sectionLabel')}
-            className="w-full bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded px-3 py-2 text-sm"
+            className="w-full bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded px-3 py-2 text-sm pointer-coarse:min-h-11"
           >
             <option value="general">{t('settings.tabs.general')}</option>
             <option value="about">{t('settings.tabs.about', 'About')}</option>

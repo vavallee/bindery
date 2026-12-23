@@ -80,6 +80,24 @@ func (m *authorMatcher) addAlias(alias models.AuthorAlias) {
 	m.aliases = append(m.aliases, alias)
 }
 
+// dropAlias forgets an alias that no longer points at its author, so the rest
+// of the run does not read the name as that author's.
+func (m *authorMatcher) dropAlias(alias models.AuthorAlias) {
+	if m == nil {
+		return
+	}
+	key := authorAliasKey{authorID: alias.AuthorID, name: strings.ToLower(strings.TrimSpace(alias.Name))}
+	delete(m.aliasLoaded, key)
+	kept := m.aliases[:0]
+	for _, existing := range m.aliases {
+		if existing.AuthorID == alias.AuthorID && strings.ToLower(strings.TrimSpace(existing.Name)) == key.name {
+			continue
+		}
+		kept = append(kept, existing)
+	}
+	m.aliases = kept
+}
+
 func (m *authorMatcher) getAuthor(ctx context.Context, id int64) (*models.Author, error) {
 	if m == nil {
 		return nil, nil
@@ -294,58 +312,27 @@ func trustedAuthorAlias(alias models.AuthorAlias, author *models.Author) bool {
 	}
 	source := strings.TrimSpace(alias.SourceOLID)
 	if strings.EqualFold(source, "abs") {
-		return authorNamesAutoMatch(alias.Name, author.Name)
+		return storedNameTrusted(alias.Name, author.Name)
 	}
 	if source != "" {
 		return true
 	}
-	return authorNamesAutoMatch(alias.Name, author.Name)
+	return storedNameTrusted(alias.Name, author.Name)
 }
 
-func authorNamesAutoMatch(a, b string) bool {
-	match := textutil.MatchAuthorName(a, b)
-	return match.Kind == textutil.AuthorMatchExact ||
-		match.Kind == textutil.AuthorMatchFuzzyAuto ||
-		authorInitialVariantMatch(a, b)
-}
-
-func authorInitialVariantMatch(a, b string) bool {
-	for _, av := range textutil.NormalizeAuthorNameWithVariants(a) {
-		for _, bv := range textutil.NormalizeAuthorNameWithVariants(b) {
-			if normalizedAuthorInitialVariantMatch(av, bv) {
-				return true
-			}
-		}
-	}
-	return false
-}
-
-func normalizedAuthorInitialVariantMatch(a, b string) bool {
-	aTokens := strings.Fields(a)
-	bTokens := strings.Fields(b)
-	if len(aTokens) == 0 || len(aTokens) != len(bTokens) {
-		return false
-	}
-	sawInitial := false
-	for idx := range aTokens {
-		if aTokens[idx] == bTokens[idx] {
-			continue
-		}
-		if singleRune(aTokens[idx]) && strings.HasPrefix(bTokens[idx], aTokens[idx]) {
-			sawInitial = true
-			continue
-		}
-		if singleRune(bTokens[idx]) && strings.HasPrefix(aTokens[idx], bTokens[idx]) {
-			sawInitial = true
-			continue
-		}
-		return false
-	}
-	return sawInitial
-}
-
-func singleRune(s string) bool {
-	return len([]rune(s)) == 1
+// storedNameTrusted decides whether to go on honouring what an earlier import
+// stored: an alias, or a link from an ABS author to a local one. Use it for
+// nothing else. A new pairing is textutil.MatchAuthorName's to judge.
+//
+// The rule is textutil.StoredAuthorNameTrusted, shared with the alias
+// repository so a review choice never replaces an alias this importer still
+// honours (#4463). Older choices a user made in the review queue can still be
+// aliases with no source and rest on that rule, so narrowing it silently
+// undoes them (#3796). Newer ones carry models.AuthorAliasSourceReview, a
+// source like any other, so trustedAuthorAlias honours them whatever the names
+// are.
+func storedNameTrusted(a, b string) bool {
+	return textutil.StoredAuthorNameTrusted(a, b)
 }
 
 func (m *authorMatcher) authorMatchesABSName(ctx context.Context, author *models.Author, name string) (bool, error) {
@@ -353,14 +340,14 @@ func (m *authorMatcher) authorMatchesABSName(ctx context.Context, author *models
 	if author == nil || name == "" {
 		return false, nil
 	}
-	if authorNamesAutoMatch(name, author.Name) {
+	if storedNameTrusted(name, author.Name) {
 		return true, nil
 	}
 	if m == nil {
 		return false, nil
 	}
 	for _, alias := range m.aliases {
-		if alias.AuthorID != author.ID || !authorNamesAutoMatch(name, alias.Name) {
+		if alias.AuthorID != author.ID || !storedNameTrusted(name, alias.Name) {
 			continue
 		}
 		aliasAuthor, trusted, err := m.trustedAliasAuthor(ctx, alias)
@@ -414,7 +401,7 @@ func (i *Importer) cleanupABSSourcedAliases(ctx context.Context) (int, error) {
 		}
 		aliasName := strings.TrimSpace(alias.Name)
 		authorName := strings.TrimSpace(author.Name)
-		if !authorNamesAutoMatch(aliasName, authorName) || strings.EqualFold(aliasName, authorName) {
+		if !storedNameTrusted(aliasName, authorName) || strings.EqualFold(aliasName, authorName) {
 			if err := i.aliases.Delete(ctx, alias.ID); err != nil {
 				return removed, err
 			}
@@ -444,7 +431,7 @@ func (i *Importer) recordSecondaryAuthors(ctx context.Context, canonicalID int64
 	}
 	for _, author := range extras {
 		name := strings.TrimSpace(author.Name)
-		if name == "" || !authorNamesAutoMatch(name, canonical.Name) {
+		if name == "" || !textutil.MatchAuthorName(name, canonical.Name).Auto() {
 			continue
 		}
 		// Mark ABS-sourced secondary-author aliases with a sentinel SourceOLID so
@@ -474,6 +461,42 @@ func (i *Importer) recordAuthorVariantAlias(ctx context.Context, canonicalID int
 		return
 	}
 	matcher.addAlias(*alias)
+}
+
+// recordReviewChoice stores the ABS name a reviewer linked to an author as an
+// alias with the source models.AuthorAliasSourceReview. trustedAuthorAlias
+// honours any source other than "abs", so later imports keep the link whatever
+// the two names look like.
+//
+// The choice replaces an alias of another author that no importer honours (see
+// db.AuthorAliasRepo.SaveReviewChoice). It does not take a name another author
+// holds on better grounds: the item being approved still goes to the chosen
+// author, the alias stays where it is, and the warning below is the trace. The
+// review handler reports the same conflict to the person when it resolves onto
+// an author that already exists.
+func (i *Importer) recordReviewChoice(ctx context.Context, authorID int64, name string, matcher *authorMatcher) {
+	if i.aliases == nil {
+		return
+	}
+	choice, err := i.aliases.SaveReviewChoice(ctx, authorID, name)
+	if err != nil {
+		slog.Warn("abs import: review choice not stored as an alias", "name", name, "authorID", authorID, "error", err)
+		return
+	}
+	for _, alias := range choice.Replaced {
+		slog.Info("abs import: review choice took an alias from another author", "name", name, "authorID", authorID,
+			"alias", alias.Name, "previousAuthorID", alias.AuthorID, "previousSource", alias.SourceOLID)
+		matcher.dropAlias(alias)
+	}
+	if choice.Conflict != nil {
+		slog.Warn("abs import: review choice not stored as an alias, another author holds the name", "name", name, "authorID", authorID,
+			"alias", choice.Conflict.Name, "holderAuthorID", choice.Conflict.AuthorID, "holderName", choice.ConflictAuthorName, "source", choice.Conflict.SourceOLID)
+		return
+	}
+	if !choice.Saved {
+		return
+	}
+	matcher.addAlias(models.AuthorAlias{AuthorID: authorID, Name: name, SourceOLID: models.AuthorAliasSourceReview})
 }
 
 // resetUpstreamAuthorCache clears the per-run upstream author lookup memo. Call

@@ -2,8 +2,11 @@ package api
 
 import (
 	"sort"
+	"strconv"
 
 	"github.com/vavallee/bindery/internal/abs"
+	"github.com/vavallee/bindery/internal/backup"
+	"github.com/vavallee/bindery/internal/importer"
 	"github.com/vavallee/bindery/internal/indexer"
 	"github.com/vavallee/bindery/internal/metadata/audnex"
 )
@@ -113,6 +116,19 @@ type SettingDescriptor struct {
 // Ordering is by area, then by key, and is not significant: SettingDescriptors
 // sorts before returning.
 var settingDescriptors = []SettingDescriptor{
+	// Scheduled database backups (#4425).
+	{
+		Key: SettingBackupSchedule, Type: SettingTypeEnum, Default: backup.ScheduleOff,
+		Values:      []string{backup.ScheduleOff, backup.ScheduleDaily, backup.ScheduleWeekly},
+		Description: "How often Bindery backs up its database on its own. A change applies within an hour, without a restart.",
+		State:       SettingStateActive,
+	},
+	{
+		Key: SettingBackupKeep, Type: SettingTypeInt, Default: strconv.Itoa(backup.DefaultKeep), Min: "1", Max: strconv.Itoa(backup.MaxKeep),
+		Description: "How many scheduled backups are kept; older scheduled ones are deleted. Manual and safety backups are never deleted.",
+		State:       SettingStateActive,
+	},
+
 	// Library and metadata defaults.
 	{
 		Key: SettingDefaultMediaType, Type: SettingTypeEnum, Default: "ebook",
@@ -143,6 +159,11 @@ var settingDescriptors = []SettingDescriptor{
 		State:       SettingStateActive,
 	},
 	{
+		Key: SettingAuthorMonitorOnBookAdd, Type: SettingTypeBool, Default: "false",
+		Description: "Monitor an author created because a person added one of their books (Add Book, Add by hand, an approved request), so scheduled searches cover that book. Such an author is set not to add newly discovered books, whatever author.default_monitor_new_items says. Imports, the Add Author dialog and existing authors are not affected.",
+		State:       SettingStateActive,
+	},
+	{
 		Key: SettingAuthorDefaultQualityProfileID, Type: SettingTypeInt, Default: "", Min: "1",
 		Description: "quality_profiles.id given to authors added without a quality profile. Empty means none, and an author with no quality profile accepts every format at grab and at import. A deleted profile is treated as empty.",
 		State:       SettingStateActive,
@@ -160,6 +181,16 @@ var settingDescriptors = []SettingDescriptor{
 	{
 		Key: SettingRequestsAutoApproveDefault, Type: SettingTypeBool, Default: "false",
 		Description: "Approve requests without an admin for every requester account that has no auto approve setting of its own. Admin and user accounts are not covered, and an account set to Always or Never ignores this. Requests for books already in the catalogue auto approve too, except books an admin excluded or skipped, which wait for a person. requests.max_pending_per_user still caps how many auto approve each day.",
+		State:       SettingStateActive,
+	},
+	{
+		Key: SettingRequestsRemovalSelfService, Type: SettingTypeBool, Default: "false",
+		Description: "Requesters can remove books they requested without approval. A removal request then approves itself when the book came into the library through the asking account's own approved request and no other account asked for it. A request that only added a format to a book already in the library does not count, nor does any request approved before this setting existed. Every other removal request still waits for an admin. requests.max_pending_per_user caps how many approve themselves each day, counted together with auto approved adds.",
+		State:       SettingStateActive,
+	},
+	{
+		Key: SettingRequestsRemovalSelfServiceDeleteFiles, Type: SettingTypeBool, Default: "false",
+		Description: "Also delete the book's files when a removal request approves itself under requests.removal_self_service. Off, only the library record is removed and the files stay on disk. An admin approving a removal chooses each time and is not affected.",
 		State:       SettingStateActive,
 	},
 	{
@@ -253,6 +284,16 @@ var settingDescriptors = []SettingDescriptor{
 	{
 		Key: SettingProwlarrSearchTimeoutSeconds, Type: SettingTypeInt, Default: "60", Min: "1", Max: "3600",
 		Description: "HTTP timeout for Prowlarr searches and syncs.",
+		State:       SettingStateActive,
+	},
+	{
+		Key: SettingSlskdSearchWaitSeconds, Type: SettingTypeInt, Default: "45", Min: "5", Max: "50",
+		Description: "How many seconds an interactive search waits for slskd (Soulseek) before it stops the search and uses the results peers had sent so far. slskd collects answers for up to 15 seconds of that. Raise it when slskd is slow or often busy with another search. On the book page and the Search page only the separate Soulseek request waits that long, so indexer results are not held up. The Wanted page search and API clients that wait for both are delayed by up to this long, and by up to this plus 13 seconds when slskd hangs. Keep it at 45 or less behind a reverse proxy with a 60 second read timeout (the nginx default). Values above 45 need a longer proxy timeout.",
+		State:       SettingStateActive,
+	},
+	{
+		Key: importer.SettingSlskdQueueStallMinutes, Type: SettingTypeInt, Default: "30", Min: "5", Max: "1440",
+		Description: "How many minutes a Soulseek download may sit queued, or starting, with nothing moving before Bindery cancels it in slskd and fails it so you can pick another result. A peer's upload queue can hold a request for hours, so raise it for busy peers. A download that is transferring has its own fixed limit of 10 minutes without a new byte. Applies to every slskd client.",
 		State:       SettingStateActive,
 	},
 	{
@@ -633,6 +674,13 @@ var settingDescriptors = []SettingDescriptor{
 		Key: SettingGrimmoryPassword, Type: SettingTypeString, Default: "",
 		Description: "Grimmory password. Written by the Grimmory settings screen, never returned.",
 		State:       SettingStateActive,
+	},
+
+	// Media servers (Jellyfin, Emby, Plex).
+	{
+		Key: SettingMediaServers, Type: SettingTypeString, Default: "",
+		Description: "Media servers refreshed after an import, as JSON with their tokens. Written by the Media Servers settings screen, never returned.",
+		State:       SettingStateInternal,
 	},
 
 	// Google Books.

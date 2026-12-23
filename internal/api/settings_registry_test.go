@@ -475,6 +475,7 @@ var webSettingKeys = []string{
 	"author.default_monitor_latest_count",
 	"author.default_monitor_mode",
 	"author.default_monitor_new_items",
+	"author.monitor_on_book_add",
 	"authors.discovery.interval",
 	"autoGrab.enabled",
 	"calibre.binary_path",

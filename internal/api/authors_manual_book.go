@@ -273,6 +273,7 @@ func (h *AuthorHandler) resolveManualBookAuthor(ctx context.Context, authorID in
 		// in: the user asked for one book, not for the author.
 		Monitored: false,
 	}
+	db.ApplyBookAddAuthorDefaults(ctx, h.settings, author)
 	db.ApplyAuthorCreateDefaults(ctx, h.settings, author)
 	if err := h.authors.CreateForUser(ctx, author, auth.UserIDFromContext(ctx)); err != nil {
 		if !strings.Contains(err.Error(), "UNIQUE constraint failed") && !errors.Is(err, db.ErrAuthorIdentifierConflict) {

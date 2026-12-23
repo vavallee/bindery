@@ -6,7 +6,7 @@ import type { SearchProviderOutcome } from '../api/client'
 import BookRating from './BookRating'
 import type { LibraryRequest } from '../api/client'
 import { useIsAdmin, useIsRequester } from '../auth/AuthContext'
-import { hardcoverSlugFromQuery, isbnFromQuery, resolveBookQuery } from '../api/booklookup'
+import { hardcoverSlugFromQuery, isAsinQuery, isbnFromQuery, resolveBookQuery } from '../api/booklookup'
 import { splitAuthorSearchResults } from './addAuthorTitleGuard'
 import { groupAddResults } from './addToLibraryGrouping'
 import type { AddResultFilter } from './addToLibraryGrouping'
@@ -52,11 +52,6 @@ type Selected =
   | { kind: 'book'; book: Book }
   | { kind: 'manual' }
 
-// An Audible/Amazon ASIN: 10 characters starting with B. Mirrors the check in
-// resolveBookQuery, which owns the dispatch; this only decides whether the
-// author search is worth running at all.
-const ASIN_RE = /^B[0-9A-Z]{9}$/i
-
 function basePath(): string {
   return (window as unknown as { __BINDERY_BASE__?: string }).__BINDERY_BASE__ ?? ''
 }
@@ -97,7 +92,7 @@ function providerNoteLines(
 }
 
 function isIdentifierQuery(q: string): boolean {
-  return isbnFromQuery(q) !== null || ASIN_RE.test(q) || hardcoverSlugFromQuery(q) !== null
+  return isbnFromQuery(q) !== null || isAsinQuery(q) || hardcoverSlugFromQuery(q) !== null
 }
 
 export default function AddToLibraryModal({ onClose, onAdded, initialQuery, mode, onRequested, standalone = false }: Props) {
@@ -146,7 +141,7 @@ export default function AddToLibraryModal({ onClose, onAdded, initialQuery, mode
         const value = (s.value || '').trim().toLowerCase()
         // Mirror MetadataPrimaryProviders on the backend; anything else means
         // no explicit choice, so no notice.
-        if (value === 'openlibrary' || value === 'dnb' || value === 'nb' || value === 'bnf' || value === 'hardcover') setPrimaryProvider(value)
+        if (value === 'openlibrary' || value === 'dnb' || value === 'nb' || value === 'bnf' || value === 'bne' || value === 'hardcover') setPrimaryProvider(value)
       })
       .catch(() => { /* unset; no provider notice needed */ })
   }, [isRequester])
@@ -258,7 +253,7 @@ export default function AddToLibraryModal({ onClose, onAdded, initialQuery, mode
 
   const badgeClass = 'px-2 py-0.5 rounded-full bg-slate-300/70 dark:bg-zinc-700 text-[11px] font-medium text-slate-700 dark:text-zinc-300'
   const openClass = 'px-3 py-1 rounded text-xs font-medium border border-slate-400 dark:border-zinc-600 hover:bg-slate-200 dark:hover:bg-zinc-800'
-  const selectClass = `px-3 py-1 ${primaryFill} disabled:opacity-50 disabled:cursor-not-allowed rounded text-xs font-medium flex-shrink-0`
+  const selectClass = `touch-target px-3 py-1 ${primaryFill} disabled:opacity-50 disabled:cursor-not-allowed rounded text-xs font-medium flex-shrink-0`
 
   // Keys carry the list index as well as the id: providers occasionally return
   // the same record twice, and a duplicate key makes React drop a row.
@@ -445,7 +440,7 @@ export default function AddToLibraryModal({ onClose, onAdded, initialQuery, mode
                 <button
                   type="button"
                   onClick={() => setShowHidden(true)}
-                  className="w-full px-3 py-2 rounded-md border border-slate-300 dark:border-zinc-700 text-xs font-medium text-fg-muted hover:text-slate-900 dark:hover:text-white hover:bg-slate-200/60 dark:hover:bg-zinc-800/60 transition-colors"
+                  className="touch-target w-full px-3 py-2 rounded-md border border-slate-300 dark:border-zinc-700 text-xs font-medium text-fg-muted hover:text-slate-900 dark:hover:text-white hover:bg-slate-200/60 dark:hover:bg-zinc-800/60 transition-colors"
                 >
                   {t('addToLibrary.showHiddenResults', { count: hiddenCount })}
                 </button>

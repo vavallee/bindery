@@ -221,6 +221,84 @@ func TestABSReviewHandler_Approve(t *testing.T) {
 	}
 }
 
+// When the name is an alias another author holds on good grounds, resolving
+// still works, and the response names that alias so the page can say later
+// imports will not follow the choice (#4463).
+func TestABSReviewHandler_ResolveAuthorReportsAliasConflict(t *testing.T) {
+	for _, tc := range []struct {
+		name, source string
+		wantConflict bool
+	}{
+		{name: "provider alias stays and is reported", source: "OL-OLD", wantConflict: true},
+		{name: "unmarked alias is replaced", source: ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := context.Background()
+			database, err := db.OpenMemory()
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer database.Close()
+			database.SetMaxOpenConns(1)
+
+			authors := db.NewAuthorRepo(database)
+			king := &models.Author{ForeignID: "OL-KING", Name: "Stephen King", SortName: "King, Stephen", MetadataProvider: "openlibrary"}
+			hill := &models.Author{ForeignID: "OL-HILL", Name: "Joe Hill", SortName: "Hill, Joe", MetadataProvider: "openlibrary"}
+			for _, author := range []*models.Author{king, hill} {
+				if err := authors.Create(ctx, author); err != nil {
+					t.Fatal(err)
+				}
+			}
+			aliases := db.NewAuthorAliasRepo(database)
+			if err := aliases.Create(ctx, &models.AuthorAlias{AuthorID: hill.ID, Name: "Richard Bachman", SourceOLID: tc.source}); err != nil {
+				t.Fatal(err)
+			}
+			reviews := db.NewABSReviewItemRepo(database)
+			if err := reviews.UpsertPending(ctx, &models.ABSReviewItem{SourceID: abs.DefaultSourceID, LibraryID: "lib-books", ItemID: "item-1", Title: "Thinner", PrimaryAuthor: "Richard Bachman", MediaType: models.MediaTypeAudiobook, ReviewReason: "ambiguous_author", PayloadJSON: `{"itemId":"item-1"}`, Status: "pending"}); err != nil {
+				t.Fatal(err)
+			}
+
+			h := NewABSReviewHandler(reviews, db.NewABSImportRunRepo(database), &stubABSReviewImporter{}, func(context.Context) ABSStoredConfig { return ABSStoredConfig{} })
+			req := httptest.NewRequest(http.MethodPost, "/api/v1/abs/review/1/resolve-author", bytes.NewBufferString(`{"foreignAuthorId":"OL-KING","authorName":"Stephen King","applyTo":"same_author"}`))
+			rctx := chi.NewRouteContext()
+			rctx.URLParams.Add("id", "1")
+			req = req.WithContext(context.WithValue(req.Context(), chi.RouteCtxKey, rctx))
+			rec := httptest.NewRecorder()
+
+			h.ResolveAuthor(rec, req)
+
+			if rec.Code != http.StatusOK {
+				t.Fatalf("expected 200, got %d: %s", rec.Code, rec.Body.String())
+			}
+			var got struct {
+				Updated       int `json:"updated"`
+				AliasConflict *struct {
+					Name       string `json:"name"`
+					AuthorID   int64  `json:"authorId"`
+					AuthorName string `json:"authorName"`
+				} `json:"aliasConflict"`
+			}
+			if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+				t.Fatal(err)
+			}
+			if got.Updated != 1 || (got.AliasConflict != nil) != tc.wantConflict {
+				t.Fatalf("response = %s; want 1 updated and conflict %v", rec.Body.String(), tc.wantConflict)
+			}
+			wantHolder := king.ID
+			if tc.wantConflict {
+				wantHolder = hill.ID
+				if got.AliasConflict.Name != "Richard Bachman" || got.AliasConflict.AuthorID != hill.ID || got.AliasConflict.AuthorName != "Joe Hill" {
+					t.Errorf("aliasConflict = %+v; want Joe Hill's Richard Bachman", got.AliasConflict)
+				}
+			}
+			stored, err := aliases.List(ctx)
+			if err != nil || len(stored) != 1 || stored[0].AuthorID != wantHolder {
+				t.Fatalf("aliases = %+v, %v; want one held by author %d", stored, err, wantHolder)
+			}
+		})
+	}
+}
+
 func TestABSReviewHandler_ResolveAuthorGroupsByPrimaryAuthor(t *testing.T) {
 	database, err := db.OpenMemory()
 	if err != nil {

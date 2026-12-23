@@ -3,10 +3,12 @@ package api
 import (
 	"bytes"
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -39,6 +41,8 @@ type coreFixture struct {
 	authors *db.AuthorRepo
 	books   *db.BookRepo
 	jobs    *jobs.Group
+	// database lets a test wire a repo the fixture leaves out.
+	database *sql.DB
 	// profiles is the metadata profile repo the handler uses (#4132 tests).
 	profiles *db.MetadataProfileRepo
 }
@@ -62,7 +66,7 @@ func newCoreFixture(t *testing.T, provider metadata.Provider) coreFixture {
 	t.Cleanup(func() { group.Shutdown(5 * time.Second) })
 	h := NewAuthorHandler(authorRepo, nil, bookRepo, nil,
 		metadata.NewAggregator(provider), nil, profileRepo, nil).WithJobs(group)
-	return coreFixture{h: h, authors: authorRepo, books: bookRepo, jobs: group, profiles: profileRepo}
+	return coreFixture{database: database, h: h, authors: authorRepo, books: bookRepo, jobs: group, profiles: profileRepo}
 }
 
 // drain waits for every job the handler started and fails on a straggler.
@@ -477,5 +481,80 @@ func TestCreateAuthorCore_SearchOnAddWithSkipIsRefused(t *testing.T) {
 	}
 	if n := provider.worksCalls.Load(); n != 0 {
 		t.Errorf("author works calls = %d, want 0", n)
+	}
+}
+
+// olderRowProvider is a provider whose works call, which only the single work
+// fallback makes here, coincides with an existing library row taking the
+// requested foreign id (a Fix Match or a rebind landing at that moment).
+type olderRowProvider struct {
+	*stubMetaProvider
+	appear func()
+}
+
+func (p *olderRowProvider) GetAuthorWorks(context.Context, string) ([]models.Book, error) {
+	p.appear()
+	return nil, nil
+}
+
+func (p *olderRowProvider) GetAuthorWorksByName(context.Context, string) ([]models.Book, error) {
+	p.appear()
+	return nil, nil
+}
+
+// fallbackFindsRowCreatedAt runs an add whose single work fallback finds a row
+// some other writer made at createdAt, and returns what the add reports.
+func fallbackFindsRowCreatedAt(t *testing.T, createdAt time.Time) addBookResult {
+	t.Helper()
+	provider := &olderRowProvider{stubMetaProvider: addBookBackCatalogueStub(true)}
+	f := newCoreFixture(t, provider)
+	author := seedWells(t, f.authors)
+	var once sync.Once
+	provider.appear = func() {
+		once.Do(func() {
+			b := &models.Book{
+				ForeignID: "OL27482W", AuthorID: author.ID, Title: "The War of the Worlds", SortTitle: "the war of the worlds",
+				Status: models.BookStatusWanted, Genres: []string{}, MetadataProvider: "openlibrary",
+			}
+			if err := f.books.Create(context.Background(), b); err != nil {
+				t.Error(err)
+				return
+			}
+			if _, err := f.database.Exec(`UPDATE books SET created_at = ? WHERE id = ?`, createdAt, b.ID); err != nil {
+				t.Error(err)
+			}
+		})
+	}
+
+	res, err := f.h.addBookCore(context.Background(), wellsAddBookParams)
+	if err != nil {
+		t.Fatalf("addBookCore: %v", err)
+	}
+	f.drain(t)
+	if res.Book == nil || res.Book.ForeignID != "OL27482W" {
+		t.Fatalf("resolved book = %+v, want the row that was already there", res.Book)
+	}
+	return res
+}
+
+// The fallback sync ran and a row turned up, but the row is older than the
+// add: this add did not make it. BookCreated must say so, because an approved
+// request stores it and self service removal deletes on its word.
+func TestAddBookCore_FallbackRowOlderThanTheAddIsNotCreated(t *testing.T) {
+	if res := fallbackFindsRowCreatedAt(t, time.Now().UTC().Add(-time.Hour)); res.BookCreated {
+		t.Error("BookCreated = true for a row older than the add")
+	}
+}
+
+// Older by a millisecond is still older. The start of the add used to be
+// rounded down to the second, so a row made earlier in the same second passed
+// for one the add made.
+func TestAddBookCore_FallbackRowFromEarlierInTheSameSecondIsNotCreated(t *testing.T) {
+	// Stay clear of the second boundary so "the same second" holds.
+	if time.Now().Nanosecond() < int(50*time.Millisecond) {
+		time.Sleep(50 * time.Millisecond)
+	}
+	if res := fallbackFindsRowCreatedAt(t, time.Now().UTC().Add(-time.Millisecond)); res.BookCreated {
+		t.Error("BookCreated = true for a row made a millisecond before the add started")
 	}
 }

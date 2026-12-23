@@ -1,7 +1,6 @@
 package api
 
 import (
-	"context"
 	"database/sql"
 	"net/http"
 	"net/http/httptest"
@@ -64,6 +63,10 @@ func backupTestDB(t *testing.T) (*sql.DB, string, string) {
 
 	if _, err := database.Exec(`CREATE TABLE notes (id INTEGER PRIMARY KEY, body TEXT NOT NULL)`); err != nil {
 		t.Fatalf("create table: %v", err)
+	}
+	// Restore only accepts a Bindery database, which has schema_migrations.
+	if _, err := database.Exec(`CREATE TABLE schema_migrations (version INTEGER PRIMARY KEY, applied_at DATETIME); INSERT INTO schema_migrations (version) VALUES (1)`); err != nil {
+		t.Fatalf("create schema_migrations: %v", err)
 	}
 	return database, dbPath, dataDir
 }
@@ -250,34 +253,6 @@ func TestBackup_StagesViaTmpAndRenames(t *testing.T) {
 	}
 }
 
-// TestVacuumInto_Direct exercises the helper in isolation: pass a path
-// with a single quote in it to confirm the quote-doubling escape works,
-// and a path collision to confirm the helper surfaces the SQLite error.
-func TestVacuumInto_Direct(t *testing.T) {
-	database, dbPath, dataDir := backupTestDB(t)
-	if _, err := database.Exec(`INSERT INTO notes (body) VALUES ('q')`); err != nil {
-		t.Fatalf("insert: %v", err)
-	}
-	h := NewBackupHandler(database, dbPath, dataDir)
-
-	// Path with a single quote. SQLite would otherwise read the SQL as
-	// `VACUUM INTO 'foo'bar.db'` which is a syntax error; the doubling
-	// makes it `'foo''bar.db'` which parses as the literal `foo'bar.db`.
-	weirdDir := t.TempDir()
-	weirdPath := filepath.Join(weirdDir, "name'with'quote.db")
-	if err := h.vacuumInto(context.Background(), weirdPath); err != nil {
-		t.Fatalf("vacuumInto with quoted path: %v", err)
-	}
-	if _, err := os.Stat(weirdPath); err != nil {
-		t.Fatalf("expected file at %q: %v", weirdPath, err)
-	}
-
-	// Re-running into the same path must fail: SQLite refuses to overwrite.
-	if err := h.vacuumInto(context.Background(), weirdPath); err == nil {
-		t.Fatalf("expected error when destination exists")
-	}
-}
-
 // latestBackupName returns the single .db file the backup handler produced in
 // dataDir, failing the test if there is not exactly one.
 func latestBackupName(t *testing.T, dataDir string) string {
@@ -457,5 +432,64 @@ func TestRestore_RefusesCorruptBackup(t *testing.T) {
 	}
 	if body != "row A" {
 		t.Fatalf("live db body = %q, want %q", body, "row A")
+	}
+}
+
+// CheckRestorable opens the backup with SQLite, which also reads a -wal beside
+// it, while only the main file is staged. A backup with a non empty log must be
+// refused, with the message startup uses, and nothing staged.
+func TestRestore_RefusesBackupWithAWALBesideIt(t *testing.T) {
+	database, dbPath, dataDir := backupTestDB(t)
+	h := NewBackupHandler(database, dbPath, dataDir)
+	created := callCreate(t, h)
+	if created.Code >= 300 {
+		t.Fatalf("create: %d %s", created.Code, created.Body.String())
+	}
+	entries, err := os.ReadDir(filepath.Join(dataDir, "backups"))
+	if err != nil || len(entries) == 0 {
+		t.Fatalf("no backup made: %v", err)
+	}
+	name := entries[0].Name()
+	walPath := filepath.Join(dataDir, "backups", name+"-wal")
+	if err := os.WriteFile(walPath, []byte("frames"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	rec := callRestore(t, h, name)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("status=%d body=%s, want 400", rec.Code, rec.Body.String())
+	}
+	if !strings.Contains(rec.Body.String(), "write ahead log") || !strings.Contains(rec.Body.String(), name+"-wal") {
+		t.Errorf("body does not name the log: %s", rec.Body.String())
+	}
+	if strings.Contains(rec.Body.String(), dataDir) {
+		t.Errorf("body carries a server path: %s", rec.Body.String())
+	}
+	if _, err := os.Stat(db.PendingRestorePath(dbPath)); !os.IsNotExist(err) {
+		t.Fatalf("a refused backup must not be staged, stat err=%v", err)
+	}
+}
+
+// A log left beside the staging name by an earlier refusal would be read at
+// the next start as the log of the file staged now, and refuse it.
+func TestRestore_SetsAStrayStagedLogAsideBeforeStaging(t *testing.T) {
+	database, dbPath, dataDir := backupTestDB(t)
+	h := NewBackupHandler(database, dbPath, dataDir)
+	if rec := callCreate(t, h); rec.Code >= 300 {
+		t.Fatalf("create: %d", rec.Code)
+	}
+	entries, _ := os.ReadDir(filepath.Join(dataDir, "backups"))
+	stray := db.PendingRestorePath(dbPath) + "-wal"
+	if err := os.WriteFile(stray, []byte("stray"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if rec := callRestore(t, h, entries[0].Name()); rec.Code != http.StatusOK {
+		t.Fatalf("status=%d body=%s", rec.Code, rec.Body.String())
+	}
+	if _, err := os.Stat(stray); !os.IsNotExist(err) {
+		t.Errorf("the stray log is still beside the staged file, stat err=%v", err)
+	}
+	if b, err := os.ReadFile(dbPath + db.RestoreOrphanedLogSuffix); err != nil || string(b) != "stray" {
+		t.Errorf("the stray log was not kept: %q %v", b, err)
 	}
 }

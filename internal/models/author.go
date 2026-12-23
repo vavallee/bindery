@@ -225,6 +225,9 @@ type AuthorSyncSummary struct {
 	// (same semantics as SkippedMinPages).
 	SkippedThinCluster       int                     `json:"skippedThinCluster,omitempty"`
 	SkippedThinClusterSample []AuthorSyncSkippedBook `json:"skippedThinClusterSample,omitempty"`
+	// SkippedFractionalPosition counts works skipped by the fractional position filter.
+	SkippedFractionalPosition       int                     `json:"skippedFractionalPosition,omitempty"`
+	SkippedFractionalPositionSample []AuthorSyncSkippedBook `json:"skippedFractionalPositionSample,omitempty"`
 }
 
 // AccountedFor is the number of works the summary can name an outcome for.
@@ -297,7 +300,7 @@ func (s *AuthorSyncSummary) SkippedTotal() int {
 	}
 	return s.SkippedLanguage + s.SkippedJunk + s.SkippedMediaType + s.SkippedNotAccepted +
 		s.SkippedPartBooks + s.SkippedMissingDate + s.SkippedMinPages + s.SkippedMissingISBN +
-		s.SkippedThinCluster
+		s.SkippedThinCluster + s.SkippedFractionalPosition
 }
 
 // AuthorProviderFromForeignID returns the metadata provider implied by a
@@ -316,6 +319,8 @@ func AuthorProviderFromForeignID(foreignID string) string {
 		return "nb"
 	case strings.HasPrefix(foreignID, "bnf:"):
 		return "bnf"
+	case strings.HasPrefix(foreignID, "bne:"):
+		return "bne"
 	case strings.HasPrefix(foreignID, "calibre:"):
 		return "calibre"
 	case strings.HasPrefix(foreignID, "abs:"):
@@ -402,6 +407,17 @@ type AuthorStats struct {
 	AvailableBooks int `json:"availableBookCount"`
 	WantedBooks    int `json:"wantedBookCount"`
 }
+
+// AuthorAliasSourceReview is the SourceOLID of an alias a person chose in the
+// Audiobookshelf review queue.
+//
+// No reader has a rule for this value. The Audiobookshelf importer
+// (trustedAuthorAlias) honours any source other than "abs" and the Calibre
+// importer (aliasBindsAuthor) any source at all, so an alias carrying it binds
+// even when the two names are nothing alike, as with a pen name. What the
+// value itself decides is in db.AuthorAliasRepo.SaveReviewChoice: a later
+// choice for the same name replaces an alias that carries it.
+const AuthorAliasSourceReview = "abs-review"
 
 // AuthorAlias is an alternate name that resolves to a canonical Author.
 // Populated by the merge flow so duplicates like "RR Haywood" and

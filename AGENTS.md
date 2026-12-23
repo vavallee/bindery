@@ -9,7 +9,7 @@ A single-binary book download manager (Readarr replacement) — Go 1.26 backend 
 ## Repo map
 
 ```
-cmd/bindery/         entry point, healthcheck / migrate / reconcile-series subcommands
+cmd/bindery/         entry point, healthcheck / migrate / reconcile-series / db-check / db-repair subcommands
 cmd/telemetry-server/ anonymous install-count ping service (own Dockerfile)
 cmd/discord-stats/   one-shot CronJob that renames Discord stat channels
 internal/api/        chi HTTP handlers — one file per resource, *_test.go alongside
@@ -77,6 +77,7 @@ Test patterns (`db.OpenMemory`, `httptest`, `vitest` + `@testing-library/react`)
 
 ## Things to be careful with
 
+- **Release cadence and follow up fixes.** See [CONTRIBUTING.md](CONTRIBUTING.md#release-cadence): weekly batches, 48 hours on the dev preview before a tag, and a second fix for an issue must say why the first missed it.
 - **Migrations** are forward-only. Add a new file in `internal/db/migrations/` — never edit a migration that has shipped.
 - **Schema drift in tests** — tests run real migrations against `db.OpenMemory`. If a migration fails, every test in the package fails; check there first.
 - **`internal/webui/dist/`** is generated; `make build` copies `web/dist/*` into it before `go build`. Don't commit changes to it; `web/` is the source of truth.
@@ -93,7 +94,7 @@ Test patterns (`db.OpenMemory`, `httptest`, `vitest` + `@testing-library/react`)
 3. **Implement** — keep diffs narrow. CONTRIBUTING.md §"Pull request flow" is explicit: this project prefers tightening the diff over surrounding cleanup.
 4. **Test** as you go. The **`testing`** skill covers patterns and the pre-PR matrix; **`smoke-testing`** covers when to escalate to out-of-process suites.
 5. **Update docs** as part of the *commit*: `docs/` and `README.md` are maintained at every commit (full matrix in the **`commits`** skill). `CHANGELOG.md` is release-time only — leave it alone (see **`tag-release`**).
-6. **Add a changelog fragment** under `changelog.d/` for any user-visible change — one file per PR, format in [changelog.d/README.md](changelog.d/README.md), preview with `make changelog`.
+6. **Add a changelog fragment** under `changelog.d/`, one file per PR, format in [changelog.d/README.md](changelog.d/README.md), preview with `make changelog`.
 7. **Commit and open the PR** — see **`commits`** for the message format and branch naming, **`prs`** for the PR body skeleton, issue templates, and PR mechanics (draft → ready → squash-on-merge).
 
 ## Out of scope for agents

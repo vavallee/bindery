@@ -73,18 +73,21 @@ jobs:
         run: make go-version-check
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version: "1.26.11"
+          go-version: "1.26.12"
           cache: true
       # A normal run takes about 5 minutes. On 2026-11-24 and 2026-11-25 this
       # step stalled with no output on four runs (two on one PR), ran 43 to
       # 55 minutes and was only ended by hand. golangci-lint's own
       # --timeout=5m never fired, so the stall is outside the linter. A step
       # limit ends such a run in 15 minutes so it can be re-run.
+      # The linter's own timeout is 10 minutes: on a busy runner the same
+      # analysis takes 53 seconds warm and over 5 minutes when many pull
+      # requests run CI at once, and a 5 minute limit failed green changes.
       - uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
         timeout-minutes: 15
         with:
           version: v2.11.4
-          args: --timeout=5m
+          args: --timeout=10m
       - name: govulncheck
         run: |
           go install golang.org/x/vuln/cmd/govulncheck@d1f380186385b4f64e00313f31743df8e4b89a77
@@ -144,7 +147,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version: "1.26.11"
+          go-version: "1.26.12"
           cache: true
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
@@ -196,7 +199,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version: "1.26.11"
+          go-version: "1.26.12"
           cache: true
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
@@ -340,7 +343,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version: "1.26.11"
+          go-version: "1.26.12"
           cache: true
       - run: go test -coverprofile=coverage.out -covermode=atomic ./cmd/... ./internal/... ./tools/... ./tests/integration/... ./tests/security/...
       - uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
@@ -350,9 +353,9 @@ jobs:
           fail_ci_if_error: false
           token: ${{ secrets.CODECOV_TOKEN }}
 
-  # PR-only race detector. Four API test-name shards, internal/db, and the
-  # remaining Go packages run in parallel so large packages do not dominate
-  # PR feedback.
+  # PR-only race detector. Four API test-name shards, three internal/db
+  # shards, and the remaining Go packages run in parallel so large packages
+  # do not dominate PR feedback.
   # The post-merge race job uses the same shard layout.
   #
   # On the timeouts: measured on four consecutive green main runs in September
@@ -389,8 +392,6 @@ jobs:
           - shard: api-rest
             scope: api
             pattern: '^(Test([^A-Q]|$)|Fuzz|Example)'
-          - shard: db
-            scope: db
           - shard: non-api
             scope: non-api
     steps:
@@ -419,19 +420,88 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version: "1.26.11"
+          go-version: "1.26.12"
           cache: true
       - name: Run API race shard
         if: matrix.scope == 'api'
         run: go test -race -timeout=25m -run '${{ matrix.pattern }}' ./internal/api
-      - name: Run database race shard
-        if: matrix.scope == 'db'
-        run: go test -race -timeout=25m ./internal/db
       - name: Run non-API race shard
         if: matrix.scope == 'non-api'
         run: |
           set -o pipefail
           go list ./cmd/... ./internal/... ./tests/integration/... ./tests/security/... | grep -v -e '/internal/api$' -e '/internal/db$' | xargs go test -race -timeout=25m
+
+  # internal/db is split in tools/dbshards (patterns by test name, with a guard
+  # test in the gating `validate (Go)` job that fails when a test matches no
+  # shard or more than one). Measured time per shard is in the PR that added it.
+  # The aggregate keeps the old `validate (Go race) (db)` check name reporting.
+  validate-race-db:
+    name: validate (Go race) (${{ matrix.shard }})
+    timeout-minutes: 30
+    runs-on: ubuntu-latest
+    if: github.event_name == 'pull_request'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - shard: db-1
+          - shard: db-2
+          - shard: db-3
+    steps:
+      - name: Harden the runner (block non-allowlisted egress)
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        with:
+          # block (#3852): hosts this job reached in audit mode plus setup and
+          # cache fallbacks. A new host fails the job; allowlist it on purpose.
+          egress-policy: block
+          allowed-endpoints: >
+            github.com:443
+            api.github.com:443
+            objects.githubusercontent.com:443
+            release-assets.githubusercontent.com:443
+            raw.githubusercontent.com:443
+            results-receiver.actions.githubusercontent.com:443
+            proxy.golang.org:443
+            sum.golang.org:443
+            storage.googleapis.com:443
+            go.dev:443
+            golang.org:443
+            dl.google.com:443
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: "1.26.12"
+          cache: true
+      - name: Run database race shard
+        env:
+          SHARD: ${{ matrix.shard }}
+        run: |
+          # Assigned on its own line so a failing lookup stops the step. Inside
+          # the go test arguments it would pass an empty -run, which runs all.
+          pattern=$(go run ./tools/dbshards -shard "$SHARD")
+          skip=$(go run ./tools/dbshards -shard "$SHARD" -skip)
+          test -n "$pattern"
+          args=(-run "$pattern")
+          if test -n "$skip"; then args+=(-skip "$skip"); fi
+          go test -race -timeout=25m "${args[@]}" ./internal/db
+
+  # Aggregate for the validate (Go race) (db) check name, which the db
+  # shards used to report as one job. It passes only when every db shard passed.
+  validate-race-db-all:
+    name: validate (Go race) (db)
+    needs: validate-race-db
+    if: always() && github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require every database shard to pass
+        env:
+          RESULT: ${{ needs.validate-race-db.result }}
+        run: |
+          echo "database race shards: $RESULT"
+          test "$RESULT" = success
 
   validate-frontend:
     name: validate (frontend)
@@ -496,7 +566,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version: "1.26.11"
+          go-version: "1.26.12"
           cache: true
       # Coverage runs on main and development only. On a v* tag this job gates
       # the image and goreleaser, so it runs the same suites without coverage:
@@ -538,7 +608,7 @@ jobs:
           fail_ci_if_error: false
           token: ${{ secrets.CODECOV_TOKEN }}
 
-  # Race-detector run — the same six shards as PR validation, parallel with
+  # Race-detector run — the same shards as PR validation, parallel with
   # image/goreleaser and not a deploy gate. Fix failures before the next release.
   # Timeouts and fail-fast match validate-race-go; see the note on that job.
   race:
@@ -562,8 +632,6 @@ jobs:
           - shard: api-rest
             scope: api
             pattern: '^(Test([^A-Q]|$)|Fuzz|Example)'
-          - shard: db
-            scope: db
           - shard: non-api
             scope: non-api
     steps:
@@ -577,19 +645,70 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version: "1.26.11"
+          go-version: "1.26.12"
           cache: true
       - name: Run API race shard
         if: matrix.scope == 'api'
         run: go test -race -timeout=25m -run '${{ matrix.pattern }}' ./internal/api
-      - name: Run database race shard
-        if: matrix.scope == 'db'
-        run: go test -race -timeout=25m ./internal/db
       - name: Run non-API race shard
         if: matrix.scope == 'non-api'
         run: |
           set -o pipefail
           go list ./cmd/... ./internal/... ./tests/integration/... ./tests/security/... | grep -v -e '/internal/api$' -e '/internal/db$' | xargs go test -race -timeout=25m
+
+  # Post-merge twin of validate-race-db; same shards, same aggregate name.
+  race-db:
+    name: race (${{ matrix.shard }})
+    timeout-minutes: 30
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - shard: db-1
+          - shard: db-2
+          - shard: db-3
+    steps:
+      - name: Harden the runner (Audit all outbound calls)
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        with:
+          egress-policy: audit
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: "1.26.12"
+          cache: true
+      - name: Run database race shard
+        env:
+          SHARD: ${{ matrix.shard }}
+        run: |
+          # Assigned on its own line so a failing lookup stops the step. Inside
+          # the go test arguments it would pass an empty -run, which runs all.
+          pattern=$(go run ./tools/dbshards -shard "$SHARD")
+          skip=$(go run ./tools/dbshards -shard "$SHARD" -skip)
+          test -n "$pattern"
+          args=(-run "$pattern")
+          if test -n "$skip"; then args+=(-skip "$skip"); fi
+          go test -race -timeout=25m "${args[@]}" ./internal/db
+
+  # Aggregate for the race (db) check name, which the db shards used to
+  # report as one job. It passes only when every db shard passed.
+  race-db-all:
+    name: race (db)
+    needs: race-db
+    if: always() && github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require every database shard to pass
+        env:
+          RESULT: ${{ needs.race-db.result }}
+        run: |
+          echo "database race shards: $RESULT"
+          test "$RESULT" = success
 
   # ── Docker image — runs after test passes ──────────────────────────────────
   image:
@@ -625,6 +744,26 @@ jobs:
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
+      # `1` follows the newest stable release of major 1, `2` would follow the
+      # newest 2.x. A patch release for an older minor (a backport) must not
+      # move it backwards, and docker/metadata-action does not compare
+      # versions, so decide here. Only stable tags of this repository in the
+      # pushed tag's major are compared; prereleases (`-rc1`) are ignored.
+      # Outside a `v*` tag push this prints false and is unused.
+      - name: Is this the newest stable release of its major
+        id: newest
+        run: |
+          newest=false
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            major="${GITHUB_REF_NAME#v}"
+            major="${major%%.*}"
+            # A failed listing leaves top empty, so the major tag is skipped
+            # rather than failing the release image.
+            top=$(git ls-remote --tags --refs "https://github.com/${GITHUB_REPOSITORY}.git" "refs/tags/v${major}.*" \
+              | sed 's|.*refs/tags/||' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1) || top=
+            [[ "$top" == "$GITHUB_REF_NAME" ]] && newest=true
+          fi
+          echo "major=$newest" >> "$GITHUB_OUTPUT"
       - uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
         id: meta
         with:
@@ -646,6 +785,9 @@ jobs:
             type=raw,value=development,enable=${{ github.ref == 'refs/heads/development' }}
             type=semver,pattern={{version}}
             type=semver,pattern=v{{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=semver,pattern=v{{major}}.{{minor}}
+            type=semver,pattern={{major}},enable=${{ steps.newest.outputs.major == 'true' }}
       - name: Derive version
         id: ver
         run: |
@@ -657,7 +799,7 @@ jobs:
           else
             echo "version=sha-${short}" >> "$GITHUB_OUTPUT"
           fi
-      - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         id: push
         with:
           context: .
@@ -839,7 +981,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version: "1.26.11"
+          go-version: "1.26.12"
           cache: true
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
@@ -976,7 +1118,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version: "1.26.11"
+          go-version: "1.26.12"
           cache: true
       - name: Run ABS contract suite
         env:
@@ -1005,7 +1147,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version: "1.26.11"
+          go-version: "1.26.12"
           cache: true
       - name: Wait for ArgoCD dev to sync
         env:
@@ -1279,3 +1421,47 @@ jobs:
             echo "::warning::Discord webhook returned HTTP ${HTTP} — check DISCORD_RELEASE_WEBHOOK secret"
             exit 1
           fi
+
+  # ── "Fixed, please try it" ─────────────────────────────────────────────────
+  # Follows the release announcement with what the release fixed and who is
+  # thanked for it. Nothing needs this job, so it cannot hold up or fail a
+  # release. Turn it off with the repository variable DISCORD_FIXED_POST=off.
+  notify-discord-fixed:
+    name: Notify Discord (fixed, please try it)
+    needs: notify-discord
+    if: github.repository == 'vavallee/bindery' && startsWith(github.ref, 'refs/tags/v') && vars.DISCORD_FIXED_POST != 'off'
+    timeout-minutes: 10
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - name: Harden the runner (block non-allowlisted egress)
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        with:
+          egress-policy: block
+          allowed-endpoints: >
+            github.com:443
+            api.github.com:443
+            objects.githubusercontent.com:443
+            release-assets.githubusercontent.com:443
+            raw.githubusercontent.com:443
+            results-receiver.actions.githubusercontent.com:443
+            proxy.golang.org:443
+            sum.golang.org:443
+            storage.googleapis.com:443
+            go.dev:443
+            golang.org:443
+            dl.google.com:443
+            discord.com:443
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: "1.26.12"
+          cache: false
+      - name: Post what the release fixed
+        env:
+          DISCORD_WEBHOOK: ${{ secrets.DISCORD_RELEASE_WEBHOOK }}
+          VERSION: ${{ github.ref_name }}
+        run: go run ./tools/discordposts -post fixed -version "$VERSION" -dry-run=false

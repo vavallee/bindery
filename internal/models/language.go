@@ -48,6 +48,27 @@ func ParseAllowedLanguages(csv string) []string {
 	return out
 }
 
+// WithLockedLanguage adds the book's language to allowed when the user locked
+// it. A lock is the user saying "this book is in X", which outranks the author
+// wide list for that one book (#4383). Search and import both build their
+// allowed set here, so a release that is searched for can also be imported.
+//
+// The lock only ever widens a restriction: an empty list means any language
+// and is returned as it is, as is the list for an unlocked or cleared
+// language. allowed is never modified.
+func (b *Book) WithLockedLanguage(allowed []string) []string {
+	if len(allowed) == 0 || !b.IsFieldLocked(BookFieldLanguage) {
+		return allowed
+	}
+	code := NormalizeLanguageCode(b.Language)
+	if code == "" || code == "any" || slices.ContainsFunc(allowed, func(a string) bool {
+		return NormalizeLanguageCode(a) == code
+	}) {
+		return allowed
+	}
+	return append(slices.Clone(allowed), code)
+}
+
 // The alias tables below are the only ISO 639 tables in the codebase, and
 // NormalizeLanguageCode is the only thing that reads them (languageNames,
 // further down, is a display table keyed by the codes they produce). There
@@ -137,7 +158,7 @@ var iso639NorwegianToB = map[string]string{"nob": "nor", "nno": "nor"}
 // recognises words that merely imply a language (the local word for
 // "audiobook", say), but those are evidence read off a release title rather
 // than a language a provider reported, so they stay in releaseLanguageTags in
-// internal/indexer/searcher.go.
+// internal/indexer/language_filter.go.
 var iso639NameToB = map[string]string{
 	"english": "eng",
 	"french":  "fre", "francais": "fre", "français": "fre",

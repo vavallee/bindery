@@ -200,7 +200,7 @@ func (i *Importer) resolveAuthor(ctx context.Context, cfg ImportConfig, runID in
 		planned := &models.Author{
 			ForeignID:        absForeignID("author", item.LibraryID, externalID),
 			Name:             name,
-			SortName:         sortNameFromFull(name),
+			SortName:         textutil.SortName(name),
 			Monitored:        true,
 			MetadataProvider: providerAudiobookshelf,
 		}
@@ -211,7 +211,7 @@ func (i *Importer) resolveAuthor(ctx context.Context, cfg ImportConfig, runID in
 	author := &models.Author{
 		ForeignID: absForeignID("author", item.LibraryID, externalID),
 		Name:      name,
-		SortName:  sortNameFromFull(name),
+		SortName:  textutil.SortName(name),
 		Monitored: true,
 		// Import-created authors start with a partial catalogue; a later
 		// refresh/relink discovering the full back-catalogue must not
@@ -278,7 +278,7 @@ func (i *Importer) resolveManualAuthor(ctx context.Context, cfg ImportConfig, ru
 				return nil, false, "", metadataMergeResult{}, err
 			}
 			if normalizeAuthorName(absName) != normalizeAuthorName(existing.Name) {
-				i.recordAuthorVariantAlias(ctx, existing.ID, absName, matcher)
+				i.recordReviewChoice(ctx, existing.ID, absName, matcher)
 			}
 		}
 		_ = i.recordRunEntity(ctx, runID, cfg, item.LibraryID, item.ItemID, entityTypeAuthor, absExternalID, existing.ID, itemOutcomeLinked, map[string]string{"matchedBy": "manual_author"})
@@ -321,7 +321,7 @@ func (i *Importer) resolveManualAuthor(ctx context.Context, cfg ImportConfig, ru
 			return nil, false, "", metadataMergeResult{}, err
 		}
 		if normalizeAuthorName(absName) != normalizeAuthorName(existing.Name) {
-			i.recordAuthorVariantAlias(ctx, existing.ID, absName, matcher)
+			i.recordReviewChoice(ctx, existing.ID, absName, matcher)
 		}
 		if perr := i.recordAuthorAfterSnapshot(ctx, runID, cfg, item, absExternalID, existing.ID, itemOutcomeLinked, map[string]any{"matchedBy": "manual_author_name"}); perr != nil {
 			slog.Warn("abs import: persist author rollback snapshot failed", "authorID", existing.ID, "runID", runID, "error", perr)
@@ -332,7 +332,7 @@ func (i *Importer) resolveManualAuthor(ctx context.Context, cfg ImportConfig, ru
 	author := &models.Author{
 		ForeignID: foreignID,
 		Name:      name,
-		SortName:  sortNameFromFull(name),
+		SortName:  textutil.SortName(name),
 		Monitored: true,
 		// Import-created authors start with a partial catalogue (#1348).
 		MonitorNewItems:  models.AuthorMonitorNewItemsNone,
@@ -345,7 +345,7 @@ func (i *Importer) resolveManualAuthor(ctx context.Context, cfg ImportConfig, ru
 				author.Name = name
 			}
 			if author.SortName == "" {
-				author.SortName = sortNameFromFull(author.Name)
+				author.SortName = textutil.SortName(author.Name)
 			}
 			author.ForeignID = foreignID
 			author.Monitored = true
@@ -382,7 +382,7 @@ func (i *Importer) resolveManualAuthor(ctx context.Context, cfg ImportConfig, ru
 		return nil, false, "", metadataMergeResult{}, err
 	}
 	if normalizeAuthorName(absName) != normalizeAuthorName(author.Name) {
-		i.recordAuthorVariantAlias(ctx, author.ID, absName, matcher)
+		i.recordReviewChoice(ctx, author.ID, absName, matcher)
 	}
 	_ = i.recordRunEntity(ctx, runID, cfg, item.LibraryID, item.ItemID, entityTypeAuthor, absExternalID, author.ID, itemOutcomeCreated, map[string]string{"matchedBy": "manual_author"})
 	return author, true, "manual_author", metadataMergeResult{}, nil
@@ -803,12 +803,12 @@ func (i *Importer) planUpstreamBookMerge(ctx context.Context, cfg ImportConfig, 
 	plan := bookMergePlan{result: metadataMergeResult{Matched: 1}}
 	changed := false
 	if full.ForeignID != "" && book.ForeignID != full.ForeignID {
-		existing, err := i.books.GetByForeignID(ctx, full.ForeignID)
+		blocked, err := i.relinkBlocker(ctx, book, full)
 		if err != nil {
 			return bookMergePlan{}, err
 		}
-		if existing != nil && existing.ID != book.ID {
-			plan.result.Messages = append(plan.result.Messages, "book relink skipped: upstream book already exists locally")
+		if blocked != "" {
+			plan.result.Messages = append(plan.result.Messages, blocked)
 			return plan, nil
 		}
 		// Keep the ABS id this row was created with before overwriting it

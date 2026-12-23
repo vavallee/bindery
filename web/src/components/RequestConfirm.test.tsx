@@ -15,6 +15,7 @@ vi.mock('react-i18next', () => ({
         'requests.confirm.requestBook': 'Request book',
         'requests.confirm.requestAuthor': 'Request author',
         'requests.confirm.formatLabel': 'Format to request',
+        'requests.confirm.languageLabel': 'Language to request',
         'requests.confirm.bookHint': 'An admin will look at your request.',
         'requests.confirm.authorHint': 'An admin will look at your request.',
         'common.ebook': 'Ebook',
@@ -76,9 +77,18 @@ describe('confirm steps for a requester', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Request book' }))
 
     await waitFor(() => expect(onRequested).toHaveBeenCalledWith(created))
-    expect(api.createRequest).toHaveBeenCalledWith('book', 'OL1W', 'audiobook')
+    expect(api.createRequest).toHaveBeenCalledWith('book', 'OL1W', 'audiobook', '')
     expect(api.addBook).not.toHaveBeenCalled()
     expect(onAdded).not.toHaveBeenCalled()
+  })
+
+  it('sends the language chosen for a book', async () => {
+    render(<AddBookConfirm book={dune} searchedISBN={null} onBack={vi.fn()} onClose={vi.fn()} onAdded={vi.fn()} onRequested={vi.fn()} />)
+
+    fireEvent.change(screen.getByRole('combobox', { name: 'Language to request' }), { target: { value: 'fre' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Request book' }))
+
+    await waitFor(() => expect(api.createRequest).toHaveBeenCalledWith('book', 'OL1W', '', 'fre'))
   })
 
   it('offers only the format the library does not already have', async () => {
@@ -91,7 +101,7 @@ describe('confirm steps for a requester', () => {
     expect(enabled).toEqual(['audiobook'])
 
     fireEvent.click(screen.getByRole('button', { name: 'Request book' }))
-    await waitFor(() => expect(api.createRequest).toHaveBeenCalledWith('book', 'OL1W', 'audiobook'))
+    await waitFor(() => expect(api.createRequest).toHaveBeenCalledWith('book', 'OL1W', 'audiobook', ''))
   })
 
   it('leaves every format open when both can still be requested', () => {
@@ -109,7 +119,7 @@ describe('confirm steps for a requester', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Request author' }))
 
     await waitFor(() => expect(onRequested).toHaveBeenCalled())
-    expect(api.createRequest).toHaveBeenCalledWith('author', 'OL-FH', '')
+    expect(api.createRequest).toHaveBeenCalledWith('author', 'OL-FH', '', '')
     expect(api.addAuthor).not.toHaveBeenCalled()
     expect(api.listIndexers).not.toHaveBeenCalled()
     expect(api.listDownloadClients).not.toHaveBeenCalled()

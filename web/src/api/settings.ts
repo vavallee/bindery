@@ -12,6 +12,20 @@ export interface HardcoverTestResult {
   error?: string
 }
 
+// PendingRestore mirrors GET /api/v1/backup/pending-restore. source and
+// expiresAt are absent for a file placed by hand, which does not expire. problem
+// is set when the next start would refuse the file.
+export interface PendingRestore {
+  pending: boolean
+  source?: string
+  stagedAt?: string
+  expiresAt?: string
+  sizeBytes?: number
+  schemaVersion?: number
+  knownSchemaVersion?: number
+  problem?: string
+}
+
 // SettingType mirrors internal/api/settings_registry.go. It is the shape of a
 // stored value, and it is what tells a generic settings screen which control to
 // render.
@@ -73,4 +87,7 @@ export const settingsApi = {
       body: label ? JSON.stringify({ label }) : undefined,
     }),
   deleteBackup: (filename: string) => request<void>(`/backup/${encodeURIComponent(filename)}`, { method: 'DELETE' }),
+  // A restore staged for the next start. Admin only.
+  getPendingRestore: () => request<PendingRestore>('/backup/pending-restore'),
+  cancelPendingRestore: () => request<void>('/backup/pending-restore', { method: 'DELETE' }),
 }

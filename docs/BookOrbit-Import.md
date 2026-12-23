@@ -6,7 +6,7 @@ It is a one way read. Bindery never writes to BookOrbit, and the import never mo
 
 To run Bindery and BookOrbit side by side for new books, see [BookOrbit integration](./BookOrbit-Integration-Wiki.md). This page covers importing a library BookOrbit already holds.
 
-Tested against BookOrbit 3.8.0. See [When BookOrbit changes](#when-bookorbit-changes) for what happens on other versions.
+Tested against BookOrbit 3.8.0. It has not been run against later versions, which include 3.13.0 at the time of writing. See [When BookOrbit changes](#when-bookorbit-changes) for what happens on other versions.
 
 ## Setup
 
@@ -71,6 +71,8 @@ Running the import again is safe. Books it has already imported are recognised b
 
 A re-run does not look up an author or book that is already linked to your primary metadata provider. For such a book it only fills an empty description, release date or language. To look everything up again, start the run over the API with `"full": true` (`POST /api/v1/bookorbit/import`, admin only). The API treats a request as a preview unless it also sends `"dryRun": false`.
 
+A run that stops part way, for example because the Hardcover daily quota is used up, continues on the next import: books the stopped run already brought in are passed over, so the quota goes to the rest. Their files are still checked, so a mount or root folder you have fixed in the meantime takes effect. Start the import again after the quota resets; a library larger than one day's quota finishes over several runs. A book that is new, changed in BookOrbit, failed, or deleted from Bindery is imported as usual, and so is everything after a change to the path remap or the primary provider. Once a run reaches the end, the next one looks at every book again, which is when books that found no match are searched for once more. A preview always looks at every book. A `"full": true` run starts from the first book each time, including when it is repeated after a stop.
+
 An Audiobookshelf import and a BookOrbit import cannot run at the same time. The second one is refused until the first finishes.
 
 ### What the counts mean
@@ -104,7 +106,7 @@ A book with both an ebook and an audiobook in BookOrbit becomes one Bindery book
 A book that an import matched to an existing Bindery book, or created, remembers which BookOrbit book it came from. Its page then shows an **Open in BookOrbit** link, next to the metadata source links, that opens `<address>/book/<id>` in a new tab.
 
 - **Admins only.** The link is shown to admin accounts. Other users never receive it, because it is built from BookOrbit settings that only admins can see. Neither the server URL nor the API key is ever part of a book response.
-- **Only books a real import touched.** A preview writes nothing, so it adds no link. A book whose match was ambiguous is reported as failed and gets no link, because nothing is guessed. A book Bindery handed to BookOrbit through External mode or the Book Dock, but never imported from BookOrbit, has no link. Run an import to link it.
+- **Only books a real import touched.** A preview writes nothing, so it adds no link. A book whose match was ambiguous is reported as failed and gets no link, because nothing is guessed. A book Bindery handed to BookOrbit through External mode or the Book Dock (the Library Dock since BookOrbit 3.9.0), but never imported from BookOrbit, has no link. Run an import to link it.
 - **Which address.** The browser address if you set one, otherwise the Server URL. An address that is not `http` or `https` is never used, and no link is shown.
 - **After a BookOrbit rebuild.** If BookOrbit was rebuilt and numbers its books again, run the import again. Each book that matches again takes the new id.
 
@@ -125,7 +127,7 @@ Nothing is ever sent back to BookOrbit.
 - **Unmatched books show Audiobookshelf as their provider.** A book that matches nothing upstream gets a placeholder id from the engine the two importers share, and Bindery currently labels that namespace Audiobookshelf. The book and its files are correct.
 - **Multi track audiobooks are registered as a folder,** not as individual tracks. When a book's audio files sit directly in a library folder, or in folders with nothing but a library folder in common, no folder is registered for it and the log says so.
 - **No scheduled import.** Run it by hand when BookOrbit has new books.
-- **No resume.** A run cut short by a restart is not picked up again and stays listed as running in the history. Start it again: runs are idempotent.
+- **No resume.** A run cut short by a restart is not picked up again and stays listed as running in the history. Start it again: runs are idempotent, and books the cut short run already brought in are passed over as described under [Running an import](#running-an-import).
 - **Hardcover enhanced series matching** from the Audiobookshelf import is not used here. Series come from BookOrbit as written.
 
 ## When BookOrbit changes

@@ -35,6 +35,7 @@ func (h *stubIntegrationHandler) GetConfig(w http.ResponseWriter, _ *http.Reques
 func (h *stubIntegrationHandler) SetConfig(w http.ResponseWriter, _ *http.Request) {
 	h.record("set-config", w)
 }
+func (h *stubIntegrationHandler) Save(w http.ResponseWriter, _ *http.Request)  { h.record("save", w) }
 func (h *stubIntegrationHandler) Test(w http.ResponseWriter, _ *http.Request)  { h.record("test", w) }
 func (h *stubIntegrationHandler) Start(w http.ResponseWriter, _ *http.Request) { h.record("start", w) }
 func (h *stubIntegrationHandler) Status(w http.ResponseWriter, _ *http.Request) {
@@ -179,5 +180,31 @@ func TestIntegrationOpenReadsAllowNonAdmin(t *testing.T) {
 				t.Fatalf("called = %v; want [%s]", h.called, tt.called)
 			}
 		})
+	}
+}
+
+// The media server routes carry tokens and make Bindery dial admin supplied
+// addresses, so every verb is admin only (#4475).
+func TestMediaServersRoutesAdminOnly(t *testing.T) {
+	routes := []struct{ method, path, name string }{
+		{"GET", "/mediaservers", "list"}, {"PUT", "/mediaservers", "save"}, {"POST", "/mediaservers/test", "test"},
+	}
+	for _, c := range routes {
+		h := &stubIntegrationHandler{}
+		router := chi.NewRouter()
+		registerMediaServersRoutes(router, h)
+
+		req := httptest.NewRequest(c.method, c.path, nil)
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, req.WithContext(auth.WithUserRole(req.Context(), "user")))
+		if rec.Code != http.StatusForbidden || len(h.called) != 0 {
+			t.Errorf("%s %s as user: code=%d called=%v", c.method, c.path, rec.Code, h.called)
+		}
+
+		rec = httptest.NewRecorder()
+		router.ServeHTTP(rec, req.WithContext(auth.WithUserRole(req.Context(), "admin")))
+		if rec.Code != http.StatusNoContent || len(h.called) != 1 {
+			t.Errorf("%s %s as admin: code=%d called=%v", c.method, c.path, rec.Code, h.called)
+		}
 	}
 }

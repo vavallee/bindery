@@ -10,7 +10,6 @@ import (
 	"sort"
 	"strings"
 	"sync"
-	"time"
 	"unicode"
 
 	"github.com/vavallee/bindery/internal/isbnutil"
@@ -80,7 +79,7 @@ func (a *aggregatorCore) SearchAuthorsWithOutcome(ctx context.Context, query str
 	if len(providers) == 0 {
 		return nil, SearchOutcome{Primary: primary}, nil
 	}
-	results, report := searchFanOutWithFailures(ctx, providers, func(c context.Context, p Provider) ([]models.Author, error) {
+	results, report := searchFanOutWithFailures(ctx, a.primary, providers, func(c context.Context, p Provider) ([]models.Author, error) {
 		return a.searchProviderAuthors(c, p, query)
 	})
 	outcome := report.outcome(primary)
@@ -230,7 +229,7 @@ func (r fanOutReport) outcome(primary string) SearchOutcome {
 }
 
 // searchFanOutWithFailures runs fn against the primary and every enricher in
-// parallel (with a per-provider timeout), returning each provider's results in
+// parallel (each under searchDeadline), returning each provider's results in
 // provider order (primary first) and a report of which providers answered,
 // which dropped out and why, and which were skipped for missing credentials.
 // Its former sibling searchFanOut discarded who dropped out, which is the
@@ -238,7 +237,7 @@ func (r fanOutReport) outcome(primary string) SearchOutcome {
 // primary provider would not answer", and one of those is a fact about the
 // world while the other is a fact about the last eight seconds. Binding an
 // author permanently on the strength of the second is the bug.
-func searchFanOutWithFailures[T any](ctx context.Context, providers []Provider, fn func(context.Context, Provider) ([]T, error)) (results [][]T, report fanOutReport) {
+func searchFanOutWithFailures[T any](ctx context.Context, primary Provider, providers []Provider, fn func(context.Context, Provider) ([]T, error)) (results [][]T, report fanOutReport) {
 	results = make([][]T, len(providers))
 	errs := make([]error, len(providers))
 	var wg sync.WaitGroup
@@ -249,7 +248,8 @@ func searchFanOutWithFailures[T any](ctx context.Context, providers []Provider, 
 		wg.Add(1)
 		go func(i int, p Provider) {
 			defer wg.Done()
-			pctx, cancel := context.WithTimeout(ctx, searchProviderTimeout)
+			// providers() lists the primary first, when there is one.
+			pctx, cancel := context.WithTimeout(ctx, searchDeadline(i == 0 && primary != nil))
 			defer cancel()
 			r, err := fn(pctx, p)
 			results[i] = r
@@ -547,10 +547,6 @@ func rerankAuthorsByRelevance(authors []models.Author, query string) {
 	copy(authors, reordered)
 }
 
-// searchProviderTimeout bounds how long any single provider may take during a
-// merged book search, so one slow source can't stall the whole request.
-const searchProviderTimeout = 8 * time.Second
-
 // SearchBooks queries the primary provider and every configured enricher in
 // parallel, then merges the results: primary hits rank first, followed by
 // enricher hits the primary didn't already return. This surfaces books the
@@ -575,7 +571,7 @@ func (a *aggregatorCore) SearchBooksWithOutcome(ctx context.Context, query strin
 	if len(providers) == 0 {
 		return []models.Book{}, SearchOutcome{Primary: primary}, nil
 	}
-	results, report := searchFanOutWithFailures(ctx, providers, func(c context.Context, p Provider) ([]models.Book, error) {
+	results, report := searchFanOutWithFailures(ctx, a.primary, providers, func(c context.Context, p Provider) ([]models.Book, error) {
 		return a.searchProviderBooks(c, p, query)
 	})
 	outcome := report.outcome(primary)

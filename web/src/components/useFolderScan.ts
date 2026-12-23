@@ -13,6 +13,8 @@ export interface UseFolderScanResult {
   showImported: boolean
   error: string | null
   scan: () => void
+  // scanFolder sets the path and scans it.
+  scanFolder: (folder: string) => void
   toggleShowImported: (checked: boolean) => void
   clear: () => void
 }
@@ -43,8 +45,8 @@ export function useFolderScan(onItems?: (items: ScanItem[]) => void): UseFolderS
     setError(null)
   }, [])
 
-  const runScan = useCallback(async (includeImported: boolean) => {
-    const p = path.trim()
+  const runScan = useCallback(async (includeImported: boolean, folder?: string) => {
+    const p = (folder ?? path).trim()
     if (!p) return
     setScanning(true)
     clear()
@@ -62,10 +64,15 @@ export function useFolderScan(onItems?: (items: ScanItem[]) => void): UseFolderS
 
   const scan = useCallback(() => { void runScan(showImported) }, [runScan, showImported])
 
+  const scanFolder = useCallback((folder: string) => {
+    setPath(folder)
+    void runScan(showImported, folder)
+  }, [runScan, showImported])
+
   const toggleShowImported = useCallback((checked: boolean) => {
     setShowImported(checked)
     if (items) void runScan(checked)
   }, [items, runScan])
 
-  return { path, setPath, scanning, items, truncated, showImported, error, scan, toggleShowImported, clear }
+  return { path, setPath, scanning, items, truncated, showImported, error, scan, scanFolder, toggleShowImported, clear }
 }

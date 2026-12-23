@@ -5,6 +5,7 @@ import { CommitInput } from './CommitField'
 import { useConfirmDialog } from '../../components/useConfirmDialog'
 import { api, AuthorMonitorMode, MetadataProfile, MonitorNewItems } from '../../api/client'
 import { inputCls } from './formStyles'
+import { KNOWN_LANGUAGES } from '../../util/knownLanguages'
 import { dangerLink, primaryFill } from '../../components/buttons'
 import Toggle from './Toggle'
 import FieldValue from './FieldValue'
@@ -13,37 +14,6 @@ import { fieldValueId } from './fieldValueId'
 function isAuthorMonitorMode(value: string): value is AuthorMonitorMode {
   return value === 'all' || value === 'future' || value === 'latest' || value === 'none'
 }
-
-// KNOWN_LANGUAGES are the ISO 639-2/B codes exposed in the profile editor.
-// The list is not the full ISO catalogue: it is exactly the set of codes the
-// release-name language filter can produce (releaseLanguageTags in
-// internal/indexer/searcher.go). That equality matters in one direction in
-// particular — a language the filter can DROP but the editor cannot OFFER is a
-// language no operator can allow, so their releases disappear with no setting
-// to bring them back. Nine codes were in that state until #2273, which is why
-// this list grew rather than the filter shrinking.
-// TestMetadataEditorLanguageVocabulary in internal/indexer fails on drift.
-const KNOWN_LANGUAGES: Array<{ code: string; label: string }> = [
-  { code: 'eng', label: 'English' },
-  { code: 'fre', label: 'French' },
-  { code: 'ger', label: 'German' },
-  { code: 'dut', label: 'Dutch' },
-  { code: 'spa', label: 'Spanish' },
-  { code: 'ita', label: 'Italian' },
-  { code: 'por', label: 'Portuguese' },
-  { code: 'jpn', label: 'Japanese' },
-  { code: 'chi', label: 'Chinese' },
-  { code: 'rus', label: 'Russian' },
-  { code: 'kor', label: 'Korean' },
-  { code: 'ara', label: 'Arabic' },
-  { code: 'swe', label: 'Swedish' },
-  { code: 'nor', label: 'Norwegian' },
-  { code: 'dan', label: 'Danish' },
-  { code: 'pol', label: 'Polish' },
-  { code: 'cze', label: 'Czech' },
-  { code: 'tur', label: 'Turkish' },
-  { code: 'hin', label: 'Hindi' },
-]
 
 // metadata.enrichers_disabled holds the names of the sources turned off,
 // comma separated (#1890, #2015). Empty, the default, leaves everything on.
@@ -125,6 +95,7 @@ export default function MetadataTab() {
       case 'dnb': return t('settings.currentValue.provider.dnb', 'DNB (Deutsche Nationalbibliothek)')
       case 'nb': return t('settings.currentValue.provider.nb', 'Nasjonalbiblioteket')
       case 'bnf': return t('settings.currentValue.provider.bnf', 'BnF (Bibliothèque nationale de France)')
+      case 'bne': return t('settings.currentValue.provider.bne', 'BNE (Biblioteca Nacional de España)')
       case 'hardcover': return t('settings.currentValue.provider.hardcover', 'Hardcover')
       default: return t('settings.currentValue.provider.openlibrary', 'OpenLibrary')
     }
@@ -239,7 +210,7 @@ export default function MetadataTab() {
           </label>
           <FieldValue for={`${fid}-5`} value={settings['metadata.primary_provider'] ? providerLabel(settings['metadata.primary_provider']) : ''} defaultValue={providerLabel('openlibrary')} />
           <p className="text-xs text-fg-muted mb-2">
-            {t('settings.general.metadataProviderHint', 'Selects the source used for author and book search, and decides what an author\'s catalogue looks like. DNB (Deutsche Nationalbibliothek) is recommended for German, Austrian, and Swiss catalogues — it covers German-language publications since 1913 where OpenLibrary coverage is thin. Nasjonalbiblioteket (the National Library of Norway) is recommended for Norwegian catalogues — it holds every Norwegian publication by legal deposit, under its original Norwegian title where OpenLibrary often has only the English translation. BnF (Bibliothèque nationale de France) is recommended for French-language libraries: legal deposit puts nearly every book published in France in its catalogue, under the French edition title, translator included, where OpenLibrary often has only the original English title. Contains data from the Bibliothèque nationale de France under the Licence Ouverte / Open Licence 2.0, with the date each record was retrieved shown on its book and author pages; BnF does not endorse Bindery. Hardcover is a curated catalogue: fewer translation editions, omnibus bundles, and non-book entries than OpenLibrary, at the cost of a thinner long tail. OpenLibrary remains the default. Whichever you pick, the other providers are still used as enrichers, except Nasjonalbiblioteket and BnF, which are only queried when chosen as the primary.')}
+            {t('settings.general.metadataProviderHint', 'Selects the source used for author and book search, and decides what an author\'s catalogue looks like. DNB (Deutsche Nationalbibliothek) is recommended for German, Austrian, and Swiss catalogues — it covers German-language publications since 1913 where OpenLibrary coverage is thin. Nasjonalbiblioteket (the National Library of Norway) is recommended for Norwegian catalogues — it holds every Norwegian publication by legal deposit, under its original Norwegian title where OpenLibrary often has only the English translation. BnF (Bibliothèque nationale de France) is recommended for French-language libraries: legal deposit puts nearly every book published in France in its catalogue, under the French edition title, translator included, where OpenLibrary often has only the original English title. Contains data from the Bibliothèque nationale de France under the Licence Ouverte / Open Licence 2.0, with the date each record was retrieved shown on its book and author pages; BnF does not endorse Bindery. BNE (Biblioteca Nacional de España) is recommended for Spanish-language libraries: legal deposit puts nearly every book published in Spain in its catalogue, under the Spanish edition title. Its records are CC0 1.0, credited on book and author pages (Origen de los datos: Biblioteca Nacional de España); BNE does not endorse Bindery. Hardcover is a curated catalogue: fewer translation editions, omnibus bundles, and non-book entries than OpenLibrary, at the cost of a thinner long tail. OpenLibrary remains the default. Whichever you pick, the other providers are still used as enrichers, except Nasjonalbiblioteket, BnF and BNE, which are only queried when chosen as the primary.')}
           </p>
           <select id={`${fid}-5`} aria-describedby={fieldValueId(`${fid}-5`)}
             value={settings['metadata.primary_provider'] ?? 'openlibrary'}
@@ -248,12 +219,13 @@ export default function MetadataTab() {
               setSettings(s => ({ ...s, 'metadata.primary_provider': next }))
               await autoSave('metadata.primary_provider', () => api.setSetting('metadata.primary_provider', next), { previous: settings['metadata.primary_provider'], next, revert: to => restoreSetting(setSettings, 'metadata.primary_provider', to) })
             }}
-            className="w-full max-w-md bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded-md px-3 py-2 text-sm"
+            className="w-full max-w-md bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded-md px-3 py-2 text-sm pointer-coarse:min-h-11"
           >
             <option value="openlibrary">{t('settings.general.metadataProviderOpenlibrary', 'OpenLibrary (default)')}</option>
             <option value="dnb">{t('settings.general.metadataProviderDnb', 'DNB — Deutsche Nationalbibliothek (German/DACH)')}</option>
             <option value="nb">{t('settings.general.metadataProviderNb', 'Nasjonalbiblioteket — National Library of Norway (Norwegian)')}</option>
             <option value="bnf">{t('settings.general.metadataProviderBnf', 'BnF, Bibliothèque nationale de France (French)')}</option>
+            <option value="bne">{t('settings.general.metadataProviderBne', 'BNE, Biblioteca Nacional de España (Spanish)')}</option>
             <option value="hardcover" disabled={!hardcoverTokenConfigured}>
               {hardcoverTokenConfigured
                 ? t('settings.general.metadataProviderHardcover', 'Hardcover (curated catalogue)')
@@ -265,6 +237,11 @@ export default function MetadataTab() {
           {settings['metadata.primary_provider'] === 'bnf' && (
             <p className="text-xs text-fg-muted mt-2" data-testid="bnf-credit">
               {t('settings.general.metadataProviderBnfCredit', 'Contains data from the Bibliothèque nationale de France (BnF) under the Licence Ouverte / Open Licence 2.0, with the date each record was retrieved shown on its book and author pages. BnF does not endorse Bindery. Only BnF\'s catalogue records are used: no cover images are fetched, and BnF is contacted only while it is the primary provider.')}
+            </p>
+          )}
+          {settings['metadata.primary_provider'] === 'bne' && (
+            <p className="text-xs text-fg-muted mt-2" data-testid="bne-credit">
+              {t('settings.general.metadataProviderBneCredit', 'Origen de los datos: Biblioteca Nacional de España. The catalogue records are under CC0 1.0, and the date each record was retrieved is shown on its book and author pages. BNE does not endorse Bindery. No cover images are fetched, and BNE is contacted only while it is the primary provider.')}
             </p>
           )}
           {/* The save rebuilds the metadata providers on the spot (#1771), so
@@ -292,7 +269,7 @@ export default function MetadataTab() {
             {ENRICHER_ROWS.map(row => {
               const isPrimary = row.name === effectivePrimary
               return (
-                <label key={row.name} className="flex items-start gap-2 text-sm text-slate-800 dark:text-zinc-200">
+                <label key={row.name} className="flex items-start gap-2 text-sm text-slate-800 dark:text-zinc-200 pointer-coarse:py-3">
                   <input
                     type="checkbox"
                     className="mt-1"
@@ -319,7 +296,7 @@ export default function MetadataTab() {
           </h4>
           <div className="space-y-2">
             {AUDIOBOOK_SOURCE_ROWS.map(row => (
-              <label key={row.name} className="flex items-start gap-2 text-sm text-slate-800 dark:text-zinc-200">
+              <label key={row.name} className="flex items-start gap-2 text-sm text-slate-800 dark:text-zinc-200 pointer-coarse:py-3">
                 <input
                   type="checkbox"
                   className="mt-1"
@@ -350,7 +327,7 @@ export default function MetadataTab() {
                 setSettings(s => ({ ...s, 'metadata.audnex_region': next }))
                 await autoSave('metadata.audnex_region', () => api.setSetting('metadata.audnex_region', next), { previous: settings['metadata.audnex_region'], next, revert: to => restoreSetting(setSettings, 'metadata.audnex_region', to) })
               }}
-              className="bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded-md px-3 py-2 text-sm"
+              className="bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded-md px-3 py-2 text-sm pointer-coarse:min-h-11"
             >
               {AUDNEX_REGIONS.map(r => (
                 <option key={r.code} value={r.code}>{regionName(r.code, r.name, i18n?.language)} ({r.code})</option>
@@ -381,14 +358,14 @@ export default function MetadataTab() {
                 setSettings(s => ({ ...s, 'default.media_type': next }))
                 await autoSave('default.media_type', () => api.setSetting('default.media_type', next), { previous: settings['default.media_type'], next, revert: to => restoreSetting(setSettings, 'default.media_type', to) })
               }}
-              className="bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded-md px-3 py-2 text-sm"
+              className="bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded-md px-3 py-2 text-sm pointer-coarse:min-h-11"
             >
               <option value="ebook">{t('mediaType.ebook', 'Ebook')}</option>
               <option value="audiobook">{t('mediaType.audiobook', 'Audiobook')}</option>
               <option value="both">{t('mediaType.both', 'Both')}</option>
             </select>
             {(settings['default.media_type'] ?? 'ebook') !== 'both' && (
-              <label id="default.media_type_strict" className="mt-3 flex items-start gap-2 text-sm text-slate-800 dark:text-zinc-200">
+              <label id="default.media_type_strict" className="mt-3 flex items-start gap-2 text-sm text-slate-800 dark:text-zinc-200 pointer-coarse:py-3">
                 <input
                   type="checkbox"
                   className="mt-0.5"
@@ -423,7 +400,7 @@ export default function MetadataTab() {
                 setSettings(s => ({ ...s, 'author.default_monitor_mode': next }))
                 await autoSave('author.default_monitor_mode', () => api.setSetting('author.default_monitor_mode', next), { previous: settings['author.default_monitor_mode'], next, revert: to => restoreSetting(setSettings, 'author.default_monitor_mode', to) })
               }}
-              className="bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded-md px-3 py-2 text-sm"
+              className="bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded-md px-3 py-2 text-sm pointer-coarse:min-h-11"
             >
               <option value="all">{t('monitorMode.all', 'All books')}</option>
               <option value="future">{t('monitorMode.future', 'Future books only (grows on refresh)')}</option>
@@ -471,12 +448,30 @@ export default function MetadataTab() {
                 setSettings(s => ({ ...s, 'author.default_monitor_new_items': next }))
                 await autoSave('author.default_monitor_new_items', () => api.setSetting('author.default_monitor_new_items', next), { previous: settings['author.default_monitor_new_items'], next, revert: to => restoreSetting(setSettings, 'author.default_monitor_new_items', to) })
               }}
-              className="bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded-md px-3 py-2 text-sm"
+              className="bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded-md px-3 py-2 text-sm pointer-coarse:min-h-11"
             >
               <option value="all">{t('monitorNewItems.all', 'Follow monitor mode')}</option>
               <option value="none">{t('monitorNewItems.none', 'Don’t add them')}</option>
             </select>
           </div>
+          <label id="author.monitor_on_book_add" className="flex items-start gap-2 text-sm text-slate-800 dark:text-zinc-200 pointer-coarse:py-3">
+            <input
+              type="checkbox"
+              className="mt-0.5"
+              checked={settings['author.monitor_on_book_add'] === 'true'}
+              onChange={async e => {
+                const next = e.target.checked ? 'true' : 'false'
+                setSettings(s => ({ ...s, 'author.monitor_on_book_add': next }))
+                await autoSave('author.monitor_on_book_add', () => api.setSetting('author.monitor_on_book_add', next), { previous: settings['author.monitor_on_book_add'], next, revert: to => restoreSetting(setSettings, 'author.monitor_on_book_add', to) })
+              }}
+            />
+            <span>
+              {t('settings.general.monitorOnBookAddLabel', 'Monitor authors added with a book')}
+              <span className="block text-xs text-fg-muted">
+                {t('settings.general.monitorOnBookAddHint', 'When you add one book (Add Book, Add by hand or an approved request) and its author is new, monitor that author so scheduled searches keep looking for the book. No other book is added or monitored: the author is set to “Don’t add them” for newly discovered books, whatever the default above. Change that on the author to follow new releases, which then follows their monitor mode, and “All books” can take in the back catalogue. Imports and existing authors are not affected.')}
+              </span>
+            </span>
+          </label>
         </div>
 
         {/* Auto-grab */}
@@ -577,7 +572,7 @@ export default function MetadataTab() {
       <section>
         <div className="flex justify-between items-center mb-4">
           <h3 className="text-lg font-semibold">{t('settings.metadata.heading')}</h3>
-          <button onClick={() => setCreating(true)} className={`px-3 py-1.5 ${primaryFill} rounded text-xs font-medium`}>
+          <button onClick={() => setCreating(true)} className={`touch-target px-3 py-1.5 ${primaryFill} rounded text-xs font-medium`}>
             {t('settings.metadata.newProfile')}
           </button>
         </div>
@@ -596,7 +591,7 @@ export default function MetadataTab() {
               id="default-metadata-profile"
               value={effectiveDefaultId}
               onChange={e => { void saveDefaultProfile(e.target.value) }}
-              className="bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded-md px-3 py-2 text-sm"
+              className="bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded-md px-3 py-2 text-sm pointer-coarse:min-h-11"
             >
               {profiles.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
             </select>
@@ -636,10 +631,11 @@ export default function MetadataTab() {
                         {p.skipMissingDate && <span className="text-[10px] px-2 py-0.5 bg-slate-200 dark:bg-zinc-800 text-fg-muted rounded">{t('settings.metadata.skipMissingDate')}</span>}
                         {p.skipMissingIsbn && <span className="text-[10px] px-2 py-0.5 bg-slate-200 dark:bg-zinc-800 text-fg-muted rounded">{t('settings.metadata.skipMissingIsbn')}</span>}
                         {p.skipPartBooks && <span className="text-[10px] px-2 py-0.5 bg-slate-200 dark:bg-zinc-800 text-fg-muted rounded">{t('settings.metadata.skipPartBooks')}</span>}
+                        {p.skipFractionalSeriesPositions && <span className="text-[10px] px-2 py-0.5 bg-slate-200 dark:bg-zinc-800 text-fg-muted rounded">{t('settings.metadata.skipFractionalSeriesPositions')}</span>}
                       </div>
                     </div>
                     <div className="flex items-center gap-3 flex-shrink-0">
-                      <button onClick={() => setEditing(p)} className="text-xs text-fg-muted hover:text-slate-900 dark:hover:text-white">{t('common.edit')}</button>
+                      <button onClick={() => setEditing(p)} className="touch-target text-xs text-fg-muted hover:text-slate-900 dark:hover:text-white">{t('common.edit')}</button>
                       <button
                         onClick={async () => {
                           if (!await confirm({
@@ -657,7 +653,7 @@ export default function MetadataTab() {
                           }
                           reload()
                         }}
-                        className={`text-xs ${dangerLink}`}
+                        className={`touch-target text-xs ${dangerLink}`}
                       >
                         {t('common.delete')}
                       </button>
@@ -688,6 +684,7 @@ function MetadataProfileForm({ profile, onClose, onSaved }: { profile?: Metadata
   const [skipMissingDate, setSkipMissingDate] = useState(profile?.skipMissingDate ?? false)
   const [skipMissingIsbn, setSkipMissingIsbn] = useState(profile?.skipMissingIsbn ?? false)
   const [skipPartBooks, setSkipPartBooks] = useState(profile?.skipPartBooks ?? false)
+  const [skipFractionalSeriesPositions, setSkipFractionalSeriesPositions] = useState(profile?.skipFractionalSeriesPositions ?? false)
   const [unknownLanguageBehavior, setUnknownLanguageBehavior] = useState<'pass' | 'fail'>(profile?.unknownLanguageBehavior ?? 'pass')
   // English is the default for a new profile only. An existing profile opens
   // with what it stores, and an empty list means any language: defaulting it
@@ -717,6 +714,7 @@ function MetadataProfileForm({ profile, onClose, onSaved }: { profile?: Metadata
         skipMissingDate,
         skipMissingIsbn,
         skipPartBooks,
+        skipFractionalSeriesPositions,
         // The server fills an empty list with English on create, so a new
         // profile with nothing ticked says "any" outright (#3293). An edit
         // keeps the empty list it always stored.
@@ -753,7 +751,7 @@ function MetadataProfileForm({ profile, onClose, onSaved }: { profile?: Metadata
                 key={l.code}
                 aria-pressed={on}
                 onClick={() => toggleLang(l.code)}
-                className={`text-xs px-2.5 py-1 rounded border transition-colors ${on
+                className={`touch-target text-xs px-2.5 py-1 rounded border transition-colors ${on
                   ? 'bg-row-selected border-accent-ring text-accent-text'
                   : 'bg-slate-200 dark:bg-zinc-800 border-slate-300 dark:border-zinc-700 text-fg-muted hover:border-slate-400 dark:hover:border-zinc-600'}`}
               >
@@ -771,7 +769,7 @@ function MetadataProfileForm({ profile, onClose, onSaved }: { profile?: Metadata
         <select id={`${fid}-2`}
           value={unknownLanguageBehavior}
           onChange={e => setUnknownLanguageBehavior(e.target.value as 'pass' | 'fail')}
-          className={inputCls}
+          className={`${inputCls} pointer-coarse:min-h-11`}
         >
           <option value="pass">{t('settings.metadata.formUnknownLanguagePass')}</option>
           <option value="fail">{t('settings.metadata.formUnknownLanguageFail')}</option>
@@ -796,25 +794,34 @@ function MetadataProfileForm({ profile, onClose, onSaved }: { profile?: Metadata
         </p>
       )}
       <div className="flex flex-wrap gap-4 text-xs">
-        <label className="flex items-center gap-2 cursor-pointer">
+        <label className="flex items-center gap-2 cursor-pointer pointer-coarse:py-3">
           <input type="checkbox" checked={skipMissingDate} onChange={e => setSkipMissingDate(e.target.checked)} />
           {t('settings.metadata.formSkipMissingDate')}
         </label>
-        <label className="flex items-center gap-2 cursor-pointer">
+        <label className="flex items-center gap-2 cursor-pointer pointer-coarse:py-3">
           <input type="checkbox" checked={skipMissingIsbn} onChange={e => setSkipMissingIsbn(e.target.checked)} />
           {t('settings.metadata.formSkipMissingIsbn')}
         </label>
-        <label className="flex items-center gap-2 cursor-pointer">
+        <label className="flex items-center gap-2 cursor-pointer pointer-coarse:py-3">
           <input type="checkbox" checked={skipPartBooks} onChange={e => setSkipPartBooks(e.target.checked)} />
           {t('settings.metadata.formSkipPartBooks')}
         </label>
+        <label className="flex items-center gap-2 cursor-pointer pointer-coarse:py-3">
+          <input type="checkbox" checked={skipFractionalSeriesPositions} onChange={e => setSkipFractionalSeriesPositions(e.target.checked)} />
+          {t('settings.metadata.formSkipFractionalSeriesPositions')}
+        </label>
       </div>
+      {skipFractionalSeriesPositions && (
+        <p className="text-[11px] text-fg-muted">
+          {t('settings.metadata.formSkipFractionalSeriesPositionsHint')}
+        </p>
+      )}
       {err && <div className="text-xs text-danger">{err}</div>}
       <div className="flex justify-end gap-2">
-        <button type="button" onClick={onClose} className="px-3 py-1.5 text-xs text-fg-muted hover:text-slate-900 dark:hover:text-white">
+        <button type="button" onClick={onClose} className="touch-target px-3 py-1.5 text-xs text-fg-muted hover:text-slate-900 dark:hover:text-white">
           {t('common.cancel')}
         </button>
-        <button type="submit" disabled={saving} className={`px-3 py-1.5 ${primaryFill} disabled:opacity-50 rounded text-xs font-medium`}>
+        <button type="submit" disabled={saving} className={`touch-target px-3 py-1.5 ${primaryFill} disabled:opacity-50 rounded text-xs font-medium`}>
           {saving ? t('common.saving') : profile ? t('settings.metadata.saveChanges') : t('settings.metadata.createProfile')}
         </button>
       </div>

@@ -28,6 +28,9 @@ vi.mock('../../api/client', () => ({
     lookupISBN: vi.fn(),
     lookupASIN: vi.fn(),
     addBook: vi.fn(),
+    startMatchAll: vi.fn(),
+    matchAllStatus: vi.fn(() => Promise.resolve({ status: 'idle', total: 0, done: 0, failed: 0, proposals: [] })),
+    cancelMatchAll: vi.fn(() => Promise.resolve()),
   },
 }))
 
@@ -499,5 +502,107 @@ describe('FolderImportView', () => {
       { path: '/dl/Hunter/02.mp3', bookId: 44, format: 'audiobook' },
       { path: '/dl/Hunter/03.mp3', bookId: 44, format: 'audiobook' },
     ])
+  })
+})
+
+describe('FolderImportView Match all', () => {
+  const mockStart = api.startMatchAll as ReturnType<typeof vi.fn>
+  const proposal = (confident: boolean) => ({
+    path: '/dl/Orphan', foreignBookId: 'OL1W', foreignAuthorId: 'OL1A', authorName: 'New Author',
+    title: 'Orphan', source: 'search' as const, score: confident ? 1 : 0.9, confident,
+  })
+  const finished = (p: ReturnType<typeof proposal>) => ({ status: 'completed', total: 2, done: 2, failed: 0, proposals: [p] })
+
+  beforeEach(() => vi.clearAllMocks())
+
+  it('ticks a confident proposal and imports it by proposal, adding nothing before that', async () => {
+    mockStart.mockResolvedValue(finished(proposal(true)))
+    mockBatch.mockResolvedValue({ accepted: 1, failed: 0, results: [] })
+    await scan()
+    fireEvent.click(screen.getByText('manualImport.matchAll'))
+    await waitFor(() => expect(screen.getByText(/manualImport\.importSelected count=2/)).toBeInTheDocument())
+    expect(mockStart).toHaveBeenCalledWith('/dl', [
+      { path: '/dl/Maybe Book', asin: undefined, title: 'Maybe Book', author: '' },
+      { path: '/dl/Orphan', asin: undefined, title: 'Orphan', author: '' },
+    ])
+    expect(mockBatch).not.toHaveBeenCalled()
+    expect(mockAddBook).not.toHaveBeenCalled()
+
+    fireEvent.click(screen.getByText(/manualImport\.importSelected count=2/))
+    await waitFor(() => expect(mockBatch).toHaveBeenCalledTimes(2))
+    expect(mockBatch).toHaveBeenNthCalledWith(2, [{
+      path: '/dl/Orphan', format: 'audiobook',
+      proposal: { foreignBookId: 'OL1W', foreignAuthorId: 'OL1A', authorName: 'New Author' },
+    }])
+  })
+
+  it('leaves a weak proposal unticked, also under Select all, and Clear removes it', async () => {
+    mockStart.mockResolvedValue(finished(proposal(false)))
+    await scan()
+    fireEvent.click(screen.getByText('manualImport.matchAll'))
+    await waitFor(() => expect(screen.getByText('manualImport.clear')).toBeInTheDocument())
+    expect(screen.getByText(/manualImport\.importSelected count=1/)).toBeInTheDocument()
+
+    fireEvent.click(screen.getByLabelText('manualImport.selectAll'))
+    expect(screen.getByText(/manualImport\.importSelected count=0/)).toBeInTheDocument()
+    fireEvent.click(screen.getByLabelText('manualImport.selectAll'))
+    expect(screen.getByText(/manualImport\.importSelected count=1/)).toBeInTheDocument()
+
+    fireEvent.click(screen.getByText('manualImport.clear'))
+    expect(screen.queryByText('manualImport.clear')).not.toBeInTheDocument()
+  })
+})
+
+describe('FolderImportView Match all safety', () => {
+  const mockStart = api.startMatchAll as ReturnType<typeof vi.fn>
+  const mockStatus = api.matchAllStatus as ReturnType<typeof vi.fn>
+  const mockCancel = api.cancelMatchAll as ReturnType<typeof vi.fn>
+  const proposal = (path: string, extra: object = {}) => ({
+    path, foreignBookId: 'OL1W', foreignAuthorId: 'OL1A', authorName: 'New Author',
+    title: 'Orphan', source: 'search' as const, score: 1, confident: true, ...extra,
+  })
+  const run = (status: string, proposals: object[]) => ({ status, folder: '/dl', total: 2, done: 2, failed: 0, proposals })
+
+  beforeEach(() => vi.clearAllMocks())
+
+  async function matchAll(proposals: object[]) {
+    mockStart.mockResolvedValue(run('completed', proposals))
+    await scan()
+    fireEvent.click(screen.getByText('manualImport.matchAll'))
+    await waitFor(() => expect(screen.getAllByText('manualImport.clear')).toHaveLength(proposals.length))
+  }
+
+  it('does not tick a proposal on an ambiguous row, also under Select all', async () => {
+    await matchAll([proposal('/dl/Maybe Book')])
+    fireEvent.click(screen.getByLabelText('manualImport.selectAll'))
+    fireEvent.click(screen.getByLabelText('manualImport.selectAll'))
+    expect(screen.getByText(/manualImport\.importSelected count=1/)).toBeInTheDocument()
+  })
+
+  it('leaves different units proposed as one new book unticked', async () => {
+    await matchAll([proposal('/dl/Maybe Book'), proposal('/dl/Orphan')])
+    expect(screen.getByText(/manualImport\.importSelected count=1/)).toBeInTheDocument()
+  })
+
+  it('does not tick a library book that already has a file', async () => {
+    await matchAll([proposal('/dl/Orphan', { libraryHasFile: true, libraryBook: { id: 5, title: 'Orphan' } })])
+    expect(screen.getByText(/manualImport\.importSelected count=1/)).toBeInTheDocument()
+  })
+
+  it('offers a run found on load, and Resume scans its folder and applies it', async () => {
+    mockStatus.mockResolvedValue(run('completed', [proposal('/dl/Orphan')]))
+    mockScan.mockResolvedValue(scanResult())
+    render(<FolderImportView />)
+    fireEvent.click(await screen.findByText('manualImport.matchAllResume'))
+    await waitFor(() => expect(screen.getByText(/manualImport\.importSelected count=2/)).toBeInTheDocument())
+    expect(mockScan).toHaveBeenCalledWith('/dl', { includeImported: false })
+  })
+
+  it('can stop a run found on load', async () => {
+    mockStatus.mockResolvedValue(run('running', []))
+    render(<FolderImportView />)
+    fireEvent.click(await screen.findByText('manualImport.matchAllStop'))
+    expect(mockCancel).toHaveBeenCalled()
+    expect(screen.queryByText('manualImport.matchAllResume')).not.toBeInTheDocument()
   })
 })

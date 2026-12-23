@@ -372,3 +372,9 @@ func (a *Aggregator) SearchSeries(ctx context.Context, query string, limit int) 
 func (a *Aggregator) GetSeriesCatalog(ctx context.Context, foreignID string) (*SeriesCatalog, error) {
 	return a.load().GetSeriesCatalog(ctx, foreignID)
 }
+
+// SearchPrimaryBooks searches the primary provider alone, for bulk matching
+// that must not spend every enricher's quota per row (#4200).
+func (a *Aggregator) SearchPrimaryBooks(ctx context.Context, query string) ([]models.Book, error) {
+	return a.load().SearchPrimaryBooks(ctx, query)
+}

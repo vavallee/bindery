@@ -31,8 +31,16 @@ import (
 var migrationsFS embed.FS
 
 // Open creates a new database connection and runs migrations.
-func Open(dbPath string) (*sql.DB, error) {
+func Open(dbPath string, opts ...Option) (*sql.DB, error) {
 	if err := preflight(dbPath); err != nil {
+		return nil, err
+	}
+	// Bindery's own database is written to, so it needs real locks and cannot
+	// use the lock free immutable open the Calibre reader falls back to.
+	// Refuse here with a message rather than let the first lock end the
+	// process (#4515). Before ApplyPendingRestore, which opens SQLite files in
+	// the same directory.
+	if err := RejectAFPLockFilesystem("database", dbPath); err != nil {
 		return nil, err
 	}
 	// A backup restore stages its file rather than overwriting the live
@@ -62,7 +70,8 @@ func Open(dbPath string) (*sql.DB, error) {
 	db.SetMaxOpenConns(1)
 	db.SetMaxIdleConns(1)
 
-	if err := migrate(db); err != nil {
+	report := newMigrationReport(dbPath, opts)
+	if err := migrateReporting(db, report); err != nil {
 		db.Close()
 		return nil, fmt.Errorf("run migrations: %w", err)
 	}
@@ -75,7 +84,7 @@ func Open(dbPath string) (*sql.DB, error) {
 		}
 	}
 
-	slog.Info("database ready", "path", dbPath)
+	report.logReady()
 	return db, nil
 }
 
@@ -286,8 +295,8 @@ func annotateCantOpen(dbPath string, err error) error {
 //     paginated list queries produce stay off disk.
 //   - cache_size(-16000) is 16 MB, negative meaning KiB rather than pages.
 //     The default is 2 MB, which is small for the JOINs the book and author
-//     list endpoints run. SetMaxOpenConns(1) means this is 16 MB in total, not
-//     per pooled connection, so it stays modest enough for a Raspberry Pi.
+//     list endpoints run. The writer has one connection, so this is 16 MB in
+//     total; the read pool adds 16 MB more (read_pool.go). Fine on a Pi.
 //
 // None of the three carries integrity semantics. That is deliberate: widening
 // an integrity check beyond what a change actually touched is the shape of
@@ -336,7 +345,7 @@ func migrationVersion(filename string) (int, error) {
 	return v, nil
 }
 
-func migrate(database *sql.DB) error {
+func migrateReporting(database *sql.DB, report *migrationReport) error {
 	// Create a migrations tracking table
 	_, err := database.Exec(`CREATE TABLE IF NOT EXISTS schema_migrations (
 		version INTEGER PRIMARY KEY,
@@ -372,7 +381,7 @@ func migrate(database *sql.DB) error {
 	// filename-based versions exactly once, before the apply loop, so neither
 	// scheme re-runs nor skips a migration. See reconcileMigrationVersions.
 	if err := reconcileMigrationVersions(database, entries); err != nil {
-		return err
+		return report.explainRefusal(database, entries, err)
 	}
 
 	// Whether this database existed before this call. Read before the apply
@@ -402,30 +411,8 @@ func migrate(database *sql.DB) error {
 		return err
 	}
 
-	for _, entry := range entries {
-		v, err := migrationVersion(entry.Name())
-		if err != nil {
-			return err
-		}
-
-		// Check if already applied
-		var count int
-		if err := database.QueryRow("SELECT COUNT(*) FROM schema_migrations WHERE version = ?", v).Scan(&count); err != nil {
-			return fmt.Errorf("check migration %d: %w", v, err)
-		}
-		if count > 0 {
-			continue
-		}
-
-		content, err := migrationsFS.ReadFile("migrations/" + entry.Name())
-		if err != nil {
-			return fmt.Errorf("read migration %s: %w", entry.Name(), err)
-		}
-
-		if err := applyMigration(database, v, entry.Name(), string(content)); err != nil {
-			return err
-		}
-		slog.Info("applied migration", "version", v, "file", entry.Name())
+	if err := applyPending(database, entries, report); err != nil {
+		return err
 	}
 
 	// Older index-based migration runners could mark migration 014 as applied

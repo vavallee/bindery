@@ -5,52 +5,53 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
-	"sync"
 	"time"
 
 	"github.com/vavallee/bindery/internal/db"
+	"github.com/vavallee/bindery/internal/jobs"
 	"github.com/vavallee/bindery/internal/metadata"
 )
 
-// goodreadsPreviewTTL is how long a resolved preview is held in memory before
-// it is evicted. A user inspects the preview and clicks Commit within a few
-// minutes; an abandoned preview should not pin resolved books forever.
-const goodreadsPreviewTTL = 30 * time.Minute
+// Preview job states.
+const (
+	GoodreadsIdle      = JobIdle
+	GoodreadsRunning   = JobRunning
+	GoodreadsCompleted = JobCompleted
+	GoodreadsFailed    = JobFailed
+	GoodreadsCancelled = JobCancelled
+)
 
 // Sentinel errors for the Goodreads import flow. The API layer maps these to
 // HTTP status codes without string-matching.
 var (
 	// ErrGoodreadsPreviewNotFound is returned by Commit when the token is
-	// unknown — either never issued, already committed, or expired.
+	// unknown: never issued, already committed, expired or another user's.
 	ErrGoodreadsPreviewNotFound = errors.New("goodreads import preview not found or expired")
 	// ErrGoodreadsRunning is returned when a preview is already being
 	// resolved; only one resolution pass runs at a time.
 	ErrGoodreadsRunning = errors.New("a goodreads import is already being prepared")
 )
 
-// goodreadsPreviewEntry is a resolved preview held server-side between the
-// dry-run and the commit.
-type goodreadsPreviewEntry struct {
-	preview   *GoodreadsPreview
-	createdAt time.Time
+// GoodreadsStatus is the poll shape of a user's preview job. Total and Done
+// count the rows on the selected shelves.
+type GoodreadsStatus struct {
+	JobState
+	// Preview is set once Status is completed.
+	Preview *GoodreadsPreview `json:"preview,omitempty"`
 }
 
 // GoodreadsImporter coordinates the two-step Goodreads CSV import: a dry-run
-// Preview (parse + resolve, no writes) followed by a Commit that persists the
-// already-resolved books. Resolved previews are cached in memory keyed by a
-// token so the expensive provider round-trips happen exactly once.
+// preview (resolve, no writes) that runs in the background, followed by a
+// Commit that persists the already-resolved books. Each user has at most one
+// job, so one user never sees or commits another's preview.
 //
-// A single instance is shared across HTTP handlers; the mutex guards the
-// preview cache and the single-resolution guard.
+// A single instance is shared across HTTP handlers.
 type GoodreadsImporter struct {
 	authors  *db.AuthorRepo
 	settings *db.SettingsRepo
 	books    *db.BookRepo
 	meta     *metadata.Aggregator
-
-	mu        sync.Mutex
-	resolving bool
-	previews  map[string]goodreadsPreviewEntry
+	jobs     *userJobs[*GoodreadsPreview]
 
 	// pacing is the gap between provider lookups. Defaults to
 	// goodreadsResolvePacing; tests override it to 0.
@@ -69,7 +70,7 @@ func NewGoodreadsImporter(authors *db.AuthorRepo, settings *db.SettingsRepo, boo
 		settings: settings,
 		books:    books,
 		meta:     meta,
-		previews: map[string]goodreadsPreviewEntry{},
+		jobs:     newUserJobs[*GoodreadsPreview]("goodreads-preview"),
 		pacing:   goodreadsResolvePacing,
 	}
 	imp.resolveFn = func(ctx context.Context, rows []GoodreadsRow, opts GoodreadsImportOptions, pacing time.Duration) []GoodreadsResolvedRow {
@@ -84,81 +85,68 @@ func (imp *GoodreadsImporter) WithPacing(d time.Duration) *GoodreadsImporter {
 	return imp
 }
 
+// WithJobs runs previews on g, which stops and drains them on shutdown.
+func (imp *GoodreadsImporter) WithJobs(g *jobs.Group) *GoodreadsImporter {
+	imp.jobs.group = g
+	return imp
+}
+
 // withResolveFn swaps the resolution function. Test-only.
 func (imp *GoodreadsImporter) withResolveFn(fn func(ctx context.Context, rows []GoodreadsRow, opts GoodreadsImportOptions, pacing time.Duration) []GoodreadsResolvedRow) *GoodreadsImporter {
 	imp.resolveFn = fn
 	return imp
 }
 
-// Preview parses the CSV, resolves every in-scope row, caches the result, and
-// returns the dry-run summary. No data is written. The returned token must be
-// passed to Commit to persist the books.
-//
-// Resolution is synchronous: it can take a while for a large export, but the
-// per-row pacing keeps it bounded and the HTTP layer runs it with a context
-// detached from the request so a slow client does not abort it.
-func (imp *GoodreadsImporter) Preview(ctx context.Context, rows []GoodreadsRow, opts GoodreadsImportOptions) (*GoodreadsPreview, error) {
-	imp.mu.Lock()
-	if imp.resolving {
-		imp.mu.Unlock()
-		return nil, ErrGoodreadsRunning
+// Start resolves rows in the background as userID's preview job, replacing
+// that user's previous one. No data is written. ctx must outlive the request
+// that started it (pass context.WithoutCancel); the run stops on Cancel or
+// shutdown. Returns ErrGoodreadsRunning while any preview is running.
+func (imp *GoodreadsImporter) Start(ctx context.Context, userID int64, rows []GoodreadsRow, opts GoodreadsImportOptions) error {
+	started := imp.jobs.start(ctx, userID, opts.inScope(rows), func(ctx context.Context, progress func(int)) (*GoodreadsPreview, string) {
+		opts.progress = progress
+		resolved := imp.resolveFn(ctx, rows, opts, imp.pacing)
+		if ctx.Err() != nil {
+			return nil, GoodreadsCancelled
+		}
+		preview := &GoodreadsPreview{
+			Token:       newGoodreadsToken(),
+			TotalRows:   len(rows),
+			ShelfFilter: opts.shelfList(),
+			Rows:        resolved,
+		}
+		summarisePreview(preview)
+		return preview, GoodreadsCompleted
+	})
+	if !started {
+		return ErrGoodreadsRunning
 	}
-	imp.resolving = true
-	imp.evictExpiredLocked()
-	imp.mu.Unlock()
-
-	defer func() {
-		imp.mu.Lock()
-		imp.resolving = false
-		imp.mu.Unlock()
-	}()
-
-	resolved := imp.resolveFn(ctx, rows, opts, imp.pacing)
-
-	preview := &GoodreadsPreview{
-		Token:       newGoodreadsToken(),
-		TotalRows:   len(rows),
-		ShelfFilter: opts.shelfList(),
-		Rows:        resolved,
-	}
-	summarisePreview(preview)
-
-	imp.mu.Lock()
-	imp.previews[preview.Token] = goodreadsPreviewEntry{preview: preview, createdAt: time.Now()}
-	imp.mu.Unlock()
-
-	return preview, nil
+	return nil
 }
 
-// Commit persists the resolved books from a previously issued preview token.
-// The preview is consumed on success (and on a not-found token) so a second
-// commit cannot double-add. Returns ErrGoodreadsPreviewNotFound for an
-// unknown or expired token.
-func (imp *GoodreadsImporter) Commit(ctx context.Context, token string) (*GoodreadsCommitResult, error) {
-	imp.mu.Lock()
-	imp.evictExpiredLocked()
-	entry, ok := imp.previews[token]
-	if ok {
-		delete(imp.previews, token) // consume — a token commits at most once
-	}
-	imp.mu.Unlock()
+// Status returns userID's job, or an idle status when there is none.
+func (imp *GoodreadsImporter) Status(userID int64) GoodreadsStatus {
+	state, preview := imp.jobs.status(userID)
+	return GoodreadsStatus{JobState: state, Preview: preview}
+}
 
+// Cancel stops userID's running preview, or discards a finished one.
+func (imp *GoodreadsImporter) Cancel(userID int64) { imp.jobs.stopOrDiscard(userID) }
+
+// CancelOthers stops a preview another user is running, since it holds up
+// everyone else's.
+func (imp *GoodreadsImporter) CancelOthers(userID int64) { imp.jobs.stopOthers(userID) }
+
+// Commit persists the resolved books of userID's completed preview. The
+// preview is consumed so a second commit cannot double-add. Returns
+// ErrGoodreadsPreviewNotFound for an unknown, expired or foreign token.
+func (imp *GoodreadsImporter) Commit(ctx context.Context, userID int64, token string) (*GoodreadsCommitResult, error) {
+	preview, ok := imp.jobs.take(userID, func(p *GoodreadsPreview) bool { return p != nil && p.Token == token })
 	if !ok {
 		return nil, ErrGoodreadsPreviewNotFound
 	}
 
-	result := CommitGoodreadsImport(ctx, entry.preview.Rows, imp.authors, imp.settings, imp.books)
+	result := CommitGoodreadsImport(ctx, preview.Rows, imp.authors, imp.settings, imp.books)
 	return &result, nil
-}
-
-// evictExpiredLocked drops previews older than the TTL. Caller holds imp.mu.
-func (imp *GoodreadsImporter) evictExpiredLocked() {
-	cutoff := time.Now().Add(-goodreadsPreviewTTL)
-	for token, entry := range imp.previews {
-		if entry.createdAt.Before(cutoff) {
-			delete(imp.previews, token)
-		}
-	}
 }
 
 // newGoodreadsToken returns a random hex token for a preview. Collision odds

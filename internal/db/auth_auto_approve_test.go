@@ -162,7 +162,7 @@ func TestRequestRepo_AutoApproveQuota(t *testing.T) {
 		if err != nil {
 			t.Fatalf("claim %s under the quota: %v", id, err)
 		}
-		if err := repo.Complete(ctx, r.ID, claimed.ClaimToken, nil, nil); err != nil {
+		if err := repo.Complete(ctx, r.ID, claimed.ClaimToken, nil, nil, ""); err != nil {
 			t.Fatalf("complete %s: %v", id, err)
 		}
 	}
@@ -180,7 +180,7 @@ func TestRequestRepo_AutoApproveQuota(t *testing.T) {
 	if err != nil {
 		t.Fatalf("admin claim: %v", err)
 	}
-	if err := repo.Complete(ctx, human.ID, claimed.ClaimToken, nil, nil); err != nil {
+	if err := repo.Complete(ctx, human.ID, claimed.ClaimToken, nil, nil, ""); err != nil {
 		t.Fatal(err)
 	}
 	if n, _ := repo.countAutoApprovedSince(ctx, owner.ID, dayStart); n != 2 {

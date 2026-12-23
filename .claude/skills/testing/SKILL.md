@@ -41,10 +41,10 @@ For wiring-level changes (handlers, scheduler jobs, downloader integrations, imp
 
 ```bash
 go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.11.4
-go install golang.org/x/vuln/cmd/govulncheck@latest
+go install golang.org/x/vuln/cmd/govulncheck@d1f380186385b4f64e00313f31743df8e4b89a77
 ```
 
-CI uses `golangci-lint v2.11.4` exactly. `@latest` locally can disagree with CI and waste a round-trip.
+CI uses `golangci-lint v2.11.4` exactly and installs `govulncheck` at that revision (`GOVULNCHECK_VERSION` in the `Makefile`). `@latest` locally can disagree with CI and waste a round-trip.
 
 ## Test patterns
 
@@ -63,7 +63,7 @@ CI uses `golangci-lint v2.11.4` exactly. `@latest` locally can disagree with CI 
 - Pages: `web/src/pages/<Name>Page.tsx` with sibling `<Name>Page.test.tsx`.
 - `vitest` + `@testing-library/react` + `jsdom`; setup in `web/src/test-setup.ts`.
 - Never hit the network. `web/src/test-setup.ts` installs an MSW (Mock Service Worker) server globally (`web/src/test/msw.ts`); prefer MSW handlers for new tests that exercise requests. Older tests `vi.mock` the API client in `web/src/api/`; both are in use.
-- Interactions use `fireEvent` from `@testing-library/react`. `@testing-library/user-event` is not a dependency.
+- Most interactions use `fireEvent` from `@testing-library/react`. `@testing-library/user-event` is a dev dependency and a few tests use it.
 - Run a single page test fast: `npm test -- BooksPage.test.tsx` (no watch).
 
 ## When new code requires new tests

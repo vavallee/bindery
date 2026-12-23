@@ -22,6 +22,7 @@ const reasonDefaults: Record<CatalogueReconciliationReason, string> = {
   language_not_allowed: 'Rejected by the language filter',
   part_book: 'Rejected as a box set or part-book',
   missing_release_date: 'Rejected because the release date is missing',
+  fractional_series_position: 'Rejected because every series number is a fraction',
   below_minimum_pages: 'Below the minimum page count',
   missing_isbn: 'No edition has an ISBN',
   catalogue_filter: 'Rejected by the catalogue filter',
@@ -181,7 +182,7 @@ export default function CatalogueReconciliationModal({ authorId, authorName, onC
                   <ul className="divide-y divide-slate-200 dark:divide-zinc-800">
                     {candidates.map(candidate => (
                       <li key={candidate.bookId} className="px-3 py-2 text-xs">
-                        <label className="flex cursor-pointer items-start gap-3">
+                        <label className="flex cursor-pointer items-start gap-3 pointer-coarse:py-3">
                           <input
                             type="checkbox"
                             checked={selectedBookIds.has(candidate.bookId)}

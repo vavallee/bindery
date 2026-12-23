@@ -83,6 +83,15 @@ describe('metadataSourceLink', () => {
     expect(metadataSourceLink('bnf:cb48780493c', 'author')).toBeNull()
   })
 
+  it('links BNE book records by record number but not name headings', () => {
+    expect(metadataSourceLink('bne:991000717389708606', 'book')).toEqual({
+      url: 'https://catalogo.bne.es/discovery/fulldisplay?docid=alma991000717389708606&vid=34BNE_INST:CATALOGO',
+      label: 'BNE',
+    })
+    expect(metadataSourceLink('bne:author:Zm9vHw', 'author')).toBeNull()
+    expect(metadataSourceLink('bne:../x', 'book')).toBeNull()
+  })
+
   it('returns null for local or malformed provider ids', () => {
     expect(metadataSourceLink('abs:abc', 'book')).toBeNull()
     expect(metadataSourceLink('calibre:7', 'book')).toBeNull()
@@ -120,6 +129,7 @@ describe('providerDisplayName', () => {
     expect(providerDisplayName('dnb')).toBe('DNB')
     expect(providerDisplayName('nb')).toBe('Nasjonalbiblioteket')
     expect(providerDisplayName('bnf')).toBe('BnF')
+    expect(providerDisplayName('bne')).toBe('BNE')
     expect(providerDisplayName('ranobedb')).toBe('RanobeDB')
     expect(providerDisplayName('calibre')).toBe('Calibre')
     expect(providerDisplayName('audiobookshelf')).toBe('Audiobookshelf')
@@ -148,6 +158,7 @@ describe('providerFromBookForeignId', () => {
     expect(providerFromBookForeignId('dnb:123')).toBe('dnb')
     expect(providerFromBookForeignId('nb:a0000000000000000000000000000001')).toBe('nb')
     expect(providerFromBookForeignId('bnf:cb48780493c')).toBe('bnf')
+    expect(providerFromBookForeignId('bne:991000717389708606')).toBe('bne')
     expect(providerFromBookForeignId('calibre:7')).toBe('calibre')
     expect(providerFromBookForeignId('abs:lib:item')).toBe('audiobookshelf')
     expect(providerFromBookForeignId('manual:book:1700000000000000000')).toBe('manual')

@@ -18,27 +18,29 @@ import (
 
 // createMissingHardcoverBooks creates every missing catalogue book of a
 // series, and reports how many the metadata profile filtered out.
-func (h *SeriesHandler) createMissingHardcoverBooks(ctx context.Context, seriesID int64, format requestedFormat) (int, error) {
+// It also returns catalogue positions for use when filtering stored books.
+func (h *SeriesHandler) createMissingHardcoverBooks(ctx context.Context, seriesID int64, format requestedFormat) (int, map[string][]string, error) {
 	if !h.enhancedHardcoverEnabled(ctx) {
-		return 0, nil
+		return 0, nil, nil
 	}
 	if h.meta == nil || h.authors == nil {
-		return 0, nil
+		return 0, nil, nil
 	}
 	series, err := h.series.GetByID(ctx, seriesID)
 	if err != nil {
-		return 0, err
+		return 0, nil, err
 	}
 	if series == nil || series.HardcoverLink == nil {
-		return 0, nil
+		return 0, nil, nil
 	}
 	catalog, err := h.meta.GetSeriesCatalog(ctx, series.HardcoverLink.HardcoverSeriesID)
 	if err != nil {
-		return 0, fmt.Errorf("%w: %w", errSeriesMetadataProvider, err)
+		return 0, nil, fmt.Errorf("%w: %w", errSeriesMetadataProvider, err)
 	}
 	if catalog == nil {
-		return 0, nil
+		return 0, nil, nil
 	}
+	positions := catalogSeriesPositions(catalog)
 	filtered := 0
 	// Write path: only ForeignBookID/Position are consumed below, so skip the
 	// per-row library cross-reference by passing a nil books repo.
@@ -61,7 +63,7 @@ func (h *SeriesHandler) createMissingHardcoverBooks(ctx context.Context, seriesI
 			// uses. An upstream metadata failure still propagates, since that
 			// is a whole-catalog problem rather than one book's.
 			if errors.Is(err, errSeriesMetadataProvider) {
-				return filtered, err
+				return filtered, positions, err
 			}
 			slog.Warn("series fill: failed to create catalog book; continuing",
 				"seriesID", seriesID, "foreignBookID", missing.ForeignBookID,
@@ -69,7 +71,20 @@ func (h *SeriesHandler) createMissingHardcoverBooks(ctx context.Context, seriesI
 			continue
 		}
 	}
-	return filtered, nil
+	return filtered, positions, nil
+}
+
+func catalogSeriesPositions(catalog *metadata.SeriesCatalog) map[string][]string {
+	positions := make(map[string][]string, len(catalog.Books))
+	for _, cb := range catalog.Books {
+		bookPositions := append(bookSeriesPositions(&cb.Book), cb.Position)
+		for _, id := range []string{cb.ForeignID, cb.Book.ForeignID} {
+			if id != "" {
+				positions[id] = bookPositions
+			}
+		}
+	}
+	return positions
 }
 
 func (h *SeriesHandler) createMissingHardcoverBook(ctx context.Context, seriesID int64, selector seriesFillRequest) (*models.Book, error) {
@@ -242,6 +257,9 @@ func (h *SeriesHandler) ensureHardcoverCatalogBook(ctx context.Context, series *
 		}
 		candidate := book
 		candidate.Title = firstNonEmpty(book.Title, catalogBook.Title)
+		// Include the catalogue slot even when the book omits that membership.
+		candidate.SeriesRefs = append(append([]models.SeriesRef(nil), book.SeriesRefs...),
+			models.SeriesRef{ForeignID: series.ForeignID, Title: series.Title, Position: catalogBook.Position})
 		p := effectiveMetadataProfile(ctx, h.profiles, profileAuthor)
 		reason := catalogBookProfileFilter(ctx, h.meta, p, &candidate)
 		if reason == "" {
@@ -403,6 +421,16 @@ func (h *SeriesHandler) ensureHardcoverCatalogBook(ctx context.Context, series *
 		book.SearchHeldUntil = &until
 	}
 	if err := h.books.Create(ctx, &book); err != nil {
+		// The user merged this entry into another book by hand (#1358). The
+		// series slot belongs to the book it was merged into, so link that one
+		// rather than creating the entry again.
+		if errors.Is(err, db.ErrBookMergedAway) {
+			winner, werr := h.books.MergedWinnerVisibleTo(ctx, book.ForeignID, storedAuthor.OwnerUserID)
+			if werr != nil || winner == nil {
+				return nil, nil
+			}
+			return winner, link(winner)
+		}
 		return nil, err
 	}
 	h.hydrateHardcoverEditions(ctx, &book, format.pinned)
@@ -510,8 +538,7 @@ func trustedAuthorNameMatch(author *models.Author, name string) bool {
 	if author == nil {
 		return false
 	}
-	match := textutil.MatchAuthorName(author.Name, name)
-	return match.Kind == textutil.AuthorMatchExact || match.Kind == textutil.AuthorMatchFuzzyAuto
+	return textutil.MatchAuthorName(author.Name, name).Auto()
 }
 
 func hardcoverAuthorFallbackID(name string) string {

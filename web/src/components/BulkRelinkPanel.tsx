@@ -107,7 +107,7 @@ export default function BulkRelinkPanel({ runKey, onChanged, onProviders }: Prop
 
       {linkedCount > 0 && (
         <details className="px-3 pb-2">
-          <summary className="cursor-pointer">{t('bulkRelink.linkedTitle', { count: linkedCount })}</summary>
+          <summary className="cursor-pointer pointer-coarse:py-3.5">{t('bulkRelink.linkedTitle', { count: linkedCount })}</summary>
           <ul className="mt-1 space-y-1">
             {status.linked.map(item => (
               <li key={item.authorId}>

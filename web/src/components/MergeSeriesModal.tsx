@@ -96,7 +96,7 @@ export default function MergeSeriesModal({ target, series, onClose, onMerged, in
           <ul className="max-h-48 overflow-y-auto space-y-1" aria-label={t('series.merge.sourcesLabel')}>
             {candidates.map(s => (
               <li key={s.id}>
-                <label className="flex items-center gap-2 text-sm cursor-pointer">
+                <label className="flex items-center gap-2 text-sm cursor-pointer pointer-coarse:py-3">
                   <input type="checkbox" checked={selected.includes(s.id)} onChange={() => toggle(s.id)} />
                   <span>{s.title}</span>
                   <span className="text-xs text-fg-muted">{t('series.merge.bookCount', { count: s.books?.length ?? 0 })}</span>
@@ -145,14 +145,14 @@ export default function MergeSeriesModal({ target, series, onClose, onMerged, in
         </div>
 
         <div className="p-4 border-t border-slate-200 dark:border-zinc-800 flex justify-end gap-2">
-          <button onClick={onClose} className="text-sm px-3 py-1.5 rounded bg-slate-200 dark:bg-zinc-800 hover:bg-slate-300 dark:hover:bg-zinc-700">
+          <button onClick={onClose} className="touch-target text-sm px-3 py-1.5 rounded bg-slate-200 dark:bg-zinc-800 hover:bg-slate-300 dark:hover:bg-zinc-700">
             {t('common.cancel')}
           </button>
           {plan ? (
             <button
               onClick={() => apply(plan)}
               disabled={busy}
-              className={`text-sm px-3 py-1.5 rounded ${primaryFill} disabled:opacity-50`}
+              className={`touch-target text-sm px-3 py-1.5 rounded ${primaryFill} disabled:opacity-50`}
             >
               {t('series.merge.apply')}
             </button>
@@ -160,7 +160,7 @@ export default function MergeSeriesModal({ target, series, onClose, onMerged, in
             <button
               onClick={() => run(true)}
               disabled={busy || selected.length === 0}
-              className={`text-sm px-3 py-1.5 rounded ${primaryFill} disabled:opacity-50`}
+              className={`touch-target text-sm px-3 py-1.5 rounded ${primaryFill} disabled:opacity-50`}
             >
               {t('series.merge.preview')}
             </button>

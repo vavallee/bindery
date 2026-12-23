@@ -47,6 +47,7 @@ const profile: MetadataProfile = {
   skipMissingDate: true,
   skipMissingIsbn: true,
   skipPartBooks: true,
+  skipFractionalSeriesPositions: true,
   allowedLanguages: 'eng, ger,xyz',
   unknownLanguageBehavior: 'fail',
 }
@@ -60,6 +61,7 @@ const loose: MetadataProfile = {
   skipMissingDate: false,
   skipMissingIsbn: false,
   skipPartBooks: false,
+  skipFractionalSeriesPositions: false,
   allowedLanguages: '',
   unknownLanguageBehavior: 'pass',
 }
@@ -91,7 +93,7 @@ describe('MetadataTab library defaults', () => {
     expect(monitorMode).toHaveValue('all')
 
     const outsideSources = () =>
-      screen.queryAllByRole('checkbox').filter(c => !c.closest('[data-testid="metadata-sources"]'))
+      screen.queryAllByRole('checkbox').filter(c => !c.closest('[data-testid="metadata-sources"], [id="author.monitor_on_book_add"]'))
     const strict = outsideSources()[0]
     fireEvent.click(strict)
     await waitFor(() => expect(api.setSetting).toHaveBeenCalledWith('default.media_type_strict', 'true'))
@@ -125,6 +127,17 @@ describe('MetadataTab library defaults', () => {
     fireEvent.change(select, { target: { value: 'none' } })
     await waitFor(() => expect(api.setSetting).toHaveBeenCalledWith('author.default_monitor_new_items', 'none'))
     expect(select).toHaveValue('none')
+  })
+
+  // #4440: off unless switched on.
+  it('leaves authors added with a book unmonitored until the box is ticked', async () => {
+    render(<MetadataTab />)
+    await waitFor(() => expect(api.listSettings).toHaveBeenCalled())
+    const box = await screen.findByRole('checkbox', { name: /settings\.general\.monitorOnBookAddLabel/ })
+    expect(box).not.toBeChecked()
+    fireEvent.click(box)
+    await waitFor(() => expect(api.setSetting).toHaveBeenCalledWith('author.monitor_on_book_add', 'true'))
+    expect(box).toBeChecked()
   })
 
   it('shows "all" for an unrecognised stored new items default', async () => {
@@ -225,6 +238,7 @@ describe('MetadataTab profiles', () => {
     expect(screen.getByText('settings.metadata.skipMissingDate')).toBeInTheDocument()
     expect(screen.getByText('settings.metadata.skipMissingIsbn')).toBeInTheDocument()
     expect(screen.getByText('settings.metadata.skipPartBooks')).toBeInTheDocument()
+    expect(screen.getByText('settings.metadata.skipFractionalSeriesPositions')).toBeInTheDocument()
     // The loose profile shows "none" for zero thresholds and "any" for no languages.
     expect(screen.getAllByText('none')).toHaveLength(2)
     expect(screen.getByText('settings.metadata.languagesAny')).toBeInTheDocument()
@@ -247,10 +261,13 @@ describe('MetadataTab profiles', () => {
     expect(f.queryByText('settings.metadata.formMinEditionCountHint')).not.toBeInTheDocument()
     fireEvent.change(editions, { target: { value: '4' } })
     expect(f.getByText('settings.metadata.formMinEditionCountHint')).toBeInTheDocument()
-    const [date, isbn, parts] = f.getAllByRole('checkbox')
+    const [date, isbn, parts, fractional] = f.getAllByRole('checkbox')
     fireEvent.click(date)
     fireEvent.click(isbn)
     fireEvent.click(parts)
+    expect(f.queryByText('settings.metadata.formSkipFractionalSeriesPositionsHint')).not.toBeInTheDocument()
+    fireEvent.click(fractional)
+    expect(f.getByText('settings.metadata.formSkipFractionalSeriesPositionsHint')).toBeInTheDocument()
 
     fireEvent.submit(form)
     await waitFor(() => expect(api.addMetadataProfile).toHaveBeenCalledWith({
@@ -261,6 +278,7 @@ describe('MetadataTab profiles', () => {
       skipMissingDate: true,
       skipMissingIsbn: true,
       skipPartBooks: true,
+      skipFractionalSeriesPositions: true,
       allowedLanguages: 'fre,jpn',
       unknownLanguageBehavior: 'fail',
     }))

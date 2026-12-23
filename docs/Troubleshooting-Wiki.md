@@ -28,7 +28,7 @@ the word that matched. Clear the setting to stop rejecting anything.
 Matching also reads what comes AFTER your title. A release that has the whole
 title and then goes on to name another book is dropped, with a reason in the
 search debug view (`GET /search/last-debug`, and the interactive search panel).
-Two things drop it:
+Three things drop it:
 
 - **A later series number, when the book has a stored series position.**
   `King of Scars 02 - Rule of Wolves` is not `King of Scars` (position 1). A
@@ -65,6 +65,40 @@ Two things drop it:
   series word (`The Dark Tower Series`, Trilogy, Saga, Cycle, Chronicles), and
   one followed by a capital roman numeral (`The Dark Tower III`). A number of
   four digits is a year, not a label.
+  A subtitle that Bindery only read off numbered library books is not counted
+  as another book when at least two library books with different numbers carry
+  it (`The Primal Hunter 14: A LitRPG Adventure` and `The Primal Hunter 15: A
+  LitRPG Adventure` give the shared tagline `A LitRPG Adventure`), the release
+  carries the wanted book's own number right before it (`The Primal Hunter 16: A
+  LitRPG Adventure`), no library book has that number, and the release does not
+  name a box set, omnibus or range. A subtitle on one library book alone stays
+  another book, because it may be that book's own title.
+  The same shared tagline after a dash and no author (`The Primal Hunter 16 -
+  A LitRPG Adventure [M4B]`) is kept instead of being refused as a different
+  author, when the wanted title ends in the book's own number, at least two
+  library books with different numbers, all lower than that number, carry the
+  tagline, and the library does not hold the tagline as a book of its own. Only
+  a file format (`M4B`, `M4A`, `MP3`, `EPUB`, `PDF`, `AZW3`, `MOBI`, `FLAC`) or a
+  year from 1900 to the current year may follow the tagline. Anything else,
+  including a name of any length, a number, `Book`, `Part`, `Vol`, `Complete`,
+  `Unabridged`, a language word or a range, still gives the different author
+  reason. Because the tagline must be carried by two or more library books
+  numbered below the wanted book, this helps the newest volume of a series and
+  stops helping once a later volume carries the same tagline. Known limit: if
+  the library holds the same book twice under different numbers below the
+  wanted one (`2: Golden Son` and `5: Golden Son`), `Title 7 - Golden Son [M4B]`
+  is kept; the risk is low because the release carries the wanted number.
+- **A longer title.** A release whose title carries on past yours with a
+  connecting word (of, and, or, in, on, at, to, for, from) and then a title
+  word is a different book: `Pride and Prejudice and Zombies` for `Pride and
+  Prejudice`, with the reason `release title runs on past this title into a
+  longer one`. It drops only when every place the release has your title runs
+  on. A language, a format or the author's name after the connecting word is
+  fine, and so are a colon, dash or bracket before it (`Learning and Memory:
+  From Brain to Behavior`), your title's own last words or subtitle (`Worth
+  Dying For`) and an alternate `or` title (`Twelfth Night, or What You Will`).
+  One-word titles get the same check in the title match itself, with the
+  general reason.
 
 Numbers that are not series numbers never drop a release: `01` (the first book),
 `Part 1 of 2` and `Book 2 of the Stormlight Archive` (a number followed by
@@ -124,8 +158,11 @@ Lord of the Rings - The Fellowship of the Ring`), a number joined to the title
 without a separator the filter can read (`Title2`) or written as a word (`Title
 Two`), and a release that extends the wanted title into another book's title
 (`Frank Herbert - Dune Messiah` is still approved for `Dune`; the title checks
-above only stop it when the title is one significant word followed by a
-connective and more words).
+above only stop it when the title is followed by a connective and more words).
+A release that names your book and then another one after a connecting word
+(`Pride and Prejudice and Persuasion`) is dropped too, unless the other book is
+in your library (whole, or after its series name) and the library title rule
+above does not drop it.
 
 ### A release has the main title but not the subtitle
 
@@ -194,6 +231,18 @@ and three more:
   `Discworld 1-24 MP3`); it counts only beside another library book, as
   above. Part, disc and episode ranges (`Part 1-2`) and dates are not read as
   ranges.
+- When the main title is the book's series name (`Mistborn: The Hero of Ages`
+  in `Mistborn`; a leading `The` and a closing `Series` or `Saga` are ignored)
+  and the stored position is a single number of 2 or more, a release has to
+  carry that number or a word of the subtitle. Otherwise it is dropped with
+  `release carries only the series name, and neither this book's number nor its
+  subtitle`, so `Mistborn (2012)` and `(Mistborn 1)` no longer pass for book 3.
+  The number may sit anywhere and be written any common way (`Teil 3`, `Saga
+  03`, `bk3`, `III`, `Third`). The subtitle also counts written as one word
+  (`HeroOfAges`). Ranges, decimals and releases that read as a set
+  are left to the rules above. Book 1, and a book with no stored position (often
+  a collection or a side story), are still matched by the bare series name,
+  because nothing in the release says which book it is.
 - A main title only release is dropped with `release carries only the main
   title, but this book is a later entry or the main title is another of the
   author's books` in two cases, both positive evidence: the main title is itself
@@ -698,7 +747,7 @@ Nothing here has been run against live indexers beyond made up names in the test
 
 ### Bindery cannot read the completed files
 
-**Start with Diagnose.** In **Settings → Download clients**, press **Diagnose** on the client. It works out where Bindery's grabs actually land for ebooks and for audiobooks (the save path Bindery sends, the category's folder, or the client default, and it says which), applies the path remap the same way the importer does, checks that Bindery can read and write the result, and tries a hardlink into each library folder. The panel puts the first thing to fix at the top and shows the paths side by side: where the client puts the files, which remap applied, and where Bindery looks. **Copy report** copies the check results and paths without the host, port or username, so it is safe to paste into an issue or Discord.
+**Start with Diagnose.** In **Settings → Download Clients**, press **Diagnose** on the client. It works out where Bindery's grabs actually land for ebooks and for audiobooks (the save path Bindery sends, the category's folder, or the client default, and it says which), applies the path remap the same way the importer does, checks that Bindery can read and write the result, and tries a hardlink into each library folder. The panel puts the first thing to fix at the top and shows the paths side by side: where the client puts the files, which remap applied, and where Bindery looks. **Copy report** copies the check results and paths without the host, port or username, so it is safe to paste into an issue or Discord.
 
 A few answers need explaining:
 
@@ -714,7 +763,7 @@ That message lists three causes, because all three produce the same missing path
 
 1. **The download hasn't finished.** With qBittorrent's temp/incomplete directory enabled (`Session\TempPathEnabled=true`), the final save path doesn't exist until qBittorrent finishes and moves the payload there. Nothing to do — Bindery imports it when it lands.
 2. **The files moved or were deleted since.** Common after deleting a book (or its files) from the UI while the torrent stays in the client, and after an import in `move` mode. Re-download, or point the client back at the files.
-3. **Bindery and the client see different filesystem roots.** This is the path-remap case: set a download-client path remap in **Settings → Download clients**, then use **Queue → Retry import**. See [Path remapping](./DEPLOYMENT.md#path-remapping-multi-container--multi-pod-setups) in `DEPLOYMENT.md`.
+3. **Bindery and the client see different filesystem roots.** This is the path-remap case: set a download-client path remap in **Settings → Download Clients**, then use **Queue → Retry import**. See [Path remapping](./DEPLOYMENT.md#path-remapping-multi-container--multi-pod-setups) in `DEPLOYMENT.md`.
 
 **Download client on Windows, Bindery on Linux or Docker?** The client reports a drive path like `S:\Downloads`, which can never exist inside Bindery, so a remap is mandatory. Write the pair with the drive letter on the left: `S:\Downloads:/mnt/Storage/Downloads`. The colon after the drive letter is part of the path, not a second separator. Bindery **1.32.1 and earlier** read that same string as `S` mapping to `\Downloads:/mnt/Storage/Downloads`, so the remap silently did nothing: torrents were added, author and book folders were created, and no file was ever copied. If the Test button warns about the path on one of those versions, upgrade; no spelling of the pair works there. See [Windows download client, Bindery on Linux](./DEPLOYMENT.md#windows-download-client-bindery-on-linux-or-docker) in `DEPLOYMENT.md`.
 
@@ -897,7 +946,7 @@ Limits worth knowing:
 
 ### The Queue looks empty, or shorter than it should be
 
-Look for a banner above the list saying *Could not reach `<client>`. This list may be incomplete*. Bindery gives each download client a short deadline when it renders the Queue, and a client that misses it is dropped from that render, so its rows are missing until the next poll succeeds. The rows and the downloads themselves are fine. Check the client is up and reachable at the host and port in **Settings → Download clients** (its **Test** button is the quickest answer), and remember a client that is up but very slow to answer will do this intermittently.
+Look for a banner above the list saying *Could not reach `<client>`. This list may be incomplete*. Bindery gives each download client a short deadline when it renders the Queue, and a client that misses it is dropped from that render, so its rows are missing until the next poll succeeds. The rows and the downloads themselves are fine. Check the client is up and reachable at the host and port in **Settings → Download Clients** (its **Test** button is the quickest answer), and remember a client that is up but very slow to answer will do this intermittently.
 
 ### "Could not match any book to this download"
 
@@ -927,7 +976,7 @@ The client answered with a web page where Bindery expected JSON. Almost always t
 
 The value behind the message above was `192.168.1.50:8080/#/`, copied straight out of a browser address bar. Bindery appended its own port and path to it, so requests went to `http://192.168.1.50:8080/#/:8080/api/v2/...`, and the `#` threw away everything after it (#2203).
 
-**Fix:** open **Settings → Download clients**, edit the client, and leave a bare hostname or IP in Host. The port belongs in **Port**, a reverse proxy prefix belongs in **URL Base**, and `https` is the **Use SSL** checkbox. See [What goes in a download client's Host field](./DEPLOYMENT.md#what-goes-in-a-download-clients-host-field) for the full table.
+**Fix:** open **Settings → Download Clients**, edit the client, and leave a bare hostname or IP in Host. The port belongs in **Port**, a reverse proxy prefix belongs in **URL Base**, and `https` is the **Use SSL** checkbox. See [What goes in a download client's Host field](./DEPLOYMENT.md#what-goes-in-a-download-clients-host-field) for the full table.
 
 Current releases refuse to save a Host like that, fail **Test** with a message naming the port and path to move, and turn the client's health dot red, so a client carried over from an older version reports the problem the moment you press Test rather than at the next poll.
 
@@ -1056,7 +1105,7 @@ Bindery waited 15 seconds for OpenLibrary (run by the Internet Archive) and got 
 - **VPN or datacenter IP** — the Internet Archive throttles or blocks many shared VPN and hosting IP ranges.
 - **OpenLibrary outage** — the Internet Archive has intermittent downtime.
 
-Bindery's primary metadata provider is OpenLibrary, DNB (the German national library), Nasjonalbiblioteket (the National Library of Norway), the Bibliothèque nationale de France, or Hardcover. If OpenLibrary is unreachable for you long-term, switching the primary provider to Hardcover (`Settings → Metadata Profiles → Library Defaults`, requires a Hardcover API token) is a working English-language alternative; otherwise the fix is to make OpenLibrary reachable.
+Bindery's primary metadata provider is OpenLibrary, DNB (the German national library), Nasjonalbiblioteket (the National Library of Norway), the Bibliothèque nationale de France, the Biblioteca Nacional de España, or Hardcover. If OpenLibrary is unreachable for you long-term, switching the primary provider to Hardcover (`Settings → Metadata Profiles → Library Defaults`, requires a Hardcover API token) is a working English-language alternative; otherwise the fix is to make OpenLibrary reachable.
 
 **Fixes:**
 
@@ -1185,7 +1234,30 @@ Two more settings on the same profile drop books by looking at the work's **edit
 
 Both read the full edition list. Older versions fetched only the first 50 editions of an OpenLibrary work, in an order OpenLibrary does not sort, so a heavily reprinted title whose ISBN or page count happened to sit further down the list was skipped even though it qualified. If either setting is on and books went missing that way, refresh the author again after upgrading.
 
-The skip counts are also in the log (`Settings → Logs`): the `author books synced` line carries `added`, `matched`, `failed`, `total` and one counter per filter, including `skipped_language`, `skipped_junk`, `skipped_media_type`, `skipped_part_books`, `skipped_missing_date`, `skipped_min_pages` and `skipped_missing_isbn`. It is logged at WARN when a filter or a failed write dropped something, and at Info when the only skips were ones you configured on purpose (`skipped_excluded`, `skipped_not_accepted`). Per-book detail (which title, which language) is at DEBUG.
+The skip counts are also in the log (`Settings → Logs`): the `author books synced` line carries `added`, `matched`, `failed`, `total` and one counter per filter, including `skipped_language`, `skipped_junk`, `skipped_media_type`, `skipped_part_books`, `skipped_missing_date`, `skipped_min_pages`, `skipped_missing_isbn` and `skipped_fractional_position`. It is logged at WARN when a filter or a failed write dropped something, and at Info when the only skips were ones you configured on purpose (`skipped_excluded`, `skipped_not_accepted`). Per-book detail (which title, which language) is at DEBUG.
+
+## Numbered books of one title show up as a single book
+
+OpenLibrary lists some sets under one title and keeps the number in the subtitle: the four Super Powereds novels are all titled "Super Powereds", with "Year 2", "Year 3" and "Year 4" as subtitles. Older versions ignored the subtitle, so an author refresh merged the set into one book (#4500). Bindery now adds the subtitle to the title when at least two records under one title carry different numbers, so they arrive as "Super Powereds: Year 2" and so on.
+
+What counts as a number: a number of up to three digits, alone or after Year, Book, Volume, Vol, Part, Episode, Season, Issue, Number or No. Anything else is not a volume and merges into one book as before: a subtitle that describes the book ("A Novel", "Unabridged", "The Complete and Uncut Edition"), an edition number ("Edition 7", "Version 2"), a spelled out number ("Book Two") and a volume word in another language ("Teil 2", "Band 3").
+
+What to expect:
+
+- **A record with no number becomes its own book.** When one record of the set has no numbered subtitle on the work or on its editions, or OpenLibrary fails to return its editions (logged at WARN as `could not read the editions of a record that may be a numbered volume`), it keeps the plain title. Bindery does not guess which volume it is: it is created as a separate "Super Powereds" book beside the numbered ones. If it turns out to be a copy of one of the numbered books, exclude it: unlike a delete, that survives the next refresh.
+- **The first refresh after upgrading can add books.** The rule is the same wherever the titles come from, your library or the catalogue: once one author has at least two differently numbered titles under one main title, the plain title and each numbered title are separate books, and a book in your library no longer stands in for a record on the other side of that line. Before, one book absorbed all of them. On an author that is monitored with **Monitor new items** on, the refresh adds what is now missing:
+  - A book with the plain title, and numbered records in the catalogue: the numbered ones are added beside it. It makes no difference whether your book is linked to the OpenLibrary record with the plain title or has no OpenLibrary link at all (an Audiobookshelf or Calibre import). A "Title" you own with catalogue records "Title: Part 1" and "Title: Part 2" is this case too, when the catalogue has no record with the plain title.
+  - Numbered books, and a record with the plain title in the catalogue: the plain one is added beside them. Books "Title: Part 1" and "Title: Part 2" with a catalogue record "Title" for the whole work go from two books to three.
+
+  Exclude the ones you do not want. An author that is unmonitored or set to *Don't add them*, which is how imports create authors, gets nothing added. A book that an older version already merged is not affected either: see the last point.
+- **An exclusion covers only its own title.** Excluding "Saga: Volume 1" does not keep a record with the plain title "Saga" out, and excluding "Saga" does not keep the numbered books out. Exclude each one you do not want.
+- **Imports are unchanged.** The Calibre and Audiobookshelf imports still match a book by title with the older one sided subtitle rule, so a book with the plain title can still be matched to one numbered book of a set. Check such a match in the import review, or use **Re-bind**.
+- **A book you made by hand is left alone.** A hand made "Super Powereds" still keeps every record of that title out, numbered or not, the same as before. Delete it or use **Re-bind** if you want the numbered books.
+- **"Book N" and "Part N" beside the plain title are still one book.** When the catalogue has a record with the plain title as well as records titled "Book 2" or "Part 2" of it, the numbered ones are treated as parts of the plain one and dropped before anything else looks at them, as in older versions. This is the rule that stops a novel's split printings from showing up as separate books. Sets numbered Year, Volume and the other words above are not affected by it.
+- **A library merged by an older version is not split by upgrading.** The merged book remembers every OpenLibrary record it absorbed, so a refresh keeps resolving all of them to it. To split it:
+  1. Check that the author is monitored and that **Monitor new items** is not *Don't add them*. A refresh adds no books to an author that is unmonitored or set that way, so with either one the delete below leaves you with no book at all until you change it and refresh again.
+  2. Delete the merged book. Its files stay on disk unless you choose to delete them too.
+  3. Refresh the author. The books come back, one per number.
 
 ## Ebooks lost their file extension after Rename files
 
@@ -1214,6 +1286,27 @@ Two things this does not do:
 - It does not react to a storage outage. If a mount is temporarily unavailable then every path under it looks missing at once, so Bindery deliberately keeps showing what it showed before rather than acting on the absence. Nothing is deleted or reset, and the books come back as they were when the mount does.
 
 If you reshape your library regularly, **Rename files** on the book or author page is the supported way to do it: it moves the file *and* repoints the same tracking row at the new location, so there is never a second row to clean up.
+
+## A book is registered to a folder shared with other books
+
+Older versions could register a whole folder as one audiobook's path when that folder was shared: an author folder (a loose `Author/Title.m4b` adopted from Unmatched files) or a series folder of single file audiobooks (`Author/Series/One.m4b`, `Two.m4b`). Rename files then moved the folder with the other books in it.
+
+Current versions register each of those books by its file, and a scan no longer records a shared series folder for the first book in it.
+
+Rows an older version already wrote are not repaired by themselves, because a row cannot say which files in the folder belong to its book. To spot one, open the book and look at the **Files** list: an audiobook path that is an author or series folder, not the book's own folder. The library scan also logs `a book is registered to a folder that holds several audiobooks` with the path.
+
+**Delete with files leaves a folder it cannot account for.** When a book's registered path is a folder, Bindery removes it only if every file in it is accounted for as one book's. Otherwise it keeps the folder and every file in it, and still deletes the book. The folder is kept when it:
+
+- is, or contains, a library root, or cannot be read;
+- holds no book file, more than one audio file, or more than one ebook file, anywhere below it. An ordinary book split into numbered mp3 tracks or `CD1` and `CD2` folders is kept too, because several files cannot be told from several books. Audio counts in many formats, including `.aax`, `.aaxc`, `.wma`, `.wav`, `.mka`, `.ape` and `.aiff`;
+- holds an audiobook and an ebook whose names (ignoring case and the extension) differ, or book files both directly in it and in a subfolder, or in more than one subfolder (an `Extras` folder with a PDF counts);
+- holds any other file that is not this book's cover or metadata: another book's cover or notes, the author's or series' art, a book in a format Bindery does not track (`.kfx`, `.zip`, `.docx`), a video or ringtone (`.mp4`, `.webm`, `.3gp`, `.m4r`), scans, a hidden folder, a file with no extension. This book's own are a `.jpg`, `.png`, `.webp`, `.gif`, `.nfo`, `.cue` or `.opf` named like a book file beside it, and `cover.jpg`, `folder.jpg` or `metadata.opf` (also `.jpeg` and `.png`) in a folder that holds the book file itself and is not directly under a library root. A cover or a file named like the folder is never trusted, because it can as well be the author's or the series' art. macOS `._` files, `.DS_Store`, `Thumbs.db` and `desktop.ini` are ignored.
+
+A single book folder, such as one `.m4b` with its cover, or an `.m4b` and an `.epub` of the same name, is removed whole as before. Bindery does not read tags or guess from names for this, because tags and names cannot separate a book in parts from a series of books. Some folders of one book are kept for the same reason: an `.epub` with a `.mobi` of the same name, a book with a booklet PDF, a book with a cover named for the folder, and a folder directly under a library root with a `cover.jpg` (which may be the author's). The one thing this can still remove is art, never a book file in any format: the author's or the series' `cover.jpg`, `folder.jpg` or `metadata.opf`. It goes when the registered folder holds exactly one book file and is not directly under a configured library root, because that cannot be told from a book's own cover. This happens with a `Root/Genre/Author` layout, a root configured above the library (`/mnt` with the books in `/mnt/books/Jane`), per user folders under one shared root, a nested root plus a genre folder, and a series folder holding one book.
+
+The log says `book delete: the book is deleted but its registered folder and every file in it stay on disk`, with the path and the reason. The delete answers as before and adds the response header `X-Bindery-Files-Kept` with the number of paths left on disk. The format delete on the book page (**Delete files**) changes nothing only when every path was kept: it then answers 409 with the reason, the book keeps its file record and its status, and it is not searched again, so the book page shows the error. When the same request also removes another file of the book (for example its ebook, while a multi track audiobook folder is kept), it answers 200 with the header, keeps only the folder's record, records the kept paths in the book's history as `kept`, and takes the book back to Wanted. A monitored book can then be searched and downloaded again next to the kept folder, so unmonitor the book before deleting a file when other files of it stay. Deleting one file of a book with `delete=true` answers 409 for such a folder too. Bindery has no delete action for those files. After the next scan they are listed under **Import, In your library**, where you can adopt each into its book. To remove them, delete the folder on the host. A file the book tracks by its own path is still removed through that row, and a file another book tracks is never removed.
+
+To spot an old row, open the book and look at the **Files** list: an audiobook path that is an author or series folder, not the book's own folder. The library scan also logs `a book is registered to a folder that holds several audiobooks` with the path. To fix a row, use **Forget this file** on the book, run a library scan, and adopt each book from **Import, In your library**.
 
 ## "path is outside the configured library roots" or "Bindery cannot read this file"
 

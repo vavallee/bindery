@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"strings"
 	"time"
 
@@ -620,6 +621,31 @@ func (r *ABSReviewItemRepo) ListByStatusPaginated(ctx context.Context, status st
 	return out, total, rows.Err()
 }
 
+// ABSAuthorResolution is what ResolveAuthorForPrimary did.
+type ABSAuthorResolution struct {
+	// Updated is the number of pending review rows that took the author.
+	Updated int
+	// AliasConflict is set when the name was not stored as an alias of the
+	// chosen author because another author holds it as an alias that is still
+	// honoured (see AuthorAliasRepo.SaveReviewChoice). The review rows are
+	// resolved all the same. AliasConflictAuthorName is that holder's name.
+	AliasConflict           *models.AuthorAlias
+	AliasConflictAuthorName string
+}
+
+// logReviewChoice records the aliases a review choice took from other authors
+// and the one that stopped it, so neither happens without a trace.
+func logReviewChoice(choice ReviewChoiceResult, authorID int64, name string) {
+	for _, alias := range choice.Replaced {
+		slog.Info("abs review: the choice took an alias from another author", "name", name, "authorID", authorID,
+			"alias", alias.Name, "previousAuthorID", alias.AuthorID, "previousSource", alias.SourceOLID)
+	}
+	if choice.Conflict != nil {
+		slog.Warn("abs review: the choice was not stored as an alias, another author holds the name", "name", name, "authorID", authorID,
+			"alias", choice.Conflict.Name, "holderAuthorID", choice.Conflict.AuthorID, "holderName", choice.ConflictAuthorName, "source", choice.Conflict.SourceOLID)
+	}
+}
+
 func (r *ABSReviewItemRepo) GetByID(ctx context.Context, id int64) (*models.ABSReviewItem, error) {
 	row := r.db.QueryRowContext(ctx, `
 		SELECT id, source_id, library_id, item_id, title, primary_author, asin, media_type, review_reason, payload_json,
@@ -637,25 +663,25 @@ func (r *ABSReviewItemRepo) GetByID(ctx context.Context, id int64) (*models.ABSR
 	return &item, nil
 }
 
-func (r *ABSReviewItemRepo) ResolveAuthorForPrimary(ctx context.Context, sourceID, libraryID, primaryAuthor, foreignID, name string) (int, error) {
+func (r *ABSReviewItemRepo) ResolveAuthorForPrimary(ctx context.Context, sourceID, libraryID, primaryAuthor, foreignID, name string) (ABSAuthorResolution, error) {
+	var res ABSAuthorResolution
 	sourceID = strings.TrimSpace(sourceID)
 	libraryID = strings.TrimSpace(libraryID)
 	foreignID = strings.TrimSpace(foreignID)
 	name = strings.TrimSpace(name)
 	if foreignID == "" || name == "" {
-		return 0, errors.New("foreignAuthorId and authorName required")
+		return res, errors.New("foreignAuthorId and authorName required")
 	}
 	primaryAuthor = strings.TrimSpace(primaryAuthor)
 	key := textutil.NormalizeAuthorName(primaryAuthor)
 	if key == "" {
-		return 0, errors.New("primary author is required")
+		return res, errors.New("primary author is required")
 	}
 	items, err := r.ListByStatus(ctx, "pending")
 	if err != nil {
-		return 0, err
+		return res, err
 	}
 	now := time.Now().UTC()
-	updated := 0
 	for _, item := range items {
 		if strings.TrimSpace(item.SourceID) != sourceID || strings.TrimSpace(item.LibraryID) != libraryID {
 			continue
@@ -667,9 +693,9 @@ func (r *ABSReviewItemRepo) ResolveAuthorForPrimary(ctx context.Context, sourceI
 			UPDATE abs_review_queue
 			SET resolved_author_foreign_id = ?, resolved_author_name = ?, updated_at = ?
 			WHERE id = ?`, foreignID, name, now, item.ID); err != nil {
-			return updated, fmt.Errorf("resolve abs review author %d: %w", item.ID, err)
+			return res, fmt.Errorf("resolve abs review author %d: %w", item.ID, err)
 		}
-		updated++
+		res.Updated++
 	}
 	// When the reviewer resolves onto a canonical author that already exists
 	// locally, record the ABS-supplied primary author name as an alias so
@@ -677,7 +703,7 @@ func (r *ABSReviewItemRepo) ResolveAuthorForPrimary(ctx context.Context, sourceI
 	// Skipping silently on sql.ErrNoRows covers the common case where the
 	// canonical author will be created later during review approval — the
 	// importer records the alias itself at creation time.
-	if updated > 0 && primaryAuthor != "" && textutil.NormalizeAuthorName(name) != key {
+	if res.Updated > 0 && primaryAuthor != "" && textutil.NormalizeAuthorName(name) != key {
 		var canonicalID int64
 		// The same row AuthorRepo.GetByForeignID picks, which is the one the
 		// ABS importer will attach to, when several accounts hold their own
@@ -688,16 +714,17 @@ func (r *ABSReviewItemRepo) ResolveAuthorForPrimary(ctx context.Context, sourceI
 			// canonical author not yet created locally; alias will be added
 			// by the importer when it upserts this author.
 		case err != nil:
-			return updated, fmt.Errorf("lookup canonical author %q: %w", foreignID, err)
+			return res, fmt.Errorf("lookup canonical author %q: %w", foreignID, err)
 		case canonicalID > 0:
-			if _, err := r.db.ExecContext(ctx, `
-				INSERT OR IGNORE INTO author_aliases (author_id, name, search_key, created_at)
-				VALUES (?, ?, ?, ?)`, canonicalID, primaryAuthor, textutil.FoldForSearch(primaryAuthor), now); err != nil {
-				return updated, fmt.Errorf("record alias %q for author %d: %w", primaryAuthor, canonicalID, err)
+			choice, err := saveReviewChoice(ctx, r.db, canonicalID, primaryAuthor)
+			if err != nil {
+				return res, fmt.Errorf("record alias %q for author %d: %w", primaryAuthor, canonicalID, err)
 			}
+			res.AliasConflict, res.AliasConflictAuthorName = choice.Conflict, choice.ConflictAuthorName
+			logReviewChoice(choice, canonicalID, primaryAuthor)
 		}
 	}
-	return updated, nil
+	return res, nil
 }
 
 func (r *ABSReviewItemRepo) ResolveBook(ctx context.Context, id int64, foreignID, title, editedTitle string) error {

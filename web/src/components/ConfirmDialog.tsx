@@ -65,7 +65,7 @@ export default function ConfirmDialog({
         <div className="p-4 flex-1 overflow-y-auto space-y-4">
           <div className="text-sm text-fg-muted leading-relaxed">{body}</div>
           {needsAcknowledgement && (
-            <label className="flex items-start gap-2 text-sm text-slate-700 dark:text-zinc-300 cursor-pointer">
+            <label className="flex items-start gap-2 text-sm text-slate-700 dark:text-zinc-300 cursor-pointer pointer-coarse:py-3">
               <input
                 type="checkbox"
                 checked={acknowledged}
@@ -82,7 +82,7 @@ export default function ConfirmDialog({
             type="button"
             onClick={onClose}
             disabled={confirming}
-            className="px-3 py-1.5 text-sm font-medium rounded bg-slate-200 dark:bg-zinc-800 text-slate-700 dark:text-zinc-300 hover:bg-slate-300 dark:hover:bg-zinc-700 disabled:opacity-50"
+            className="touch-target px-3 py-1.5 text-sm font-medium rounded bg-slate-200 dark:bg-zinc-800 text-slate-700 dark:text-zinc-300 hover:bg-slate-300 dark:hover:bg-zinc-700 disabled:opacity-50"
           >
             {t('common.cancel')}
           </button>
@@ -90,7 +90,7 @@ export default function ConfirmDialog({
             type="button"
             onClick={onConfirm}
             disabled={(needsAcknowledgement && !acknowledged) || confirming}
-            className="px-3 py-1.5 text-sm font-medium rounded bg-danger-fill hover:bg-danger-fill-hover text-on-fill disabled:opacity-50"
+            className="touch-target px-3 py-1.5 text-sm font-medium rounded bg-danger-fill hover:bg-danger-fill-hover text-on-fill disabled:opacity-50"
           >
             {confirming ? confirmingLabel ?? confirmLabel : confirmLabel}
           </button>

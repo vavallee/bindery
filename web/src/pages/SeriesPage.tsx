@@ -629,7 +629,7 @@ export default function SeriesPage() {
         <EmptyState
           title={t('series.loadFailed', 'Could not load series')}
           hint={loadError}
-          action={<button type="button" onClick={() => { setLoading(true); setLoadAttempt(n => n + 1) }} className={btn.secondary}>{t('common.retry', 'Retry')}</button>}
+          action={<button type="button" onClick={() => { setLoading(true); setLoadAttempt(n => n + 1) }} className={`${btn.secondary} ${btnSize.md}`}>{t('common.retry', 'Retry')}</button>}
         />
       ) : seriesList.length === 0 ? (
         <EmptyState title={t('series.emptyTitle')} hint={t('series.emptyHint')} />
@@ -766,7 +766,7 @@ export default function SeriesPage() {
                   </button>
                   <button
                     onClick={() => setMergeTarget(series)}
-                    className="text-xs px-2.5 py-1 rounded font-medium bg-slate-200 dark:bg-zinc-800 hover:bg-slate-300 dark:hover:bg-zinc-700"
+                    className="touch-target text-xs px-2.5 py-1 rounded font-medium bg-slate-200 dark:bg-zinc-800 hover:bg-slate-300 dark:hover:bg-zinc-700"
                     title={t('series.merge.buttonHint')}
                   >
                     {t('series.merge.button')}
@@ -926,7 +926,7 @@ export default function SeriesPage() {
                             value={fillMediaType[series.id] ?? 'ebook'}
                             onChange={e => setFillMediaType(prev => ({ ...prev, [series.id]: e.target.value as MediaType }))}
                             disabled={filling === series.id}
-                            className="text-xs bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded px-2 py-1 disabled:opacity-50"
+                            className="text-xs bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded px-2 py-1 disabled:opacity-50 pointer-coarse:min-h-11"
                             title={t('series.hardcover.formatTitle')}
                           >
                             <option value="ebook">📖 {t('common.ebook')}</option>
@@ -936,7 +936,7 @@ export default function SeriesPage() {
                           <button
                             onClick={() => fillGaps(series, undefined, fillMediaType[series.id] ?? 'ebook')}
                             disabled={filling === series.id}
-                            className={`text-xs px-2.5 py-1 ${primaryFill} disabled:opacity-50 rounded font-medium`}
+                            className={`touch-target text-xs px-2.5 py-1 ${primaryFill} disabled:opacity-50 rounded font-medium`}
                           >
                             {filling === series.id ? t('series.fill.queuing') : t('series.hardcover.addAll')}
                           </button>
@@ -986,7 +986,7 @@ export default function SeriesPage() {
                               {isAdmin && <button
                                 onClick={() => fillGaps(series, book, fillMediaType[series.id] ?? 'ebook')}
                                 disabled={filling === series.id}
-                                className={`ml-auto text-xs px-2.5 py-1 ${primaryFill} disabled:opacity-50 rounded font-medium flex-shrink-0`}
+                                className={`touch-target ml-auto text-xs px-2.5 py-1 ${primaryFill} disabled:opacity-50 rounded font-medium flex-shrink-0`}
                                 title={t('series.hardcover.addTitle')}
                               >
                                 {filling === series.id ? '…' : t('series.hardcover.add')}
@@ -1007,7 +1007,7 @@ export default function SeriesPage() {
                         check. */}
                     {diff && diff.covered.length > 0 && (
                       <details className="px-4 pb-4">
-                        <summary className="cursor-pointer select-none text-xs text-fg-muted hover:text-slate-900 dark:hover:text-white">
+                        <summary className="cursor-pointer select-none text-xs text-fg-muted hover:text-slate-900 dark:hover:text-white pointer-coarse:py-3.5">
                           {t('series.hardcover.coveredSection', { count: diff.covered.length })}
                         </summary>
                         <div className="mt-2 space-y-2">

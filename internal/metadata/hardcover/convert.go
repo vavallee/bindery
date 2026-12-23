@@ -18,10 +18,11 @@ func (c *Client) toAuthor(a hcAuthor) models.Author {
 	if slug == "" {
 		slug = fmt.Sprintf("%d", a.ID)
 	}
+	name := authorName(a.Name)
 	au := models.Author{
 		ForeignID:        idPrefix + slug,
-		Name:             a.Name,
-		SortName:         sortName(a.Name),
+		Name:             name,
+		SortName:         sortName(name),
 		Description:      a.Bio,
 		MetadataProvider: "hardcover",
 	}
@@ -39,9 +40,10 @@ func (c *Client) toBook(b hcBook) models.Book {
 	if slug == "" {
 		slug = fmt.Sprintf("%d", b.ID)
 	}
+	allSeriesRefs := bookSeriesRefs(b.Title, b.BookSeries)
 	seriesRefs := b.SeriesRefs
-	if len(seriesRefs) == 0 {
-		seriesRefs = bookSeriesRefs(b.Title, b.BookSeries)
+	if len(seriesRefs) == 0 && len(allSeriesRefs) > 0 {
+		seriesRefs = []models.SeriesRef{allSeriesRefs[0]}
 	}
 	// Hardcover files some editions (omnibus, boxed set, coloring book, single
 	// issues) as a series of one. Dropping the ref here keeps every consumer
@@ -64,6 +66,7 @@ func (c *Client) toBook(b hcBook) models.Book {
 		Genres:           []string{},
 		ProviderISBNs:    b.ISBNs,
 		SeriesRefs:       seriesRefs,
+		AllSeriesRefs:    allSeriesRefs,
 		Language:         hardcoverLanguageName(b.Language),
 		IsCompilation:    b.Compilation,
 	}
@@ -143,8 +146,8 @@ func (c *Client) toBook(b hcBook) models.Book {
 		a := c.toAuthor(b.Contributions[0].Author)
 		bk.Author = &a
 	} else if len(b.AuthorNames) > 0 {
-		for _, authorName := range b.AuthorNames {
-			name := strings.TrimSpace(authorName)
+		for _, raw := range b.AuthorNames {
+			name := authorName(raw)
 			if name == "" {
 				continue
 			}
@@ -266,6 +269,13 @@ func positiveIntPtr(value *int) *int {
 	}
 	n := *value
 	return &n
+}
+
+// authorName trims a Hardcover author name and collapses its runs of
+// whitespace to one space. The stored name names the author's library folder
+// and files, so "Josh  Silver" would otherwise reach the paths (#4454).
+func authorName(name string) string {
+	return strings.Join(strings.Fields(name), " ")
 }
 
 func sortName(name string) string {

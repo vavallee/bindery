@@ -116,6 +116,10 @@ type contentCheckResult struct {
 	// because absence of a contradiction is not proof. Only a file listed here
 	// may vouch for deleting a replaced file (#2420).
 	verifiedFiles []string
+	// rejectedFiles are the EPUBs of a block mode release that are definite
+	// mismatches while another file of the release is not. The release is kept,
+	// but these files must not be placed as the book (#4518).
+	rejectedFiles map[string]bool
 }
 
 // blocks reports whether the result refuses the download.
@@ -379,6 +383,12 @@ func placeholderCreator(c string) bool {
 	if placeholderCreators[folded] || publisherCreators[folded] {
 		return true
 	}
+	// Punctuation or initials only (".", "-", "?", "J. K."): nothing that names
+	// anybody. authorMatch reads such a value as "cannot disprove", which made
+	// a creator of "." look like an author that agrees (#4518).
+	if len(significantAuthorTokens(c)) == 0 {
+		return true
+	}
 	return publisherCreatorRe.MatchString(c)
 }
 
@@ -405,6 +415,36 @@ func creatorIsPlaceholder(creators []string) bool {
 // metadata never counts.
 func ebookDefiniteMismatch(bookTitle string, names []string, fileTitle, fileCreator string) bool {
 	return !ebookTitleMatches(bookTitle, fileTitle) && !ebookAuthorMatches(names, fileCreator)
+}
+
+// ebookUnrelatedUnnamed reports a file that names a creator who is nobody
+// ("." or "Unknown") and a title sharing no word with the book or its original
+// title. With no author to lean on and nothing in common in the title, nothing
+// says it is the wanted book. A file with no creator at all is not covered, a
+// title that merely differs ("Sorcerer's Stone") shares words and is not
+// covered, and a title in another script is not covered (ebookTitleMatches).
+func ebookUnrelatedUnnamed(book *models.Book, names []string, fileTitle, fileCreator string) bool {
+	if strings.TrimSpace(fileCreator) == "" || strings.TrimSpace(fileTitle) == "" {
+		return false
+	}
+	if _, named := ebookAuthorAgreement(names, fileCreator); named {
+		return false
+	}
+	if ebookTitleMatches(book.Title, fileTitle) {
+		return false
+	}
+	have := map[string]bool{}
+	for _, tok := range strings.Fields(textutil.FoldForSearch(fileTitle)) {
+		have[tok] = true
+	}
+	for _, t := range []string{book.Title, book.OriginalTitle} {
+		for _, tok := range strings.Fields(textutil.FoldForSearch(t)) {
+			if len(tok) >= 4 && have[tok] {
+				return false
+			}
+		}
+	}
+	return true
 }
 
 // seriesSlot is one series membership with its position, "" when unknown.
@@ -669,9 +709,12 @@ func (s *Scanner) checkEbookContent(ctx context.Context, book *models.Book, auth
 	// Kindle files carry the same title and author in their EXTH block
 	// (#3016), so they are compared alongside EPUBs.
 	var epubs []string
+	var unread []string
 	for _, f := range files {
 		if HasEmbeddedMetadata(f) {
 			epubs = append(epubs, f)
+		} else if unjudgedEbookFormat(f) {
+			unread = append(unread, f)
 		}
 	}
 	if len(epubs) == 0 {
@@ -681,6 +724,16 @@ func (s *Scanner) checkEbookContent(ctx context.Context, book *models.Book, auth
 		s.onContentCheck("ebook")
 	}
 	names := s.authorNamesFor(ctx, author)
+	// Unread files whose names plausibly name the book (#4554). Only these may
+	// keep a release whose readable files are definite mismatches.
+	unjudged := 0
+	if mode == contentCheckBlock {
+		for _, f := range unread {
+			if unreadFileNamesTheBook(book, names, f) {
+				unjudged++
+			}
+		}
+	}
 	// The author's other books, read once and only if a file needs them.
 	var catalogue []catalogueBook
 	var catalogueRead bool
@@ -705,6 +758,7 @@ func (s *Scanner) checkEbookContent(ctx context.Context, book *models.Book, auth
 	var read int
 	var mismatches []found
 	var verifiedFiles []string
+	var definite, likely []string
 	for _, f := range epubs {
 		if ctx.Err() != nil {
 			break
@@ -714,7 +768,8 @@ func (s *Scanner) checkEbookContent(ctx context.Context, book *models.Book, auth
 			continue
 		}
 		read++
-		mismatch := ebookDefiniteMismatch(book.Title, names, meta.Title, meta.Author)
+		mismatch := ebookDefiniteMismatch(book.Title, names, meta.Title, meta.Author) ||
+			ebookUnrelatedUnnamed(book, names, meta.Title, meta.Author)
 		fileUncertain := false
 		if !mismatch && !ebookTitleMatches(book.Title, meta.Title) {
 			// Title differs and the author agrees: another book by the author?
@@ -738,16 +793,54 @@ func (s *Scanner) checkEbookContent(ctx context.Context, book *models.Book, auth
 			verifiedFiles = append(verifiedFiles, f)
 		}
 		if mismatch {
+			if fileUncertain {
+				likely = append(likely, f)
+			} else {
+				definite = append(definite, f)
+			}
 			allUncertain = allUncertain && fileUncertain
 			mismatches = append(mismatches, found{safeFileText(filepath.Base(f)), safeFileText(meta.Title), safeFileText(meta.Author)})
 		}
 	}
 	// A context that ended mid read means the answer is incomplete, and an
 	// incomplete answer never refuses a download (and could not write it down).
-	if ctx.Err() != nil || read == 0 || len(mismatches) < read {
+	//
+	// A file the check cannot read (a PDF, a comic archive) whose name plausibly
+	// names the book keeps the release the way an agreeing EPUB does (#4554).
+	// Warn mode is unchanged: it never refuses, and it still notes a release
+	// whose every readable file disagrees.
+	if ctx.Err() != nil || read == 0 || len(mismatches) < read+unjudged {
 		res := contentCheckResult{mode: mode}
 		if ctx.Err() == nil {
 			res.verifiedFiles = verifiedFiles
+		}
+		// Some files are another book while another file is not: block mode
+		// keeps the release but never places the other books (#4518), and says
+		// so on the import's History row. A file that is only probably another
+		// book (the title of another catalogue book, with no series positions to
+		// prove it) is left out too, because a file that is not suspected at all
+		// is in the release to take its place (#4553). With no such file the
+		// probable ones are only noted, as before.
+		if ctx.Err() == nil && mode == contentCheckBlock && read > 0 && (len(definite) > 0 || len(likely) > 0 && len(mismatches) < read) {
+			res.rejectedFiles = map[string]bool{}
+			var listed []map[string]string
+			for _, m := range mismatches {
+				if len(listed) < maxContentCheckTitles {
+					listed = append(listed, map[string]string{"file": m.file, "title": m.title, "author": m.author})
+				}
+			}
+			for _, f := range definite {
+				res.rejectedFiles[f] = true
+			}
+			// An unread file never stands in for a probable sibling: only a
+			// file that was read and is not suspected does (#4553).
+			if len(mismatches) < read {
+				for _, f := range likely {
+					res.rejectedFiles[f] = true
+				}
+			}
+			res.data = ebookCheckData(safeFileText(book.Title), safeFileText(authorName(author)), listed, len(mismatches), read)
+			res.data["skippedFiles"] = len(res.rejectedFiles)
 		}
 		return res
 	}
@@ -785,6 +878,18 @@ func (s *Scanner) checkEbookContent(ctx context.Context, book *models.Book, auth
 			"to stop this check, set import.ebook.content_check to warn or off",
 			describeEpub(first.title, first.author), extra, bookTitle, bookAuthor),
 	}
+}
+
+// unjudgedEbookFormat reports an ebook file the content check cannot read: a
+// format that carries no title or author the importer can open (PDF, comic
+// archives, FB2, DjVu, LIT). Plain text and RTF are not counted, because a
+// readme beside an unrelated EPUB is not a book that could take its place.
+func unjudgedEbookFormat(path string) bool {
+	switch strings.ToLower(filepath.Ext(path)) {
+	case ".pdf", ".cbz", ".cbr", ".fb2", ".djvu", ".lit":
+		return true
+	}
+	return false
 }
 
 // ebookCheckData builds the contentCheck object of an ebook: the listed

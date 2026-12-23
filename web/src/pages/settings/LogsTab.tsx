@@ -8,6 +8,7 @@ import { formatBytesZero } from '../../util/format'
 import { CommitInput } from './CommitField'
 import { isIntInRange } from './fieldRules'
 import FieldValue from './FieldValue'
+import PendingRestoreNotice from './PendingRestoreNotice'
 import { fieldValueId } from './fieldValueId'
 import Toggle from './Toggle'
 import { usePolling } from '../../components/usePolling'
@@ -18,6 +19,10 @@ import { errorText } from '../../util/errorText'
 // The bounds of the log.retention_days descriptor in settings_registry.go.
 const RETENTION_MIN = 1
 const RETENTION_MAX = 365
+
+// The bounds of the backup.keep descriptor in settings_registry.go.
+const KEEP_MIN = 1
+const KEEP_MAX = 365
 
 // <input type="datetime-local"> produces "2026-08-12T14:03" — no zone, which
 // the API's RFC3339 parse rejects, so the range was silently ignored. The
@@ -105,6 +110,16 @@ export default function LogsTab() {
   // A value saved before the range was enforced is shown as it is, with a note.
   const retentionOutOfRange = storedRetention !== '' && !isIntInRange(storedRetention, RETENTION_MIN, RETENTION_MAX)
 
+  const backupSchedule = settings['backup.schedule'] || 'off'
+  const scheduleOptions = [
+    { value: 'off', label: t('settings.general.backupScheduleOff') },
+    { value: 'daily', label: t('settings.general.backupScheduleDaily') },
+    { value: 'weekly', label: t('settings.general.backupScheduleWeekly') },
+  ]
+  const saveKeep = async (value: string) => {
+    await api.setSetting('backup.keep', value)
+  }
+
   const handleBackup = async () => {
     setCreatingBackup(true)
     try {
@@ -172,7 +187,7 @@ export default function LogsTab() {
               // from before setLogFilter, so it would otherwise fetch (and
               // advertise) the previously selected level.
               onClick={() => { setLogFilter(f); fetchLogs(0, { ...filterParams(), level: f !== 'all' ? f : undefined }) }}
-              className={`px-2.5 py-1 rounded font-medium transition-colors ${logFilter === f
+              className={`touch-target px-2.5 py-1 rounded font-medium transition-colors ${logFilter === f
                 ? f === 'error' ? 'bg-danger-fill text-on-fill'
                   : f === 'warn' ? 'bg-warning-fill text-on-fill'
                   : 'bg-slate-700 dark:bg-zinc-600 text-white'
@@ -198,7 +213,7 @@ export default function LogsTab() {
               if (res && mounted.current) setLogLevel(l)
             }}
             title={t('settings.logs.runtimeLevelHint', 'Controls which log levels are written to the database')}
-            className="bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded px-2 py-1 text-xs"
+            className="bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded px-2 py-1 text-xs pointer-coarse:min-h-11"
           >
             {['debug', 'info', 'warn', 'error'].map(l => (
               <option key={l} value={l}>{l.toUpperCase()}</option>
@@ -209,7 +224,7 @@ export default function LogsTab() {
         {/* Auto-refresh toggle */}
         <button
           onClick={() => setLogAutoRefresh(v => !v)}
-          className={`text-xs px-2.5 py-1 rounded border transition-colors ${logAutoRefresh
+          className={`touch-target text-xs px-2.5 py-1 rounded border transition-colors ${logAutoRefresh
             ? 'border-accent-ring text-accent-text'
             : 'border-slate-300 dark:border-zinc-700 text-fg-muted'}`}
         >
@@ -218,7 +233,7 @@ export default function LogsTab() {
 
         <button
           onClick={() => fetchLogs(0)}
-          className="text-xs px-2.5 py-1 rounded border border-slate-300 dark:border-zinc-700 text-fg-muted hover:text-slate-900 dark:hover:text-white"
+          className="touch-target text-xs px-2.5 py-1 rounded border border-slate-300 dark:border-zinc-700 text-fg-muted hover:text-slate-900 dark:hover:text-white"
         >
           {t('common.refresh')}
         </button>
@@ -264,7 +279,7 @@ export default function LogsTab() {
         />
         <button
           onClick={() => fetchLogs(0)}
-          className="px-3 py-1 rounded bg-slate-700 dark:bg-zinc-600 text-white hover:bg-slate-600 dark:hover:bg-zinc-500 text-xs"
+          className="touch-target px-3 py-1 rounded bg-slate-700 dark:bg-zinc-600 text-white hover:bg-slate-600 dark:hover:bg-zinc-500 text-xs"
         >
           {t('common.search')}
         </button>
@@ -273,7 +288,7 @@ export default function LogsTab() {
             setLogFrom(''); setLogTo(''); setLogComponent(''); setLogSearch(''); setLogFilter('all')
             fetchLogs(0, {})
           }}
-          className="px-2 py-1 rounded border border-slate-300 dark:border-zinc-700 text-fg-muted text-xs"
+          className="touch-target px-2 py-1 rounded border border-slate-300 dark:border-zinc-700 text-fg-muted text-xs"
         >
           {t('settings.logs.clearFilters')}
         </button>
@@ -285,7 +300,7 @@ export default function LogsTab() {
           download
           data-testid="download-logs"
           title={t('settings.logs.downloadHint')}
-          className="px-2 py-1 rounded border border-slate-300 dark:border-zinc-700 text-fg-muted text-xs hover:text-slate-900 dark:hover:text-white"
+          className="px-2 py-1 rounded border border-slate-300 dark:border-zinc-700 text-fg-muted text-xs hover:text-slate-900 dark:hover:text-white inline-block touch-target"
         >
           ⬇ {t('settings.logs.download')}
         </a>
@@ -373,7 +388,7 @@ export default function LogsTab() {
         <button
           disabled={logPage === 0}
           onClick={() => fetchLogs(logPage - 1)}
-          className="px-2 py-1 rounded border border-slate-300 dark:border-zinc-700 disabled:opacity-40"
+          className="touch-target px-2 py-1 rounded border border-slate-300 dark:border-zinc-700 disabled:opacity-40"
         >
           ← {t('common.prev')}
         </button>
@@ -381,7 +396,7 @@ export default function LogsTab() {
         <button
           disabled={logEntries.length < logPageSize}
           onClick={() => fetchLogs(logPage + 1)}
-          className="px-2 py-1 rounded border border-slate-300 dark:border-zinc-700 disabled:opacity-40"
+          className="touch-target px-2 py-1 rounded border border-slate-300 dark:border-zinc-700 disabled:opacity-40"
         >
           {t('common.next')} →
         </button>
@@ -431,6 +446,7 @@ export default function LogsTab() {
       <section className="mt-8">
         <h3 className="text-base font-semibold mb-3 text-slate-800 dark:text-zinc-200">{t('settings.general.backup')}</h3>
         <div className="p-4 border border-slate-200 dark:border-zinc-800 rounded-lg bg-slate-100 dark:bg-zinc-900 space-y-3">
+          <PendingRestoreNotice />
           {/* Stacks below sm like the retention row above: the label input
               and button cannot shrink, so side by side they widened the page. */}
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-0" data-testid="backup-create-row">
@@ -467,6 +483,48 @@ export default function LogsTab() {
           <p className="text-xs text-warning border-t border-slate-200 dark:border-zinc-800 pt-3">
             {t('settings.general.backupSecretsNote')}
           </p>
+          {/* Scheduled backups (#4425). Off until chosen. */}
+          <div className="border-t border-slate-200 dark:border-zinc-800 pt-3 space-y-3">
+            <div id="backup.schedule">
+              <label htmlFor={`${fid}-schedule`} className="block text-sm font-medium text-slate-800 dark:text-zinc-200 mb-1">
+                {t('settings.general.backupScheduleLabel')}
+              </label>
+              <FieldValue for={`${fid}-schedule`} value={scheduleOptions.find(o => o.value === backupSchedule)?.label ?? backupSchedule} />
+              <p className="text-xs text-fg-muted mb-2">{t('settings.general.backupScheduleHint')}</p>
+              <select
+                id={`${fid}-schedule`}
+                aria-describedby={fieldValueId(`${fid}-schedule`)}
+                value={backupSchedule}
+                onChange={async e => {
+                  const next = e.target.value
+                  setSettings(s => ({ ...s, 'backup.schedule': next }))
+                  await autoSave('backup.schedule', () => api.setSetting('backup.schedule', next), { previous: settings['backup.schedule'], next, revert: to => restoreSetting(setSettings, 'backup.schedule', to) })
+                }}
+                className="bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded-md px-3 py-2 text-sm pointer-coarse:min-h-11"
+              >
+                {scheduleOptions.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+              </select>
+            </div>
+            <div id="backup.keep">
+              <label htmlFor={`${fid}-keep`} className="block text-sm font-medium text-slate-800 dark:text-zinc-200">{t('settings.general.backupKeepLabel')}</label>
+              <p className="text-xs text-fg-muted mt-0.5 mb-2">{t('settings.general.backupKeepHint')}</p>
+              <CommitInput
+                id={`${fid}-keep`}
+                type="number"
+                min={KEEP_MIN}
+                max={KEEP_MAX}
+                settingKey="backup.keep"
+                name={t('settings.general.backupKeepLabel')}
+                value={settings['backup.keep'] ?? '7'}
+                onChange={v => setSettings(s => ({ ...s, 'backup.keep': v }))}
+                save={saveKeep}
+                validate={v => isIntInRange(v, KEEP_MIN, KEEP_MAX)}
+                invalidMessage={t('settings.commit.invalidRange', { min: KEEP_MIN, max: KEEP_MAX })}
+                wrapperClassName="min-w-0"
+                className="w-20 bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded px-2 py-1 text-sm"
+              />
+            </div>
+          </div>
           {backups.length > 0 && (
             <div className="mt-3 border-t border-slate-200 dark:border-zinc-800 pt-3">
               <p className="text-xs text-fg-muted mb-2">{t('settings.general.existingBackups')}</p>

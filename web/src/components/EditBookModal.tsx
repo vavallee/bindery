@@ -242,7 +242,7 @@ export default function EditBookModal({ book, onClose, onSaved, onSeriesSaved, s
                 <label className={labelCls} htmlFor="edit-book-series">
                   {t('bookDetail.edit.fieldSeries', 'Series')}
                 </label>
-                <select id="edit-book-series" value={seriesChoice} onChange={e => setSeriesChoice(e.target.value)} className={inputCls}>
+                <select id="edit-book-series" value={seriesChoice} onChange={e => setSeriesChoice(e.target.value)} className={`${inputCls} pointer-coarse:min-h-11`}>
                   <option value="">{t('bookDetail.edit.seriesNone', 'No series')}</option>
                   {allSeries.map(s => <option key={s.id} value={String(s.id)}>{s.title}</option>)}
                   <option value={NEW_SERIES}>{t('bookDetail.edit.seriesNew', 'New series…')}</option>
@@ -275,7 +275,7 @@ export default function EditBookModal({ book, onClose, onSaved, onSeriesSaved, s
               type="button"
               onClick={unlockAll}
               disabled={saving}
-              className="text-xs px-3 py-2 text-warning hover:underline disabled:opacity-50"
+              className="touch-target text-xs px-3 py-2 text-warning hover:underline disabled:opacity-50"
               title={t('bookDetail.edit.unlockAllHint', 'Let metadata refresh manage every field and the book\'s series again')}
             >
               {t('bookDetail.edit.unlockAll', 'Unlock all fields')}

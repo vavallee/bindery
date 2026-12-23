@@ -57,8 +57,16 @@ export function metadataSourceLink(
     return { url: `https://catalogue.bnf.fr/ark:/12148/${ark}`, label: 'BnF' }
   }
 
+  // Book IDs are the Alma record number, which the BNE catalogue's record
+  // page takes. Author IDs encode a name heading, which has no page.
+  if (kind === 'book' && lowerID.startsWith('bne:')) {
+    const record = lowerID.slice(4)
+    if (!/^\d{8,20}$/.test(record)) return null
+    return { url: `https://catalogo.bne.es/discovery/fulldisplay?docid=alma${record}&vid=34BNE_INST:CATALOGO`, label: 'BNE' }
+  }
+
   // No reliable public URL for these providers.
-  if (lowerID.startsWith('dnb:') || lowerID.startsWith('nb:') || lowerID.startsWith('bnf:') || lowerID.startsWith('abs:') || lowerID.startsWith('calibre:')) {
+  if (lowerID.startsWith('dnb:') || lowerID.startsWith('nb:') || lowerID.startsWith('bnf:') || lowerID.startsWith('bne:') || lowerID.startsWith('abs:') || lowerID.startsWith('calibre:')) {
     return null
   }
 
@@ -86,6 +94,7 @@ const PROVIDER_NAMES: Record<string, string> = {
   dnb: 'DNB',
   nb: 'Nasjonalbiblioteket',
   bnf: 'BnF',
+  bne: 'BNE',
   ranobedb: 'RanobeDB',
   calibre: 'Calibre',
   audiobookshelf: 'Audiobookshelf',
@@ -108,6 +117,7 @@ export function providerFromBookForeignId(foreignId: string | undefined | null):
   if (id.startsWith('dnb:')) return 'dnb'
   if (id.startsWith('nb:')) return 'nb'
   if (id.startsWith('bnf:')) return 'bnf'
+  if (id.startsWith('bne:')) return 'bne'
   if (id.startsWith('calibre:')) return 'calibre'
   if (id.startsWith('abs:')) return 'audiobookshelf'
   if (id.startsWith('manual:')) return 'manual'
@@ -116,7 +126,8 @@ export function providerFromBookForeignId(foreignId: string | undefined | null):
 
 // When a record's provider data was retrieved, for the providers whose
 // licence asks for the date next to the credit: BnF's Licence Ouverte /
-// Open Licence 2.0 asks for the source and the date of the data (#3144).
+// Open Licence 2.0 asks for the source and the date of the data (#3144), and
+// BNE asks for the same credit with its CC0 records (#4479).
 // Bindery keeps no fetch time per field, so this is the row's own: when its
 // metadata was last fetched (a rebind, or an author's metadata refresh),
 // else when it was added. Returns a calendar date (YYYY-MM-DD) or null.

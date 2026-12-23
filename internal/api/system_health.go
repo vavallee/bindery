@@ -69,6 +69,7 @@ const (
 	HealthSourceQueue          = "queue"
 	HealthSourceRootFolder     = "rootFolder"
 	HealthSourceScheduler      = "scheduler"
+	HealthSourceBackup         = "backup"
 
 	HealthSeverityWarning = "warning"
 	HealthSeverityError   = "error"
@@ -145,6 +146,7 @@ type SystemHealthDeps struct {
 	Downloads    healthDownloadCounter
 	RootFolders  healthRootFolderLister
 	Jobs         healthJobSource
+	Backups      healthBackupStatus
 }
 
 // SystemHealthHandler serves GET /system/health. Admin only: it names
@@ -237,6 +239,7 @@ func (h *SystemHealthHandler) evaluate(ctx context.Context) systemHealthResponse
 	add(within(h.checkQueue))
 	add(within(func(c context.Context) ([]HealthCheck, int) { return h.checkRootFolders(c, ctx) }))
 	add(h.checkScheduler())
+	add(within(h.checkBackups))
 
 	// Errors before warnings, then by source, so the list reads worst first
 	// and does not reshuffle between polls.
@@ -337,10 +340,19 @@ func (h *SystemHealthHandler) checkIndexers(ctx context.Context) ([]HealthCheck,
 			out = append(out, HealthCheck{
 				Source: HealthSourceIndexer, Code: "indexer.failing", Severity: HealthSeverityError,
 				Message: fmt.Sprintf("Indexer %s failed its last search: %s", idx.Name, lastErr),
-				Fix:     "Test the indexer in Settings; check its URL and that it is reachable from Bindery.",
+				Fix:     "Test the saved indexer in Settings; a passing test clears this. If it fails, check its URL and that it is reachable from Bindery.",
 				Link:    link, Params: params,
 			})
 		}
+	}
+	if n == 0 {
+		// A warning, not an error: a catalogue only install is supported.
+		return []HealthCheck{{
+			Source: HealthSourceIndexer, Code: "indexer.none", Severity: HealthSeverityWarning,
+			Message: "No indexer is enabled, so nothing can be searched.",
+			Fix:     "Add or enable an indexer in Settings.",
+			Link:    link,
+		}}, 1
 	}
 	return out, n
 }
@@ -367,6 +379,15 @@ func (h *SystemHealthHandler) checkDownloadClients(ctx context.Context) ([]Healt
 	clients, err := h.deps.Clients.ListEnabled(ctx)
 	if err != nil {
 		return unchecked(HealthSourceDownloadClient, err)
+	}
+	if len(clients) == 0 {
+		// A warning, not an error: a catalogue only install is supported.
+		return []HealthCheck{{
+			Source: HealthSourceDownloadClient, Code: "downloadClient.none", Severity: HealthSeverityWarning,
+			Message: "No download client is enabled, so nothing can be downloaded or imported.",
+			Fix:     "Add or enable a download client in Settings.",
+			Link:    link,
+		}}, 1
 	}
 	var out []HealthCheck
 	if len(clients) > 0 && h.deps.ClientHealth == nil {

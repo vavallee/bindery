@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, useId } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useConfirmDialog } from '../../components/useConfirmDialog'
-import { api, ABSConfig, ABSImportProgress, ABSImportRun, ABSLibrary, ABSMetadataConflict, ABSReviewItem, ABSRollbackAction, ABSRollbackResult, ABSTestResult, Author, Book } from '../../api/client'
+import { api, ABSConfig, ABSImportProgress, ABSImportRun, ABSLibrary, ABSMetadataConflict, ABSResolveAuthorResult, ABSReviewItem, ABSRollbackAction, ABSRollbackResult, ABSTestResult, Author, Book } from '../../api/client'
 import ABSConflictPanel from '../../components/ABSAuthorConflictsPanel'
 import { inputCls } from './formStyles'
 import PathRemapField from './PathRemapField'
@@ -86,6 +86,7 @@ function AudiobookshelfSection() {
   const [conflicts, setConflicts] = useState<ABSMetadataConflict[]>([])
   const [reviewItems, setReviewItems] = useState<ABSReviewItem[]>([])
   const [reviewError, setReviewError] = useState<string | null>(null)
+  const [reviewNotice, setReviewNotice] = useState<string | null>(null)
   const [reviewActionId, setReviewActionId] = useState<number | null>(null)
   const [dismissingRunId, setDismissingRunId] = useState<number | null>(null)
   const [authorQueries, setAuthorQueries] = useState<Record<number, string>>({})
@@ -387,15 +388,29 @@ function AudiobookshelfSection() {
     }
   }
 
+  // The server resolved the item but could not remember the name for later
+  // imports, because another author holds it as an alias. Say so (#4463).
+  const aliasConflictNotice = (result: ABSResolveAuthorResult): string | null => {
+    const conflict = result?.aliasConflict
+    if (!conflict) return null
+    return t('settings.abs.review.aliasConflict', {
+      name: conflict.name,
+      author: conflict.authorName,
+      defaultValue: '"{{name}}" is already an alias of {{author}}, so later imports will still read that name as {{author}}. This item will import to the author you picked. To keep your choice for later imports, remove the alias on the page of {{author}} before you import this item.',
+    })
+  }
+
   const resolveReviewAuthor = async (item: ABSReviewItem, author: Author) => {
     setReviewActionId(item.id)
     setReviewError(null)
+    setReviewNotice(null)
     try {
-      await api.resolveAbsReviewAuthor(item.id, {
+      const result = await api.resolveAbsReviewAuthor(item.id, {
         foreignAuthorId: author.foreignAuthorId,
         authorName: author.authorName,
         applyTo: 'same_author',
       })
+      setReviewNotice(aliasConflictNotice(result))
       await refreshReviewItems()
       setAuthorResults(prev => ({ ...prev, [item.id]: [] }))
     } catch (err: unknown) {
@@ -444,16 +459,18 @@ function AudiobookshelfSection() {
   const resolveReviewBook = async (item: ABSReviewItem, book: Book) => {
     setReviewActionId(item.id)
     setReviewError(null)
+    setReviewNotice(null)
     const editedTitle = (bookQueries[item.id] ?? item.editedTitle ?? item.title).trim()
     const authorForeignId = book.author?.foreignAuthorId?.trim() ?? ''
     const authorName = book.author?.authorName?.trim() ?? ''
     try {
       if (!item.resolvedAuthorForeignId?.trim() && authorForeignId && authorName) {
-        await api.resolveAbsReviewAuthor(item.id, {
+        const result = await api.resolveAbsReviewAuthor(item.id, {
           foreignAuthorId: authorForeignId,
           authorName,
           applyTo: 'same_author',
         })
+        setReviewNotice(aliasConflictNotice(result))
       }
       const updated = await api.resolveAbsReviewBook(item.id, {
         foreignBookId: book.foreignBookId,
@@ -596,7 +613,7 @@ function AudiobookshelfSection() {
                     checked
                       ? 'border-accent-ring bg-row-selected text-slate-900 dark:text-zinc-100'
                       : 'border-slate-200 dark:border-zinc-800 bg-slate-100 dark:bg-zinc-900 text-slate-700 dark:text-zinc-300'
-                  }`}
+                  } pointer-coarse:py-3`}
                 >
                   <input
                     type="checkbox"
@@ -721,8 +738,8 @@ function AudiobookshelfSection() {
                 {t('settings.abs.import.hint', 'Import authors, books, series, and editions from the selected ABS libraries. Shared filesystem paths are reconciled into Bindery ownership automatically; when ABS and Bindery use different mount prefixes, add a path translation above. Non-visible paths stay metadata-only and are counted for manual follow-up.')}
               </p>
             </div>
-            <div className="flex flex-col items-start sm:items-end gap-2 flex-shrink-0 flex-wrap">
-              <label className="flex items-center gap-2 text-xs text-fg-muted">
+            <div className="flex flex-col items-start sm:items-end gap-2 pointer-coarse:gap-4 flex-shrink-0 flex-wrap">
+              <label className="touch-target flex items-center gap-2 text-xs text-fg-muted">
                 <input
                   type="checkbox"
                   checked={importDryRun}
@@ -897,14 +914,14 @@ function AudiobookshelfSection() {
                       <button
                         onClick={() => previewRollback(run.id)}
                         disabled={rolledBack || rollbackPreviewingRunId === run.id || rollbackApplyingRunId === run.id}
-                        className={`px-3 py-1.5 ${slateFill} rounded text-xs font-medium disabled:opacity-50`}
+                        className={`touch-target px-3 py-1.5 ${slateFill} rounded text-xs font-medium disabled:opacity-50`}
                       >
                         {rollbackPreviewingRunId === run.id ? t('settings.abs.rollback.previewing', 'Previewing…') : t('settings.abs.rollback.preview', 'Preview rollback')}
                       </button>
                       <button
                         onClick={() => applyRollback(run.id)}
                         disabled={rolledBack || rollbackApplyingRunId === run.id || rollbackPreviewingRunId === run.id}
-                        className={`px-3 py-1.5 rounded text-xs font-medium disabled:opacity-50 ${rolledBack ? 'bg-slate-500 text-on-fill cursor-not-allowed' : 'bg-warning-fill hover:bg-warning-fill-hover text-on-fill'}`}
+                        className={`touch-target px-3 py-1.5 rounded text-xs font-medium disabled:opacity-50 ${rolledBack ? 'bg-slate-500 text-on-fill cursor-not-allowed' : 'bg-warning-fill hover:bg-warning-fill-hover text-on-fill'}`}
                       >
                         {rolledBack ? t('settings.abs.rollback.rolledBack', 'Rolled back') : rollbackApplyingRunId === run.id ? t('settings.abs.rollback.applying', 'Rolling back…') : t('settings.abs.rollback.apply', 'Apply rollback')}
                       </button>
@@ -934,6 +951,9 @@ function AudiobookshelfSection() {
                       <p className="text-xs text-slate-700 dark:text-zinc-300">
                         {t('settings.abs.rollback.summary', { planned: rollbackResult.stats.actionsPlanned, deleted: rollbackResult.stats.entitiesDeleted, unlinked: rollbackResult.stats.provenanceUnlinked, skipped: rollbackResult.stats.skipped, failed: rollbackResult.stats.failed, defaultValue: '{{planned}} actions planned, {{deleted}} entities deleted, {{unlinked}} ABS links removed, {{skipped}} retained, {{failed}} failures.' })}
                       </p>
+                      {rollbackResult.filesOnDiskWarning && (
+                        <p className="text-xs font-medium text-warning-strong mt-1">{rollbackResult.filesOnDiskWarning}</p>
+                      )}
                     </div>
 
                     <div className="grid gap-3 md:grid-cols-2">
@@ -1049,7 +1069,7 @@ function AudiobookshelfSection() {
                         type="button"
                         onClick={() => dismissReviewRun(group.runId as number, group.items.length)}
                         disabled={dismissingRunId === group.runId || reviewActionId !== null}
-                        className="px-2 py-1 bg-warning-fill hover:bg-warning-fill-hover text-on-fill rounded text-[11px] font-medium disabled:opacity-50"
+                        className="touch-target px-2 py-1 bg-warning-fill hover:bg-warning-fill-hover text-on-fill rounded text-[11px] font-medium disabled:opacity-50"
                       >
                         {dismissingRunId === group.runId
                           ? t('settings.abs.review.dismissingRun', { defaultValue: 'Dismissing…' })
@@ -1098,7 +1118,7 @@ function AudiobookshelfSection() {
                         <button
                           onClick={() => searchReviewAuthors(item)}
                           disabled={authorSearchId === item.id}
-                          className={`px-3 py-2 ${slateFill} rounded text-xs font-medium disabled:opacity-50`}
+                          className={`touch-target px-3 py-2 ${slateFill} rounded text-xs font-medium disabled:opacity-50`}
                         >
                           {authorSearchId === item.id ? t('settings.abs.review.searching', 'Searching…') : t('settings.abs.review.searchAuthor', 'Author')}
                         </button>
@@ -1111,7 +1131,7 @@ function AudiobookshelfSection() {
                               type="button"
                               onClick={() => resolveReviewAuthor(item, author)}
                               disabled={reviewActionId === item.id}
-                              className="w-full text-left rounded border border-slate-200 dark:border-zinc-800 bg-white/70 dark:bg-zinc-950/40 px-2 py-1.5 text-xs hover:border-accent-ring disabled:opacity-50"
+                              className="touch-target w-full text-left rounded border border-slate-200 dark:border-zinc-800 bg-white/70 dark:bg-zinc-950/40 px-2 py-1.5 text-xs hover:border-accent-ring disabled:opacity-50"
                             >
                               <span className="block font-medium text-slate-800 dark:text-zinc-200 truncate">{author.authorName}</span>
                               {author.disambiguation && <span className="block text-[11px] text-fg-muted truncate">{author.disambiguation}</span>}
@@ -1131,7 +1151,7 @@ function AudiobookshelfSection() {
                         <button
                           onClick={() => searchReviewBooks(item)}
                           disabled={bookSearchId === item.id}
-                          className={`px-3 py-2 ${slateFill} rounded text-xs font-medium disabled:opacity-50`}
+                          className={`touch-target px-3 py-2 ${slateFill} rounded text-xs font-medium disabled:opacity-50`}
                         >
                           {bookSearchId === item.id ? t('settings.abs.review.searching', 'Searching…') : t('settings.abs.review.searchBook', 'Book')}
                         </button>
@@ -1144,7 +1164,7 @@ function AudiobookshelfSection() {
                               type="button"
                               onClick={() => resolveReviewBook(item, book)}
                               disabled={reviewActionId === item.id}
-                              className="w-full text-left rounded border border-slate-200 dark:border-zinc-800 bg-white/70 dark:bg-zinc-950/40 px-2 py-1.5 text-xs hover:border-accent-ring disabled:opacity-50"
+                              className="touch-target w-full text-left rounded border border-slate-200 dark:border-zinc-800 bg-white/70 dark:bg-zinc-950/40 px-2 py-1.5 text-xs hover:border-accent-ring disabled:opacity-50"
                             >
                               <span className="block font-medium text-slate-800 dark:text-zinc-200 truncate">{book.title}</span>
                               {book.author?.authorName && <span className="block text-[11px] text-fg-muted truncate">{book.author.authorName}</span>}
@@ -1158,14 +1178,14 @@ function AudiobookshelfSection() {
                     <button
                       onClick={() => approveReviewItem(item.id)}
                       disabled={reviewActionId === item.id}
-                      className="px-3 py-1.5 bg-info-fill hover:bg-info-fill-hover text-on-fill rounded text-xs font-medium disabled:opacity-50"
+                      className="touch-target px-3 py-1.5 bg-info-fill hover:bg-info-fill-hover text-on-fill rounded text-xs font-medium disabled:opacity-50"
                     >
                       {reviewActionId === item.id ? t('settings.abs.review.importing', 'Importing…') : t('settings.abs.review.import', 'Import')}
                     </button>
                     <button
                       onClick={() => dismissReviewItem(item.id)}
                       disabled={reviewActionId === item.id}
-                      className={`px-3 py-1.5 ${slateFill} rounded text-xs font-medium disabled:opacity-50`}
+                      className={`touch-target px-3 py-1.5 ${slateFill} rounded text-xs font-medium disabled:opacity-50`}
                     >
                       {t('settings.abs.review.dismiss', 'Dismiss')}
                     </button>
@@ -1177,6 +1197,7 @@ function AudiobookshelfSection() {
             </>
           )}
 
+          {reviewNotice && <div role="status" className="text-sm text-warning">{reviewNotice}</div>}
           {reviewError && <div className="text-sm text-danger">{reviewError}</div>}
         </div>
 

@@ -1,10 +1,13 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api } from '../../api/client'
-import type { LibraryRequest, RequestStatus } from '../../api/client'
+import type { LibraryRequest, ManagedUser, RequestStatus } from '../../api/client'
 import ApproveRequestForm from './ApproveRequestForm'
-import { mediaTypeLabel, REQUESTS_CHANGED_EVENT, requestStatusClass, requestStatusLabel } from './requestLabels'
+import ApproveRemovalForm from './ApproveRemovalForm'
+import { mediaTypeLabel, REQUESTS_CHANGED_EVENT, requestStatusClass, requestStatusLabel, requestSubject } from './requestLabels'
 import { primaryFill } from '../../components/buttons'
+import { displayLanguageName } from '../../util/language'
+import { userLabel } from '../../util/userNames'
 
 type Filter = RequestStatus | 'all'
 const FILTERS: Filter[] = ['pending', 'approved', 'declined', 'all']
@@ -14,7 +17,7 @@ const PAGE_SIZE = 50
 // decline takes an optional reason the requester sees. Every decision tells
 // the nav badge to recount.
 export default function RequestsPage() {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const [filter, setFilter] = useState<Filter>('pending')
   const [items, setItems] = useState<LibraryRequest[]>([])
   const [total, setTotal] = useState(0)
@@ -26,6 +29,17 @@ export default function RequestsPage() {
   // What the last approval told the approver, e.g. that the book was already
   // in the library. Shown above the list because the row has just left it.
   const [notice, setNotice] = useState<string | null>(null)
+
+  // The queue carries only the requester's username, which for an OIDC account
+  // can be a bare subject ID (#4400). Without the user list the username stands.
+  const [users, setUsers] = useState<ManagedUser[]>([])
+  useEffect(() => {
+    api.listUsers().then(setUsers).catch(() => setUsers([]))
+  }, [])
+  const requester = (username: string) => {
+    const u = users.find(x => x.username === username)
+    return u ? userLabel(u) : username
+  }
 
   const load = useCallback(async (offset: number) => {
     setLoading(true)
@@ -83,7 +97,7 @@ export default function RequestsPage() {
             role="tab"
             aria-selected={filter === f}
             onClick={() => setFilter(f)}
-            className={`px-3 py-1.5 rounded-md text-sm ${filter === f ? 'bg-slate-200 dark:bg-zinc-800 font-medium' : 'text-fg-muted hover:bg-slate-200/50 dark:hover:bg-zinc-800/50'}`}
+            className={`touch-target px-3 py-1.5 rounded-md text-sm ${filter === f ? 'bg-slate-200 dark:bg-zinc-800 font-medium' : 'text-fg-muted hover:bg-slate-200/50 dark:hover:bg-zinc-800/50'}`}
           >
             {t(`requests.admin.filter.${f}`)}
           </button>
@@ -111,29 +125,37 @@ export default function RequestsPage() {
                 <div className="min-w-0">
                   <div className="font-medium [overflow-wrap:anywhere]">{r.title}</div>
                   <div className="text-xs text-fg-muted mt-0.5">
-                    {r.kind === 'author' ? t('requests.kindAuthor') : r.authorName || t('requests.kindBook')}
+                    {requestSubject(t, r)}
+                    {r.kind !== 'book_removal' && <>{' · '}{mediaTypeLabel(t, r.mediaType)}</>}
+                    {r.language && <>{' · '}{displayLanguageName(r.language, i18n?.resolvedLanguage)}</>}
                     {' · '}
-                    {mediaTypeLabel(t, r.mediaType)}
-                    {' · '}
-                    {t('requests.admin.requestedBy', { username: r.username ?? '', date: new Date(r.createdAt).toLocaleDateString() })}
+                    {t('requests.admin.requestedBy', { username: requester(r.username ?? ''), date: new Date(r.createdAt).toLocaleDateString() })}
                     {r.createdVia === 'api_key' && <>{' · '}{t('requests.admin.createdByAPIKey')}</>}
                     {r.createdVia === 'admin' && <>{' · '}{t('requests.admin.createdByAdmin', { username: r.createdBy || t('requests.admin.deletedAdmin') })}</>}
                   </div>
                   {r.status === 'declined' && r.declineReason && (
                     <p className="text-xs mt-1">{t('requests.mine.reason', { reason: r.declineReason })}</p>
                   )}
+                  {r.status === 'pending' && (r.otherRequesters?.length ?? 0) > 0 && (
+                    <p className="text-xs mt-1 text-warning-strong">
+                      {t('requests.admin.otherRequesters', { usernames: (r.otherRequesters ?? []).map(requester).join(', ') })}
+                    </p>
+                  )}
                 </div>
                 <div className="flex items-center gap-2 flex-shrink-0">
+                  {r.kind === 'book_removal' && (
+                    <span className="px-2 py-0.5 rounded-full text-xs font-medium bg-danger-subtle text-danger-strong">{t('requests.admin.removalBadge')}</span>
+                  )}
                   {r.status === 'pending' && r.alreadyInLibrary && (
                     <span className="px-2 py-0.5 rounded-full text-xs font-medium bg-success-subtle text-success-strong">{t('requests.admin.alreadyInLibrary')}</span>
                   )}
                   <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${requestStatusClass(r)}`}>{requestStatusLabel(t, r)}</span>
                   {r.status === 'pending' && approving !== r.id && declining !== r.id && (
                     <>
-                      <button type="button" onClick={() => { setApproving(r.id); setDeclining(null) }} aria-label={t('requests.admin.approveLabel', { title: r.title })} className={`px-3 py-1 ${primaryFill} rounded text-xs font-medium`}>
+                      <button type="button" onClick={() => { setApproving(r.id); setDeclining(null) }} aria-label={t('requests.admin.approveLabel', { title: r.title })} className={`touch-target px-3 py-1 ${primaryFill} rounded text-xs font-medium`}>
                         {t('requests.admin.approve')}
                       </button>
-                      <button type="button" onClick={() => { setDeclining(r.id); setApproving(null); setReason('') }} aria-label={t('requests.admin.declineLabel', { title: r.title })} className="px-3 py-1 rounded text-xs font-medium border border-slate-300 dark:border-zinc-700">
+                      <button type="button" onClick={() => { setDeclining(r.id); setApproving(null); setReason('') }} aria-label={t('requests.admin.declineLabel', { title: r.title })} className="touch-target px-3 py-1 rounded text-xs font-medium border border-slate-300 dark:border-zinc-700">
                         {t('requests.admin.decline')}
                       </button>
                     </>
@@ -141,7 +163,10 @@ export default function RequestsPage() {
                 </div>
               </div>
 
-              {approving === r.id && (
+              {approving === r.id && r.kind === 'book_removal' && (
+                <ApproveRemovalForm request={r} onApproved={decided} onCancel={() => setApproving(null)} />
+              )}
+              {approving === r.id && r.kind !== 'book_removal' && (
                 <ApproveRequestForm request={r} onApproved={decided} onCancel={() => setApproving(null)} />
               )}
 
@@ -161,8 +186,8 @@ export default function RequestsPage() {
                       className="mt-1 block w-full bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded-md px-2 py-1.5 text-sm text-slate-900 dark:text-zinc-100"
                     />
                   </label>
-                  <button type="button" onClick={() => setDeclining(null)} className="px-3 py-1.5 text-sm text-fg-muted">{t('common.cancel')}</button>
-                  <button type="submit" className="px-3 py-1.5 rounded text-sm font-medium bg-danger-fill hover:bg-danger-fill-hover text-on-fill">{t('requests.admin.confirmDecline')}</button>
+                  <button type="button" onClick={() => setDeclining(null)} className="touch-target px-3 py-1.5 text-sm text-fg-muted">{t('common.cancel')}</button>
+                  <button type="submit" className="touch-target px-3 py-1.5 rounded text-sm font-medium bg-danger-fill hover:bg-danger-fill-hover text-on-fill">{t('requests.admin.confirmDecline')}</button>
                 </form>
               )}
             </li>

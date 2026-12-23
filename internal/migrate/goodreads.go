@@ -2,6 +2,7 @@ package migrate
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"slices"
@@ -86,6 +87,30 @@ type GoodreadsImportOptions struct {
 	// Shelves is the set of Exclusive Shelf values to import. Empty means
 	// the default: to-read only.
 	Shelves []string
+
+	// progress, when set, is told how many in-scope rows are finished,
+	// before each further one is resolved.
+	progress func(done int)
+}
+
+// inScope counts the rows the shelf filter selects.
+func (o GoodreadsImportOptions) inScope(rows []GoodreadsRow) int {
+	shelves := o.shelfSet()
+	n := 0
+	for _, row := range rows {
+		if shelves[rowShelf(row)] {
+			n++
+		}
+	}
+	return n
+}
+
+// rowShelf is the row's Exclusive Shelf; exports occasionally omit it.
+func rowShelf(row GoodreadsRow) string {
+	if row.ExclusiveShelf == "" {
+		return GoodreadsShelfToRead
+	}
+	return row.ExclusiveShelf
 }
 
 // shelfSet returns the effective shelf filter as a lookup set. An empty
@@ -166,20 +191,23 @@ func ResolveGoodreadsRows(
 		}
 	}
 
+	done := 0
 	for _, row := range rows {
 		resolved := GoodreadsResolvedRow{Row: row}
 
 		// Shelf filter — cheap, no provider call.
-		shelf := row.ExclusiveShelf
-		if shelf == "" {
-			shelf = GoodreadsShelfToRead // exports occasionally omit it
-		}
+		shelf := rowShelf(row)
 		if !shelves[shelf] {
 			resolved.Outcome = outcomeSkippedShelf
 			resolved.Reason = fmt.Sprintf("shelf %q not selected", shelf)
 			out = append(out, resolved)
 			continue
 		}
+
+		if opts.progress != nil {
+			opts.progress(done)
+		}
+		done++
 
 		if err := ctx.Err(); err != nil {
 			resolved.Outcome = outcomeUnresolved
@@ -408,6 +436,11 @@ func CommitGoodreadsImport(
 		}
 
 		if err := books.Create(ctx, book); err != nil {
+			if errors.Is(err, db.ErrBookMergedAway) {
+				// Merged into another book by hand (#1358): stays merged.
+				result.Skipped++
+				continue
+			}
 			if strings.Contains(err.Error(), "UNIQUE constraint failed") {
 				// Race with another importer / manual add — treat as skip.
 				result.Skipped++

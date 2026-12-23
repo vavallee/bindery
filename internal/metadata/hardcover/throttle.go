@@ -37,8 +37,9 @@ const (
 	throttleBaseInterval = time.Second
 
 	// throttleMaxInterval caps the hardening. Eight seconds is already at the
-	// aggregator's per-provider search budget (searchProviderTimeout), so
-	// spacing beyond it would only convert rejections into deadline errors.
+	// aggregator's search budget for a fallback provider
+	// (searchProviderTimeout), so spacing beyond it would only convert
+	// rejections into deadline errors.
 	throttleMaxInterval = 8 * time.Second
 
 	// throttleMaxHold caps how long a single rejection may stall the client,
@@ -55,7 +56,7 @@ const (
 	// hardcoverMaxRetries bounds retries of a single query. Each retry waits
 	// out the pacing above, so this is a small number by design: three
 	// attempts at up to throttleMaxInterval apiece is the worst case a caller
-	// can be made to wait, and the aggregator's own timeout is shorter.
+	// can be made to wait, and the aggregator's own search deadline is shorter.
 	hardcoverMaxRetries = 2
 )
 

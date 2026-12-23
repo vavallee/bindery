@@ -232,6 +232,14 @@ func authorNameTokens(name string) []string {
 }
 
 // authorMatch returns true when parsedAuthor is consistent with bookAuthor.
+//
+// It is not textutil.MatchAuthorName and must not be swapped for it. It asks a
+// filter question ("can this file be ruled out?"), so an empty or initials-only
+// parsed author passes and a surname alone passes, both of which the matcher
+// refuses to merge on. In the other direction the matcher reads expanded
+// initials, transliterations and suffixes ("Heinrich Boell" for "Heinrich
+// Böll"), so using it here would attach files the scan leaves alone today. author_match_characterization_test
+// pins the differences.
 // If parsedAuthor is empty the function returns true (can't disprove).
 //
 // Significant tokens (>=3 bytes) are extracted from parsedAuthor and each must
@@ -526,9 +534,18 @@ func audioTrackStem(path string) string {
 // A track with no book folder of its own keeps its own path: directly under the
 // library or audiobook root, or one level down in an author folder, its parent
 // is shared with other books and must not be handed to this one.
-func reconciledAudiobookPath(path string, roots ...string) string {
+//
+// A folder that holds several audiobooks is not one book's folder either: in
+// Author/Series/One.m4b, Two.m4b each file is its own book, and recording the
+// series folder for the first would count every sibling as already tracked and
+// let a delete or a rename take them along. oneBook says whether the audio
+// directly in a folder is the parts of one book (nil means yes).
+func reconciledAudiobookPath(path string, oneBook func(folder string) bool, roots ...string) string {
 	_, folder, ok := bookFolderFromLayout(path, roots...)
 	if !ok || folder == "" || cleanLayoutTitle(filepath.Base(folder)) == "" {
+		return path
+	}
+	if oneBook != nil && !oneBook(folder) {
 		return path
 	}
 	return folder

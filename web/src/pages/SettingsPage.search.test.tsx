@@ -306,8 +306,8 @@ describe('Settings search', () => {
     it('marks the open settings page with aria-current (#3990)', async () => {
       renderSettings('/settings?tab=storage')
       expect(await screen.findByText('storage tab')).toBeInTheDocument()
-      expect(screen.getByRole('button', { name: 'Storage' })).toHaveAttribute('aria-current', 'page')
-      expect(screen.getByRole('button', { name: 'General' })).not.toHaveAttribute('aria-current')
+      expect(screen.getByRole('link', { name: 'Storage' })).toHaveAttribute('aria-current', 'page')
+      expect(screen.getByRole('link', { name: 'General' })).not.toHaveAttribute('aria-current')
     })
 
     it('does not land a non admin on an admin only field of a tab they can open', async () => {
@@ -363,7 +363,7 @@ describe('Settings search', () => {
     // dropped flag remove its own entry from the test. These are the sections
     // GeneralTab renders inside its isAdmin block.
     const ADMIN_ONLY = [
-      'settings.general.fileNaming', 'settings.general.downloads', 'settings.general.storage', 'settings.general.dbCheck',
+      'settings.general.fileNaming', 'settings.general.downloads', 'settings.general.storage', 'settings.general.dbCheck', 'settings.general.forgetMissing',
       'settings.general.library', 'settings.general.search', 'settings.general.hardcoverSync',
       'settings.general.libraryScan', 'settings.general.discovery', 'settings.general.seriesCheck', 'settings.general.defaultLibraryLocation',
     ]

@@ -238,7 +238,7 @@
   "expect": "drop",
   "note": "other author whose title starts with the wanted title; synthetic wanted author, book unreleased",
   "knownGap": true,
-  "gapReason": "Junk that passes. A different author's book with the wanted title as its opening words; the author trails the title and nothing compares it with the wanted author."
+  "gapReason": "Junk that passes, and not an author collision: the release names no person at all. It is a longer, different title that opens with the wanted words, so it belongs to the trailing title family (trailing_title.go, seven fixes in six weeks) and no author rule can reach it. Left open on purpose."
  },
  {
   "source": "3455",
@@ -247,9 +247,7 @@
   "mediaType": "ebook",
   "release": "Brothers and Sisters of Disabled Children - P. Burke (2004) REPOST",
   "expect": "drop",
-  "note": "other author, title starts with the wanted title",
-  "knownGap": true,
-  "gapReason": "Junk that passes. A different author's book whose title starts with the wanted title; the author trails the title and nothing compares it with the wanted author."
+  "note": "other author, title starts with the wanted title"
  },
  {
   "source": "3455",
@@ -258,9 +256,9 @@
   "mediaType": "ebook",
   "release": "Cold Comfort   R.A. McGee [EN EPUB] [ebook] [ps]",
   "expect": "drop",
-  "note": "other author, title equals the wanted title",
+  "note": "other author, title equals the wanted title, spaces only gap before the author",
   "knownGap": true,
-  "gapReason": "Junk that passes. A different author's book with exactly the wanted title; the release names its author after the title and the wanted author is not named at all."
+  "gapReason": "Junk that passes. The author R.A. McGee sits after the title with spaces only. conflictingTitleAuthor reads only by, hyphen, en dash and em dash, so 'Cold Comfort - R.A. McGee' and 'Cold Comfort by R.A. McGee' are dropped while this one is kept. Reading a spaces only gap would also drop 'Title  Ray Porter' (a narrator) and a co-author, because MatchCriteria carries no narrator, co-author, translator, illustrator or editor names, and a name cannot be told from a subtitle ('Deluxe Edition') without a dictionary of names. Left open on purpose."
  },
  {
   "source": "3455/3461",
@@ -779,5 +777,41 @@
   "release": "Summary of the Law - Kari Nordmann (epub)",
   "expect": "keep",
   "note": "synthetic: the wanted title is itself a summary"
+ },
+ {
+  "source": "3455",
+  "wantedTitle": "Cold Comfort",
+  "wantedAuthor": "Kari Nordmann",
+  "mediaType": "ebook",
+  "release": "Cold Comfort - R.A. McGee [EN EPUB]",
+  "expect": "drop",
+  "note": "same other author as the Cold Comfort gap, with a hyphen: already dropped by the author conflict rule"
+ },
+ {
+  "source": "3455",
+  "wantedTitle": "Cold Comfort",
+  "wantedAuthor": "Kari Nordmann",
+  "mediaType": "ebook",
+  "release": "Cold Comfort by R.A. McGee [EN EPUB]",
+  "expect": "drop",
+  "note": "same other author, with by: already dropped by the author conflict rule"
+ },
+ {
+  "source": "3455",
+  "wantedTitle": "Cold Comfort",
+  "wantedAuthor": "Kari Nordmann",
+  "mediaType": "audiobook",
+  "release": "Cold Comfort  Ray Porter [EN M4B]",
+  "expect": "keep",
+  "note": "a bare narrator after a spaces only gap, same shape as the Cold Comfort gap. Kept on purpose: the filter cannot tell a narrator or co-author from another author, so do not tighten the spaces only reading without narrator and co-author names in MatchCriteria"
+ },
+ {
+  "source": "3455",
+  "wantedTitle": "Variation",
+  "wantedAuthor": "Rebecca Yarros",
+  "mediaType": "audiobook",
+  "release": "Audiobook  Rebecca Yarros - Variation [M4B]",
+  "expect": "keep",
+  "note": "double space before an author first name (the shape of the Luisterboek reports, #2273, without the language tag): the wanted author is named, so it is kept"
  }
 ]

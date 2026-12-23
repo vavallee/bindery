@@ -1889,7 +1889,6 @@
         "grab": "en utgivelse ble sendt til nedlastingsklienten din",
         "import": "en fullført nedlasting ble lagt til i biblioteket ditt",
         "failure": "en henting eller nedlasting feilet, så ingenting ble lagt til",
-        "upgrade": "reservert for når en bedre fil erstatter en du allerede har. Ingenting sender dette ennå.",
         "health": "en indekserer eller nedlastingsklient begynte å feile kontrollene sine",
         "bookAnnounced": "en oppdatering eller den planlagte sjekken fant nye bøker fra en forfatter du allerede følger",
         "requestCreated": "en av brukerne dine ba om at en bok eller forfatter skulle legges til"

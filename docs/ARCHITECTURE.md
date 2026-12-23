@@ -10,7 +10,7 @@ Bindery is a single Go binary with the React frontend embedded via `go:embed`. T
          │
          ▼
 ┌────────────────────────────┐
-│         Bindery            │──► SABnzbd / NZBGet / qBittorrent / Transmission / Deluge / rTorrent
+│         Bindery            │──► SABnzbd / NZBGet / qBittorrent / Transmission / Deluge / rTorrent / slskd
 │  Go backend + React SPA    │──► /books/ library  (and optional /audiobooks/ root)
 │  SQLite (WAL mode)         │──► Webhook notifications
 └────────────────────────────┘
@@ -23,10 +23,10 @@ OpenLibrary    Google Books, Hardcover.app,   Audnex, Audible
 
 Exactly one provider is *primary* — it defines what an author's catalogue is.
 `metadata.primary_provider` selects OpenLibrary (default), DNB, Nasjonalbiblioteket
-(`nb`), the Bibliothèque nationale de France (`bnf`), or Hardcover (token required);
-every provider that isn't primary is wired as an enricher, except Nasjonalbiblioteket
-and BnF, which are wired only when primary. Switching the primary away from either
-therefore leaves its `nb:` or `bnf:` authors with no provider to sync from until
+(`nb`), the Bibliothèque nationale de France (`bnf`), the Biblioteca Nacional de España (`bne`), or Hardcover (token required);
+every provider that isn't primary is wired as an enricher, except Nasjonalbiblioteket,
+BnF and BNE, which are wired only when primary. Switching the primary away from one
+therefore leaves its `nb:`, `bnf:` or `bne:` authors with no provider to sync from until
 they are relinked.
 
 `metadata.enrichers_disabled` takes any of the non primary enrichers out of that
@@ -78,7 +78,7 @@ chose, and carries the credit its licence asks for (see
 | Layer | Stack | Notes |
 |-------|-------|-------|
 | **HTTP router** | [chi](https://github.com/go-chi/chi) v5 | Sub-routers per resource, middleware-driven auth/CSRF/rate-limit. |
-| **Backend language** | Go 1.26 (built with `golang:1.26.11-alpine`, the toolchain pinned in `go.mod`) | Standard library HTTP server, structured logging via `slog`. |
+| **Backend language** | Go 1.26 (built with `golang:1.26.12-alpine`, the toolchain pinned in `go.mod`) | Standard library HTTP server, structured logging via `slog`. |
 | **Database** | SQLite, WAL mode | [`modernc.org/sqlite`](https://pkg.go.dev/modernc.org/sqlite) — pure Go, no CGO. Single `bindery.db` file. Connection pragmas (`foreign_keys`, `busy_timeout`, `synchronous`, `temp_store`, `cache_size`) are carried in the DSN so the driver reapplies them to every connection it opens; see [Database durability](DEPLOYMENT.md#database-durability). |
 | **Schema migrations** | Embedded SQL files in `internal/db/migrations/` | Linearly-numbered, additive-only, applied at startup. |
 | **Frontend** | React 19 + TypeScript + Tailwind CSS 4 | Built with [Vite](https://vite.dev), output baked into the binary via `go:embed`. |
@@ -96,7 +96,7 @@ The `internal/` tree is organised by domain, not by layer:
 | `db` | Connection pooling, transaction helpers, repository interfaces, and the embedded schema migrations under `db/migrations/` (`NNN_description.sql`, applied idempotently at boot). |
 | `migrate` | Bulk-import of authors and related records from a `readarr.db` or a Goodreads CSV export. |
 | `models` | Domain types (Author, Book, Edition, Series, Indexer, etc.) shared across handlers, repos, and pipelines. |
-| `metadata` | OpenLibrary, Google Books, Hardcover, DNB, Nasjonalbiblioteket, BnF, Audnex, Audible: fetchers and unifying interfaces. The HTTP providers share one request loop (`metadata/providerhttp`): a 429, 502, 503, 504 or transport error is retried up to 3 times, `Retry-After` is honoured up to 30 seconds with jittered backoff otherwise, and a refusal holds every request that client makes, failing one at once when the hold would outlast its deadline, reported as rate limited after a 429 and as unavailable after a 5xx. A Google Books daily quota refusal (`dailyLimitExceeded`, `quotaExceeded`, or any 403 or 429 whose message names the `Queries per day` limit) is not retried. The CSV, Readarr and Goodreads importers wait out a primary's hold and ask again (up to 3 times per lookup, and at most 10 minutes of waiting per run) instead of failing the row. A lookup still refused after that counts toward their primary outage breaker, so a primary that keeps refusing stops the import after 3 such lookups and the remaining rows fail with a "try again later" reason. The Add Book ISBN and ASIN lookups run under one 20 second deadline. BnF also paces itself at a fixed one request a second, two in flight, for the whole process, because BnF publishes no limit (`metadata/bnf/pacer.go`). Hardcover paces itself adaptively instead, and treats a 200 whose GraphQL errors report a rate limit as a refusal ([#2369](https://github.com/vavallee/bindery/issues/2369), [#2791](https://github.com/vavallee/bindery/issues/2791)). |
+| `metadata` | OpenLibrary, Google Books, Hardcover, DNB, Nasjonalbiblioteket, BnF, BNE, Audnex, Audible, RanobeDB, Wikidata: fetchers and unifying interfaces. The HTTP providers share one request loop (`metadata/providerhttp`): a 429, 502, 503, 504 or transport error is retried up to 3 times, `Retry-After` is honoured up to 30 seconds with jittered backoff otherwise, and a refusal holds every request that client makes, failing one at once when the hold would outlast its deadline, reported as rate limited after a 429 and as unavailable after a 5xx. A Google Books daily quota refusal (`dailyLimitExceeded`, `quotaExceeded`, or any 403 or 429 whose message names the `Queries per day` limit) is not retried. The CSV, Readarr and Goodreads importers wait out a primary's hold and ask again (up to 3 times per lookup, and at most 10 minutes of waiting per run) instead of failing the row. A lookup still refused after that counts toward their primary outage breaker, so a primary that keeps refusing stops the import after 3 such lookups and the remaining rows fail with a "try again later" reason. The Add Book ISBN and ASIN lookups run under one 20 second deadline. BnF also paces itself at a fixed one request a second, two in flight, for the whole process, because BnF publishes no limit (`metadata/bnf/pacer.go`), and BNE is paced the same way (`metadata/bne/pacer.go`). Hardcover paces itself adaptively instead, and treats a 200 whose GraphQL errors report a rate limit as a refusal ([#2369](https://github.com/vavallee/bindery/issues/2369), [#2791](https://github.com/vavallee/bindery/issues/2791)). |
 | `indexer` | Newznab/Torznab clients, query builder, four-tier fallback, per-indexer query deduplication, result deduplication, ranking. |
 | `decision` | Release specifications: quality profiles, editions, delay profiles, blocklist, already imported, freeleech only, multi book packs, ebook upgrades. Language filtering runs earlier, in `indexer`. |
 | `downloader` | SABnzbd, NZBGet, qBittorrent, Transmission, Deluge, rTorrent and slskd clients (queue/history polling, submission, deletion). |
@@ -133,6 +133,7 @@ The `internal/` tree is organised by domain, not by layer:
 | `importrollback` | Rollback pieces shared by the importers. |
 | `releasefail` | Counts failed releases from history and decides when to blocklist one. |
 | `searchruns` | In memory record of recent book search runs. |
+| `backup` | Database snapshots into the backups directory, and the scheduled backups with their rotation. |
 | `soulseek` | Turns slskd search results into releases. |
 
 ## Storage layout
@@ -151,7 +152,7 @@ If audiobooks live on a different volume, set `BINDERY_AUDIOBOOK_DIR` (and optio
 
 - One HTTP server goroutine pool; chi's per-request handlers run on caller goroutines.
 - Periodic work is run by the `scheduler` package (see [Scheduled jobs](#scheduled-jobs)). One off background work, such as an ABS import, runs in goroutines cancelled on shutdown.
-- SQLite runs in WAL mode, but the connection pool is pinned to a single connection (`SetMaxOpenConns(1)`), so **reads serialize alongside writes** rather than running concurrently. WAL's concurrent-reader property is not currently being used. This is sufficient for the workload in practice, and [#2147](https://github.com/vavallee/bindery/issues/2147) tracks lifting it, including the reason it is not a one-line change: migrations run a connection-scoped `PRAGMA foreign_keys=OFF`, which a pool would break.
+- SQLite runs in WAL mode with one **writer** connection (`db.Open`, `SetMaxOpenConns(1)`) and, beside it, a **read only pool** of four connections (`db.OpenReadPool`, `mode=ro` plus `query_only`). Every write, every transaction and every migration runs on the writer, so writes are serialised exactly as they were when the writer was the only connection: no deferred transaction can lose a race to a second writer (`SQLITE_BUSY_SNAPSHOT` is not retried by `busy_timeout`), and the connection scoped `PRAGMA foreign_keys=OFF` in a migration always lands on the connection running it. The pool opens only after migrations finish and refuses an unmigrated database. Reads reach it only where a caller builds a repository on it explicitly: today the polled queue endpoints (`GET /queue`, `/queue/failed-count` and the Arr compatible queue) and the auth middleware's per request user lookups ([#2147](https://github.com/vavallee/bindery/issues/2147)). Everything else still reads through the writer, and a pool that fails to open leaves the process on the writer alone. Tests on `db.OpenMemory` have no pool (an in-memory database is per connection) and stay on one connection.
 - The persistent log (`logs` table) is written by one drain goroutine in batches: a batch is one transaction and closes at 100 records or 250 ms after its first record, whichever comes first. The single connection is not held while a batch fills. Records are never reordered, a full 512 slot channel still drops records rather than block the caller, and a graceful shutdown flushes the batch in hand. The tradeoff is that a hard crash can lose up to 250 ms of the most recent log lines from the table (stdout and the in-memory ring are unaffected). If a batch fails to commit its records are retried one at a time and the first failure of a run is reported once on stderr.
 - All outbound HTTP calls go through a shared client with timeouts, SSRF guards, and User-Agent stamping (`bindery/<version>`).
 
@@ -176,6 +177,7 @@ Registered by `internal/scheduler`. Every job runs under `SkipIfStillRunning`, s
 | `hardcover-sync` | `hardcover.sync_interval`, default 24h, read at startup | Syncs Hardcover import lists, when configured. |
 | `telemetry-ping` | 24h | Anonymous install ping, unless opted out. |
 | `log-trim` | 24h | Trims the persistent log store to its retention. |
+| `scheduled-backup` | once at startup, then hourly tick | Writes a database backup when one is due under `backup.schedule` (`off`, `daily` or `weekly`), then removes scheduled backups past `backup.keep` (7 by default). The settings are read on every run, and when the last backup was made is read from the file names, so a restart neither loses nor repeats one ([#4425](https://github.com/vavallee/bindery/issues/4425)). |
 | `download-trim` | 6h, not registered when `BINDERY_DOWNLOAD_RETENTION_DAYS=0` | Deletes finished (imported or failed) download rows older than the retention window. |
 | `book-file-sizes` | once at startup, then 24h | Fills `book_files.size_bytes` for rows whose size is not yet known (`size_known = 0`, migration 141). Walks by id in batches of 200, stats with 4 at a time and a 10 second limit per batch, writes each batch in one short transaction and pauses 100 ms, so it never holds the database connection for long and a slow or unmounted share only delays itself. A missing or unreadable file is skipped and stays unknown for the next pass, an empty file is stored as a known 0 and never re-checked. An audiobook folder row is the sum of the regular files below it, measured when the row is recorded or moved: files added to the folder later do not change it, and a rescan keeps a known folder size rather than walking the tree again. A symlinked root is resolved, and a dangling or looping one stays unknown; symlinks inside the folder are not followed. The synchronous measurement in Track, MoveToBook and reorganize has a 5 second deadline and at most 16 stuck calls; a timeout or a full pool never changes a row that already has a size (a new row is inserted unknown for this job), and only a file that is really unreadable resets a row to unknown. A symlinked root is followed wherever it points: the database layer does not know the library roots, so a link leading outside them is measured too. New files are measured when they are tracked (import, scan, Fix match, reorganize), so only rows from before [#4216](https://github.com/vavallee/bindery/issues/4216) need the job. `BookFileRepo.TotalSizes` returns the known total plus how many rows are still unknown, so a size on disk figure can say when it is partial. |
 

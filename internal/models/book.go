@@ -137,6 +137,9 @@ type Book struct {
 	// ingestion to populate series/series_books. Never stored in books table.
 	SeriesRefs []SeriesRef `json:"-"`
 
+	// AllSeriesRefs includes memberships used for filtering, without linking them.
+	AllSeriesRefs []SeriesRef `json:"-"`
+
 	// Transport-only: the ISBNs a metadata provider reported for this work
 	// during a search or enrichment call. THERE IS NO isbns COLUMN — nothing in
 	// internal/db writes or scans this field, so it is always empty on a book
@@ -368,6 +371,8 @@ func BookProviderFromForeignID(foreignID string) string {
 		return "nb"
 	case strings.HasPrefix(foreignID, "bnf:"):
 		return "bnf"
+	case strings.HasPrefix(foreignID, "bne:"):
+		return "bne"
 	case strings.HasPrefix(foreignID, "calibre:"):
 		return "calibre"
 	case strings.HasPrefix(foreignID, "abs:"):

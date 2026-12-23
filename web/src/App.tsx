@@ -8,6 +8,7 @@ import PublicOnlyRoute from './auth/PublicOnlyRoute'
 import AccountMenu from './components/AccountMenu'
 import ErrorBoundary from './components/ErrorBoundary'
 import LibrarySearch from './components/LibrarySearch'
+import SkipLink, { MAIN_CONTENT_ID } from './components/SkipLink'
 import Logo from './components/Logo'
 import NavTabs from './components/NavTabs'
 import { ModalHistoryProvider } from './components/useModal'
@@ -213,6 +214,7 @@ function Shell() {
 
   return (
     <div className="min-h-screen bg-slate-50 dark:bg-zinc-950 text-slate-900 dark:text-zinc-100">
+      <SkipLink />
       <header className="border-b border-slate-200 dark:border-zinc-800 sticky top-0 z-40 pt-safe bg-slate-50 dark:bg-zinc-950">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="flex items-center justify-between gap-4 h-16">
@@ -383,7 +385,7 @@ function Shell() {
       {isAdmin && <SetupBanner />}
       <WhatsNewToast version={version} />
 
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
+      <main id={MAIN_CONTENT_ID} tabIndex={-1} className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 focus:outline-hidden">
         {tabGroup && <NavTabs group={tabGroup} renderLabel={navLabel} />}
         <Suspense fallback={<PageLoadingFallback />}>
           <RoutedErrorBoundary>

@@ -11,7 +11,7 @@ import (
 
 // metadataTabPath points at the metadata profile editor relative to this
 // package directory (go test always runs with the package dir as cwd).
-const metadataTabPath = "../../web/src/pages/settings/MetadataTab.tsx"
+const metadataTabPath = "../../web/src/util/knownLanguages.ts"
 
 // TestMetadataEditorLanguageVocabulary is the drift guard for #2273. The
 // release-name language filter is a negative signal: a release tagged with a

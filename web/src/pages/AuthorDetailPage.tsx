@@ -37,6 +37,7 @@ import FilterBar from '../components/FilterBar'
 import { FilterGroup } from '../components/FilterPopover'
 import BookStatusLegend from '../components/BookStatusLegend'
 import { BELOW_SM, useMediaQuery } from '../components/useMediaQuery'
+import SourceCredit from '../components/SourceCredit'
 
 type MediaFilter = '' | 'ebook' | 'audiobook'
 // 'excluded' folds in what used to be a separate "Show excluded" checkbox. It
@@ -123,6 +124,13 @@ export default function AuthorDetailPage() {
   const navigate = useNavigate()
   const location = useLocation()
   const { t } = useTranslation()
+  // An alias's source is a provider id, except for the mark the Audiobookshelf
+  // review queue leaves, which reads better spelled out.
+  const aliasSourceTitle = (source?: string) => {
+    if (!source) return undefined
+    if (source === 'abs-review') return t('authorDetail.aliasSourceReview', 'Chosen in the Audiobookshelf review queue')
+    return t('authorDetail.aliasSource', { source, defaultValue: 'From {{source}}' })
+  }
   const { confirm, confirmDialog } = useConfirmDialog()
   const authorId = Number(id)
   const narrow = useMediaQuery(BELOW_SM)
@@ -918,12 +926,12 @@ export default function AuthorDetailPage() {
             <tr className="bg-slate-100 dark:bg-zinc-900 border-b border-slate-200 dark:border-zinc-800">
               <th className="w-10 px-3 py-2">
                 {withHeaderControls && (
-                  <Checkbox
+                  <label className="inline-flex pointer-coarse:-m-3.5 pointer-coarse:p-3.5"><Checkbox
                     checked={allVisibleSelected}
                     indeterminate={someVisibleSelected}
                     onChange={select => (select ? selectAllVisible() : clearSelection())}
                     label={t('common.selectAllPage')}
-                  />
+                  /></label>
                 )}
               </th>
               <th
@@ -1091,7 +1099,7 @@ export default function AuthorDetailPage() {
               </div>
             }
           />
-          <label className={`touch-target mt-2 block text-center text-xs text-accent-text hover:underline cursor-pointer has-[:focus-visible]:underline ${uploadingPhoto ? 'opacity-50 pointer-events-none' : ''}`}>
+          <label className={`mt-2 block text-center text-xs text-accent-text hover:underline cursor-pointer has-[:focus-visible]:underline ${uploadingPhoto ? 'opacity-50 pointer-events-none' : ''}`}>
             {uploadingPhoto === 'upload'
               ? t('authorDetail.photo.uploading', 'Uploading…')
               : author.imageUrl ? t('authorDetail.photo.change', 'Change photo') : t('authorDetail.photo.upload', 'Upload photo')}
@@ -1109,7 +1117,7 @@ export default function AuthorDetailPage() {
           {author.imageSource?.provider === 'user' && (
             <button
               type="button"
-              className="touch-target block w-full text-center text-xs text-slate-600 dark:text-zinc-400 hover:underline disabled:opacity-50"
+              className="block w-full text-center text-xs text-slate-600 dark:text-zinc-400 hover:underline disabled:opacity-50"
               disabled={uploadingPhoto !== null}
               onClick={() => { void changePhoto('remove') }}
             >
@@ -1139,16 +1147,7 @@ export default function AuthorDetailPage() {
                 </a>
               ) : null
             })()}
-            {/* BnF's Licence Ouverte asks for the source and the date
-                wherever its data is shown (#3144). */}
-            {(() => {
-              const date = authorProviderKey(author) === 'bnf' ? metadataRetrievedDate(author) : null
-              return date ? (
-                <span data-testid="bnf-source-credit">
-                  {t('common.bnfSourceCredit', { date, defaultValue: 'Data from the BnF, Licence Ouverte / Open Licence 2.0, retrieved {{date}}' })}
-                </span>
-              ) : null
-            })()}
+            <SourceCredit provider={authorProviderKey(author)} date={metadataRetrievedDate(author)} />
             {/* A photo or bio an author enricher filled in carries the credit
                 its licence asks for: a Commons photo names its photographer
                 and licence, Wikipedia text its source and licence (#3287). */}
@@ -1301,7 +1300,7 @@ export default function AuthorDetailPage() {
                   <span
                     key={a.id}
                     className="group/alias inline-flex items-center gap-1 px-2 py-0.5 rounded bg-slate-200 dark:bg-zinc-800 text-slate-700 dark:text-zinc-300"
-                    title={a.sourceOlId ? t('authorDetail.aliasSource', { source: a.sourceOlId, defaultValue: 'From {{source}}' }) : undefined}
+                    title={aliasSourceTitle(a.sourceOlId)}
                   >
                     <span>{a.name}</span>
                     <button
