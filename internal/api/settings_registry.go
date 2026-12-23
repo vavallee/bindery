@@ -6,6 +6,7 @@ import (
 
 	"github.com/vavallee/bindery/internal/abs"
 	"github.com/vavallee/bindery/internal/backup"
+	"github.com/vavallee/bindery/internal/importer"
 	"github.com/vavallee/bindery/internal/indexer"
 	"github.com/vavallee/bindery/internal/metadata/audnex"
 )
@@ -288,6 +289,11 @@ var settingDescriptors = []SettingDescriptor{
 	{
 		Key: SettingSlskdSearchWaitSeconds, Type: SettingTypeInt, Default: "45", Min: "5", Max: "50",
 		Description: "How many seconds an interactive search waits for slskd (Soulseek) before it stops the search and uses the results peers had sent so far. slskd collects answers for up to 15 seconds of that. Raise it when slskd is slow or often busy with another search. A slow slskd delays your indexer results by up to this long, and a hung one by up to this plus 10 seconds, so keep it at 45 or less behind a reverse proxy with a 60 second read timeout (the nginx default). Values above 45 need a longer proxy timeout.",
+		State:       SettingStateActive,
+	},
+	{
+		Key: importer.SettingSlskdQueueStallMinutes, Type: SettingTypeInt, Default: "30", Min: "5", Max: "1440",
+		Description: "How many minutes a Soulseek download may sit queued, or starting, with nothing moving before Bindery cancels it in slskd and fails it so you can pick another result. A peer's upload queue can hold a request for hours, so raise it for busy peers. A download that is transferring has its own fixed limit of 10 minutes without a new byte. Applies to every slskd client.",
 		State:       SettingStateActive,
 	},
 	{
