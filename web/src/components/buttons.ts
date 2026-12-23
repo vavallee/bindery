@@ -48,7 +48,7 @@ export const btn = {
 
 export const btnSize = {
   sm: 'touch-target px-2.5 py-1 text-xs',
-  md: 'px-3 py-1.5 text-sm',
+  md: 'touch-target px-3 py-1.5 text-sm',
   // Same size as sm without the hit area, for buttons in table cells where a
   // 44px area would reach into the rows above and below.
   smDense: 'px-2.5 py-1 text-xs',

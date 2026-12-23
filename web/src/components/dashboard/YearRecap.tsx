@@ -194,7 +194,7 @@ export default function YearRecap() {
             id={selectId}
             value={year}
             onChange={e => setYear(Number(e.target.value))}
-            className="rounded-md border border-slate-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 px-2 py-1"
+            className="rounded-md border border-slate-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 px-2 py-1 pointer-coarse:min-h-11"
           >
             {years.map(y => <option key={y} value={y}>{y}</option>)}
           </select>

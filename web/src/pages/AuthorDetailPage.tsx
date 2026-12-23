@@ -926,12 +926,12 @@ export default function AuthorDetailPage() {
             <tr className="bg-slate-100 dark:bg-zinc-900 border-b border-slate-200 dark:border-zinc-800">
               <th className="w-10 px-3 py-2">
                 {withHeaderControls && (
-                  <Checkbox
+                  <label className="inline-flex pointer-coarse:-m-3.5 pointer-coarse:p-3.5"><Checkbox
                     checked={allVisibleSelected}
                     indeterminate={someVisibleSelected}
                     onChange={select => (select ? selectAllVisible() : clearSelection())}
                     label={t('common.selectAllPage')}
-                  />
+                  /></label>
                 )}
               </th>
               <th

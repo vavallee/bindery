@@ -114,7 +114,8 @@ func (f *searchFake) handler() http.Handler {
 				return
 			}
 			f.polls++
-			done := f.completeAt >= 0 && f.polls >= f.completeAt
+			// A search that was stopped finishes, as it does on slskd.
+			done := (f.completeAt >= 0 && f.polls >= f.completeAt) || f.cancels > 0
 			_, _ = fmt.Fprintf(w, `{"isComplete":%t}`, done)
 		default:
 			w.WriteHeader(http.StatusMethodNotAllowed)

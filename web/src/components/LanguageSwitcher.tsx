@@ -36,7 +36,7 @@ export default function LanguageSwitcher({ id }: { id?: string }) {
       id={id}
       value={current}
       onChange={e => handleChange(e.target.value)}
-      className="shrink-0 bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded px-3 py-2 text-sm"
+      className="shrink-0 bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded px-3 py-2 text-sm pointer-coarse:min-h-11"
     >
       {LANGUAGES.map(l => (
         <option key={l.code} value={l.code}>{l.labelKey ? t(l.labelKey) : l.label}</option>
