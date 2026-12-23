@@ -29,6 +29,7 @@ type manualImportScanner interface {
 	LookupBatchLayout(ctx context.Context, root string, paths []string) ([]importer.LookupResult, error)
 	ImportFromPath(ctx context.Context, dl *models.Download, path, formatHint string)
 	ImportUploadedEPUB(ctx context.Context, dl *models.Download, path string) bool
+	BookHasEbook(ctx context.Context, book *models.Book) bool
 	// ImportFilesFromPath imports several files as one unit: an audiobook's
 	// loose tracks submitted as separate batch rows (#2935).
 	ImportFilesFromPath(ctx context.Context, dl *models.Download, dir string, files []string, formatHint string)

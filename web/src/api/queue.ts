@@ -237,7 +237,7 @@ export const queueApi = {
   uploadEpub: (bookId: number, file: File) => {
     const body = new FormData()
     body.append('file', file)
-    return uploadFile<{ status: 'imported' }>(`/book/${bookId}/epub`, body)
+    return uploadFile<{ status: 'imported' | 'handed-off' }>(`/book/${bookId}/epub`, body)
   },
   // Bulk folder import: scan a folder for book units, then import the selected ones.
   // includeImported (default off) surfaces already-imported units instead of

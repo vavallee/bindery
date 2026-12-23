@@ -186,9 +186,9 @@ export default function WantedPage() {
     }
     setUploadingId(book.id)
     try {
-      await api.uploadEpub(book.id, file)
+      const result = await api.uploadEpub(book.id, file)
       if (mounted.current) {
-        showToast(t('wanted.uploadEpubSuccess', { title: book.title }), true)
+        showToast(t(result.status === 'handed-off' ? 'wanted.uploadEpubHandedOff' : 'wanted.uploadEpubSuccess', { title: book.title }), true)
         fetchPage().catch(console.error)
       }
     } catch (err) {
@@ -597,7 +597,7 @@ export default function WantedPage() {
                     >
                       {book.title}
                     </Link>
-                    {isAdmin && !book.ebookFilePath && (
+                    {isAdmin && !book.ebookFilePath && book.mediaType !== 'audiobook' && (
                       <button
                         type="button"
                         disabled={uploadingId !== null}

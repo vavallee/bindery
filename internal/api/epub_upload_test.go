@@ -17,8 +17,11 @@ import (
 	"github.com/vavallee/bindery/internal/models"
 )
 
-func TestUploadEPUBImportsTheSelectedBookEvenInExternalMode(t *testing.T) {
+func TestUploadEPUBImportsTheSelectedBookInExternalModeWithoutADropFolder(t *testing.T) {
 	f := newHandoffFixture(t, "external")
+	if err := f.settings.Set(context.Background(), "import.drop_folder", ""); err != nil {
+		t.Fatal(err)
+	}
 	body := testEPUBContent(t)
 	if rec := testEPUBUpload(t, f, "book.epub", body); rec.Code != http.StatusOK {
 		t.Fatalf("upload = %d, body = %s", rec.Code, rec.Body)

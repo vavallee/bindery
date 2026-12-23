@@ -1,2 +1,2 @@
 ### Added
-- **EPUB uploads from Wanted** (#4385). Admins can import a local EPUB into the library for an existing Wanted book directly from the browser.
+- **EPUB uploads from Wanted** (#4385). Admins can upload an EPUB from the browser for a book in Wanted, and Bindery imports it like any other file for that title. With External import mode and a drop folder set, the file goes to the drop folder as in Manual Import; otherwise it is copied into the library. Audiobook only books do not offer it, a book that already has an ebook is refused right away, and large files get 15 minutes to upload. Behind nginx, allow bodies of 33 MB or more. Thanks to `mlaccetti` for the feature.

@@ -34,6 +34,7 @@ vi.mock('react-i18next', () => ({
       if (key === 'books.countLabel') return `${String(options?.count)} books`
       if (key === 'wanted.selectBook') return `Select ${String(options?.title)}`
       if (key === 'wanted.uploadEpubForBook') return `Upload EPUB for ${String(options?.title)}`
+      if (key === 'wanted.uploadEpubHandedOff') return `Handed ${String(options?.title)} off.`
       if (key === 'wanted.uploadEpubSuccess') return `Imported ${String(options?.title)}.`
       if (key === 'search.grabs') return `${String(options?.n)} grabs`
       if (key === 'wanted.changeFormat') return `Change format for ${String(options?.title)}`
@@ -272,6 +273,28 @@ describe('WantedPage', () => {
     expect(api.uploadEpub).toHaveBeenCalledWith(2, file)
     expect(await screen.findByRole('status')).toHaveTextContent('Imported Selected book.')
     await waitFor(() => expect(screen.queryByRole('link', { name: 'Selected book' })).not.toBeInTheDocument())
+  })
+
+  it('hides Upload EPUB for audiobook only books', async () => {
+    vi.mocked(api.listWantedPage).mockResolvedValue(pageOf([
+      makeBook({ id: 1, title: 'Ebook title' }),
+      makeBook({ id: 2, title: 'Audio title', mediaType: 'audiobook' }),
+    ]))
+    renderWantedPage()
+
+    expect(await screen.findByRole('button', { name: 'Upload EPUB for Ebook title' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Upload EPUB for Audio title' })).not.toBeInTheDocument()
+  })
+
+  it('says the file was handed to the drop folder when the server hands it off', async () => {
+    vi.mocked(api.listWantedPage).mockResolvedValue(pageOf([makeBook({ id: 3, title: 'Dune' })]))
+    vi.mocked(api.uploadEpub).mockResolvedValue({ status: 'handed-off' })
+    renderWantedPage()
+
+    const target = await screen.findByRole('button', { name: 'Upload EPUB for Dune' })
+    fireEvent.drop(target, { dataTransfer: { files: [new File(['x'], 'dune.epub')] } })
+
+    expect(await screen.findByRole('status')).toHaveTextContent('Handed Dune off.')
   })
 
   it('uses the clicked row for the file picker and lets the admin retry a rejected upload', async () => {

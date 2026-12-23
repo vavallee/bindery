@@ -96,6 +96,8 @@ func (s *stubManualImportScanner) ImportUploadedEPUB(ctx context.Context, dl *mo
 	return true
 }
 
+func (s *stubManualImportScanner) BookHasEbook(context.Context, *models.Book) bool { return false }
+
 func (s *stubManualImportScanner) ImportFilesFromPath(_ context.Context, dl *models.Download, dir string, files []string, _ string) {
 	s.importMu.Lock()
 	defer s.importMu.Unlock()

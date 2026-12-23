@@ -1,0 +1,59 @@
+package importer
+
+import (
+	"context"
+
+	"github.com/vavallee/bindery/internal/models"
+)
+
+// uploadedEPUBKey marks a context as carrying a browser upload. Its value is
+// true when the staged file must be copied straight into the library, false
+// when external mode hands it to a drop folder like any other import.
+type uploadedEPUBKey struct{}
+
+// BookHasEbook reports whether the book already has an ebook file on disk. The
+// upload handler calls it before reading the request body, so a refusal costs
+// no upload.
+func (s *Scanner) BookHasEbook(ctx context.Context, book *models.Book) bool {
+	return s.alreadyImportedFormat(ctx, book, models.MediaTypeEbook)
+}
+
+// ImportUploadedEPUB places a user's staged EPUB for one book. It returns
+// false when another import has already filled the ebook slot.
+//
+// In external mode with an ebook drop folder the file is handed off to that
+// folder like a Manual Import, and the download is left in StateImportExternal
+// for the library scan to reconcile. In every other mode the staged file is
+// copied straight into the library: a staged temporary file cannot be hardlinked
+// across devices or moved, and without a drop folder there is nowhere else to
+// hand it to.
+func (s *Scanner) ImportUploadedEPUB(ctx context.Context, dl *models.Download, path string) bool {
+	defer s.lockManualBook(dl)()
+	if s.isBookAlreadyImported(ctx, dl, models.MediaTypeEbook) {
+		return false
+	}
+	handOff := s.configuredImportModeFor(ctx, models.MediaTypeEbook) == "external" &&
+		s.dropFolderFor(ctx, models.MediaTypeEbook) != ""
+	ctx = context.WithValue(withManualImport(ctx), uploadedEPUBKey{}, !handOff)
+	s.tryImportInternal(ctx, dl, path, "", "", models.MediaTypeEbook, nil, nil)
+	return true
+}
+
+// uploadImportMode returns the mode a browser upload imports with. A staged
+// upload is temporary and explicitly targets one book, so unless it is being
+// handed to an external drop folder it is copied directly: the staged file is
+// never moved or hardlinked across devices.
+func uploadImportMode(ctx context.Context, configured string) string {
+	if copyUpload, _ := ctx.Value(uploadedEPUBKey{}).(bool); copyUpload {
+		return "copy"
+	}
+	return configured
+}
+
+// markUploadProvenance records on an import history payload that the file came
+// from a browser upload.
+func markUploadProvenance(ctx context.Context, data map[string]any) {
+	if ctx.Value(uploadedEPUBKey{}) != nil {
+		data["importMethod"] = "browser-upload"
+	}
+}

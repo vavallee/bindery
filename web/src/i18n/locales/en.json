@@ -1097,6 +1097,7 @@
     "uploadEpubFile": "Choose one EPUB file.",
     "uploadEpubSize": "EPUB files must be 32 MiB or smaller.",
     "uploadEpubSuccess": "Imported {{title}}.",
+    "uploadEpubHandedOff": "Handed {{title}} to the drop folder. It appears here once your library tool has added it.",
     "uploadEpubFailed": "Could not import the EPUB.",
     "changeFormat": "Change format for {{title}}",
     "authorNotMonitored": "Author not monitored",

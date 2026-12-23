@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"strconv"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/vavallee/bindery/internal/importer"
@@ -16,11 +17,16 @@ import (
 
 const epubFileLimit int64 = 32 << 20
 
+// uploadDeadline bounds reading the upload and writing the answer, replacing
+// the server wide timeouts for this route.
+const uploadDeadline = 15 * time.Minute
+
 // EPUBUploadBodyLimit includes allowance for multipart headers and boundaries.
 const EPUBUploadBodyLimit = epubFileLimit + (64 << 10)
 
 // UploadEPUB handles POST /api/v1/book/{id}/epub. It accepts one multipart file
 // and runs the existing manual importer against the selected catalogue record.
+// Only for ebook and dual format books: an audiobook only book is refused.
 func (h *ManualImportHandler) UploadEPUB(w http.ResponseWriter, r *http.Request) {
 	respond := func(status int, message string) {
 		writeJSON(w, status, map[string]string{"error": message})
@@ -35,6 +41,23 @@ func (h *ManualImportHandler) UploadEPUB(w http.ResponseWriter, r *http.Request)
 		writeNotFoundOrServerError(w, r, err, book != nil)
 		return
 	}
+	// Refuse before reading anything: an audiobook only book has no ebook slot,
+	// and a book that already has an ebook keeps it.
+	if book.MediaType == models.MediaTypeAudiobook {
+		respond(http.StatusBadRequest, "this book is audiobook only")
+		return
+	}
+	if h.scanner.BookHasEbook(r.Context(), book) {
+		respond(http.StatusConflict, "this book already has an ebook")
+		return
+	}
+	// The server wide read and write timeouts are sized for small JSON bodies
+	// and would cut off a large EPUB on a slow uplink. Servers that cannot
+	// change deadlines (tests, some wrappers) keep their defaults.
+	rc := http.NewResponseController(w)
+	deadline := time.Now().Add(uploadDeadline)
+	_ = rc.SetReadDeadline(deadline)
+	_ = rc.SetWriteDeadline(deadline)
 	reader, err := r.MultipartReader()
 	if err != nil {
 		respond(http.StatusBadRequest, "send one EPUB in a multipart file field")
@@ -49,7 +72,7 @@ func (h *ManualImportHandler) UploadEPUB(w http.ResponseWriter, r *http.Request)
 		respond(http.StatusBadRequest, "select an EPUB file")
 		return
 	}
-	temp, err := os.CreateTemp("", "bindery-upload-*.epub")
+	temp, err := os.CreateTemp(uploadTempDir(), "bindery-upload-*.epub")
 	if err != nil {
 		writeServerError(w, r, err)
 		return
@@ -104,6 +127,13 @@ func (h *ManualImportHandler) UploadEPUB(w http.ResponseWriter, r *http.Request)
 		}
 		if result != nil && result.Status == models.StateImported {
 			writeJSON(w, http.StatusOK, map[string]string{"status": "imported"})
+			return
+		}
+		// External mode with a drop folder: the file now sits in that folder
+		// and the download row is what the library scan reconciles against,
+		// so it stays.
+		if result != nil && result.Status == models.StateImportExternal {
+			writeJSON(w, http.StatusAccepted, map[string]string{"status": "handed-off"})
 			return
 		}
 	}
