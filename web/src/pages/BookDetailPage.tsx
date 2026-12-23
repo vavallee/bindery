@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router'
+import { Link, useLocation, useNavigate, useParams } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import { api, HistoryEvent, MediaType } from '../api/client'
 import CoverPlaceholder from '../components/CoverPlaceholder'
@@ -11,6 +11,7 @@ import { btn, btnSize } from '../components/buttons'
 import { useIsAdmin } from '../auth/AuthContext'
 import CalibreDeliveryChip from '../components/CalibreDeliveryChip'
 import { bookStatusBadge } from '../components/bookStatus'
+import MergeBookModal from '../components/MergeBookModal'
 import RebindModal from '../components/RebindModal'
 import RenameFilesModal from '../components/RenameFilesModal'
 import RejectImportDialog from '../components/RejectImportDialog'
@@ -73,6 +74,14 @@ function BookDetailPageInner() {
 
   const [showRebind, setShowRebind] = useState(false)
   const [showRename, setShowRename] = useState(false)
+  const [showMerge, setShowMerge] = useState(false)
+  // A merge navigates here from the book that was folded into this one and
+  // leaves the sentence to show in the navigation state.
+  const location = useLocation()
+  const [mergeNotice] = useState(() => {
+    const notice = (location.state as { mergeNotice?: unknown } | null)?.mergeNotice
+    return typeof notice === 'string' ? notice : ''
+  })
   const [showEdit, setShowEdit] = useState(false)
   const [showDeleteBook, setShowDeleteBook] = useState(false)
   // The file the Fix match modal will move, chosen per row: a mislabelled
@@ -407,6 +416,12 @@ function BookDetailPageInner() {
         </div>
       )}
 
+      {mergeNotice && (
+        <div role="status" className="mt-6 px-3 py-2 bg-success-subtle border border-success-border rounded text-sm text-success-strong">
+          {mergeNotice}
+        </div>
+      )}
+
       {autoSearchNotice && (
         <div className="mt-6 px-3 py-2 bg-success-subtle border border-success-border rounded text-sm text-success-strong">
           {autoSearchNotice}
@@ -443,6 +458,7 @@ function BookDetailPageInner() {
         onDelete={setDeleteTarget}
         onRebind={() => setShowRebind(true)}
         onRename={() => setShowRename(true)}
+        onMerge={isAdmin ? () => setShowMerge(true) : undefined}
         onToggleExclude={toggleExclude}
         onDeleteBook={() => setShowDeleteBook(true)}
       />
@@ -541,6 +557,24 @@ function BookDetailPageInner() {
           onSuccess={updated => {
             setBook(updated)
             setShowRebind(false)
+          }}
+        />
+      )}
+
+      {showMerge && isAdmin && (
+        <MergeBookModal
+          book={book}
+          onClose={() => setShowMerge(false)}
+          onMerged={(winnerId, result) => {
+            setShowMerge(false)
+            navigate(`/book/${winnerId}`, {
+              state: {
+                mergeNotice: t('mergeBook.merged', {
+                  loser: result.plan.loserTitle || book.title,
+                  winner: result.plan.winnerTitle || result.book?.title || '',
+                }),
+              },
+            })
           }}
         />
       )}
