@@ -353,9 +353,9 @@ jobs:
           fail_ci_if_error: false
           token: ${{ secrets.CODECOV_TOKEN }}
 
-  # PR-only race detector. Four API test-name shards, internal/db, and the
-  # remaining Go packages run in parallel so large packages do not dominate
-  # PR feedback.
+  # PR-only race detector. Four API test-name shards, three internal/db
+  # shards, and the remaining Go packages run in parallel so large packages
+  # do not dominate PR feedback.
   # The post-merge race job uses the same shard layout.
   #
   # On the timeouts: measured on four consecutive green main runs in September
@@ -392,8 +392,6 @@ jobs:
           - shard: api-rest
             scope: api
             pattern: '^(Test([^A-Q]|$)|Fuzz|Example)'
-          - shard: db
-            scope: db
           - shard: non-api
             scope: non-api
     steps:
@@ -427,14 +425,83 @@ jobs:
       - name: Run API race shard
         if: matrix.scope == 'api'
         run: go test -race -timeout=25m -run '${{ matrix.pattern }}' ./internal/api
-      - name: Run database race shard
-        if: matrix.scope == 'db'
-        run: go test -race -timeout=25m ./internal/db
       - name: Run non-API race shard
         if: matrix.scope == 'non-api'
         run: |
           set -o pipefail
           go list ./cmd/... ./internal/... ./tests/integration/... ./tests/security/... | grep -v -e '/internal/api$' -e '/internal/db$' | xargs go test -race -timeout=25m
+
+  # internal/db is split in tools/dbshards (patterns by test name, with a guard
+  # test in the gating `validate (Go)` job that fails when a test matches no
+  # shard or more than one). Measured time per shard is in the PR that added it.
+  # The aggregate keeps the old `validate (Go race) (db)` check name reporting.
+  validate-race-db:
+    name: validate (Go race) (${{ matrix.shard }})
+    timeout-minutes: 30
+    runs-on: ubuntu-latest
+    if: github.event_name == 'pull_request'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - shard: db-1
+          - shard: db-2
+          - shard: db-3
+    steps:
+      - name: Harden the runner (block non-allowlisted egress)
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        with:
+          # block (#3852): hosts this job reached in audit mode plus setup and
+          # cache fallbacks. A new host fails the job; allowlist it on purpose.
+          egress-policy: block
+          allowed-endpoints: >
+            github.com:443
+            api.github.com:443
+            objects.githubusercontent.com:443
+            release-assets.githubusercontent.com:443
+            raw.githubusercontent.com:443
+            results-receiver.actions.githubusercontent.com:443
+            proxy.golang.org:443
+            sum.golang.org:443
+            storage.googleapis.com:443
+            go.dev:443
+            golang.org:443
+            dl.google.com:443
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: "1.26.12"
+          cache: true
+      - name: Run database race shard
+        env:
+          SHARD: ${{ matrix.shard }}
+        run: |
+          # Assigned on its own line so a failing lookup stops the step. Inside
+          # the go test arguments it would pass an empty -run, which runs all.
+          pattern=$(go run ./tools/dbshards -shard "$SHARD")
+          skip=$(go run ./tools/dbshards -shard "$SHARD" -skip)
+          test -n "$pattern"
+          args=(-run "$pattern")
+          if test -n "$skip"; then args+=(-skip "$skip"); fi
+          go test -race -timeout=25m "${args[@]}" ./internal/db
+
+  # Aggregate for the validate (Go race) (db) check name, which the db
+  # shards used to report as one job. It passes only when every db shard passed.
+  validate-race-db-all:
+    name: validate (Go race) (db)
+    needs: validate-race-db
+    if: always() && github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require every database shard to pass
+        env:
+          RESULT: ${{ needs.validate-race-db.result }}
+        run: |
+          echo "database race shards: $RESULT"
+          test "$RESULT" = success
 
   validate-frontend:
     name: validate (frontend)
@@ -541,7 +608,7 @@ jobs:
           fail_ci_if_error: false
           token: ${{ secrets.CODECOV_TOKEN }}
 
-  # Race-detector run — the same six shards as PR validation, parallel with
+  # Race-detector run — the same shards as PR validation, parallel with
   # image/goreleaser and not a deploy gate. Fix failures before the next release.
   # Timeouts and fail-fast match validate-race-go; see the note on that job.
   race:
@@ -565,8 +632,6 @@ jobs:
           - shard: api-rest
             scope: api
             pattern: '^(Test([^A-Q]|$)|Fuzz|Example)'
-          - shard: db
-            scope: db
           - shard: non-api
             scope: non-api
     steps:
@@ -585,14 +650,65 @@ jobs:
       - name: Run API race shard
         if: matrix.scope == 'api'
         run: go test -race -timeout=25m -run '${{ matrix.pattern }}' ./internal/api
-      - name: Run database race shard
-        if: matrix.scope == 'db'
-        run: go test -race -timeout=25m ./internal/db
       - name: Run non-API race shard
         if: matrix.scope == 'non-api'
         run: |
           set -o pipefail
           go list ./cmd/... ./internal/... ./tests/integration/... ./tests/security/... | grep -v -e '/internal/api$' -e '/internal/db$' | xargs go test -race -timeout=25m
+
+  # Post-merge twin of validate-race-db; same shards, same aggregate name.
+  race-db:
+    name: race (${{ matrix.shard }})
+    timeout-minutes: 30
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - shard: db-1
+          - shard: db-2
+          - shard: db-3
+    steps:
+      - name: Harden the runner (Audit all outbound calls)
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        with:
+          egress-policy: audit
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: "1.26.12"
+          cache: true
+      - name: Run database race shard
+        env:
+          SHARD: ${{ matrix.shard }}
+        run: |
+          # Assigned on its own line so a failing lookup stops the step. Inside
+          # the go test arguments it would pass an empty -run, which runs all.
+          pattern=$(go run ./tools/dbshards -shard "$SHARD")
+          skip=$(go run ./tools/dbshards -shard "$SHARD" -skip)
+          test -n "$pattern"
+          args=(-run "$pattern")
+          if test -n "$skip"; then args+=(-skip "$skip"); fi
+          go test -race -timeout=25m "${args[@]}" ./internal/db
+
+  # Aggregate for the race (db) check name, which the db shards used to
+  # report as one job. It passes only when every db shard passed.
+  race-db-all:
+    name: race (db)
+    needs: race-db
+    if: always() && github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require every database shard to pass
+        env:
+          RESULT: ${{ needs.race-db.result }}
+        run: |
+          echo "database race shards: $RESULT"
+          test "$RESULT" = success
 
   # ── Docker image — runs after test passes ──────────────────────────────────
   image:
