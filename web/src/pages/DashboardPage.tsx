@@ -10,7 +10,7 @@ import StatTile from '../components/stats/StatTile'
 import ProgressBar from '../components/stats/ProgressBar'
 import BarChart from '../components/stats/BarChart'
 import YearRecap from '../components/dashboard/YearRecap'
-import { btn } from '../components/buttons'
+import { btn, btnSize } from '../components/buttons'
 import HealthStrip from '../components/dashboard/HealthStrip'
 import { useIsAdmin } from '../auth/AuthContext'
 
@@ -77,7 +77,7 @@ export default function DashboardPage() {
         <EmptyState
           title={t('dashboard.loadFailed')}
           hint={error}
-          action={<button type="button" onClick={() => { setStats(null); setAttempt(n => n + 1) }} className={btn.secondary}>{t('common.retry')}</button>}
+          action={<button type="button" onClick={() => { setStats(null); setAttempt(n => n + 1) }} className={`${btn.secondary} ${btnSize.md}`}>{t('common.retry')}</button>}
         />
       </div>
     )
@@ -103,7 +103,7 @@ export default function DashboardPage() {
         <EmptyState
           title={t('dashboard.emptyTitle')}
           hint={t('dashboard.emptyHint')}
-          action={<Link to="/" className={btn.primary}>{t('dashboard.addAuthor')}</Link>}
+          action={<Link to="/" className={`${btn.primary} ${btnSize.md}`}>{t('dashboard.addAuthor')}</Link>}
         />
       </div>
     )
@@ -272,7 +272,7 @@ export default function DashboardPage() {
       <section aria-labelledby="dash-recent">
         <div className="flex items-baseline justify-between gap-3 flex-wrap mb-3">
           <h3 id="dash-recent" className="text-base font-semibold">{t('dashboard.recent.title')}</h3>
-          <Link to="/books?status=imported" className="text-sm text-accent-text hover:underline">{t('dashboard.viewAll')}</Link>
+          <Link to="/books?status=imported" className="text-sm text-accent-text hover:underline inline-block touch-target">{t('dashboard.viewAll')}</Link>
         </div>
         {recent.length === 0 ? (
           <p className="text-sm text-fg-muted">{t('dashboard.recent.none')}</p>

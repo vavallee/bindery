@@ -242,7 +242,7 @@ export default function EditBookModal({ book, onClose, onSaved, onSeriesSaved, s
                 <label className={labelCls} htmlFor="edit-book-series">
                   {t('bookDetail.edit.fieldSeries', 'Series')}
                 </label>
-                <select id="edit-book-series" value={seriesChoice} onChange={e => setSeriesChoice(e.target.value)} className={inputCls}>
+                <select id="edit-book-series" value={seriesChoice} onChange={e => setSeriesChoice(e.target.value)} className={`${inputCls} pointer-coarse:min-h-11`}>
                   <option value="">{t('bookDetail.edit.seriesNone', 'No series')}</option>
                   {allSeries.map(s => <option key={s.id} value={String(s.id)}>{s.title}</option>)}
                   <option value={NEW_SERIES}>{t('bookDetail.edit.seriesNew', 'New series…')}</option>

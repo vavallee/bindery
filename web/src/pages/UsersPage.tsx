@@ -164,7 +164,7 @@ export default function UsersPage() {
         u.role === 'admin'
           ? 'bg-warning-subtle text-warning-strong'
           : 'bg-slate-100 dark:bg-zinc-800 text-fg-muted'
-      }`}
+      } pointer-coarse:min-h-11`}
     >
       <option value="admin">{t('users.roleAdmin')}</option>
       <option value="user">{t('users.roleUser')}</option>
@@ -184,7 +184,7 @@ export default function UsersPage() {
         value={autoApproveValue(u.autoApproveRequests)}
         onChange={e => void handleAutoApproveChange(u, autoApproveFromValue(e.target.value))}
         aria-label={t('users.autoApproveFor', { username: userLabel(u) })}
-        className="rounded border border-border bg-surface px-2 py-1 text-xs text-fg"
+        className="rounded border border-border bg-surface px-2 py-1 text-xs text-fg pointer-coarse:min-h-11"
       >
         {/* Use default sends null, which for an admin or user account turns
             the control into the dash, so the page could never set the value
@@ -391,7 +391,7 @@ export default function UsersPage() {
             <label htmlFor={`${fid}-role`} className="block text-xs font-medium text-fg-muted mb-1">{t('users.fieldRole')}</label>
             <select
               id={`${fid}-role`}
-              className={inputCls}
+              className={`${inputCls} pointer-coarse:min-h-11`}
               value={newRole}
               onChange={e => setNewRole(e.target.value as UserRole)}
             >
