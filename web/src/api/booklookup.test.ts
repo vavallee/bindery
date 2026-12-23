@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 
-import { hardcoverSlugFromQuery, normalizeISBNInput, resolveBookQuery } from './booklookup'
+import { hardcoverSlugFromQuery, isAsinQuery, normalizeISBNInput, resolveBookQuery } from './booklookup'
 import { api } from './client'
 
 const ISBN_13 = '9780441172719'
@@ -115,6 +115,119 @@ describe('resolveBookQuery routes a Hardcover reference to the lookup endpoint',
     } finally {
       lookupHardcover.mockRestore()
       searchBooks.mockRestore()
+    }
+  })
+})
+
+// A ten letter word that starts with B has the shape of an ASIN and is a title
+// (#4620). Every real Audible ASIN is "B0" plus eight characters, so it has a
+// digit; a word has none.
+describe('resolveBookQuery tells an ASIN from a ten letter word (#4620)', () => {
+  const words = ['barchester', 'brideshead', 'bitterblue', 'Barchester', 'BARCHESTER']
+  const asins = ['B08G9PRS1K', 'b08g9prs1k', 'B0DBJBFHGT', 'B07X7KKYSC', 'B0036S4B2G']
+
+  function spies() {
+    return {
+      lookupASIN: vi.spyOn(api, 'lookupASIN').mockResolvedValue({ id: 1 } as never),
+      lookupISBN: vi.spyOn(api, 'lookupISBN').mockResolvedValue({ id: 2 } as never),
+      searchBooks: vi.spyOn(api, 'searchBooks').mockResolvedValue([{ id: 3 }] as never),
+    }
+  }
+
+  it.each(words)('sends %s to the title search', async word => {
+    const s = spies()
+    try {
+      expect(isAsinQuery(word)).toBe(false)
+      await resolveBookQuery(word)
+      expect(s.searchBooks).toHaveBeenCalledWith(word)
+      expect(s.lookupASIN).not.toHaveBeenCalled()
+    } finally {
+      Object.values(s).forEach(m => m.mockRestore())
+    }
+  })
+
+  it.each(asins)('sends %s to the ASIN lookup', async asin => {
+    const s = spies()
+    try {
+      expect(isAsinQuery(asin)).toBe(true)
+      await resolveBookQuery(asin)
+      expect(s.lookupASIN).toHaveBeenCalledWith(asin.toUpperCase())
+      expect(s.searchBooks).not.toHaveBeenCalled()
+    } finally {
+      Object.values(s).forEach(m => m.mockRestore())
+    }
+  })
+
+  it('leaves an ISBN-10 to the ISBN lookup', async () => {
+    const s = spies()
+    try {
+      expect(isAsinQuery(ISBN_10)).toBe(false)
+      await resolveBookQuery(ISBN_10)
+      expect(s.lookupISBN).toHaveBeenCalledWith(ISBN_10)
+      expect(s.lookupASIN).not.toHaveBeenCalled()
+    } finally {
+      Object.values(s).forEach(m => m.mockRestore())
+    }
+  })
+})
+
+describe('resolveBookQuery falls back to the title search when an ASIN lookup yields nothing (#4620)', () => {
+  const ASIN = 'B0NONEXIST'
+  const hit = { id: 3, title: 'A title' }
+
+  it('returns the title results when the lookup fails', async () => {
+    const lookup = vi.spyOn(api, 'lookupASIN').mockRejectedValue(new Error('metadata provider unavailable'))
+    const search = vi.spyOn(api, 'searchBooks').mockResolvedValue([hit] as never)
+    try {
+      await expect(resolveBookQuery(ASIN)).resolves.toEqual([hit])
+      expect(search).toHaveBeenCalledWith(ASIN)
+    } finally {
+      lookup.mockRestore()
+      search.mockRestore()
+    }
+  })
+
+  it('returns the title results when the lookup finds nothing', async () => {
+    const lookup = vi.spyOn(api, 'lookupASIN').mockResolvedValue(null as never)
+    const search = vi.spyOn(api, 'searchBooks').mockResolvedValue([hit] as never)
+    try {
+      await expect(resolveBookQuery(ASIN)).resolves.toEqual([hit])
+    } finally {
+      lookup.mockRestore()
+      search.mockRestore()
+    }
+  })
+
+  it('reports the lookup failure when the title search finds nothing, so an outage is not "no results"', async () => {
+    const lookup = vi.spyOn(api, 'lookupASIN').mockRejectedValue(new Error('metadata provider unavailable'))
+    const search = vi.spyOn(api, 'searchBooks').mockResolvedValue([] as never)
+    try {
+      await expect(resolveBookQuery(ASIN)).rejects.toThrow('metadata provider unavailable')
+    } finally {
+      lookup.mockRestore()
+      search.mockRestore()
+    }
+  })
+
+  it('reports the lookup failure when the title search fails too', async () => {
+    const lookup = vi.spyOn(api, 'lookupASIN').mockRejectedValue(new Error('metadata provider unavailable'))
+    const search = vi.spyOn(api, 'searchBooks').mockRejectedValue(new Error('search down'))
+    try {
+      await expect(resolveBookQuery(ASIN)).rejects.toThrow('metadata provider unavailable')
+    } finally {
+      lookup.mockRestore()
+      search.mockRestore()
+    }
+  })
+
+  it('returns no results when the lookup finds nothing and the title search is empty', async () => {
+    const lookup = vi.spyOn(api, 'lookupASIN').mockResolvedValue(null as never)
+    const search = vi.spyOn(api, 'searchBooks').mockResolvedValue([] as never)
+    try {
+      await expect(resolveBookQuery(ASIN)).resolves.toEqual([])
+    } finally {
+      lookup.mockRestore()
+      search.mockRestore()
     }
   })
 })
