@@ -603,7 +603,7 @@ export default function WantedPage() {
                         disabled={uploadingId !== null}
                         title={t('wanted.uploadEpubHint')}
                         aria-label={t('wanted.uploadEpubForBook', { title: book.title })}
-                        className="rounded-sm text-xs text-fg-muted underline underline-offset-2 hover:text-accent-text disabled:opacity-50"
+                        className="touch-target rounded-sm text-xs text-fg-muted underline underline-offset-2 hover:text-accent-text disabled:opacity-50"
                         onClick={() => {
                           epubTarget.current = book
                           epubPicker.current?.click()
