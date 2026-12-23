@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -26,6 +27,15 @@ const (
 	SlskdBytesStall = 10 * time.Minute
 )
 
+// SettingSlskdQueueStallMinutes is the key that overrides SlskdQueueStall
+// (#4607). Its range is the one the settings registry enforces on save; a
+// stored value outside it is ignored here and the 30 minute default applies.
+const (
+	SettingSlskdQueueStallMinutes = "slskd.queue_stall_minutes"
+	MinSlskdQueueStallMinutes     = 5
+	MaxSlskdQueueStallMinutes     = 1440
+)
+
 // slskdProgress is what the poller remembers about one download between
 // cycles: the last point at which anything moved.
 type slskdProgress struct {
@@ -42,10 +52,14 @@ func (s *Scanner) slskdClock() time.Time {
 	return time.Now()
 }
 
-func (s *Scanner) slskdLimits() (queue, bytes time.Duration) {
+// slskdLimits returns the queue and no-bytes limits. The queue limit is the
+// scanner's own override when one is set (tests), else the
+// slskd.queue_stall_minutes setting when it holds a whole number inside its
+// range, else SlskdQueueStall.
+func (s *Scanner) slskdLimits(ctx context.Context) (queue, bytes time.Duration) {
 	queue, bytes = s.slskdQueueStall, s.slskdBytesStall
 	if queue <= 0 {
-		queue = SlskdQueueStall
+		queue = s.slskdQueueSetting(ctx)
 	}
 	if bytes <= 0 {
 		bytes = SlskdBytesStall
@@ -53,10 +67,21 @@ func (s *Scanner) slskdLimits() (queue, bytes time.Duration) {
 	return queue, bytes
 }
 
+func (s *Scanner) slskdQueueSetting(ctx context.Context) time.Duration {
+	if s.settings != nil {
+		if v, _ := s.settings.Get(ctx, SettingSlskdQueueStallMinutes); v != nil {
+			if m, err := strconv.Atoi(v.Value); err == nil && m >= MinSlskdQueueStallMinutes && m <= MaxSlskdQueueStallMinutes {
+				return time.Duration(m) * time.Minute
+			}
+		}
+	}
+	return SlskdQueueStall
+}
+
 // slskdStalled records this cycle's progress for a download and reports whether
 // it has gone without any for longer than its limit. Progress is more bytes,
 // another finished file or a new state.
-func (s *Scanner) slskdStalled(dl *models.Download, p slskd.Progress) (bool, time.Duration) {
+func (s *Scanner) slskdStalled(ctx context.Context, dl *models.Download, p slskd.Progress) (bool, time.Duration) {
 	now := s.slskdClock()
 	s.slskdMu.Lock()
 	defer s.slskdMu.Unlock()
@@ -81,7 +106,7 @@ func (s *Scanner) slskdStalled(dl *models.Download, p slskd.Progress) (bool, tim
 		prev.changed = now
 	}
 	prev.done, prev.group, prev.files = p.Done, p.Group, p.Succeeded
-	queueLimit, bytesLimit := s.slskdLimits()
+	queueLimit, bytesLimit := s.slskdLimits(ctx)
 	limit := queueLimit
 	if p.Group == slskd.GroupActive {
 		limit = bytesLimit
@@ -157,7 +182,7 @@ func (s *Scanner) checkSlskdDownloads(ctx context.Context, client *models.Downlo
 		case slskd.GroupFailed:
 			s.failSlskd(ctx, client, dl, slskdFailureMessage(p), true)
 		default:
-			if stalled, limit := s.slskdStalled(dl, p); stalled {
+			if stalled, limit := s.slskdStalled(ctx, dl, p); stalled {
 				s.failSlskd(ctx, client, dl, slskdStallMessage(p, limit), true)
 			}
 		}

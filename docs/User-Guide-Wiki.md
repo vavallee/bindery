@@ -2448,7 +2448,8 @@ wanted books never uses it.
   then how many files are done. A download is complete only when every file
   arrived. If one file fails, the whole download fails and the rest is cleaned
   up, and you can pick another result. A download that sits queued for 30
-  minutes, or stops receiving bytes for 10 minutes, is cancelled and failed the
+  minutes (change it with `slskd.queue_stall_minutes` in **Settings, Advanced**,
+  5 to 1440 minutes), or stops receiving bytes for 10 minutes, is cancelled and failed the
   same way. Removing it from the Queue cancels it in slskd.
 - Files from peers are checked in block mode when they are imported. An EPUB or
   Kindle file that will not open, one that is a different book, audiobook tags
@@ -2469,6 +2470,19 @@ wanted books never uses it.
   timeout. When the wait runs out, Bindery stops the search in slskd and shows the results
   peers had already sent. If slskd gave nothing in time you get your indexer
   results without Soulseek, and the search debug view lists slskd as timed out.
+- On the book page and the Search page your indexer results show as soon as
+  they are ready, without waiting for slskd. While slskd is still searching, a
+  line under the results says "Still searching Soulseek". When slskd answers,
+  its results are added below the ones already shown. Rows you can already see
+  never move, so a Grab button does not slide away as you reach for it, and the
+  Soulseek results are ranked among themselves, not mixed into the indexer
+  rows. If the Soulseek request fails, or on the book page slskd reports an
+  error or a timeout, a note under the results says the Soulseek results may
+  be missing and the indexer results stay. The Search page cannot see slskd's
+  own errors, so there a slskd timeout simply adds no rows (the debug view on
+  the book page lists it). Starting another search, or leaving the page, cancels the one
+  still waiting on slskd. The Wanted page search still waits for both before it
+  shows anything.
 - The title and the author's last name leave your machine as search text on the
   Soulseek network. See the privacy note in the
   [deployment guide](DEPLOYMENT.md#slskd-soulseek).

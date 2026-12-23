@@ -109,7 +109,7 @@ function BookDetailPageInner() {
     useBookEdits({ book, setBook, setAsinDraft, setError })
   const {
     searching, autoSearching, autoSearchNotice, setAutoSearchNotice, autoSearchStatus, results, filtered,
-    filteredTotal, searchDebug, searchResultsRef, hasIndexers, grabbing, grabError, runSearch, runAutoSearch, grab,
+    filteredTotal, searchDebug, sourcesPhase, searchResultsRef, hasIndexers, grabbing, grabError, runSearch, runAutoSearch, grab,
   } = useBookSearch({ book, isAdmin, setBook, setEvents, setError, forceConfirm })
   const {
     deletingFile, deregistering, deletingBook, deleteTarget, setDeleteTarget, deregisterTarget,
@@ -530,6 +530,7 @@ function BookDetailPageInner() {
         filtered={filtered}
         filteredTotal={filteredTotal}
         searchDebug={searchDebug}
+        sourcesPhase={sourcesPhase}
         hasIndexers={hasIndexers}
         grabbing={grabbing}
         grabError={grabError}
