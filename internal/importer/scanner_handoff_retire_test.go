@@ -129,6 +129,22 @@ func TestScanLibrary_RetiresHandOffWhenTheFileArrives(t *testing.T) {
 	}
 }
 
+// A row with no format, as a manual import creates it, is stamped with the
+// format the drop handed off, so the scan can retire it (#4649).
+func TestScanLibrary_RetiresHandOffOfUnstampedDownload(t *testing.T) {
+	f, _ := handOffFixture(t, models.MediaTypeEbook, "")
+	f.handOff(t)
+	if dl, _ := f.reload(t); dl.MediaType != models.MediaTypeEbook {
+		t.Fatalf("media type after hand off = %q, want ebook", dl.MediaType)
+	}
+
+	f.place(t, "Middlemarch.epub")
+	f.scanner.ScanLibrary(context.Background())
+	if got := f.status(t, f.dl.ID); got != models.StateImported {
+		t.Fatalf("status = %q, want imported", got)
+	}
+}
+
 // Plain External mode: the tool has the files from the moment the download
 // completes, so the completion is the line a file must be newer than.
 func TestScanLibrary_RetiresInPlaceHandOff(t *testing.T) {
@@ -174,8 +190,11 @@ func TestScanLibrary_KeepsHandOff(t *testing.T) {
 			after: func(t *testing.T, f *contentFixture, _ string) { f.place(t, "Middlemarch.epub") },
 		},
 		{
-			name: "the download has no format stamp", media: models.MediaTypeEbook, stamp: "",
-			after: func(t *testing.T, f *contentFixture, _ string) { f.place(t, "Middlemarch.epub") },
+			name: "the download has no format stamp", media: models.MediaTypeEbook, stamp: models.MediaTypeEbook,
+			after: func(t *testing.T, f *contentFixture, _ string) {
+				f.stamp(t, f.dl.ID, "")
+				f.place(t, "Middlemarch.epub")
+			},
 		},
 		{
 			name: "the hand off predates the stamp column", media: models.MediaTypeEbook, stamp: models.MediaTypeEbook,
