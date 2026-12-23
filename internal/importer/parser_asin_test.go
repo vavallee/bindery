@@ -15,6 +15,14 @@ func TestParseFilenameASINNeedsDigit(t *testing.T) {
 		{"BEGINNINGS B07X7KKYSC - Some Author", "BEGINNINGS", "Some Author", "B07X7KKYSC"},
 		{"B07X7KKYSC BEGINNINGS - Some Author", "BEGINNINGS", "Some Author", "B07X7KKYSC"},
 		{"BARCHESTER BEGINNINGS - Some Author", "BARCHESTER BEGINNINGS", "Some Author", ""},
+		// The first ASIN wins, and the second is stripped too.
+		{"Dune B07X7KKYSC B0036S4B2G", "Dune", "", "B07X7KKYSC"},
+		// Not every ASIN starts B0, and the digit need not be the second character.
+		{"Dune B1ABCDEFGH", "Dune", "", "B1ABCDEFGH"},
+		{"Dune BAB1CDEFGH", "Dune", "", "BAB1CDEFGH"},
+		// A B word inside a longer token is not an ASIN.
+		{"Dune XB07X7KKYSCX", "Dune XB07X7KKYSCX", "", ""},
+		{"Dune B07X7KKYSC1", "Dune B07X7KKYSC1", "", ""},
 		// Lowercase never matches (the pattern is case sensitive), so it is
 		// left in the name rather than read as an ASIN.
 		{"Dune - Frank Herbert b07x7kkysc", "Dune", "Frank Herbert b07x7kkysc", ""},
