@@ -87,7 +87,7 @@ export default function ImportTab({ onNavigate }: ImportTabProps = {}) {
         </div>
         {r.failures && Object.keys(r.failures).length > 0 && (
           <details className="text-xs">
-            <summary className="cursor-pointer text-danger">{t('settings.import.showFailures', { count: Object.keys(r.failures).length, defaultValue: 'Show {{count}} failures' })}</summary>
+            <summary className="cursor-pointer text-danger pointer-coarse:py-3.5">{t('settings.import.showFailures', { count: Object.keys(r.failures).length, defaultValue: 'Show {{count}} failures' })}</summary>
             <ul className="mt-2 space-y-0.5 font-mono">
               {Object.entries(r.failures).map(([name, reason]) => (
                 <li key={name}><span className="text-slate-800 dark:text-zinc-200">{name}</span>: <span className="text-fg-muted">{reason}</span></li>
@@ -240,7 +240,7 @@ function ManualImportSection() {
             <div className="space-y-1">
               <p className="text-sm text-slate-700 dark:text-zinc-300">{t('settings.import.manualImportAmbiguous')}</p>
               <select
-                className={inputCls}
+                className={`${inputCls} pointer-coarse:min-h-11`}
                 value={selectedBook?.id ?? ''}
                 onChange={e => {
                   const id = Number(e.target.value)
@@ -262,7 +262,7 @@ function ManualImportSection() {
             <div className="flex items-center gap-3">
               <div>
                 <label htmlFor={`${fid}-1`} className="block text-xs text-fg-muted mb-1">{t('settings.import.manualImportFormatLabel')}</label>
-                <select id={`${fid}-1`} className={inputCls} value={format} onChange={e => setFormat(e.target.value)}>
+                <select id={`${fid}-1`} className={`${inputCls} pointer-coarse:min-h-11`} value={format} onChange={e => setFormat(e.target.value)}>
                   <option value="">{t('settings.import.manualImportFormatAuto')}</option>
                   <option value="ebook">{t('settings.import.manualImportFormatEbook')}</option>
                   <option value="audiobook">{t('settings.import.manualImportFormatAudiobook')}</option>
@@ -302,7 +302,7 @@ function FolderImportLink() {
         <p className="text-xs text-fg-muted max-w-xl">
           {t('settings.import.folderMovedBody', 'Scanning a folder and importing what it matches is on the Import page now, beside the books a library scan could not match.')}
         </p>
-        <a href={`${BINDERY_BASE}/import?view=folder`} className={`px-3 py-1.5 rounded-md text-sm font-medium ${primaryFill}`}>
+        <a href={`${BINDERY_BASE}/import?view=folder`} className={`inline-block touch-target px-3 py-1.5 rounded-md text-sm font-medium ${primaryFill}`}>
           {t('settings.import.folderMovedLink', 'Open Import')}
         </a>
       </div>
@@ -634,7 +634,7 @@ function HardcoverListsSection({ onNavigate }: { onNavigate?: (tab: string) => v
           return (
             <div key={rowKey} className="p-3 border border-slate-200 dark:border-zinc-800 rounded-lg bg-slate-100 dark:bg-zinc-900">
               <div className="flex items-start justify-between gap-3">
-                <label className="flex items-start gap-3 min-w-0 cursor-pointer">
+                <label className="flex items-start gap-3 min-w-0 cursor-pointer pointer-coarse:py-3">
                   <input
                     type="checkbox"
                     className="mt-1"
@@ -664,7 +664,7 @@ function HardcoverListsSection({ onNavigate }: { onNavigate?: (tab: string) => v
                 {il && (
                   <div className="flex flex-wrap justify-end gap-2">
                     <label
-                      className="flex items-center gap-1.5 text-xs px-2 py-1 rounded bg-slate-200 dark:bg-zinc-800 text-slate-700 dark:text-zinc-300 cursor-pointer"
+                      className="flex items-center gap-1.5 text-xs px-2 py-1 rounded bg-slate-200 dark:bg-zinc-800 text-slate-700 dark:text-zinc-300 cursor-pointer pointer-coarse:py-3"
                       title={t('settings.import.downloadBooksHint', 'On: books synced from this list are marked wanted and downloaded. Off: they are added to your library unmonitored, so nothing is downloaded until you monitor one.')}
                     >
                       <input
@@ -679,7 +679,7 @@ function HardcoverListsSection({ onNavigate }: { onNavigate?: (tab: string) => v
                       onChange={e => handleMediaTypeChange(il, e.target.value)}
                       aria-label={t('settings.import.hardcoverMediaType', 'Media type')}
                       title={t('settings.import.hardcoverMediaTypeHint', 'Format synced books are created as. Auto uses what Hardcover reports.')}
-                      className="text-xs px-2 py-1 rounded bg-slate-200 dark:bg-zinc-800 text-slate-700 dark:text-zinc-300"
+                      className="text-xs px-2 py-1 rounded bg-slate-200 dark:bg-zinc-800 text-slate-700 dark:text-zinc-300 pointer-coarse:min-h-11"
                     >
                       <option value="">{t('settings.import.mediaTypeAuto', 'Auto')}</option>
                       <option value="ebook">{t('settings.import.mediaTypeEbook', 'Ebook')}</option>
@@ -691,7 +691,7 @@ function HardcoverListsSection({ onNavigate }: { onNavigate?: (tab: string) => v
                       onChange={e => handleOwnerChange(il, e.target.value)}
                       aria-label={t('settings.import.ownerLabel', 'Owner')}
                       title={t('settings.import.ownerHint', 'Who sees books synced from this list. Global shows them to all users.')}
-                      className="text-xs px-2 py-1 rounded bg-slate-200 dark:bg-zinc-800 text-slate-700 dark:text-zinc-300"
+                      className="text-xs px-2 py-1 rounded bg-slate-200 dark:bg-zinc-800 text-slate-700 dark:text-zinc-300 pointer-coarse:min-h-11"
                     >
                       <option value="">{t('settings.import.ownerGlobal', 'Global (all users)')}</option>
                       {users.map(u => (

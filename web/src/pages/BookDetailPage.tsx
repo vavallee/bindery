@@ -100,7 +100,7 @@ function BookDetailPageInner() {
     useBookEdits({ book, setBook, setAsinDraft, setError })
   const {
     searching, autoSearching, autoSearchNotice, setAutoSearchNotice, autoSearchStatus, results, filtered,
-    filteredTotal, searchDebug, searchResultsRef, hasIndexers, grabbing, grabError, runSearch, runAutoSearch, grab,
+    filteredTotal, searchDebug, sourcesPhase, searchResultsRef, hasIndexers, grabbing, grabError, runSearch, runAutoSearch, grab,
   } = useBookSearch({ book, isAdmin, setBook, setEvents, setError, forceConfirm })
   const {
     deletingFile, deregistering, deletingBook, deleteTarget, setDeleteTarget, deregisterTarget,
@@ -354,7 +354,7 @@ function BookDetailPageInner() {
               value={mt}
               onChange={e => saveField({ mediaType: e.target.value as MediaType })}
               disabled={saving}
-              className="w-fit bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded px-2 py-1.5 text-sm disabled:opacity-50"
+              className="w-fit bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded px-2 py-1.5 text-sm disabled:opacity-50 pointer-coarse:min-h-11"
               title={t('bookDetail.mediaTypeHint')}
             >
               <option value="ebook">📖 {t('common.ebook')}</option>
@@ -514,6 +514,7 @@ function BookDetailPageInner() {
         filtered={filtered}
         filteredTotal={filteredTotal}
         searchDebug={searchDebug}
+        sourcesPhase={sourcesPhase}
         hasIndexers={hasIndexers}
         grabbing={grabbing}
         grabError={grabError}

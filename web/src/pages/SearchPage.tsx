@@ -11,6 +11,8 @@ import { useIsAdmin } from '../auth/AuthContext'
 import ReleaseSwarm from '../components/ReleaseSwarm'
 import { SoulseekBadge, SoulseekDetail, isSoulseek } from '../components/SoulseekRelease'
 import { errorText } from '../util/errorText'
+import { appendSourceResults } from '../util/appendSourceResults'
+import SourcesStatus, { SourcesPhase } from '../components/SourcesStatus'
 
 export default function SearchPage() {
   const { t } = useTranslation()
@@ -52,6 +54,9 @@ export default function SearchPage() {
   // Two quick header searches: only the latest one's answer is shown, even
   // when the earlier, slower one comes back last.
   const searchSeq = useRef(0)
+  const searchAbort = useRef<AbortController | null>(null)
+  useEffect(() => () => searchAbort.current?.abort(), [])
+  const [sourcesPhase, setSourcesPhase] = useState<SourcesPhase>('idle')
 
   useEffect(() => {
     document.title = `${t('search.pageTitle', 'Search')} · Bindery`
@@ -70,14 +75,33 @@ export default function SearchPage() {
     setNeedsClient(false)
     setNeedsEligibleClient(null)
     setResults(null)
+    setSourcesPhase('idle')
     const seq = ++searchSeq.current
+    // A newer search, or leaving the page, aborts this one, which also cancels
+    // the server's pending Soulseek search (#4604).
+    searchAbort.current?.abort()
+    const ctl = new AbortController()
+    searchAbort.current = ctl
     try {
-      const r = await api.searchIndexers(q)
-      if (seq === searchSeq.current) setResults(r)
+      const first = await api.searchIndexersPhase(q, 'defer', ctl.signal)
+      if (seq !== searchSeq.current) return
+      setResults(first.results ?? [])
+      setSearching(false)
+      if (!first.sourcesPending) return
+      setSourcesPhase('pending')
+      try {
+        const more = await api.searchIndexersPhase(q, 'only', ctl.signal)
+        if (seq !== searchSeq.current) return
+        setResults(prev => appendSourceResults(prev, more.results ?? []))
+        setSourcesPhase('idle')
+      } catch {
+        if (seq === searchSeq.current) setSourcesPhase('error')
+      }
     } catch (e) {
-      if (seq === searchSeq.current) setError(errorText(e, t('search.searchFailed', 'Search failed')))
-    } finally {
-      if (seq === searchSeq.current) setSearching(false)
+      if (seq === searchSeq.current) {
+        setError(errorText(e, t('search.searchFailed', 'Search failed')))
+        setSearching(false)
+      }
     }
   }
 
@@ -208,7 +232,7 @@ export default function SearchPage() {
         </div>
       )}
 
-      {results !== null && results.length === 0 && (
+      {results !== null && results.length === 0 && sourcesPhase !== 'pending' && (
         <div className="text-center py-10 text-sm text-fg-muted border border-slate-200 dark:border-zinc-800 rounded-lg bg-slate-100 dark:bg-zinc-900">
           {t('search.noResults')}
         </div>
@@ -253,6 +277,8 @@ export default function SearchPage() {
           </div>
         </div>
       )}
+
+      <SourcesStatus phase={sourcesPhase} />
     </div>
   )
 }
