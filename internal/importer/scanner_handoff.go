@@ -540,7 +540,7 @@ func (s *Scanner) dropToFolder(ctx context.Context, dl *models.Download, downloa
 	// whose sibling format is not handed off at all (#1632: audiobooks imported
 	// into the library while ebooks drop): nothing but the timeout would ever
 	// release the hold, so holding would only delay this format by days.
-	if s.dropPairGatingEnabled(ctx) && !isBrowserUpload(ctx) && book.MediaType == models.MediaTypeBoth && s.formatDrops(ctx, siblingFormatOf(detectedFormat)) {
+	if s.dropPairGatingEnabled(ctx) && !s.uploadSkipsPairGating(ctx, dl, book, detectedFormat) && book.MediaType == models.MediaTypeBoth && s.formatDrops(ctx, siblingFormatOf(detectedFormat)) {
 		return s.dropPairGated(ctx, dl, book, author, downloadPath, bookFiles, explicitFiles, detectedFormat, folder, layout, linkMode, contentCheck)
 	}
 

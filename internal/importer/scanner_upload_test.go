@@ -89,3 +89,24 @@ func TestImportUploadedEPUBHandOffRetiresOnceTheFileArrives(t *testing.T) {
 		assertStatus(t, f.downloads, f.ctx, dl.GUID, want)
 	}
 }
+
+func TestImportUploadedEPUBReleasesAHeldAudiobookSibling(t *testing.T) {
+	f := newRoutingFixture(t, models.MediaTypeBoth, map[string]string{
+		"import.mode":             "external",
+		"import.drop_folder":      "$DROP",
+		"import.drop_pair_gating": "true",
+	})
+	abDL, _ := f.importFormat(t, models.MediaTypeAudiobook)
+	assertStatus(t, f.downloads, f.ctx, abDL.GUID, models.StateImportHeld)
+
+	ebookDL := newPairDownload(t, f.downloads, f.book, models.MediaTypeEbook, f.ctx)
+	src := filepath.Join(writeEbookDownload(t), "book.epub")
+	if !f.s.ImportUploadedEPUB(f.ctx, ebookDL, src) {
+		t.Fatal("EPUB upload was not accepted")
+	}
+
+	assertStatus(t, f.downloads, f.ctx, ebookDL.GUID, models.StateImportExternal)
+	assertStatus(t, f.downloads, f.ctx, abDL.GUID, models.StateImportExternal)
+	assertHasFileNamed(t, f.dropDir, "Title T - Author A.epub", "ebook in the drop folder")
+	assertHasFileNamed(t, f.dropDir, "audiobook.m4b", "released audiobook in the drop folder")
+}

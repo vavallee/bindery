@@ -76,12 +76,19 @@ func serveManualImportRoute(method, path, role string, body io.Reader) (*httptes
 }
 
 func TestManualImportRoutesAreAdminOnlyIncludingTheEPUBUpload(t *testing.T) {
-	routes := []struct{ method, path string }{
-		{http.MethodGet, "/queue/manual-import/lookup"},
-		{http.MethodPost, "/queue/manual-import"},
-		{http.MethodPost, "/book/7/epub"},
-		{http.MethodPost, "/queue/manual-import/batch"},
-		{http.MethodDelete, "/queue/manual-import/match-all"},
+	routes := []struct{ method, path, called string }{
+		{http.MethodGet, "/queue/manual-import/lookup", "lookup"},
+		{http.MethodGet, "/queue/manual-import/folders", "folders"},
+		{http.MethodGet, "/queue/manual-import/scan", "scan"},
+		{http.MethodPost, "/queue/manual-import", "import"},
+		{http.MethodPost, "/book/7/epub", "upload"},
+		{http.MethodPost, "/queue/manual-import/batch", "batch"},
+		{http.MethodPost, "/queue/manual-import/reassign", "reassign"},
+		{http.MethodGet, "/queue/manual-import/reassign/preview", "preview"},
+		{http.MethodPost, "/queue/manual-import/match", "match"},
+		{http.MethodPost, "/queue/manual-import/match-all", "match-all-start"},
+		{http.MethodGet, "/queue/manual-import/match-all", "match-all-status"},
+		{http.MethodDelete, "/queue/manual-import/match-all", "match-all-cancel"},
 	}
 	for _, rt := range routes {
 		t.Run(rt.method+" "+rt.path, func(t *testing.T) {
@@ -90,8 +97,8 @@ func TestManualImportRoutesAreAdminOnlyIncludingTheEPUBUpload(t *testing.T) {
 				t.Fatalf("user: status = %d, called = %v, want 403 and nothing called", rec.Code, stub.called)
 			}
 			rec, stub = serveManualImportRoute(rt.method, rt.path, "admin", strings.NewReader("{}"))
-			if rec.Code != http.StatusNoContent || len(stub.called) != 1 {
-				t.Fatalf("admin: status = %d, called = %v, want 204 and one call", rec.Code, stub.called)
+			if rec.Code != http.StatusNoContent || len(stub.called) != 1 || stub.called[0] != rt.called {
+				t.Fatalf("admin: status = %d, called = %v, want 204 and [%s]", rec.Code, stub.called, rt.called)
 			}
 		})
 	}

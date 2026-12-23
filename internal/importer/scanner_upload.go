@@ -67,12 +67,19 @@ func isBrowserUpload(ctx context.Context) bool {
 // folder. The staged file is created private (mode 0600) and deleted when the
 // request ends, so it is always copied: a hardlink would keep the private mode
 // and an ingesting tool running as another user could not read the file.
-// Pair gating is skipped for uploads too (see dropToFolder): an admin chose
-// this one file, and holding it for a sibling would leave nothing to hold once
-// the staged file is gone.
 func uploadDropLinkMode(ctx context.Context, configured string) string {
 	if isBrowserUpload(ctx) {
 		return "copy"
 	}
 	return configured
+}
+
+// uploadSkipsPairGating reports whether a browser upload bypasses pair gating
+// (#942). An admin chose this one file, and holding it for a sibling would
+// leave nothing to hold once the staged file is deleted at request end. When
+// the sibling format is already held, though, the upload goes through the gate:
+// it drops now and releases the sibling with it, so the pair still lands
+// together.
+func (s *Scanner) uploadSkipsPairGating(ctx context.Context, dl *models.Download, book *models.Book, format string) bool {
+	return isBrowserUpload(ctx) && s.findHeldSibling(ctx, book.ID, dl.ID, siblingFormatOf(format)) == nil
 }
