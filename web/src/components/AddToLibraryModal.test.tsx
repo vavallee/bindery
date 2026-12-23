@@ -363,9 +363,31 @@ describe('AddToLibraryModal - identifier dispatch', () => {
   it('shows the error when the ASIN does not resolve', async () => {
     vi.mocked(api.lookupASIN).mockRejectedValue(new Error('not found'))
     render(<AddToLibraryModal onClose={onClose} onAdded={onAdded} />)
+    vi.mocked(api.searchBooks).mockResolvedValue([])
     typeAndSearch('B0NONEXIST')
     await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('not found'))
-    expect(api.searchBooks).not.toHaveBeenCalled()
+    expect(api.searchBooks).toHaveBeenCalledWith('B0NONEXIST')
+  })
+
+  it('searches by title for a ten letter word that starts with B (#4620)', async () => {
+    vi.mocked(api.searchBooks).mockResolvedValue([book({ foreignBookId: 'OL-BT', title: 'Barchester Towers' })])
+    render(<AddToLibraryModal onClose={onClose} onAdded={onAdded} />)
+    typeAndSearch('barchester')
+    await waitFor(() => expect(screen.getByText('Barchester Towers')).toBeInTheDocument())
+    expect(api.lookupASIN).not.toHaveBeenCalled()
+    // The author search and the outcome-reporting book search both run, which
+    // they would not if the dialog took the word for an identifier.
+    expect(api.searchAuthors).toHaveBeenCalledWith('barchester')
+    expect(api.searchBooksWithOutcome).toHaveBeenCalledWith('barchester')
+  })
+
+  it('treats an ASIN lookup that finds nothing and a null title search as no results', async () => {
+    vi.mocked(api.lookupASIN).mockResolvedValue(null as never)
+    vi.mocked(api.searchBooks).mockResolvedValue(null as never)
+    render(<AddToLibraryModal onClose={onClose} onAdded={onAdded} />)
+    typeAndSearch('B0NONEXIST')
+    await waitFor(() => expect(api.searchBooks).toHaveBeenCalledWith('B0NONEXIST'))
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 })
 

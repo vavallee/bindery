@@ -326,7 +326,11 @@ monitored.
 | **A request** from a requester account, approved by an admin on Activity → Requests | The requested book or author, added the way Add Book or Add Author would. A book request can name a language (**Default** asks for none); the admin can change or clear it when approving, and the new book gets that language locked before any search runs. A book already in the library is never changed ([multi-user.md](multi-user.md#requester)) |
 
 **Add Author** and **Add Book** open the same dialog. Type an author name, a
-title, an ISBN or an ASIN and press Enter. If a book has a page on Hardcover
+title, an ISBN or an ASIN and press Enter. A query counts as an ASIN when it is
+ten characters, starts with `B` and has at least one digit, so a ten letter word
+such as `barchester` is searched as a title. If an ASIN lookup fails or finds
+nothing, the dialog tries a title search and shows the lookup error only when
+that finds nothing as well. If a book has a page on Hardcover
 that the search does not return, paste the page's address
 (`https://hardcover.app/books/<slug>`) or type `hc:<slug>`: that fetches the
 one book straight from Hardcover and offers it like any other result, so you
@@ -2466,7 +2470,7 @@ wanted books never uses it.
 - A search usually takes about 15 seconds longer while slskd waits for peers,
   and slskd runs only one search at a time. Bindery waits at most 45 seconds
   for slskd by default, so the worst case is 45 extra seconds. Change it with
-  `slskd.search_wait_seconds` in **Settings, Advanced** (5 to 50 seconds). A hung slskd can add up to 10 seconds to the wait, so keep it
+  `slskd.search_wait_seconds` in **Settings, Advanced** (5 to 50 seconds). A hung slskd can add up to 13 seconds to the wait of the request that waits for it, so keep it
   at 45 or less if Bindery sits behind a reverse proxy with a 60 second read
   timeout, which is the nginx default. Values above 45 need a longer proxy
   timeout. When the wait runs out, Bindery stops the search in slskd and shows the results
