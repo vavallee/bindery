@@ -316,7 +316,7 @@ export default function AdvancedTab() {
           <select
             id={id}
             aria-describedby={fieldValueId(id)}
-            className={inputCls}
+            className={`${inputCls} pointer-coarse:min-h-11`}
             value={value}
             onChange={e => {
               const next = e.target.value

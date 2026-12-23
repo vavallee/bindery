@@ -3,7 +3,7 @@ import { render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import SearchPage from './SearchPage'
 import { api } from '../api/client'
-import type { Indexer } from '../api/client'
+import type { Indexer, SearchResult } from '../api/client'
 import en from '../i18n/locales/en.json'
 
 // The page used to say nothing about whether any indexer was enabled until a
@@ -36,7 +36,7 @@ vi.mock('react-i18next', () => ({
 
 vi.mock('../api/client', async importOriginal => {
   const actual = await importOriginal<typeof import('../api/client')>()
-  return { ...actual, api: { ...actual.api, searchIndexers: vi.fn(), grab: vi.fn(), listIndexers: vi.fn() } }
+  return { ...actual, api: { ...actual.api, searchIndexers: vi.fn(), searchIndexersPhase: (q: string) => Promise.resolve((api.searchIndexers as unknown as (q: string) => Promise<SearchResult[] | undefined>)(q)).then(results => ({ results: results ?? [] })), grab: vi.fn(), listIndexers: vi.fn() } }
 })
 
 const indexer = (id: number, enabled: boolean): Indexer => ({ id, name: `idx ${id}`, enabled } as Indexer)

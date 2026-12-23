@@ -308,7 +308,7 @@ export default function ApiKeysTab() {
                 href="https://hardcover.app/account/api"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-block mt-1 text-xs text-accent-text hover:underline"
+                className="inline-block mt-1 text-xs text-accent-text hover:underline touch-target"
               >
                 {t('settings.general.hardcoverApiTokenLink', 'Create or copy a Hardcover API token')}
               </a>

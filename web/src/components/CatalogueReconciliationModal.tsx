@@ -182,7 +182,7 @@ export default function CatalogueReconciliationModal({ authorId, authorName, onC
                   <ul className="divide-y divide-slate-200 dark:divide-zinc-800">
                     {candidates.map(candidate => (
                       <li key={candidate.bookId} className="px-3 py-2 text-xs">
-                        <label className="flex cursor-pointer items-start gap-3">
+                        <label className="flex cursor-pointer items-start gap-3 pointer-coarse:py-3">
                           <input
                             type="checkbox"
                             checked={selectedBookIds.has(candidate.bookId)}

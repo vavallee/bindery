@@ -72,7 +72,7 @@ export default function RequestConfirm({ kind, foreignId, title, subtitle, image
             aria-label={t('requests.confirm.formatLabel')}
             value={mediaType}
             onChange={e => setMediaType(e.target.value)}
-            className="text-xs bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded px-2 py-1"
+            className="text-xs bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded px-2 py-1 pointer-coarse:min-h-11"
           >
             <option value="" disabled={onlyFormat !== ''}>{t('requests.confirm.anyFormat')}</option>
             <option value="ebook" disabled={onlyFormat !== '' && onlyFormat !== 'ebook'}>{t('common.ebook')}</option>
@@ -88,7 +88,7 @@ export default function RequestConfirm({ kind, foreignId, title, subtitle, image
               aria-label={t('requests.confirm.languageLabel')}
               value={language}
               onChange={e => setLanguage(e.target.value)}
-              className="text-xs bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded px-2 py-1"
+              className="text-xs bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded px-2 py-1 pointer-coarse:min-h-11"
             >
               <LanguageOptions />
             </select>
