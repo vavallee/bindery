@@ -24,7 +24,7 @@ func (s *Scanner) BookHasEbook(ctx context.Context, book *models.Book) bool {
 // In external mode with an ebook drop folder the file is handed off to that
 // folder like a Manual Import, and the download is left in StateImportExternal
 // for the library scan to reconcile. In every other mode the staged file is
-// copied straight into the library: a staged temporary file cannot be hardlinked
+// copied straight into the library: a staged temporary file cannot be linked
 // across devices or moved, and without a drop folder there is nowhere else to
 // hand it to.
 func (s *Scanner) ImportUploadedEPUB(ctx context.Context, dl *models.Download, path string) bool {
@@ -42,7 +42,7 @@ func (s *Scanner) ImportUploadedEPUB(ctx context.Context, dl *models.Download, p
 // uploadImportMode returns the mode a browser upload imports with. A staged
 // upload is temporary and explicitly targets one book, so unless it is being
 // handed to an external drop folder it is copied directly: the staged file is
-// never moved or hardlinked across devices.
+// never moved or linked across devices.
 func uploadImportMode(ctx context.Context, configured string) string {
 	if copyUpload, _ := ctx.Value(uploadedEPUBKey{}).(bool); copyUpload {
 		return "copy"
