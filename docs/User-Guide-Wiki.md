@@ -73,7 +73,9 @@ an arbitrary release is unreliable. The escape hatches:
 
   In **From a folder**, an audiobook's ASIN is read from its audio tags and
   from its file or folder name. A `B...` ASIN written in the name matches a
-  library book with that ASIN outright, as before. An ASIN from the tags alone
+  library book with that ASIN outright, as before. A name counts as holding an
+  ASIN only if the `B...` word contains a digit, so a capitalised title word such
+  as `BEGINNINGS` stays in the title. An ASIN from the tags alone
   never ticks a row: a library book carrying it is offered as a candidate for
   you to pick. The metadata search box starts with the ASIN, and **Search**
   looks up that exact audiobook; **Search by title and author instead** is
