@@ -1046,6 +1046,7 @@ func (s *Scanner) tryImportInternal(ctx context.Context, dl *models.Download, do
 		// No Calibre delivery for an audiobook: the Calibre hand off takes
 		// one ebook file (see enqueueCalibreDelivery).
 		s.pushToABS(ctx)
+		s.refreshMediaServers(ctx)
 		s.writeOPFSidecar(ctx, destDir, []string{audiobookRoot}, book, author, edition, seriesTitle, seriesNum)
 
 		historyMeta := importHistoryProvenance(dl, map[string]any{"path": destDir, "format": models.MediaTypeAudiobook})
@@ -1339,6 +1340,7 @@ func (s *Scanner) tryImportInternal(ctx context.Context, dl *models.Download, do
 		}
 		s.pushToCWA(ctx, destPath)
 		s.pushToGrimmory(ctx, book, destPath)
+		s.refreshMediaServers(ctx)
 
 		// NOTE: the bookImported history event is deliberately NOT written here
 		// (#2764). It is written once after the loop, beside the notification,

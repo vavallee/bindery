@@ -113,6 +113,7 @@ func registerEnumerableRoutes(r chi.Router) {
 	registerMigrateRoutes(r, s)
 	registerRequestRoutes(r, s)
 	registerAdoptionRoutes(r, s)
+	registerBookMergeRoutes(r, s)
 }
 
 type requesterFixture struct {
@@ -258,6 +259,7 @@ func TestRequesterGuard_BothAPITreesAndURLBase(t *testing.T) {
 			{http.MethodDelete, "/api/v1/book/7?deleteFiles=true"},
 			{http.MethodDelete, "/api/v1/book/7/file"},
 			{http.MethodPost, "/api/v1/book/bulk"},
+			{http.MethodPost, "/api/v1/book/7/merge"},
 			{http.MethodDelete, "/api/v1/author/7?deleteFiles=true"},
 			{http.MethodGet, "/api/v1/requests/removal"},
 			{http.MethodPut, "/api/v1/requests/removal"},

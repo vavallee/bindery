@@ -425,6 +425,7 @@ func main() {
 		},
 	)
 
+	mediaServersHandler := wireMediaServers(importScanner, settingsRepo)
 	// The mode resolver is called from the importer on every scan; it must
 	// observe shutdown when the scheduler is mid-tick, so it captures appCtx
 	// (declared below) by closure rather than running on context.Background().
@@ -1113,7 +1114,7 @@ func main() {
 		r.Put("/book/{id}/edition/{editionId}", bookHandler.UpdateEdition)
 		r.Post("/book/{id}/rebind", bookHandler.Rebind)
 		r.Post("/book/{id}/enrich-audiobook", bookHandler.EnrichAudiobook)
-		registerBookCoverRoutes(r, bookHandler)
+		registerBookUploadAndMergeRoutes(r, bookHandler)
 		r.Post("/book/{id}/search", indexerHandler.SearchBook)
 		r.Get("/book/{id}/file", fileHandler.Download)
 		r.Get("/book/{id}/files", fileHandler.ListFileNames)
@@ -1314,6 +1315,7 @@ func main() {
 		// Grimmory integration — GetConfig open (redacts the key), writes admin.
 		// See registerGrimmoryRoutes.
 		registerGrimmoryRoutes(r, grimmoryHandler)
+		registerMediaServersRoutes(r, mediaServersHandler)
 		// BookOrbit import (#1927): admin only. See registerBookOrbitRoutes.
 		registerBookOrbitRoutes(r, bookOrbitHandler)
 		registerGrimmorySyncRoutes(r, grimmorySyncHandler)

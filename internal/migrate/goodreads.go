@@ -2,6 +2,7 @@ package migrate
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"slices"
@@ -435,6 +436,11 @@ func CommitGoodreadsImport(
 		}
 
 		if err := books.Create(ctx, book); err != nil {
+			if errors.Is(err, db.ErrBookMergedAway) {
+				// Merged into another book by hand (#1358): stays merged.
+				result.Skipped++
+				continue
+			}
 			if strings.Contains(err.Error(), "UNIQUE constraint failed") {
 				// Race with another importer / manual add — treat as skip.
 				result.Skipped++

@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/vavallee/bindery/internal/auth"
+	"github.com/vavallee/bindery/internal/indexer"
 	"github.com/vavallee/bindery/internal/indexer/newznab"
 )
 
@@ -50,6 +51,9 @@ import (
 type SearchResultRegistry struct {
 	mu      sync.Mutex
 	entries map[string]searchRelease
+	// marks holds, per owner, the stage that dropped a release in that
+	// owner's latest search. See filteredStage.
+	marks map[filteredMarkKey]filteredMark
 	// order lists insertions oldest first so the cap evicts the oldest entry.
 	// Re-recording a GUID appends a new record and leaves the old one behind;
 	// a record whose seq no longer matches its entry is skipped and dropped.
@@ -104,15 +108,71 @@ func NewSearchResultRegistry() *SearchResultRegistry {
 
 // remember records results with their raw download URLs, so callers pass the
 // results before redacting them for the response. Results with no GUID are
-// skipped: a grab needs one. A nil registry records nothing.
-func (r *SearchResultRegistry) remember(results []newznab.SearchResult) {
+// skipped: a grab needs one. A nil registry records nothing. owner is the user
+// who ran the search; recording a release as kept clears that owner's
+// Filtered mark for it and nobody else's.
+func (r *SearchResultRegistry) remember(owner int64, results []newznab.SearchResult) {
+	r.record(owner, results, nil)
+}
+
+// rememberFiltered is remember for the releases a search dropped. Each carries
+// the stage that dropped it as a mark kept per owner, so that owner's grab of
+// it counts as a manual grab from Filtered
+// (bindery_grabs_from_filtered_total) and no other user's search can change
+// what it sees.
+func (r *SearchResultRegistry) rememberFiltered(owner int64, dropped []indexer.DroppedRelease) {
+	if len(dropped) == 0 {
+		return
+	}
+	results := make([]newznab.SearchResult, len(dropped))
+	stages := make([]string, len(dropped))
+	for i, d := range dropped {
+		results[i], stages[i] = d.Result, d.Stage
+	}
+	r.record(owner, results, stages)
+}
+
+// filteredMarkKey names one owner's view of one release.
+type filteredMarkKey struct {
+	owner int64
+	guid  string
+}
+
+type filteredMark struct {
+	stage string
+	at    time.Time
+}
+
+// filteredStage returns the stage that dropped guid in owner's latest search
+// that returned it, or "" when that search kept it, owner never searched it,
+// or the mark expired. The release data (URL, title) stays one entry per GUID,
+// because it is whatever an indexer returned; only the verdict is per owner.
+// It is per owner, not per search: two tabs of one user searching the same
+// release still share a mark, and the later search wins. A forced regrab of
+// a release grabbed before from Filtered counts again.
+func (r *SearchResultRegistry) filteredStage(owner int64, guid string) string {
+	if r == nil || guid == "" {
+		return ""
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	m, ok := r.marks[filteredMarkKey{owner, registryKey(guid)}]
+	if !ok || r.now().Sub(m.at) > r.ttl {
+		return ""
+	}
+	return m.stage
+}
+
+// record stores results; stages, when not nil, holds the dropping stage of
+// each result at the same index.
+func (r *SearchResultRegistry) record(owner int64, results []newznab.SearchResult, stages []string) {
 	if r == nil || len(results) == 0 {
 		return
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	now := r.now()
-	for _, res := range results {
+	for i, res := range results {
 		if res.GUID == "" {
 			continue
 		}
@@ -133,8 +193,35 @@ func (r *SearchResultRegistry) remember(results []newznab.SearchResult) {
 			at:        now,
 		}
 		r.order = append(r.order, searchReleaseRecord{guid: key, seq: r.seq})
+		if stages != nil {
+			if r.marks == nil {
+				r.marks = make(map[filteredMarkKey]filteredMark)
+			}
+			r.marks[filteredMarkKey{owner, key}] = filteredMark{stage: stages[i], at: now}
+		} else {
+			delete(r.marks, filteredMarkKey{owner, key})
+		}
 	}
 	r.trimLocked(now)
+	r.trimMarksLocked(now)
+}
+
+// trimMarksLocked bounds the Filtered marks: expired ones go first and, if the
+// map is still over the cap, all of them. Losing marks can only miss a count,
+// never add one, and a search adds at most maxFilteredReleases, so the reset is
+// rare.
+func (r *SearchResultRegistry) trimMarksLocked(now time.Time) {
+	if len(r.marks) <= r.max {
+		return
+	}
+	for k, m := range r.marks {
+		if now.Sub(m.at) > r.ttl {
+			delete(r.marks, k)
+		}
+	}
+	if len(r.marks) > r.max {
+		r.marks = make(map[filteredMarkKey]filteredMark)
+	}
 }
 
 // trimLocked drops expired entries and, past the cap, the oldest ones. Both
@@ -197,6 +284,7 @@ func (e searchRelease) apply(req *grabRequest) {
 	req.Title = e.Title
 	req.Size = e.Size
 	req.Protocol = e.Protocol
+
 	req.IndexerID = nil
 	if e.IndexerID != 0 {
 		id := e.IndexerID

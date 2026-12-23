@@ -30,6 +30,13 @@ type grimmoryPusher interface {
 	PushOnImport(ctx context.Context, bookID int64, title, filePath string)
 }
 
+// mediaRefresher asks configured Jellyfin, Emby and Plex servers to rescan
+// after an import (#4475). Notify must not block and has no error: the import
+// never waits on, or fails because of, a media server.
+type mediaRefresher interface {
+	Notify(ctx context.Context)
+}
+
 // calibreDeliveryQueue queues a just-imported ebook file for Calibre and
 // wakes the worker that delivers it (#2832). *calibre.Deliverer implements it.
 type calibreDeliveryQueue interface {
@@ -141,6 +148,7 @@ type Scanner struct {
 	// downloadDir is the general download folder; see WithDownloadDir.
 	downloadDir     string
 	absLib          absNotifier
+	mediaServers    mediaRefresher
 	absLibraryIDsFn func() []string
 	notif           eventNotifier
 	// unmatchedUnits stores the books a library scan could not match, for
@@ -404,6 +412,12 @@ func (s *Scanner) WithCalibreDeliveries(mode func() calibre.Mode, q calibreDeliv
 // failure never blocks or fails the underlying import.
 func (s *Scanner) WithGrimmory(p grimmoryPusher) *Scanner {
 	s.grimmory = p
+	return s
+}
+
+// WithMediaServers attaches the Jellyfin, Emby and Plex refresher (#4475).
+func (s *Scanner) WithMediaServers(m mediaRefresher) *Scanner {
+	s.mediaServers = m
 	return s
 }
 
