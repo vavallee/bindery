@@ -3,6 +3,7 @@ import { Link } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import { SearchDebug, SearchResult } from '../../api/client'
 import SearchDebugPanel from '../../components/SearchDebugPanel'
+import SourcesStatus, { SourcesPhase } from '../../components/SourcesStatus'
 import { FilteredResultsSection, SearchResultsSection } from './SearchResults'
 
 interface Props {
@@ -11,6 +12,7 @@ interface Props {
   filtered: SearchResult[]
   filteredTotal?: number
   searchDebug: SearchDebug | null
+  sourcesPhase?: SourcesPhase
   hasIndexers: boolean | null
   grabbing: string | null
   grabError: string | null
@@ -20,11 +22,11 @@ interface Props {
 
 // One region so a finished search can scroll it into view (#1636).
 // scroll-mt clears the sticky header.
-export default function SearchRegion({ regionRef, results, filtered, filteredTotal, searchDebug, hasIndexers, grabbing, grabError, bookMediaType, onGrab }: Props) {
+export default function SearchRegion({ regionRef, results, filtered, filteredTotal, searchDebug, sourcesPhase = 'idle', hasIndexers, grabbing, grabError, bookMediaType, onGrab }: Props) {
   const { t } = useTranslation()
   return (
     <div ref={regionRef} data-testid="search-results-region" className="scroll-mt-20">
-      {results !== null && results.length === 0 && (
+      {results !== null && results.length === 0 && sourcesPhase !== 'pending' && (
         <div className="mt-6 text-center py-6 text-sm text-fg-muted border border-slate-200 dark:border-zinc-800 rounded-lg bg-slate-100 dark:bg-zinc-900">
           {hasIndexers === false ? (
             <>
@@ -65,6 +67,8 @@ export default function SearchRegion({ regionRef, results, filtered, filteredTot
           />
         </div>
       )}
+
+      <SourcesStatus phase={sourcesPhase} />
 
       {filtered.length > 0 && (
         <div className="mt-2">

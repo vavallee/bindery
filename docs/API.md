@@ -621,6 +621,24 @@ placeholder cannot be grabbed, so search again. `debug.sources` lists each
 source asked, with its result count and any error. Automatic searches never ask
 Soulseek.
 
+Two phase search (#4604). Add `?sources=defer` to `POST /book/{id}/search` or
+`GET /indexer/search` to get the indexer results without waiting for Soulseek.
+The response then carries `sourcesPending`: `true` when an enabled slskd client
+has results to add, `false` otherwise. When it is `true`, repeat the same
+request with `?sources=only` to get the Soulseek results alone. The second
+phase goes through the same relevance and language filters, the `filtered`
+section, the pack label and the search result registry, so a Soulseek release
+from it grabs through `POST /queue/grab` like any other, and the drop metrics
+count each release once. Ranking is per phase: the second list is ranked among
+itself and is not merged by score into the first. For `GET /indexer/search`,
+which returns a bare array without the parameter, both phases answer with an
+object `{"results": [...]}` and the first adds `sourcesPending`. The second
+phase's `debug` holds the `sources` rows and no indexer rows, and it does not
+replace the debug record `GET /search/last-debug` serves. Aborting the HTTP
+request cancels the Soulseek search. Any other value of `sources` is a 400.
+Without the parameter both endpoints answer once, with both, exactly as before.
+Automatic searches are unchanged.
+
 Clients written before this ignore the two new keys and see no change. Automatic
 searches never see a filtered release. The free text search
 (`GET /indexer/search`) does not return `filtered`.
