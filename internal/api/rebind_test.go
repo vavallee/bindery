@@ -5,14 +5,17 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/vavallee/bindery/internal/db"
+	"github.com/vavallee/bindery/internal/metadata/hardcover"
 	"github.com/vavallee/bindery/internal/models"
 )
 
@@ -640,4 +643,129 @@ func TestRebind_KeepsRecordingFieldLocks(t *testing.T) {
 	if updated.Narrator != "My Narrator" || !updated.IsFieldLocked(models.BookFieldNarrator) {
 		t.Fatalf("narrator or its lock lost: narrator=%q locked=%v", updated.Narrator, updated.LockedFields)
 	}
+}
+
+type hcRebindLookup struct {
+	client *hardcover.Client
+}
+
+func (l *hcRebindLookup) GetBookFromProvider(ctx context.Context, _ string, foreignID string) (*models.Book, error) {
+	return l.client.GetBook(ctx, foreignID)
+}
+
+type hcStaticTransport struct {
+	body string
+}
+
+func (tr *hcStaticTransport) RoundTrip(*http.Request) (*http.Response, error) {
+	return &http.Response{
+		StatusCode: http.StatusOK,
+		Header:     make(http.Header),
+		Body:       io.NopCloser(strings.NewReader(tr.body)),
+	}, nil
+}
+
+func TestRebind_HardcoverGenresFromCachedTags(t *testing.T) {
+	t.Run("populated cached_tags Genre replaces stale genres and keeps language", func(t *testing.T) {
+		h, books, _, _, _, book, ctx := rebindFixture(t)
+		rebindFromRichRecord(t, h, books, book)
+
+		hc := hardcover.New().WithToken("hc-test").WithTransport(&hcStaticTransport{
+			body: `{"data":{"books":[{"id":101,"title":"Dune","slug":"dune","description":"Desert epic","release_date":"1965-08-01","cached_tags":{"Genre":[{"tag":"Science Fiction"},{"tag":"Classics"}],"Mood":[{"tag":"adventurous"}]},"contributions":[{"contribution":null,"author":{"id":1,"name":"Frank Herbert","slug":"frank-herbert"}}]}]}}`,
+		})
+		h.WithMetaLookup(&hcRebindLookup{client: hc})
+
+		rec := httptest.NewRecorder()
+		h.Rebind(rec, rebindRequest(book.ID, map[string]any{
+			"provider": "hardcover", "foreign_id": "hc:dune", "force": true,
+		}))
+		if rec.Code != http.StatusOK {
+			t.Fatalf("want 200, got %d: %s", rec.Code, rec.Body.String())
+		}
+		got, err := books.GetByID(ctx, book.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		wantGenres := []string{"Science Fiction", "Classics"}
+		if !slices.Equal(got.Genres, wantGenres) {
+			t.Fatalf("genres = %v, want %v", got.Genres, wantGenres)
+		}
+		if got.Language != "eng" {
+			t.Fatalf("language = %q, want %q preserved (still unknown on GetBook)", got.Language, "eng")
+		}
+	})
+
+	t.Run("empty cached_tags clears unlocked stale genres and keeps language", func(t *testing.T) {
+		h, books, _, _, _, book, ctx := rebindFixture(t)
+		rebindFromRichRecord(t, h, books, book)
+
+		hc := hardcover.New().WithToken("hc-test").WithTransport(&hcStaticTransport{
+			body: `{"data":{"books":[{"id":102,"title":"Untagged Book","slug":"untagged-book","description":"New desc","cached_tags":{},"contributions":[{"contribution":null,"author":{"id":1,"name":"Frank Herbert","slug":"frank-herbert"}}]}]}}`,
+		})
+		h.WithMetaLookup(&hcRebindLookup{client: hc})
+
+		rec := httptest.NewRecorder()
+		h.Rebind(rec, rebindRequest(book.ID, map[string]any{
+			"provider": "hardcover", "foreign_id": "hc:untagged-book", "force": true,
+		}))
+		if rec.Code != http.StatusOK {
+			t.Fatalf("want 200, got %d: %s", rec.Code, rec.Body.String())
+		}
+		var body struct {
+			Cleared []string `json:"cleared"`
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+			t.Fatalf("decode response: %v", err)
+		}
+		if !slices.Contains(body.Cleared, models.BookFieldGenres) {
+			t.Fatalf("response cleared = %v, want %q", body.Cleared, models.BookFieldGenres)
+		}
+		got, err := books.GetByID(ctx, book.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(got.Genres) != 0 {
+			t.Fatalf("unlocked stale genres = %v, want cleared", got.Genres)
+		}
+		if got.Language != "eng" {
+			t.Fatalf("language = %q, want %q preserved", got.Language, "eng")
+		}
+	})
+
+	t.Run("empty cached_tags preserves locked genres and keeps language", func(t *testing.T) {
+		h, books, _, _, _, book, ctx := rebindFixture(t)
+		rebindFromRichRecord(t, h, books, book, models.BookFieldGenres)
+
+		hc := hardcover.New().WithToken("hc-test").WithTransport(&hcStaticTransport{
+			body: `{"data":{"books":[{"id":103,"title":"Untagged Book","slug":"untagged-book-locked","description":"New desc","cached_tags":{},"contributions":[{"contribution":null,"author":{"id":1,"name":"Frank Herbert","slug":"frank-herbert"}}]}]}}`,
+		})
+		h.WithMetaLookup(&hcRebindLookup{client: hc})
+
+		rec := httptest.NewRecorder()
+		h.Rebind(rec, rebindRequest(book.ID, map[string]any{
+			"provider": "hardcover", "foreign_id": "hc:untagged-book-locked", "force": true,
+		}))
+		if rec.Code != http.StatusOK {
+			t.Fatalf("want 200, got %d: %s", rec.Code, rec.Body.String())
+		}
+		var body struct {
+			Cleared []string `json:"cleared"`
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+			t.Fatalf("decode response: %v", err)
+		}
+		if slices.Contains(body.Cleared, models.BookFieldGenres) {
+			t.Fatalf("response cleared = %v, must not clear locked %q", body.Cleared, models.BookFieldGenres)
+		}
+		got, err := books.GetByID(ctx, book.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !slices.Equal(got.Genres, []string{"Old"}) {
+			t.Fatalf("locked genres = %v, want [Old] preserved", got.Genres)
+		}
+		if got.Language != "eng" {
+			t.Fatalf("language = %q, want %q preserved", got.Language, "eng")
+		}
+	})
 }
