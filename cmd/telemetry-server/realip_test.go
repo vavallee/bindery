@@ -86,3 +86,33 @@ func TestRealIP_NoneAndExplicitList(t *testing.T) {
 		t.Errorf("explicit list, private peer: realIP = %q, want 10.1.2.3", got)
 	}
 }
+
+// Behind a CDN the reverse proxy reports the CDN edge as X-Real-Ip and appends
+// it to X-Forwarded-For. With the CDN range trusted, the edge is skipped and
+// the address the CDN saw is the client; two clients behind one edge get two
+// buckets.
+func TestRealIP_SkipsTrustedProxiesInChain(t *testing.T) {
+	trusted := parseTrustedProxies("10.42.0.0/16, 172.64.0.0/13")
+	const peer, edge = "10.42.1.5:1234", "172.68.1.9"
+	cases := []struct {
+		name, xri, xff, want string
+	}{
+		{"edge skipped in both headers", edge, "198.51.100.7, " + edge, "198.51.100.7"},
+		{"second client, same edge", edge, "198.51.100.8, " + edge, "198.51.100.8"},
+		{"client-injected entry is left of the real one", edge, "203.0.113.50, 198.51.100.7, " + edge, "198.51.100.7"},
+		{"no x-real-ip, edge skipped", "", "198.51.100.7, " + edge, "198.51.100.7"},
+		{"untrusted x-real-ip still wins", "198.51.100.1", "198.51.100.7, " + edge, "198.51.100.1"},
+		{"every address trusted falls back to x-real-ip", edge, "172.68.2.2, " + edge, edge},
+		{"only the edge is known", edge, "", edge},
+		{"blank entries are ignored", edge, "198.51.100.7, , " + edge, "198.51.100.7"},
+	}
+	for _, c := range cases {
+		if got := realIP(ipReq(peer, c.xri, c.xff), trusted); got != c.want {
+			t.Errorf("%s: realIP = %q, want %q", c.name, got, c.want)
+		}
+	}
+	// Without the CDN range in the list the old result stands: the edge.
+	if got := realIP(ipReq(peer, edge, "198.51.100.7, "+edge), parseTrustedProxies("10.42.0.0/16")); got != edge {
+		t.Errorf("edge not trusted: realIP = %q, want %q", got, edge)
+	}
+}
