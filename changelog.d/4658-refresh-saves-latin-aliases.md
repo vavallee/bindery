@@ -1,0 +1,2 @@
+### Fixed
+- **Searching an author's Latin name finds them after a refresh.** An author stored under a name in another script, such as 村上春樹, could only be found by "Murakami" if the Latin name was saved when you first added them. A metadata refresh now saves the provider's Latin alternate names too, when the author has none yet, so authors that came in through a library import or an older version become searchable after their next refresh. Co authors and the people behind a pen name are still never saved as aliases.

@@ -13,7 +13,6 @@ import (
 	"github.com/vavallee/bindery/internal/db"
 	"github.com/vavallee/bindery/internal/metadata"
 	"github.com/vavallee/bindery/internal/models"
-	"github.com/vavallee/bindery/internal/textutil"
 )
 
 func (h *AuthorHandler) AddBook(w http.ResponseWriter, r *http.Request) {
@@ -180,27 +179,14 @@ func writePrimaryProviderUnavailable(w http.ResponseWriter, primary string) {
 // saveAlternateNames persists any latin-script OL alternate names from
 // author.AlternateNames into the author_aliases table. This lets non-latin
 // primary names (e.g. "村上春樹") be matched against latin-script release
-// names (e.g. "Murakami") during indexer searches.
+// names (e.g. "Murakami") during indexer searches. The rule that decides which
+// names are kept lives in AuthorAliasRepo.SaveLatinAlternateNames, shared with
+// the refresh paths (#2268, #2419, #4658).
 func (h *AuthorHandler) saveAlternateNames(ctx context.Context, author *models.Author) {
-	if h.aliases == nil || len(author.AlternateNames) == 0 {
+	if h.aliases == nil || author == nil || len(author.AlternateNames) == 0 {
 		return
 	}
-	// These latin-script aliases exist only so a non-latin primary name can be
-	// reached by a latin release name (e.g. "Murakami" -> "村上春樹"). For a
-	// latin-script author every alternate name is just another latin name, and
-	// minting it as an alias would file unrelated real authors (a pen name, or a
-	// co-author credit) under this one. textutil.LatinAliasBinds is the shared
-	// rule: the same test the Calibre importer applies when it reads an
-	// unattributed alias back, and the search path when it expands one (#2419).
-	for _, name := range author.AlternateNames {
-		if !textutil.LatinAliasBinds(author.Name, name) {
-			continue
-		}
-		alias := &models.AuthorAlias{AuthorID: author.ID, Name: name}
-		if err := h.aliases.Create(ctx, alias); err != nil {
-			slog.Debug("saveAlternateNames: could not save alias", "name", name, "authorId", author.ID, "error", err)
-		}
-	}
+	h.aliases.SaveLatinAlternateNames(ctx, author, author.AlternateNames)
 }
 
 // canUpgradeToBoth reports whether combining existingMediaType and
