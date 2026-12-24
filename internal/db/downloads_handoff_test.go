@@ -94,3 +94,26 @@ func TestStampMediaTypeIfUnset(t *testing.T) {
 		t.Errorf("stamp overwrote the grab's format: %q", got)
 	}
 }
+
+// A failed write is reported, not taken for "already stamped".
+func TestStampMediaTypeIfUnsetReportsAWriteError(t *testing.T) {
+	database, err := OpenMemory()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { database.Close() })
+	ctx := context.Background()
+	repo := NewDownloadRepo(database)
+
+	dl := &models.Download{GUID: "g", Title: "t", Status: models.StateImporting}
+	if err := repo.Create(ctx, dl); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := database.ExecContext(ctx, `CREATE TRIGGER refuse_media_type BEFORE UPDATE OF media_type ON downloads
+		BEGIN SELECT RAISE(ABORT, 'media type write refused'); END`); err != nil {
+		t.Fatal(err)
+	}
+	if stamped, err := repo.StampMediaTypeIfUnset(ctx, dl.ID, models.MediaTypeEbook); err == nil || stamped {
+		t.Errorf("stamped = %v, err = %v; want false and the write error", stamped, err)
+	}
+}

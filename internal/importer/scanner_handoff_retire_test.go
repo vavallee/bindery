@@ -321,3 +321,24 @@ func TestHandOff_StaleCopyDoesNotOverwriteStoredFormat(t *testing.T) {
 		t.Errorf("caller's copy media type = %q, want it left empty", f.dl.MediaType)
 	}
 }
+
+// The format stamp is best effort: when it cannot be written the drop still
+// completes, and the row is left as it was rather than claimed stamped.
+func TestHandOff_FormatStampFailureStillCompletesTheDrop(t *testing.T) {
+	f, drop := handOffFixture(t, models.MediaTypeEbook, "")
+	if _, err := f.sqlDB.Exec(`CREATE TRIGGER refuse_media_type BEFORE UPDATE OF media_type ON downloads
+		BEGIN SELECT RAISE(ABORT, 'media type write refused'); END`); err != nil {
+		t.Fatal(err)
+	}
+	f.handOff(t)
+
+	if entries, err := os.ReadDir(drop); err != nil || len(entries) == 0 {
+		t.Fatalf("drop folder = %v, %v; want the dropped book", entries, err)
+	}
+	if dl, _ := f.reload(t); dl.MediaType != "" {
+		t.Errorf("stored media type = %q, want none after the failed stamp", dl.MediaType)
+	}
+	if f.dl.MediaType != "" {
+		t.Errorf("caller's copy media type = %q, want none after the failed stamp", f.dl.MediaType)
+	}
+}
