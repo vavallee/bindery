@@ -849,6 +849,8 @@ func main() {
 		WithSearchRuns(searchRuns).
 		WithSeriesRepo(seriesRepo).
 		WithSettingsRepo(settingsRepo).
+		// A bulk search with no enabled download client is refused (#4656).
+		WithDownloadClients(dlClientRepo).
 		WithLifetimeCtx(appCtx).
 		// Bulk "refresh" reuses the per-author catalogue fetch (metadata only,
 		// never auto-grabs). Resolve the default media type per call so newly

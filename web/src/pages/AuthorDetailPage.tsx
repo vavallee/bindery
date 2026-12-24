@@ -17,7 +17,7 @@ import { useView } from '../components/useView'
 import MarkdownDescription from '../components/MarkdownDescription'
 import { authorProviderKey, canLinkAuthorMetadata } from '../util/authorMetadata'
 import { metadataRetrievedDate, metadataSourceLink } from '../util/metadataSource'
-import { isAutoGrabRefusal } from '../util/autoGrabRefusal'
+import { searchRefusalMessage } from '../util/autoGrabRefusal'
 import { authorSaveError } from '../util/authorSaveError'
 import { canonicalLanguage, languageName } from '../util/language'
 import { btn, btnSize } from '../components/buttons'
@@ -492,12 +492,11 @@ export default function AuthorDetailPage() {
     setError(null)
     try {
       const res = await api.searchAuthorWanted(author.id)
-      // A refusal because automatic grabbing is off is not a failure of this
-      // author's search, it is a setting the user has to change, so it gets
-      // its own message naming the setting instead of a raw server string
-      // (#2669).
-      if (isAutoGrabRefusal(res)) {
-        setError(t('search.autoGrabDisabled'))
+      // Auto grab off (#2669) or no download client (#4656) is a setting to
+      // change, not a failure of this search: name the setting.
+      const refusal = searchRefusalMessage(res, t)
+      if (refusal) {
+        setError(refusal)
         return
       }
       const item = res.results[String(author.id)]
@@ -589,9 +588,10 @@ export default function AuthorDetailPage() {
       const res = await api.bulkActionBooks(ids, action, mediaType)
       // Same refusal as the "Search wanted" button: say what did not happen
       // and keep the selection so the user can retry after flipping the
-      // setting (#2669).
-      if (isAutoGrabRefusal(res)) {
-        setError(t('search.autoGrabDisabled'))
+      // setting (#2669, #4656).
+      const refusal = searchRefusalMessage(res, t)
+      if (refusal) {
+        setError(refusal)
         return
       }
       let okCount = 0

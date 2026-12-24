@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { api, Book, HistoryEvent, SearchResult, SearchDebug } from '../../api/client'
 import { useConfirmDialog } from '../../components/useConfirmDialog'
 import { confirmPackGrab, grabErrorText, grabWithForceConfirm } from '../../util/forceGrab'
-import { isAutoGrabRefusal } from '../../util/autoGrabRefusal'
+import { searchRefusalMessage } from '../../util/autoGrabRefusal'
 import { beginSearch, runTwoPhaseSearch } from '../../util/twoPhaseSearch'
 import type { SourcesPhase } from '../../components/SourcesStatus'
 
@@ -155,6 +155,12 @@ export function useBookSearch({ book, isAdmin, setBook, setEvents, setError, for
     // yet, so nothing was searched (#4257). Such a row does not clear by
     // itself, so name both ways out instead of saying "started".
     if (run.outcome === 'download in flight') return t('bookDetail.autoSearchInFlight')
+    // The indexers answered, but nothing they returned could go to an enabled
+    // client: the protocol has no client (usenet releases with only a torrent
+    // client), or no client of that protocol is eligible for this format
+    // (#4656). These are the scheduler's OutcomeNoClientFor* strings.
+    if (run.outcome === 'no download client for protocol') return t('bookDetail.autoSearchNoClientForProtocol')
+    if (run.outcome === 'no eligible download client for media type') return t('bookDetail.autoSearchNoClientForFormat')
     // 'no results' is the outcome of a run that asked its indexers and got
     // nothing, which is also what no enabled indexer looks like. Skips
     // (unmonitored, auto-grab off, not searched) and failures keep "started".
@@ -177,13 +183,15 @@ export function useBookSearch({ book, isAdmin, setBook, setEvents, setError, for
     setError(null)
     try {
       const res = await api.searchBookAutomatic(book.id)
-      // Automatic grabbing being off is not a failure of this book's search,
-      // it is a setting to change, so it gets its own wording. The generic
-      // bulk message tells the reader to open a single book and search there,
-      // which is exactly where this button lives, so it cannot be reused
-      // (#2669 copy, #2668 button).
-      if (isAutoGrabRefusal(res)) {
-        setAutoSearchStatus({ ok: false, text: t('search.autoGrabDisabledSingleBook') })
+      // Automatic grabbing being off, or no download client being enabled
+      // (#4656), is not a failure of this book's search, it is a setting to
+      // change, so it gets its own wording. The generic bulk message tells
+      // the reader to open a single book and search there, which is exactly
+      // where this button lives, so the single book wording is used
+      // (#2669 copy, #2668 button). The interactive Search stays available.
+      const refusal = searchRefusalMessage(res, t, true)
+      if (refusal) {
+        setAutoSearchStatus({ ok: false, text: refusal })
         return
       }
       const item = res.results[String(book.id)]

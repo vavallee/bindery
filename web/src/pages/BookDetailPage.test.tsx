@@ -2712,6 +2712,30 @@ describe('BookDetailPage automatic search (#2668)', () => {
     expect(translate('search.autoGrabDisabledSingleBook')).toContain('Metadata Profiles')
   })
 
+  // #4656: no enabled download client. The automatic search is refused with
+  // its own message, and the interactive search still works, because a
+  // catalogue only install searches by hand.
+  it('says no download client is enabled, and leaves the interactive search usable', async () => {
+    vi.mocked(api.searchBookAutomatic).mockResolvedValue({
+      results: { '42': { ok: false, code: 'no_download_client', error: 'no download client is enabled' } },
+    })
+
+    renderBookDetailPage()
+    await screen.findByRole('heading', { name: 'The Final Empire' })
+
+    fireEvent.click(screen.getByRole('button', { name: new RegExp(autoLabel) }))
+
+    expect(await screen.findByText(translate('search.noDownloadClientSingleBook'))).toBeInTheDocument()
+    expect(screen.queryByText(translate('bookDetail.autoSearchStarted'))).toBeNull()
+    expect(screen.queryByText(translate('search.autoGrabDisabledSingleBook'))).toBeNull()
+    expect(translate('search.noDownloadClientSingleBook')).toContain('Settings, Download Clients')
+
+    const manual = screen.getByRole('button', { name: new RegExp(translate('bookDetail.searchEbookIndexers')) })
+    expect(manual).toBeEnabled()
+    fireEvent.click(manual)
+    await waitFor(() => expect(api.searchBook).toHaveBeenCalled())
+  })
+
   describe('with a queued run', () => {
     const queue = (run: Partial<import('../api/bulk').SearchRun> | Error = {}) => {
       vi.mocked(api.searchBookAutomatic).mockResolvedValue({ results: { '42': { ok: true, queued: true, runId: 'r1' } } })
@@ -2754,6 +2778,25 @@ describe('BookDetailPage automatic search (#2668)', () => {
       expect(await screen.findByText(translate('bookDetail.autoSearchInFlight'))).toBeInTheDocument()
       expect(screen.queryByText(started())).toBeNull()
       expect(api.listIndexers).not.toHaveBeenCalled()
+    })
+
+    // #4656: the run reached the indexers but nothing they returned could go
+    // to an enabled client. Say why instead of "started".
+    it('says no enabled client takes the releases when the run ended on the protocol', async () => {
+      queue({ outcome: 'no download client for protocol', indexers: 1 })
+      await click()
+      expect(await screen.findByText(translate('bookDetail.autoSearchNoClientForProtocol'))).toBeInTheDocument()
+      expect(screen.queryByText(started())).toBeNull()
+      expect(api.listIndexers).not.toHaveBeenCalled()
+      expect(translate('bookDetail.autoSearchNoClientForProtocol')).toContain('Settings, Download Clients')
+    })
+
+    it('says no enabled client takes this format when the run ended on the media type', async () => {
+      queue({ outcome: 'no eligible download client for media type', indexers: 1 })
+      await click()
+      expect(await screen.findByText(translate('bookDetail.autoSearchNoClientForFormat'))).toBeInTheDocument()
+      expect(screen.queryByText(started())).toBeNull()
+      expect(translate('bookDetail.autoSearchNoClientForFormat')).toContain('Settings, Download Clients')
     })
 
     it('keeps the started wording for a skipped run, without asking for indexers', async () => {
