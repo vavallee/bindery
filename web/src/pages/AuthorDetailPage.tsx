@@ -1209,18 +1209,11 @@ export default function AuthorDetailPage() {
             />
           )}
           <div className="flex flex-wrap gap-2 mt-4">
-            {/* Same pattern as the book page: the visible text and the name
-                are the fixed word Monitored, so "click Monitored" works by
-                voice (WCAG 2.5.3), and aria-checked carries on or off. The
-                text used to flip to Unmonitored while the name said the
-                action, so the two never matched (#4659). */}
-            <Switch
-              checked={author.monitored}
-              onChange={handleToggleMonitored}
-              label={t('authors.monitored')}
-              title={author.monitored ? t('authors.stopMonitoring', 'Stop monitoring') : t('authors.startMonitoring', 'Monitor')}
-              className="px-1"
-            >
+            {/* As on the book page: text and name are the fixed word Monitored
+                (WCAG 2.5.3), aria-checked carries on or off, the tooltip says
+                what a click does (#4659). */}
+            <Switch checked={author.monitored} onChange={handleToggleMonitored} label={t('authors.monitored')} className="px-1"
+              title={author.monitored ? t('authors.stopMonitoring', 'Stop monitoring') : t('authors.startMonitoring', 'Monitor')}>
               {t('authors.monitored')}
             </Switch>
             {/* One primary action, carrying its own count, so it doesn't need a
