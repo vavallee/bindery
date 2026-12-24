@@ -990,10 +990,17 @@ func (r *DownloadRepo) SetHandedOffAt(ctx context.Context, id int64, t time.Time
 	return err
 }
 
-// SetMediaType stamps the format slot (ebook or audiobook) a download fills.
-func (r *DownloadRepo) SetMediaType(ctx context.Context, id int64, mediaType string) error {
-	_, err := r.db.ExecContext(ctx, "UPDATE downloads SET media_type=? WHERE id=?", mediaType, id)
-	return err
+// StampMediaTypeIfUnset records the format slot (ebook or audiobook) a download
+// fills, only when the row has none yet. It reports whether the row was
+// stamped. A format already recorded, such as the one a grab stamps, is never
+// overwritten.
+func (r *DownloadRepo) StampMediaTypeIfUnset(ctx context.Context, id int64, mediaType string) (bool, error) {
+	res, err := r.db.ExecContext(ctx, "UPDATE downloads SET media_type=? WHERE id=? AND media_type=''", mediaType, id)
+	if err != nil {
+		return false, err
+	}
+	n, err := res.RowsAffected()
+	return n > 0, err
 }
 
 // ListRetiredHandOffs returns the downloads a library scan retired from

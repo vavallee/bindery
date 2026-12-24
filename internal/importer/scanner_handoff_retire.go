@@ -44,11 +44,14 @@ func (s *Scanner) recordHandOffFormat(ctx context.Context, dl *models.Download, 
 	if dl.MediaType != "" || (format != models.MediaTypeEbook && format != models.MediaTypeAudiobook) {
 		return
 	}
-	if err := s.downloads.SetMediaType(ctx, dl.ID, format); err != nil {
+	stamped, err := s.downloads.StampMediaTypeIfUnset(ctx, dl.ID, format)
+	if err != nil {
 		slog.Warn("external import: could not record the format that was handed off", "title", dl.Title, "format", format, "error", err)
 		return
 	}
-	dl.MediaType = format
+	if stamped {
+		dl.MediaType = format
+	}
 }
 
 // completedAt is when dl's download completed, or now when that is not recorded.

@@ -305,3 +305,19 @@ func TestScanLibrary_RetiresAudiobookHandOff(t *testing.T) {
 		t.Errorf("events = %v, want one naming the audiobook folder %s", events, filepath.Dir(track))
 	}
 }
+
+// The caller's copy of a row can be older than the row: here it has no format
+// while the stored row already has one. The hand off must not overwrite the
+// stored format, nor claim a stamp it did not make on the caller's copy.
+func TestHandOff_StaleCopyDoesNotOverwriteStoredFormat(t *testing.T) {
+	f, _ := handOffFixture(t, models.MediaTypeBoth, models.MediaTypeAudiobook)
+	f.dl.MediaType = ""
+	f.handOff(t)
+
+	if dl, _ := f.reload(t); dl.MediaType != models.MediaTypeAudiobook {
+		t.Errorf("stored media type = %q, want the audiobook stamp kept", dl.MediaType)
+	}
+	if f.dl.MediaType != "" {
+		t.Errorf("caller's copy media type = %q, want it left empty", f.dl.MediaType)
+	}
+}
