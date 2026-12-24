@@ -26,6 +26,8 @@ import { isAutoGrabRefusal } from '../util/autoGrabRefusal'
 import CoverImage from '../components/CoverImage'
 import { btn, btnSize, primaryFill } from '../components/buttons'
 import Alert from '../components/Alert'
+import SourcesStatus, { SourcesPhase } from '../components/SourcesStatus'
+import { beginSearch, runTwoPhaseSearch } from '../util/twoPhaseSearch'
 import { FilteredResultsSection } from './BookDetailPage'
 import { errorText } from '../util/errorText'
 import CoverPlaceholder from '../components/CoverPlaceholder'
@@ -52,6 +54,17 @@ const MEDIA_FILTERS = ['', 'ebook', 'audiobook', 'both'] as const
 // Upcoming books (#2523) are held out of the scheduled search until their release date.
 const UPCOMING_FILTERS = ['', 'only', 'hide'] as const
 
+// The panel is kept short: ten indexer rows and ten Soulseek rows. A single
+// cut of the whole list hid every Soulseek row behind a book with ten or more
+// indexer hits, because the Soulseek phase appends after the indexer rows.
+const PANEL_ROWS = 10
+function visibleResults(results: SearchResult[]): SearchResult[] {
+  return [
+    ...results.filter(r => !isSoulseek(r)).slice(0, PANEL_ROWS),
+    ...results.filter(isSoulseek).slice(0, PANEL_ROWS),
+  ]
+}
+
 export default function WantedPage() {
   const { t } = useTranslation()
   const { confirm, confirmDialog } = useConfirmDialog()
@@ -67,6 +80,10 @@ export default function WantedPage() {
   const [filtered, setFiltered] = useState<SearchResult[]>([])
   const [filteredTotal, setFilteredTotal] = useState<number | undefined>(undefined)
   const [showResults, setShowResults] = useState<number | null>(null)
+  // The Soulseek phase of the search behind showResults (#4604).
+  const [sourcesPhase, setSourcesPhase] = useState<SourcesPhase>('idle')
+  const searchAbort = useRef<AbortController | null>(null)
+  useEffect(() => () => searchAbort.current?.abort(), [])
   // Page, search and the excluded toggle live in the URL so going back from a
   // book lands on the same page of the same list (#3052).
   const list = useListParams(LIST_DEFAULTS)
@@ -199,18 +216,33 @@ export default function WantedPage() {
   }
 
   const searchBook = async (book: Book) => {
+    // A search for another row, or leaving the page, aborts the one in flight,
+    // which also cancels the server's pending Soulseek search.
+    const slot = beginSearch(searchAbort)
     setSearchingId(book.id)
-    try {
-      const res = await api.searchBook(book.id)
-      setResults(res.results)
-      setFiltered(res.filtered ?? [])
-      setFilteredTotal(res.filteredTotal)
-      setShowResults(book.id)
-    } catch (err) {
-      console.error(err)
-    } finally {
-      setSearchingId(null)
-    }
+    setSourcesPhase('idle')
+    // The panel of an earlier search is closed, as the book page clears its
+    // list when a new search starts: it would otherwise stay up with a
+    // Soulseek part the abort just cancelled.
+    setShowResults(null)
+    await runTwoPhaseSearch({
+      slot,
+      fetchPhase: (sources, signal) => api.searchBook(book.id, { sources, signal }),
+      onView: (view, stage) => {
+        setResults(view.results)
+        setFiltered(view.filtered)
+        setFilteredTotal(view.filteredTotal)
+        if (stage === 1) {
+          setShowResults(book.id)
+          setSearchingId(null)
+        }
+      },
+      onPhase: setSourcesPhase,
+      onFailure: err => {
+        console.error(err)
+        setSearchingId(null)
+      },
+    })
   }
 
   const changeMediaType = async (book: Book, mediaType: 'ebook' | 'audiobook' | 'both') => {
@@ -240,6 +272,9 @@ export default function WantedPage() {
   }
 
   const grab = async (result: SearchResult, book: Book) => {
+    // The search this list came from. If another row is searched while the
+    // grab runs, the grab must not cancel that one.
+    const searchAtGrab = searchAbort.current
     if (result.pack && !await confirmPackGrab(result, confirm, t)) return
     setGrabbingGuid(result.guid)
     try {
@@ -256,6 +291,13 @@ export default function WantedPage() {
       }, confirm, t)
       if (!dl) return
       setGrabbedGuid(result.guid)
+      // The panel closes after the pause below, so a Soulseek answer still on
+      // its way has nothing to be added to: cancel it and drop the status line.
+      if (searchAbort.current === searchAtGrab) {
+        searchAbort.current?.abort()
+        searchAbort.current = null
+        setSourcesPhase('idle')
+      }
       if (grabTimerRef.current) clearTimeout(grabTimerRef.current)
       grabTimerRef.current = setTimeout(() => {
         grabTimerRef.current = null
@@ -699,7 +741,7 @@ export default function WantedPage() {
                   </div>
                 </div>
 
-                {showResults === book.id && results.length === 0 && (
+                {showResults === book.id && results.length === 0 && sourcesPhase !== 'pending' && (
                   <div className="px-3 pb-2 text-xs text-fg-muted">
                     {filtered.length > 0
                       ? t('bookDetail.noResultsFiltered', { count: filteredTotal ?? filtered.length })
@@ -709,7 +751,7 @@ export default function WantedPage() {
 
                 {showResults === book.id && results.length > 0 && (
                   <div className="px-3 pb-2 space-y-1">
-                    {results.slice(0, 10).map(r => (
+                    {visibleResults(results).map(r => (
                       <div key={r.guid} className="flex items-center justify-between p-2 bg-slate-200/50 dark:bg-zinc-800/50 rounded text-xs">
                         <div className="min-w-0 mr-3">
                           <span className="flex items-center gap-1.5 min-w-0">
@@ -756,6 +798,14 @@ export default function WantedPage() {
                         </button>
                       </div>
                     ))}
+                  </div>
+                )}
+
+                {(showResults === book.id || searchingId === book.id) && (
+                  // Mounted when the search starts, before any text, so a
+                  // screen reader announces the pending line when it appears.
+                  <div className="px-3">
+                    <SourcesStatus phase={showResults === book.id ? sourcesPhase : 'idle'} />
                   </div>
                 )}
 

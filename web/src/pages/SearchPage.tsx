@@ -11,7 +11,7 @@ import { useIsAdmin } from '../auth/AuthContext'
 import ReleaseSwarm from '../components/ReleaseSwarm'
 import { SoulseekBadge, SoulseekDetail, isSoulseek } from '../components/SoulseekRelease'
 import { errorText } from '../util/errorText'
-import { appendSourceResults } from '../util/appendSourceResults'
+import { beginSearch, runTwoPhaseSearch } from '../util/twoPhaseSearch'
 import SourcesStatus, { SourcesPhase } from '../components/SourcesStatus'
 
 export default function SearchPage() {
@@ -79,30 +79,20 @@ export default function SearchPage() {
     const seq = ++searchSeq.current
     // A newer search, or leaving the page, aborts this one, which also cancels
     // the server's pending Soulseek search (#4604).
-    searchAbort.current?.abort()
-    const ctl = new AbortController()
-    searchAbort.current = ctl
-    try {
-      const first = await api.searchIndexersPhase(q, 'defer', ctl.signal)
-      if (seq !== searchSeq.current) return
-      setResults(first.results ?? [])
-      setSearching(false)
-      if (!first.sourcesPending) return
-      setSourcesPhase('pending')
-      try {
-        const more = await api.searchIndexersPhase(q, 'only', ctl.signal)
-        if (seq !== searchSeq.current) return
-        setResults(prev => appendSourceResults(prev, more.results ?? []))
-        setSourcesPhase('idle')
-      } catch {
-        if (seq === searchSeq.current) setSourcesPhase('error')
-      }
-    } catch (e) {
-      if (seq === searchSeq.current) {
+    const slot = beginSearch(searchAbort)
+    await runTwoPhaseSearch({
+      slot: { signal: slot.signal, current: () => slot.current() && seq === searchSeq.current },
+      fetchPhase: (sources, signal) => api.searchIndexersPhase(q, sources, signal),
+      onView: (view, stage) => {
+        setResults(view.results)
+        if (stage === 1) setSearching(false)
+      },
+      onPhase: setSourcesPhase,
+      onFailure: e => {
         setError(errorText(e, t('search.searchFailed', 'Search failed')))
         setSearching(false)
-      }
-    }
+      },
+    })
   }
 
   // Arriving from the header with a query runs it, so the row reads as
