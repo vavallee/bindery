@@ -248,9 +248,16 @@ func TestCachedTagsSkipStripsEveryBookQuery(t *testing.T) {
 			if len(queries) == 0 {
 				t.Fatal("no query sent")
 			}
+			if name == "book by slug and id" && len(queries) != 2 {
+				t.Fatalf("want the slug query and the numeric id fallback, got %d queries", len(queries))
+			}
 			for _, q := range queries {
-				if strings.Contains(q, "cached_tags") {
-					t.Fatalf("query still selects cached_tags in the skip window: %s", q)
+				// The whole selection goes, argument included: a leftover
+				// (path: "Genre") is invalid GraphQL.
+				for _, leftover := range []string{"cached_tags", "path:", `"Genre"`} {
+					if strings.Contains(q, leftover) {
+						t.Fatalf("query still carries %q in the skip window: %s", leftover, q)
+					}
 				}
 			}
 		})
@@ -355,6 +362,10 @@ func TestConvertersMarkGenresUnknownWhenCachedTagsUnreadable(t *testing.T) {
 		{"not json", `"not json"`, true, nil},
 		{"array of numbers", `[1,2]`, true, nil},
 		{"null bucket", `{"Genre":null}`, true, nil},
+		{"empty object", `{}`, true, nil},
+		{"object of counts", `{"Fantasy":12}`, true, nil},
+		{"single tag object", `{"tag":"X","count":3}`, true, nil},
+		{"whole column without Genre", `{"Mood":[{"tag":"dark"}]}`, false, nil},
 		{"path shape", `[{"tag":"Science Fiction","count":9},{"tag":"Classics","count":2}]`, false, []string{"Science Fiction", "Classics"}},
 		{"keyed shape", `{"Genre":[{"tag":"Classics"}],"Mood":[{"tag":"dark"}]}`, false, []string{"Classics"}},
 		{"empty path shape", `[]`, false, nil},

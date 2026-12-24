@@ -18,7 +18,11 @@ const maxCachedTagGenres = 5
 // which no entry is readable. The caller then marks genres unknown, so a
 // rebind or refresh keeps the genres the book has instead of emptying them on
 // a parse failure (#3104). ok is true with no genres for an empty list, or for
-// the full keyed object without a Genre key: that is a real "no genres".
+// a keyed object without a Genre key that carries another known category
+// (Mood, Tag, Group, Content Warning), which proves it is the whole column:
+// that is a real "no genres". Any other object ({}, {"Fantasy": 12},
+// {"tag": "X"}) is not ok: under the path selection the value is the bucket
+// itself, so an object there means the bucket changed type.
 //
 // Two shapes decode. cached_tags(path: "Genre") returns the bucket itself, a
 // list of tag objects ({"tag": "Science Fiction", "count": 420, ...}) or of
@@ -48,12 +52,26 @@ func parseCachedTagGenres(raw json.RawMessage) ([]string, bool) {
 			bucket, found = buckets["genre"]
 		}
 		if !found {
-			return nil, true
+			return nil, isWholeCachedTagsColumn(buckets)
 		}
 		return parseCachedTagGenreBucket(bucket)
 	default:
 		return nil, false
 	}
+}
+
+// otherCachedTagCategories are the non genre buckets of the whole cached_tags
+// column. One of them being present is what tells the whole column without a
+// Genre key apart from a bucket that changed type.
+var otherCachedTagCategories = []string{"Mood", "Tag", "Group", "Content Warning"}
+
+func isWholeCachedTagsColumn(buckets map[string]json.RawMessage) bool {
+	for _, k := range otherCachedTagCategories {
+		if _, ok := buckets[k]; ok {
+			return true
+		}
+	}
+	return false
 }
 
 // parseCachedTagGenreBucket reads one Genre bucket: a list of tag objects or
@@ -82,6 +100,8 @@ func parseCachedTagGenreBucket(raw json.RawMessage) ([]string, bool) {
 		if err := json.Unmarshal(item, &entry); err == nil && entry.Tag != nil {
 			t := tag{name: *entry.Tag}
 			// A count that is not a number leaves the list in Hardcover's order.
+			// "count": null decodes without error and counts as 0, so that tag
+			// sorts after every counted one, which is harmless.
 			t.hasCount = json.Unmarshal(entry.Count, &t.count) == nil
 			tags = append(tags, t)
 			continue

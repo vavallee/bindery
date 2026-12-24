@@ -17,8 +17,9 @@ const cachedTagsGenreSelection = `cached_tags(path: "Genre")`
 
 // cachedTagsSkipWindow is how long the field is left out after Hardcover
 // rejected it. A day matches the canary's cadence: the maintainer hears about
-// the break from the canary, and Bindery tries the field again once a day in
-// case Hardcover fixed it.
+// the break from the canary (TestHardcoverGetBookCarriesGenres fails when the
+// fallback drops the field, since the retry keeps the lookup itself green),
+// and Bindery tries the field again once a day in case Hardcover fixed it.
 const cachedTagsSkipWindow = 24 * time.Hour
 
 // cachedTagsGate remembers that Hardcover rejected cached_tags, so the book

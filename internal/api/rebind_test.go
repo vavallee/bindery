@@ -700,7 +700,7 @@ func TestRebind_HardcoverGenresFromCachedTags(t *testing.T) {
 		rebindFromRichRecord(t, h, books, book)
 
 		hc := hardcover.New().WithToken("hc-test").WithTransport(&hcStaticTransport{
-			body: `{"data":{"books":[{"id":102,"title":"Untagged Book","slug":"untagged-book","description":"New desc","cached_tags":{},"contributions":[{"contribution":null,"author":{"id":1,"name":"Frank Herbert","slug":"frank-herbert"}}]}]}}`,
+			body: `{"data":{"books":[{"id":102,"title":"Untagged Book","slug":"untagged-book","description":"New desc","cached_tags":[],"contributions":[{"contribution":null,"author":{"id":1,"name":"Frank Herbert","slug":"frank-herbert"}}]}]}}`,
 		})
 		h.WithMetaLookup(&hcRebindLookup{client: hc})
 
@@ -737,7 +737,7 @@ func TestRebind_HardcoverGenresFromCachedTags(t *testing.T) {
 		rebindFromRichRecord(t, h, books, book, models.BookFieldGenres)
 
 		hc := hardcover.New().WithToken("hc-test").WithTransport(&hcStaticTransport{
-			body: `{"data":{"books":[{"id":103,"title":"Untagged Book","slug":"untagged-book-locked","description":"New desc","cached_tags":{},"contributions":[{"contribution":null,"author":{"id":1,"name":"Frank Herbert","slug":"frank-herbert"}}]}]}}`,
+			body: `{"data":{"books":[{"id":103,"title":"Untagged Book","slug":"untagged-book-locked","description":"New desc","cached_tags":[],"contributions":[{"contribution":null,"author":{"id":1,"name":"Frank Herbert","slug":"frank-herbert"}}]}]}}`,
 		})
 		h.WithMetaLookup(&hcRebindLookup{client: hc})
 
@@ -776,11 +776,14 @@ func TestRebind_HardcoverGenresFromCachedTags(t *testing.T) {
 // and listed them as cleared (#3104).
 func TestRebind_UnreadableHardcoverCachedTagsKeepGenres(t *testing.T) {
 	for name, tags := range map[string]string{
-		"absent":          ``,
-		"null":            `,"cached_tags":null`,
-		"not json":        `,"cached_tags":"not json"`,
-		"null bucket":     `,"cached_tags":{"Genre":null}`,
-		"unreadable list": `,"cached_tags":[1,2]`,
+		"absent":            ``,
+		"null":              `,"cached_tags":null`,
+		"not json":          `,"cached_tags":"not json"`,
+		"null bucket":       `,"cached_tags":{"Genre":null}`,
+		"unreadable list":   `,"cached_tags":[1,2]`,
+		"empty object":      `,"cached_tags":{}`,
+		"object of counts":  `,"cached_tags":{"Fantasy":12}`,
+		"single tag object": `,"cached_tags":{"tag":"X","count":3}`,
 	} {
 		t.Run(name, func(t *testing.T) {
 			h, books, _, _, _, book, ctx := rebindFixture(t)

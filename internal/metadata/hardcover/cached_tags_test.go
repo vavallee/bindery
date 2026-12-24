@@ -109,12 +109,7 @@ func TestParseCachedTagGenres(t *testing.T) {
 			want:   []string{"Fantasy"},
 			wantOK: true,
 		},
-		{
-			name:   "empty object: the full map has no Genre key, so no genres",
-			raw:    `{}`,
-			want:   nil,
-			wantOK: true,
-		},
+
 		{
 			name:   "only non-genre categories",
 			raw:    `{"Mood":[{"tag":"dark"}],"Tag":[{"tag":"magic"}],"Group":[{"tag":"award"}]}`,
@@ -131,6 +126,11 @@ func TestParseCachedTagGenres(t *testing.T) {
 		{name: "numeric Genre bucket", raw: `{"Genre":7}`},
 		{name: "object Genre bucket", raw: `{"Genre":{"tag":"Fantasy"}}`},
 		{name: "array of nothing readable", raw: `[1,2]`},
+		// Objects with no Genre key and no other category: under the path
+		// selection these can only be a bucket that changed type.
+		{name: "empty object", raw: `{}`},
+		{name: "object of tag counts", raw: `{"Fantasy":12,"Horror":3}`},
+		{name: "single tag object", raw: `{"tag":"X","count":3}`},
 		{name: "Genre bucket of nothing readable", raw: `{"Genre":[{"count":3},null]}`},
 	}
 	for _, tc := range tests {
@@ -180,7 +180,7 @@ func TestToBook_CachedTagsGenresFallback(t *testing.T) {
 			ID:         3,
 			Title:      "Untagged",
 			Slug:       "untagged",
-			CachedTags: json.RawMessage(`{}`),
+			CachedTags: json.RawMessage(`[]`),
 		})
 		if got.Genres == nil || len(got.Genres) != 0 {
 			t.Fatalf("Genres = %#v, want non-nil empty []string{}", got.Genres)
@@ -229,7 +229,7 @@ const untaggedBookJSON = `{
 	"slug": "untagged-book",
 	"description": "No tags yet",
 	"release_year": 2024,
-	"cached_tags": {},
+	"cached_tags": [],
 	"contributions": [
 		{"contribution": null, "author": {"id": 1, "name": "Frank Herbert", "slug": "frank-herbert"}}
 	]
