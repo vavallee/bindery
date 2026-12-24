@@ -2736,6 +2736,97 @@ describe('BookDetailPage automatic search (#2668)', () => {
     await waitFor(() => expect(api.searchBook).toHaveBeenCalled())
   })
 
+  // #4656 review: the client outcomes land only after every indexer answered,
+  // usually after the short wait behind the button. The run is then watched
+  // in the background and "started" is replaced when it ends.
+  describe('watching a run that outlasts the button wait', () => {
+    // getSearchRun answers "running" until 5 s of (fake) time have passed.
+    const finishAfter5s = (outcome: string) => {
+      const t0 = Date.now()
+      vi.mocked(api.searchBookAutomatic).mockResolvedValue({ results: { '42': { ok: true, queued: true, runId: 'r1' } } })
+      vi.mocked(api.getSearchRun).mockImplementation(async () => (
+        Date.now() - t0 < 5000
+          ? { id: 'r1', state: 'running', bookId: 42, indexers: 2 }
+          : { id: 'r1', state: 'finished', bookId: 42, indexers: 2, outcome }
+      ))
+    }
+    const start = async () => {
+      const view = renderBookDetailPage()
+      await act(async () => { await vi.advanceTimersByTimeAsync(0) })
+      fireEvent.click(screen.getByRole('button', { name: new RegExp(autoLabel) }))
+      // The three looks behind the button: still running.
+      await act(async () => { await vi.advanceTimersByTimeAsync(1000) })
+      expect(screen.getByText(translate('bookDetail.autoSearchStarted'))).toBeInTheDocument()
+      return view
+    }
+
+    it.each([
+      ['no download client for protocol', 'bookDetail.autoSearchNoClientForProtocol'],
+      ['no eligible download client for media type', 'bookDetail.autoSearchNoClientForFormat'],
+    ])('replaces "started" when the run ends after 5 s with %s', async (outcome, key) => {
+      vi.useFakeTimers()
+      try {
+        finishAfter5s(outcome)
+        await start()
+        await act(async () => { await vi.advanceTimersByTimeAsync(6000) })
+        expect(screen.getByText(translate(key))).toBeInTheDocument()
+        expect(screen.queryByText(translate('bookDetail.autoSearchStarted'))).toBeNull()
+        // Finished: no more looks.
+        const calls = vi.mocked(api.getSearchRun).mock.calls.length
+        await act(async () => { await vi.advanceTimersByTimeAsync(20000) })
+        expect(api.getSearchRun).toHaveBeenCalledTimes(calls)
+      } finally {
+        vi.useRealTimers()
+      }
+    })
+
+    it('stops watching when the page unmounts', async () => {
+      vi.useFakeTimers()
+      try {
+        finishAfter5s('no download client for protocol')
+        const view = await start()
+        const calls = vi.mocked(api.getSearchRun).mock.calls.length
+        view.unmount()
+        await act(async () => { await vi.advanceTimersByTimeAsync(70000) })
+        expect(api.getSearchRun).toHaveBeenCalledTimes(calls)
+      } finally {
+        vi.useRealTimers()
+      }
+    })
+
+    it('stops watching when an interactive search starts', async () => {
+      vi.useFakeTimers()
+      try {
+        finishAfter5s('no download client for protocol')
+        await start()
+        const calls = vi.mocked(api.getSearchRun).mock.calls.length
+        fireEvent.click(screen.getByRole('button', { name: new RegExp(translate('bookDetail.searchEbookIndexers')) }))
+        await act(async () => { await vi.advanceTimersByTimeAsync(70000) })
+        expect(api.getSearchRun).toHaveBeenCalledTimes(calls)
+        expect(screen.queryByText(translate('bookDetail.autoSearchNoClientForProtocol'))).toBeNull()
+      } finally {
+        vi.useRealTimers()
+      }
+    })
+
+    it('gives up after about a minute and keeps "started"', async () => {
+      vi.useFakeTimers()
+      try {
+        finishAfter5s('no download client for protocol')
+        vi.mocked(api.getSearchRun).mockResolvedValue({ id: 'r1', state: 'running', bookId: 42, indexers: 2 })
+        await start()
+        await act(async () => { await vi.advanceTimersByTimeAsync(65000) })
+        const calls = vi.mocked(api.getSearchRun).mock.calls.length
+        expect(calls).toBeLessThanOrEqual(3 + 31)
+        await act(async () => { await vi.advanceTimersByTimeAsync(60000) })
+        expect(api.getSearchRun).toHaveBeenCalledTimes(calls)
+        expect(screen.getByText(translate('bookDetail.autoSearchStarted'))).toBeInTheDocument()
+      } finally {
+        vi.useRealTimers()
+      }
+    })
+  })
+
   describe('with a queued run', () => {
     const queue = (run: Partial<import('../api/bulk').SearchRun> | Error = {}) => {
       vi.mocked(api.searchBookAutomatic).mockResolvedValue({ results: { '42': { ok: true, queued: true, runId: 'r1' } } })

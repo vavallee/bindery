@@ -85,6 +85,7 @@ vi.mock('react-i18next', () => ({
         'bulkActionBar.clear': 'Clear',
         'bulkActionBar.selected': 'Selected',
         'search.autoGrabDisabled': 'No search was run. Automatic grabbing is off.',
+        'search.noDownloadClient': 'No search was run. No download client is enabled.',
       }
       if (labels[key]) return labels[key]
       // Ignore interpolation option objects; fall back to a string only.
@@ -133,7 +134,11 @@ describe('AuthorsPage', () => {
   // instead of queueing it. This page threw the response away, cleared the
   // selection and reloaded, so "Search wanted for these authors" looked like
   // it had worked.
-  it('says nothing was searched when automatic grabbing is off, and keeps the selection', async () => {
+  it.each([
+    ['automatic grabbing is off', 'auto_grab_disabled', 'No search was run. Automatic grabbing is off.'],
+    // #4656
+    ['no download client is enabled', 'no_download_client', 'No search was run. No download client is enabled.'],
+  ])('says nothing was searched when %s, and keeps the selection', async (_why, code, message) => {
     vi.mocked(api.listAuthors).mockResolvedValue({
       items: [
         {
@@ -154,7 +159,7 @@ describe('AuthorsPage', () => {
       offset: 0,
     })
     vi.mocked(api.bulkActionAuthors).mockResolvedValue({
-      results: { '7': { ok: false, code: 'auto_grab_disabled', error: 'automatic grabbing is disabled' } },
+      results: { '7': { ok: false, code, error: 'refused' } },
     })
 
     render(
@@ -168,7 +173,7 @@ describe('AuthorsPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Search' }))
 
     await waitFor(() => expect(api.bulkActionAuthors).toHaveBeenCalledWith([7], 'search', undefined, false))
-    expect(await screen.findByRole('alert')).toHaveTextContent('No search was run. Automatic grabbing is off.')
+    expect(await screen.findByRole('alert')).toHaveTextContent(message)
     // The selection survives and the list is not reloaded, because nothing
     // happened.
     expect(screen.getByTitle('Select Andy Weir')).toBeChecked()

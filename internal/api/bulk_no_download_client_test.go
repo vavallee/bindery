@@ -226,3 +226,48 @@ type failingClientLister struct{}
 func (failingClientLister) ListEnabled(context.Context) ([]models.DownloadClient, error) {
 	return nil, errors.New("database is locked")
 }
+
+// The author bulk search checks ownership before the refusal too, so a
+// stranger posting author ids gets the opaque not found and learns nothing.
+func TestAuthorsBulkSearch_NoDownloadClient_OwnershipFirst(t *testing.T) {
+	auth.SetEnforceTenancyForTests(t, true)
+	f := seedTwoUserBulk(t)
+	h := NewBulkHandler(f.authors, f.books, nil, newMockBookSearcher()).
+		WithDownloadClients(emptyClientLister{})
+
+	rec := postBulkAs(t, h.AuthorsBulk, fmt.Sprintf(`{"ids":[%d],"action":"search"}`, f.a1.ID), f.u2, "user")
+	got := decodeBulk(t, rec).Results[fmt.Sprintf("%d", f.a1.ID)]
+	if got.OK || got.Code != "" || got.Error != errBulkAuthorNotOwned.Error() {
+		t.Fatalf("cross user result = %+v, want the opaque not found with no code", got)
+	}
+
+	rec = postBulkAs(t, h.AuthorsBulk, fmt.Sprintf(`{"ids":[%d],"action":"search"}`, f.a1.ID), f.u1, "user")
+	if got := decodeBulk(t, rec).Results[fmt.Sprintf("%d", f.a1.ID)]; got.Code != noDownloadClientCode {
+		t.Fatalf("owner result = %+v, want code %q", got, noDownloadClientCode)
+	}
+}
+
+// Each bulk path's refusal line names the cause, not only the Wanted one.
+func TestBulkSearch_NoDownloadClient_LogNamesTheCause_AuthorAndBookPaths(t *testing.T) {
+	for _, tc := range []struct {
+		path string
+		post func(f *refusalFixture)
+	}{
+		{"author bulk search", func(f *refusalFixture) {
+			postBulk(t, f.handler.AuthorsBulk, fmt.Sprintf(`{"ids":[%d],"action":"search"}`, f.author.ID))
+		}},
+		{"book bulk search", func(f *refusalFixture) {
+			postBulk(t, f.handler.BooksBulk, fmt.Sprintf(`{"ids":[%d],"action":"search"}`, f.books[0].ID))
+		}},
+	} {
+		t.Run(tc.path, func(t *testing.T) {
+			f := newRefusalFixture(t, "true").withClients(t)
+			buf := captureLogs(t)
+			tc.post(f)
+			out := buf.String()
+			if !strings.Contains(out, `path="`+tc.path+`"`) || !strings.Contains(out, "reason="+noDownloadClientCode) || strings.Contains(out, "autoGrab.enabled") {
+				t.Fatalf("refusal line does not name the no client cause:\n%s", out)
+			}
+		})
+	}
+}

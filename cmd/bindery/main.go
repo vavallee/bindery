@@ -845,13 +845,10 @@ func main() {
 	importListHandler := api.NewImportListHandler(importListRepo, settingsRepo, hcSyncer, userRepo).WithDailyQuota(dailyQuota)
 	metadataProfileHandler := api.NewMetadataProfileHandler(metadataProfileRepo)
 	delayProfileHandler := api.NewDelayProfileHandler(delayProfileRepo)
-	bulkHandler := api.NewBulkHandler(authorRepo, bookRepo, blocklistRepo, sched).
-		WithSearchRuns(searchRuns).
-		WithSeriesRepo(seriesRepo).
-		WithSettingsRepo(settingsRepo).
-		// A bulk search with no enabled download client is refused (#4656).
-		WithDownloadClients(dlClientRepo).
-		WithLifetimeCtx(appCtx).
+	bulkHandler := newBulkHandler(appCtx, bulkHandlerDeps{
+		authors: authorRepo, books: bookRepo, blocklist: blocklistRepo, series: seriesRepo,
+		settings: settingsRepo, clients: dlClientRepo, searcher: sched, runs: searchRuns,
+	}).
 		// Bulk "refresh" reuses the per-author catalogue fetch (metadata only,
 		// never auto-grabs). Resolve the default media type per call so newly
 		// discovered books inherit the global default, matching AuthorHandler.Refresh.
