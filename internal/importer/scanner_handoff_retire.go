@@ -36,6 +36,24 @@ func (s *Scanner) recordHandOffStart(ctx context.Context, dl *models.Download, a
 	}
 }
 
+// recordHandOffFormat stamps the format that was handed off on a download that
+// carries none. A grab is stamped when it is made, but a manual import's row is
+// not, and retireHandOffs leaves a row without a format alone (#4649). Best
+// effort, like the hand off stamp.
+func (s *Scanner) recordHandOffFormat(ctx context.Context, dl *models.Download, format string) {
+	if dl.MediaType != "" || (format != models.MediaTypeEbook && format != models.MediaTypeAudiobook) {
+		return
+	}
+	stamped, err := s.downloads.StampMediaTypeIfUnset(ctx, dl.ID, format)
+	if err != nil {
+		slog.Warn("external import: could not record the format that was handed off", "title", dl.Title, "format", format, "error", err)
+		return
+	}
+	if stamped {
+		dl.MediaType = format
+	}
+}
+
 // completedAt is when dl's download completed, or now when that is not recorded.
 // The row is re-read because the caller's copy can predate the completion.
 func (s *Scanner) completedAt(ctx context.Context, dl *models.Download) time.Time {
