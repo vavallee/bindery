@@ -549,7 +549,7 @@ describe('WantedPage', () => {
       const promise = new Promise<Resp>((res, rej) => { resolve = res; reject = rej })
       return { promise, resolve, reject }
     }
-    const slskd = (guid: string, title: string) => makeResult({ guid, title, indexerName: 'Soulseek' })
+    const slskd = (guid: string, title: string) => makeResult({ guid, title, indexerName: 'Soulseek', protocol: 'soulseek' })
 
     it('shows the indexer results before Soulseek answers, then appends its rows', async () => {
       vi.mocked(api.listWantedPage).mockResolvedValue(pageOf([makeBook({ id: 1, title: 'Dune' })]))
@@ -650,6 +650,151 @@ describe('WantedPage', () => {
       await act(async () => { phase2.resolve({ results: [slskd('late', 'Late Dune Soulseek')], debug: null }) })
       expect(screen.queryByText('Late Dune Soulseek')).not.toBeInTheDocument()
       expect(screen.queryByText('Dune Indexer Release')).not.toBeInTheDocument()
+    })
+
+    it('still shows the Soulseek rows of a book with ten or more indexer hits', async () => {
+      vi.mocked(api.listWantedPage).mockResolvedValue(pageOf([makeBook({ id: 1, title: 'Dune' })]))
+      const indexerRows = Array.from({ length: 12 }, (_, i) => makeResult({ guid: `i${i}`, title: `Indexer ${i}` }))
+      vi.mocked(api.searchBook).mockImplementation((_id, opts) =>
+        opts?.sources === 'only'
+          ? Promise.resolve({ results: [slskd('s1', 'Peer One'), slskd('s2', 'Peer Two')], debug: null })
+          : Promise.resolve({ results: indexerRows, debug: null, sourcesPending: true }))
+
+      renderWantedPage()
+      await screen.findByRole('link', { name: 'Dune' })
+      fireEvent.click(screen.getByRole('button', { name: 'Search' }))
+
+      expect(await screen.findByText('Peer One')).toBeInTheDocument()
+      expect(screen.getByText('Peer Two')).toBeInTheDocument()
+      expect(screen.getByText('Indexer 9')).toBeInTheDocument()
+      expect(screen.queryByText('Indexer 10')).not.toBeInTheDocument()
+    })
+
+    it('does not say there are no results while Soulseek is pending, and does once it answers empty', async () => {
+      vi.mocked(api.listWantedPage).mockResolvedValue(pageOf([makeBook({ id: 1, title: 'Dune' })]))
+      const phase2 = deferred()
+      vi.mocked(api.searchBook).mockImplementation((_id, opts) =>
+        opts?.sources === 'only' ? phase2.promise : Promise.resolve({ results: [], debug: null, sourcesPending: true }))
+
+      renderWantedPage()
+      await screen.findByRole('link', { name: 'Dune' })
+      fireEvent.click(screen.getByRole('button', { name: 'Search' }))
+
+      await waitFor(() => expect(screen.getByTestId('sources-status')).toHaveTextContent('searchSources.pending'))
+      expect(screen.queryByText('No results found on any indexer.')).not.toBeInTheDocument()
+      await act(async () => { phase2.resolve({ results: [], debug: null }) })
+      expect(await screen.findByText('No results found on any indexer.')).toBeInTheDocument()
+    })
+
+    it('has the status region in the page before the pending text appears', async () => {
+      vi.mocked(api.listWantedPage).mockResolvedValue(pageOf([makeBook({ id: 1, title: 'Dune' })]))
+      const phase1 = deferred()
+      vi.mocked(api.searchBook).mockReturnValue(phase1.promise)
+
+      renderWantedPage()
+      await screen.findByRole('link', { name: 'Dune' })
+      fireEvent.click(screen.getByRole('button', { name: 'Search' }))
+
+      const region = await screen.findByTestId('sources-status')
+      expect(region).toBeEmptyDOMElement()
+      vi.mocked(api.searchBook).mockImplementation((_id, opts) =>
+        opts?.sources === 'only' ? new Promise(() => {}) : Promise.resolve({ results: [], debug: null, sourcesPending: true }))
+      await act(async () => { phase1.resolve({ results: [makeResult({ guid: 'i', title: 'Idx' })], debug: null, sourcesPending: true }) })
+      // The same element, now with text: a screen reader announces the change.
+      expect(screen.getByTestId('sources-status')).toBe(region)
+      expect(region).toHaveTextContent('searchSources.pending')
+    })
+
+    it('aborts the Soulseek phase when a grab succeeds', async () => {
+      vi.mocked(api.listWantedPage).mockResolvedValue(pageOf([makeBook({ id: 1, title: 'Dune' })]))
+      vi.mocked(api.grab).mockResolvedValue(makeDownload())
+      let signal: AbortSignal | undefined
+      vi.mocked(api.searchBook).mockImplementation((_id, opts) => {
+        if (opts?.sources === 'only') { signal = opts.signal; return new Promise(() => {}) }
+        return Promise.resolve({ results: [makeResult({ guid: 'i1', title: 'Dune Indexer Release' })], debug: null, sourcesPending: true })
+      })
+
+      renderWantedPage()
+      await screen.findByRole('link', { name: 'Dune' })
+      fireEvent.click(screen.getByRole('button', { name: 'Search' }))
+      await screen.findByText('Dune Indexer Release')
+      await waitFor(() => expect(signal).toBeDefined())
+      fireEvent.click(screen.getByRole('button', { name: 'Grab' }))
+
+      await waitFor(() => expect(signal?.aborted).toBe(true))
+      await waitFor(() => expect(screen.getByTestId('sources-status')).toBeEmptyDOMElement())
+    })
+
+    it('does not abort a newer search when a grab from an older list finishes', async () => {
+      vi.mocked(api.listWantedPage).mockResolvedValue(pageOf([
+        makeBook({ id: 1, title: 'Dune' }),
+        makeBook({ id: 2, title: 'Emma' }),
+      ]))
+      let finishGrab!: (d: ReturnType<typeof makeDownload>) => void
+      vi.mocked(api.grab).mockReturnValue(new Promise(res => { finishGrab = res }))
+      const signals: Record<number, AbortSignal | undefined> = {}
+      vi.mocked(api.searchBook).mockImplementation((id, opts) => {
+        if (opts?.sources === 'only') { signals[id] = opts.signal; return new Promise(() => {}) }
+        return Promise.resolve({ results: [makeResult({ guid: `i${id}`, title: `Indexer ${id}` })], debug: null, sourcesPending: true })
+      })
+
+      renderWantedPage()
+      await screen.findByRole('link', { name: 'Dune' })
+      fireEvent.click(screen.getAllByRole('button', { name: 'Search' })[0])
+      await screen.findByText('Indexer 1')
+      fireEvent.click(screen.getByRole('button', { name: 'Grab' }))
+      fireEvent.click(screen.getAllByRole('button', { name: 'Search' })[1])
+      await screen.findByText('Indexer 2')
+      await waitFor(() => expect(signals[2]).toBeDefined())
+      await act(async () => { finishGrab(makeDownload()) })
+
+      expect(signals[2]?.aborted).toBe(false)
+    })
+
+    it('closes the panel of an earlier search when another row is searched, even if that search fails', async () => {
+      vi.mocked(api.listWantedPage).mockResolvedValue(pageOf([
+        makeBook({ id: 1, title: 'Dune' }),
+        makeBook({ id: 2, title: 'Emma' }),
+      ]))
+      vi.spyOn(console, 'error').mockImplementation(() => {})
+      vi.mocked(api.searchBook).mockImplementation((id, opts) => {
+        if (id === 2) return Promise.reject(new Error('down'))
+        return opts?.sources === 'only'
+          ? new Promise(() => {})
+          : Promise.resolve({ results: [makeResult({ guid: 'i1', title: 'Dune Indexer Release' })], debug: null, sourcesPending: true })
+      })
+
+      renderWantedPage()
+      await screen.findByRole('link', { name: 'Dune' })
+      fireEvent.click(screen.getAllByRole('button', { name: 'Search' })[0])
+      await screen.findByText('Dune Indexer Release')
+      fireEvent.click(screen.getAllByRole('button', { name: 'Search' })[1])
+
+      await waitFor(() => expect(screen.queryByText('Dune Indexer Release')).not.toBeInTheDocument())
+      expect(screen.queryByText('searchSources.pending')).not.toBeInTheDocument()
+    })
+
+    it('clears a stale Soulseek line when the next search fails and the one after has nothing pending', async () => {
+      vi.mocked(api.listWantedPage).mockResolvedValue(pageOf([makeBook({ id: 1, title: 'Dune' })]))
+      vi.spyOn(console, 'error').mockImplementation(() => {})
+      let call = 0
+      vi.mocked(api.searchBook).mockImplementation((_id, opts) => {
+        if (opts?.sources === 'only') return new Promise(() => {})
+        call += 1
+        if (call === 2) return Promise.reject(new Error('down'))
+        return Promise.resolve({ results: [makeResult({ guid: `i${call}`, title: `Run ${call}` })], debug: null, sourcesPending: call === 1 })
+      })
+
+      renderWantedPage()
+      await screen.findByRole('link', { name: 'Dune' })
+      fireEvent.click(screen.getByRole('button', { name: 'Search' }))
+      await waitFor(() => expect(screen.getByTestId('sources-status')).toHaveTextContent('searchSources.pending'))
+      fireEvent.click(screen.getByRole('button', { name: 'Search' }))
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Search' })).toBeEnabled())
+      fireEvent.click(screen.getByRole('button', { name: 'Search' }))
+
+      await screen.findByText('Run 3')
+      expect(screen.getByTestId('sources-status')).toBeEmptyDOMElement()
     })
 
     it('aborts the search in flight when the page unmounts', async () => {
