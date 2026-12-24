@@ -533,12 +533,154 @@ describe('WantedPage', () => {
     await screen.findByRole('link', { name: 'Dune' })
     fireEvent.click(screen.getByRole('button', { name: 'Search' }))
 
-    await waitFor(() => expect(api.searchBook).toHaveBeenCalledWith(1))
+    await waitFor(() => expect(api.searchBook).toHaveBeenCalledWith(1, expect.objectContaining({ sources: 'defer' })))
     expect(await screen.findByText('Dune 2026 EPUB')).toBeInTheDocument()
     expect(screen.getByText(/Arrakis Indexer/)).toBeInTheDocument()
     expect(screen.getByText(/1.5 MB/)).toBeInTheDocument()
     expect(screen.getByText(/12 grabs/)).toBeInTheDocument()
     expect(screen.getByText('en')).toBeInTheDocument()
+  })
+
+  describe('two phase search (#4604)', () => {
+    type Resp = Awaited<ReturnType<typeof api.searchBook>>
+    const deferred = () => {
+      let resolve!: (v: Resp) => void
+      let reject!: (e: unknown) => void
+      const promise = new Promise<Resp>((res, rej) => { resolve = res; reject = rej })
+      return { promise, resolve, reject }
+    }
+    const slskd = (guid: string, title: string) => makeResult({ guid, title, indexerName: 'Soulseek' })
+
+    it('shows the indexer results before Soulseek answers, then appends its rows', async () => {
+      vi.mocked(api.listWantedPage).mockResolvedValue(pageOf([makeBook({ id: 1, title: 'Dune' })]))
+      const phase2 = deferred()
+      vi.mocked(api.searchBook).mockImplementation((_id, opts) =>
+        opts?.sources === 'only'
+          ? phase2.promise
+          : Promise.resolve({ results: [makeResult({ guid: 'idx', title: 'Dune Indexer Release' })], debug: null, sourcesPending: true }))
+
+      renderWantedPage()
+      await screen.findByRole('link', { name: 'Dune' })
+      fireEvent.click(screen.getByRole('button', { name: 'Search' }))
+
+      expect(await screen.findByText('Dune Indexer Release')).toBeInTheDocument()
+      expect(api.searchBook).toHaveBeenCalledWith(1, expect.objectContaining({ sources: 'only' }))
+      expect(screen.getByTestId('sources-status')).toHaveTextContent('searchSources.pending')
+      // The row's own button is usable again while Soulseek is still asked.
+      expect(screen.getByRole('button', { name: 'Search' })).toBeEnabled()
+
+      await act(async () => { phase2.resolve({ results: [slskd('sl', 'Dune Soulseek Release')], debug: null }) })
+      const rows = screen.getAllByText(/Dune (Indexer|Soulseek) Release/).map(e => e.textContent)
+      expect(rows).toEqual(['Dune Indexer Release', 'Dune Soulseek Release'])
+      expect(screen.getByTestId('sources-status')).toBeEmptyDOMElement()
+    })
+
+    it('keeps the indexer results and says so when the Soulseek phase fails', async () => {
+      vi.mocked(api.listWantedPage).mockResolvedValue(pageOf([makeBook({ id: 1, title: 'Dune' })]))
+      vi.mocked(api.searchBook).mockImplementation((_id, opts) =>
+        opts?.sources === 'only'
+          ? Promise.reject(new Error('boom'))
+          : Promise.resolve({ results: [makeResult({ guid: 'idx', title: 'Dune Indexer Release' })], debug: null, sourcesPending: true }))
+
+      renderWantedPage()
+      await screen.findByRole('link', { name: 'Dune' })
+      fireEvent.click(screen.getByRole('button', { name: 'Search' }))
+
+      await waitFor(() => expect(screen.getByTestId('sources-status')).toHaveTextContent('searchSources.failed'))
+      expect(screen.getByText('Dune Indexer Release')).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Search' })).toBeEnabled()
+    })
+
+    it('treats an error on the Soulseek source row as a failed phase', async () => {
+      vi.mocked(api.listWantedPage).mockResolvedValue(pageOf([makeBook({ id: 1, title: 'Dune' })]))
+      vi.mocked(api.searchBook).mockImplementation((_id, opts) =>
+        opts?.sources === 'only'
+          ? Promise.resolve({ results: [], debug: { sources: [{ name: 'Soulseek', error: 'timed out' }] } } as unknown as Resp)
+          : Promise.resolve({ results: [makeResult({ guid: 'idx', title: 'Dune Indexer Release' })], debug: null, sourcesPending: true }))
+
+      renderWantedPage()
+      await screen.findByRole('link', { name: 'Dune' })
+      fireEvent.click(screen.getByRole('button', { name: 'Search' }))
+
+      await waitFor(() => expect(screen.getByTestId('sources-status')).toHaveTextContent('searchSources.failed'))
+    })
+
+    it('adds the filtered counts of both phases', async () => {
+      vi.mocked(api.listWantedPage).mockResolvedValue(pageOf([makeBook({ id: 1, title: 'Dune' })]))
+      vi.mocked(api.searchBook).mockImplementation((_id, opts) =>
+        opts?.sources === 'only'
+          ? Promise.resolve({ results: [], filtered: [makeResult({ guid: 'f2', title: 'F2' })], filteredTotal: 5, debug: null })
+          : Promise.resolve({ results: [], filtered: [makeResult({ guid: 'f1', title: 'F1' })], filteredTotal: 3, debug: null, sourcesPending: true }))
+
+      renderWantedPage()
+      await screen.findByRole('link', { name: 'Dune' })
+      fireEvent.click(screen.getByRole('button', { name: 'Search' }))
+
+      expect(await screen.findByText('Filtered (8)')).toBeInTheDocument()
+    })
+
+    it('aborts the first row search and drops its late answer when another row is searched', async () => {
+      vi.mocked(api.listWantedPage).mockResolvedValue(pageOf([
+        makeBook({ id: 1, title: 'Dune' }),
+        makeBook({ id: 2, title: 'Emma' }),
+      ]))
+      const signals: Record<string, AbortSignal | undefined> = {}
+      const phase2 = deferred()
+      vi.mocked(api.searchBook).mockImplementation((id, opts) => {
+        if (opts?.sources === 'only') {
+          signals[`only${id}`] = opts.signal
+          return id === 1 ? phase2.promise : Promise.resolve({ results: [], debug: null })
+        }
+        return Promise.resolve({
+          results: [makeResult({ guid: `idx${id}`, title: id === 1 ? 'Dune Indexer Release' : 'Emma Indexer Release' })],
+          debug: null,
+          sourcesPending: true,
+        })
+      })
+
+      renderWantedPage()
+      await screen.findByRole('link', { name: 'Dune' })
+      const buttons = screen.getAllByRole('button', { name: 'Search' })
+      fireEvent.click(buttons[0])
+      await screen.findByText('Dune Indexer Release')
+      fireEvent.click(screen.getAllByRole('button', { name: 'Search' })[1])
+      await screen.findByText('Emma Indexer Release')
+
+      expect(signals.only1?.aborted).toBe(true)
+      await act(async () => { phase2.resolve({ results: [slskd('late', 'Late Dune Soulseek')], debug: null }) })
+      expect(screen.queryByText('Late Dune Soulseek')).not.toBeInTheDocument()
+      expect(screen.queryByText('Dune Indexer Release')).not.toBeInTheDocument()
+    })
+
+    it('aborts the search in flight when the page unmounts', async () => {
+      vi.mocked(api.listWantedPage).mockResolvedValue(pageOf([makeBook({ id: 1, title: 'Dune' })]))
+      let signal: AbortSignal | undefined
+      vi.mocked(api.searchBook).mockImplementation((_id, opts) => {
+        if (opts?.sources === 'only') { signal = opts.signal; return new Promise(() => {}) }
+        return Promise.resolve({ results: [], debug: null, sourcesPending: true })
+      })
+
+      const { unmount } = renderWantedPage()
+      await screen.findByRole('link', { name: 'Dune' })
+      fireEvent.click(screen.getByRole('button', { name: 'Search' }))
+      await waitFor(() => expect(signal).toBeDefined())
+      unmount()
+      expect(signal?.aborted).toBe(true)
+    })
+
+    it('shows the row as searching until the indexers answer, and again enabled after a failure', async () => {
+      vi.mocked(api.listWantedPage).mockResolvedValue(pageOf([makeBook({ id: 1, title: 'Dune' })]))
+      const phase1 = deferred()
+      vi.mocked(api.searchBook).mockReturnValue(phase1.promise)
+      vi.spyOn(console, 'error').mockImplementation(() => {})
+
+      renderWantedPage()
+      await screen.findByRole('link', { name: 'Dune' })
+      fireEvent.click(screen.getByRole('button', { name: 'Search' }))
+      expect(await screen.findByRole('button', { name: 'Searching...' })).toBeDisabled()
+      await act(async () => { phase1.reject(new Error('down')) })
+      expect(screen.getByRole('button', { name: 'Search' })).toBeEnabled()
+    })
   })
 
   it('renders the no-results message after an empty search', async () => {

@@ -638,6 +638,8 @@ phase's `debug` holds the `sources` rows and no indexer rows, and it does not
 replace the debug record `GET /search/last-debug` serves. Aborting the HTTP
 request cancels the Soulseek search. Any other value of `sources` is a 400.
 Without the parameter both endpoints answer once, with both, exactly as before.
+The web UI sends the two phases from the book page, the Wanted page and the
+Search page; the single request form stays for API clients.
 Automatic searches are unchanged.
 
 Clients written before this ignore the two new keys and see no change. Automatic

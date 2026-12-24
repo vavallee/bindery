@@ -26,6 +26,8 @@ import { isAutoGrabRefusal } from '../util/autoGrabRefusal'
 import CoverImage from '../components/CoverImage'
 import { btn, btnSize, primaryFill } from '../components/buttons'
 import Alert from '../components/Alert'
+import SourcesStatus, { SourcesPhase } from '../components/SourcesStatus'
+import { beginSearch, runTwoPhaseSearch } from '../util/twoPhaseSearch'
 import { FilteredResultsSection } from './BookDetailPage'
 import { errorText } from '../util/errorText'
 import CoverPlaceholder from '../components/CoverPlaceholder'
@@ -67,6 +69,10 @@ export default function WantedPage() {
   const [filtered, setFiltered] = useState<SearchResult[]>([])
   const [filteredTotal, setFilteredTotal] = useState<number | undefined>(undefined)
   const [showResults, setShowResults] = useState<number | null>(null)
+  // The Soulseek phase of the search behind showResults (#4604).
+  const [sourcesPhase, setSourcesPhase] = useState<SourcesPhase>('idle')
+  const searchAbort = useRef<AbortController | null>(null)
+  useEffect(() => () => searchAbort.current?.abort(), [])
   // Page, search and the excluded toggle live in the URL so going back from a
   // book lands on the same page of the same list (#3052).
   const list = useListParams(LIST_DEFAULTS)
@@ -199,18 +205,29 @@ export default function WantedPage() {
   }
 
   const searchBook = async (book: Book) => {
+    // A search for another row, or leaving the page, aborts the one in flight,
+    // which also cancels the server's pending Soulseek search.
+    const slot = beginSearch(searchAbort)
     setSearchingId(book.id)
-    try {
-      const res = await api.searchBook(book.id)
-      setResults(res.results)
-      setFiltered(res.filtered ?? [])
-      setFilteredTotal(res.filteredTotal)
-      setShowResults(book.id)
-    } catch (err) {
-      console.error(err)
-    } finally {
-      setSearchingId(null)
-    }
+    setSourcesPhase('idle')
+    await runTwoPhaseSearch({
+      slot,
+      fetchPhase: (sources, signal) => api.searchBook(book.id, { sources, signal }),
+      onView: (view, stage) => {
+        setResults(view.results)
+        setFiltered(view.filtered)
+        setFilteredTotal(view.filteredTotal)
+        if (stage === 1) {
+          setShowResults(book.id)
+          setSearchingId(null)
+        }
+      },
+      onPhase: setSourcesPhase,
+      onFailure: err => {
+        console.error(err)
+        setSearchingId(null)
+      },
+    })
   }
 
   const changeMediaType = async (book: Book, mediaType: 'ebook' | 'audiobook' | 'both') => {
@@ -756,6 +773,12 @@ export default function WantedPage() {
                         </button>
                       </div>
                     ))}
+                  </div>
+                )}
+
+                {showResults === book.id && (
+                  <div className="px-3">
+                    <SourcesStatus phase={sourcesPhase} />
                   </div>
                 )}
 
