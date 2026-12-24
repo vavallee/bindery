@@ -216,6 +216,15 @@ unless you ask it to. Both the author edit dialog and the Authors page bulk
 **Monitor** / **Unmonitor** offer an "apply to existing books" box, unticked by
 default; tick it to bring every book of those authors into line in one action.
 
+Admins can use **Upload EPUB** on a Wanted row to choose or drop a single EPUB
+(up to 32 MiB). Audiobook only books do not show it. Bindery copies the file into
+the ebook library for that title and names it from your naming template. When
+import mode is External and a drop folder is set, the file goes to the drop
+folder instead, as in Manual Import, and the book stays Wanted until your library
+tool has added it. A book with an ebook already in the library keeps its file and
+the upload is refused. Behind a reverse proxy, allow bodies of at least 33 MB for
+this to work (see the Deployment guide).
+
 Two related labels:
 
 - **In library** = Bindery can see at least one file for the book on disk. That is
@@ -2476,19 +2485,19 @@ wanted books never uses it.
   timeout. When the wait runs out, Bindery stops the search in slskd and shows the results
   peers had already sent. If slskd gave nothing in time you get your indexer
   results without Soulseek, and the search debug view lists slskd as timed out.
-- On the book page and the Search page your indexer results show as soon as
+- On the book page, the Wanted page and the Search page your indexer results show as soon as
   they are ready, without waiting for slskd. While slskd is still searching, a
   line under the results says "Still searching Soulseek". When slskd answers,
   its results are added below the ones already shown. Rows you can already see
   never move, so a Grab button does not slide away as you reach for it, and the
   Soulseek results are ranked among themselves, not mixed into the indexer
-  rows. If the Soulseek request fails, or on the book page slskd reports an
+  rows. If the Soulseek request fails, or on the book page and the Wanted page slskd reports an
   error or a timeout, a note under the results says the Soulseek results may
   be missing and the indexer results stay. The Search page cannot see slskd's
   own errors, so there a slskd timeout simply adds no rows (the debug view on
   the book page lists it). Starting another search, or leaving the page, cancels the one
-  still waiting on slskd. The Wanted page search still waits for both before it
-  shows anything.
+  still waiting on slskd. On the Wanted page that includes searching another
+  book.
 - The title and the author's last name leave your machine as search text on the
   Soulseek network. See the privacy note in the
   [deployment guide](DEPLOYMENT.md#slskd-soulseek).
