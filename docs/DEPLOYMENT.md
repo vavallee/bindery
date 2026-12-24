@@ -892,6 +892,14 @@ When Bindery starts on an existing database and one or more migrations are waiti
 - **A damaged database.** Before it writes the backup Bindery runs `PRAGMA quick_check` on the database. A file that reports damage is not migrated and no backup is attempted: the start stops with an error that says the database may be damaged and that no migration was attempted. The same error appears when the copy itself fails with `database disk image is malformed` or `file is not a database`. Stop Bindery, keep a copy of the file, and restore the newest good backup from the backups folder, or run `sqlite3 <copy> "PRAGMA integrity_check"` on a copy before upgrading. The check reads the whole file, so it adds a few seconds per gigabyte to a start that has migrations waiting; a start with nothing to apply does not run it.
 - **Continuing without it.** Set `BINDERY_PRE_MIGRATION_BACKUP=off` (also `false`, `0`, `no` or `disabled`) and start again. Migrations then run with no backup and no database check, and the log says so. Unset or any other value means on. Use it for a full disk or an unwritable backups folder you cannot fix right now, not to get past a damaged database: migrating a damaged file with no rollback point is the one case where it does harm.
 
+### Upgrading to v1.58.0
+
+Take a backup first (see [Backup before upgrade](#backup-before-upgrade)). The release adds one schema migration, applied once at startup:
+
+- **Migration 149** creates the `merged_books` table, which remembers the provider ids of a book that was merged into another by hand (#1358) so a refresh does not create it again. It only adds a table and two indexes and copies no data, so it runs in milliseconds whatever the size of the library.
+
+**Rolling back.** The `Down` section of the migration file is never run, and v1.57.0 refuses to start on the upgraded database because `schema_migrations` lists a version it does not know. The error starts `schema_migrations contains version`. The database is not damaged. To roll back, stop Bindery, restore the backup you took before upgrading and start v1.57.0. If the upgrade ran with the automatic backup on, that is the newest `__premigration_from_148_to_149` file in the backups folder. Anything saved after the upgrade is lost with it.
+
 ### Upgrading to v1.57.0
 
 Take a backup first (see [Backup before upgrade](#backup-before-upgrade)). The release adds two schema migrations, applied once at startup:
