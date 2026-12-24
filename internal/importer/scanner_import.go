@@ -8,7 +8,6 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/vavallee/bindery/internal/db"
@@ -42,18 +41,6 @@ func (s *Scanner) ImportFilesFromPath(ctx context.Context, dl *models.Download, 
 // asked for from a grabbed download.
 const ManualDownloadGUIDPrefix = "manual-"
 
-// lockManualBook serialises manual imports of the same book (#2935) and
-// returns the unlock. A download with no book has nothing to collide on.
-func (s *Scanner) lockManualBook(dl *models.Download) func() {
-	if dl == nil || dl.BookID == nil {
-		return func() {}
-	}
-	v, _ := s.manualBookLocks.LoadOrStore(*dl.BookID, &sync.Mutex{})
-	mu := v.(*sync.Mutex)
-	mu.Lock()
-	return mu.Unlock
-}
-
 func (s *Scanner) tryImportInternal(ctx context.Context, dl *models.Download, downloadPath, cleanupClientType, cleanupRemoteID, formatHint string, cleanupFunc func() error, explicitFiles []string) {
 	if s.testImportHook != nil {
 		s.testImportHook(dl, downloadPath, cleanupClientType, explicitFiles)
@@ -70,6 +57,10 @@ func (s *Scanner) tryImportInternal(ctx context.Context, dl *models.Download, do
 		ctx = withStrictContentCheck(ctx)
 	}
 	s.updateDownloadStatus(ctx, dl.ID, models.StateImportPending)
+
+	if s.blockTorrentWithoutBookFiles(ctx, dl, downloadPath, explicitFiles) {
+		return
+	}
 
 	// Read the configured import mode ONCE for the whole download (issue #705
 	// finding 2). Re-reading "import.mode" per file means an operator toggling
