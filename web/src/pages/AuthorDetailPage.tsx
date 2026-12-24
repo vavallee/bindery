@@ -1094,7 +1094,7 @@ export default function AuthorDetailPage() {
         <div className="w-32 flex-shrink-0">
           <CoverImage src={author.imageUrl} alt={author.authorName} className="w-full rounded-full shadow-lg aspect-square object-cover"
             fallback={
-              <div className="aspect-square rounded-full bg-slate-200 dark:bg-zinc-800 flex items-center justify-center text-2xl font-bold text-fg-muted">
+              <div aria-hidden="true" className="aspect-square rounded-full bg-slate-200 dark:bg-zinc-800 flex items-center justify-center text-2xl font-bold text-fg-muted">
                 {author.authorName.charAt(0).toUpperCase()}
               </div>
             }
@@ -1209,13 +1209,19 @@ export default function AuthorDetailPage() {
             />
           )}
           <div className="flex flex-wrap gap-2 mt-4">
+            {/* Same pattern as the book page: the visible text and the name
+                are the fixed word Monitored, so "click Monitored" works by
+                voice (WCAG 2.5.3), and aria-checked carries on or off. The
+                text used to flip to Unmonitored while the name said the
+                action, so the two never matched (#4659). */}
             <Switch
               checked={author.monitored}
               onChange={handleToggleMonitored}
-              label={author.monitored ? t('authors.stopMonitoring', 'Stop monitoring') : t('authors.startMonitoring', 'Monitor')}
+              label={t('authors.monitored')}
+              title={author.monitored ? t('authors.stopMonitoring', 'Stop monitoring') : t('authors.startMonitoring', 'Monitor')}
               className="px-1"
             >
-              {author.monitored ? t('authors.monitored') : t('authors.unmonitored')}
+              {t('authors.monitored')}
             </Switch>
             {/* One primary action, carrying its own count, so it doesn't need a
                 tooltip to say how much work it will do. */}

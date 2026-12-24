@@ -179,7 +179,11 @@ describe('AuthorsPage coverage', () => {
   describe('grid cards', () => {
     it('renders the cover, description, and placeholder initial', async () => {
       await renderWithAuthors()
-      expect(screen.getByRole('img', { name: 'Andy Weir' })).toHaveAttribute('src', 'http://img/weir.jpg')
+      // The card heading names the link, so the photo is decoration with an
+      // empty alt (#4660); it used to carry the name and the link read it twice.
+      const photo = card('Andy Weir').querySelector('img')
+      expect(photo).toHaveAttribute('src', 'http://img/weir.jpg')
+      expect(photo).toHaveAttribute('alt', '')
       expect(screen.getByText('Wrote The Martian')).toBeInTheDocument()
       expect(within(card('Ursula Le Guin')).getByText('U')).toBeInTheDocument()
       // Missing data shows nothing, as it does in the table.
