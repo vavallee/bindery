@@ -51,6 +51,9 @@ type Client struct {
 	// pointer forward; TestThrottleSharedAcrossClientCopies guards that.
 	throttle   *throttle
 	dailyQuota *DailyQuota
+	// tagsGate remembers a Hardcover rejection of cached_tags; shared
+	// process wide like throttle, see cachedTagsGate.
+	tagsGate *cachedTagsGate
 }
 
 // NormalizeAPIToken accepts either the raw token copied from Hardcover or an
@@ -85,20 +88,21 @@ func New() *Client {
 	return &Client{
 		http:     &http.Client{Timeout: 15 * time.Second, Transport: httpsec.MetadataTransport()},
 		throttle: defaultThrottle,
+		tagsGate: defaultCachedTagsGate,
 	}
 }
 
 // WithToken returns a copy of the client configured to use the given API token.
 // Required for authenticated queries such as GetUserWishlist.
 func (c *Client) WithToken(token string) *Client {
-	return &Client{http: c.http, token: token, throttle: c.pacer(), dailyQuota: c.dailyQuota}
+	return &Client{http: c.http, token: token, throttle: c.pacer(), dailyQuota: c.dailyQuota, tagsGate: c.tagsGate}
 }
 
 // WithTokenSource returns a copy of the client that resolves an API token
 // for each request. It is used for UI-managed credentials that can change
 // while the process is running.
 func (c *Client) WithTokenSource(source func(context.Context) string) *Client {
-	return &Client{http: c.http, token: c.token, tokenSource: source, throttle: c.pacer(), dailyQuota: c.dailyQuota}
+	return &Client{http: c.http, token: c.token, tokenSource: source, throttle: c.pacer(), dailyQuota: c.dailyQuota, tagsGate: c.tagsGate}
 }
 
 // WithTransport returns a copy of the client that sends its requests through
@@ -120,6 +124,7 @@ func NewAuthenticated(token string) *Client {
 		http:     &http.Client{Timeout: 15 * time.Second, Transport: httpsec.MetadataTransport()},
 		token:    token,
 		throttle: defaultThrottle,
+		tagsGate: defaultCachedTagsGate,
 	}
 }
 
@@ -265,7 +270,7 @@ func (c *Client) GetBook(ctx context.Context, foreignID string) (*models.Book, e
 			release_year
 			ratings_count
 			rating
-			cached_tags
+			cached_tags(path: "Genre")
 			default_audio_edition_id
 			default_ebook_edition_id
 			book_series(order_by: { position: asc }) {
@@ -289,7 +294,7 @@ func (c *Client) GetBook(ctx context.Context, foreignID string) (*models.Book, e
 			release_year
 			ratings_count
 			rating
-			cached_tags
+			cached_tags(path: "Genre")
 			default_audio_edition_id
 			default_ebook_edition_id
 			book_series(order_by: { position: asc }) {
@@ -316,7 +321,8 @@ func (c *Client) GetBook(ctx context.Context, foreignID string) (*models.Book, e
 		}
 		b := c.toBook(resp.Data.Books[0])
 		// This query does not ask for the language, so an empty value here
-		// says nothing about the book (#3104).
+		// says nothing about the book (#3104). Genres are known only when
+		// cached_tags came back readable; toBook marks them otherwise.
 		b.UnknownFields = append(b.UnknownFields, models.BookFieldLanguage)
 		return &b, nil
 	}
@@ -353,7 +359,7 @@ func (c *Client) GetBookByISBN(ctx context.Context, isbn string) (*models.Book, 
 				release_year
 				ratings_count
 				rating
-				cached_tags
+				cached_tags(path: "Genre")
 				default_audio_edition_id
 				default_ebook_edition_id
 				book_series(order_by: { position: asc }) {

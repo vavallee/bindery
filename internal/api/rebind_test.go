@@ -769,3 +769,51 @@ func TestRebind_HardcoverGenresFromCachedTags(t *testing.T) {
 		}
 	})
 }
+
+// A Hardcover record whose cached_tags is missing, null or unreadable says
+// nothing about genres. Before #4652's follow up the parser read every such
+// value as "no genres", so a rebind emptied unlocked genres on a parse failure
+// and listed them as cleared (#3104).
+func TestRebind_UnreadableHardcoverCachedTagsKeepGenres(t *testing.T) {
+	for name, tags := range map[string]string{
+		"absent":          ``,
+		"null":            `,"cached_tags":null`,
+		"not json":        `,"cached_tags":"not json"`,
+		"null bucket":     `,"cached_tags":{"Genre":null}`,
+		"unreadable list": `,"cached_tags":[1,2]`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			h, books, _, _, _, book, ctx := rebindFixture(t)
+			rebindFromRichRecord(t, h, books, book)
+
+			hc := hardcover.New().WithToken("hc-test").WithTransport(&hcStaticTransport{
+				body: `{"data":{"books":[{"id":104,"title":"Dune","slug":"dune-unreadable","description":"New desc"` + tags + `,"contributions":[{"contribution":null,"author":{"id":1,"name":"Frank Herbert","slug":"frank-herbert"}}]}]}}`,
+			})
+			h.WithMetaLookup(&hcRebindLookup{client: hc})
+
+			rec := httptest.NewRecorder()
+			h.Rebind(rec, rebindRequest(book.ID, map[string]any{
+				"provider": "hardcover", "foreign_id": "hc:dune-unreadable", "force": true,
+			}))
+			if rec.Code != http.StatusOK {
+				t.Fatalf("want 200, got %d: %s", rec.Code, rec.Body.String())
+			}
+			var body struct {
+				Cleared []string `json:"cleared"`
+			}
+			if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+				t.Fatalf("decode response: %v", err)
+			}
+			if slices.Contains(body.Cleared, models.BookFieldGenres) {
+				t.Fatalf("response cleared = %v, genres must not be cleared on unreadable cached_tags", body.Cleared)
+			}
+			got, err := books.GetByID(ctx, book.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !slices.Equal(got.Genres, []string{"Old"}) {
+				t.Fatalf("genres = %v, want [Old] kept", got.Genres)
+			}
+		})
+	}
+}

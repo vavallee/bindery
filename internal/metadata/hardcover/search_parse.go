@@ -1,7 +1,6 @@
 package hardcover
 
 import (
-	"bytes"
 	"encoding/json"
 	"fmt"
 	"log/slog"
@@ -131,6 +130,7 @@ func bookSearchDocumentToBook(doc hcBookSearchDocument) (hcBook, bool) {
 		SeriesRefs:    searchSeriesRefs(doc.FeaturedSeries, doc.FeaturedSeriesID, doc.FeaturedSeriesPosition),
 		Contributions: make([]hcContribution, 0, len(doc.Contributions)),
 		AuthorNames:   doc.AuthorNames,
+		fromSearch:    true,
 	}
 	for _, contribution := range doc.Contributions {
 		author, ok := authorSearchDocumentToAuthor(contribution.Author)
@@ -299,49 +299,6 @@ func searchStringList(value any, normalize func(string) string) []string {
 	}
 	add(value)
 	return out
-}
-
-// parseCachedTagGenres extracts genre names from Hardcover's books.cached_tags
-// JSONB map, reading only the "Genre" category (falling back to "genre" when
-// "Genre" is absent) so non-genre categories like Mood, Tag, Group, and Content
-// Warning never leak into book genres.
-func parseCachedTagGenres(raw json.RawMessage) []string {
-	raw = json.RawMessage(bytes.TrimSpace(normalizeRawSearchResults(raw)))
-	if len(raw) == 0 || string(raw) == "null" {
-		return nil
-	}
-	var buckets map[string]json.RawMessage
-	if err := json.Unmarshal(raw, &buckets); err != nil {
-		return nil
-	}
-	genreBucket, ok := buckets["Genre"]
-	if !ok {
-		genreBucket, ok = buckets["genre"]
-		if !ok {
-			return nil
-		}
-	}
-	var items []json.RawMessage
-	if err := json.Unmarshal(genreBucket, &items); err != nil {
-		return nil
-	}
-	rawTags := make([]string, 0, len(items))
-	for _, item := range items {
-		var entry struct {
-			Tag string `json:"tag"`
-		}
-		if err := json.Unmarshal(item, &entry); err == nil {
-			if entry.Tag != "" {
-				rawTags = append(rawTags, entry.Tag)
-			}
-			continue
-		}
-		var plain string
-		if err := json.Unmarshal(item, &plain); err == nil && plain != "" {
-			rawTags = append(rawTags, plain)
-		}
-	}
-	return searchStringList(rawTags, nil)
 }
 
 func searchBool(value any) bool {

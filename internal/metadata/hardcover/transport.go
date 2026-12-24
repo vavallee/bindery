@@ -40,6 +40,25 @@ type gqlError struct {
 // as Hardcover asked — and so does every other goroutine queued behind it,
 // which a per-request backoff would not achieve.
 func (c *Client) query(ctx context.Context, q string, vars map[string]any, out interface{}) error {
+	if !selectsCachedTags(q) {
+		return c.queryOnce(ctx, q, vars, out)
+	}
+	if c.tagsGate.skipping() {
+		return c.queryOnce(ctx, withoutCachedTags(q), vars, out)
+	}
+	err := c.queryOnce(ctx, q, vars, out)
+	if !isCachedTagsRejection(err) {
+		return err
+	}
+	// Hardcover rejected cached_tags (removed, renamed, or the path argument
+	// refused). Ask again without it, once, and leave it out for a day. The
+	// books then carry no cached_tags, which toBook reads as "genres unknown".
+	c.tagsGate.trip(err)
+	return c.queryOnce(ctx, withoutCachedTags(q), vars, out)
+}
+
+// queryOnce sends q as given; query decides whether cached_tags is in it.
+func (c *Client) queryOnce(ctx context.Context, q string, vars map[string]any, out interface{}) error {
 	body, err := json.Marshal(gqlRequest{Query: q, Variables: vars})
 	if err != nil {
 		return err
@@ -135,7 +154,7 @@ func (c *Client) query(ctx context.Context, q string, vars map[string]any, out i
 			gqlErr := fmt.Errorf("GraphQL: %s", httpsec.RedactSecrets(formatGraphQLErrors(envelope.Errors)))
 			if !isRateLimitGraphQL(envelope.Errors) {
 				// Answered, but not healthy: neither a success nor a refusal.
-				return gqlErr
+				return &graphQLError{errs: envelope.Errors, msg: gqlErr.Error()}
 			}
 			// A refusal delivered as a 200 is still a refusal: penalise and
 			// retry it exactly as a 429.

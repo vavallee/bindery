@@ -44,7 +44,7 @@ func (c *Client) GetUserWishlist(ctx context.Context, limit int) ([]models.Recom
 					release_year
 					ratings_count
 					rating
-					cached_tags
+					cached_tags(path: "Genre")
 					contributions {
 						contribution
 						author { id name slug }
@@ -277,7 +277,7 @@ func (c *Client) GetListBooks(ctx context.Context, listID int) ([]models.Book, e
 				release_year
 				ratings_count
 				rating
-				cached_tags
+				cached_tags(path: "Genre")
 				default_audio_edition_id
 				default_ebook_edition_id
 				default_ebook_edition { language { language } }
@@ -347,7 +347,7 @@ func (c *Client) getShelfBooks(ctx context.Context, statusID int) ([]models.Book
 					release_year
 					ratings_count
 					rating
-					cached_tags
+					cached_tags(path: "Genre")
 					default_audio_edition_id
 					default_ebook_edition_id
 					default_ebook_edition { language { language } }

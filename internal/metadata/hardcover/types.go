@@ -146,6 +146,9 @@ type hcBook struct {
 	// of language, since `books` has no language field of its own.
 	DefaultEbookEdition *hcEditionLanguage `json:"default_ebook_edition"`
 	DefaultAudioEdition *hcEditionLanguage `json:"default_audio_edition"`
+	// fromSearch marks a book built from a Typesense search document, which
+	// carries genres directly and never cached_tags.
+	fromSearch bool
 }
 
 // hcASINEdition is the trimmed edition shape the list/shelf queries inline to

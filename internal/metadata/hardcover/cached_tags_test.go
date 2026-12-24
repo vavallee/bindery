@@ -14,104 +14,131 @@ import (
 
 func TestParseCachedTagGenres(t *testing.T) {
 	tests := []struct {
-		name string
-		raw  string
-		want []string
+		name   string
+		raw    string
+		want   []string
+		wantOK bool
 	}{
 		{
-			name: "canonical multi-category map keeps only Genre",
-			raw:  testCachedTagsJSON,
-			want: []string{"Science Fiction", "Classics"},
+			name:   "canonical multi-category map keeps only Genre",
+			raw:    testCachedTagsJSON,
+			want:   []string{"Science Fiction", "Classics"},
+			wantOK: true,
 		},
 		{
-			name: "preserves array order even when count is non-monotonic",
-			raw:  `{"Genre":[{"tag":"Space Opera","count":5},{"tag":"Science Fiction","count":500},{"tag":"Classics","count":50}]}`,
-			want: []string{"Space Opera", "Science Fiction", "Classics"},
+			name:   "path selection shape: a bare array of tag objects",
+			raw:    `[{"tag":"Fantasy","count":9},{"tag":"Adventure","count":4}]`,
+			want:   []string{"Fantasy", "Adventure"},
+			wantOK: true,
 		},
 		{
-			name: "lowercase genre fallback when Genre absent",
-			raw:  `{"genre":[{"tag":"Fantasy"},{"tag":"Adventure"}],"Mood":[{"tag":"dark"}]}`,
-			want: []string{"Fantasy", "Adventure"},
+			name:   "path selection shape: a bare array of strings",
+			raw:    `["Horror","Gothic"]`,
+			want:   []string{"Horror", "Gothic"},
+			wantOK: true,
 		},
 		{
-			name: "Genre takes precedence over lowercase genre even when empty",
-			raw:  `{"Genre":[],"genre":[{"tag":"Fallback"}]}`,
-			want: nil,
+			name:   "path selection shape: an empty array means no genres",
+			raw:    `[]`,
+			want:   nil,
+			wantOK: true,
 		},
 		{
-			name: "stringified JSON object",
-			raw:  `"{\"Genre\":[{\"tag\":\"Mystery\"},{\"tag\":\"Thriller\"}],\"Mood\":[{\"tag\":\"tense\"}]}"`,
-			want: []string{"Mystery", "Thriller"},
+			name:   "highest count first when every tag carries a count",
+			raw:    `{"Genre":[{"tag":"Space Opera","count":5},{"tag":"Science Fiction","count":500},{"tag":"Classics","count":50}]}`,
+			want:   []string{"Science Fiction", "Classics", "Space Opera"},
+			wantOK: true,
 		},
 		{
-			name: "trims blanks and deduplicates case-insensitively preserving first casing",
-			raw:  `{"Genre":[{"tag":"  "},{"tag":"Fantasy"},{"tag":"fantasy"},{"tag":"  Epic Fantasy  "},{"tag":"EPIC FANTASY"}]}`,
-			want: []string{"Fantasy", "Epic Fantasy"},
+			name:   "array order kept when a tag has no count",
+			raw:    `[{"tag":"Space Opera","count":5},{"tag":"Science Fiction"},{"tag":"Classics","count":50}]`,
+			want:   []string{"Space Opera", "Science Fiction", "Classics"},
+			wantOK: true,
 		},
 		{
-			name: "plain string entries supported alongside objects",
-			raw:  `{"Genre":["Fantasy",{"tag":"Classics"},"fantasy",{"tag":"Horror"}]}`,
-			want: []string{"Fantasy", "Classics", "Horror"},
+			name:   "equal counts keep array order",
+			raw:    `[{"tag":"B","count":3},{"tag":"A","count":3},{"tag":"C","count":7}]`,
+			want:   []string{"C", "B", "A"},
+			wantOK: true,
 		},
 		{
-			name: "skips malformed items inside Genre bucket",
-			raw:  `{"Genre":[null,123,true,{},{"count":5},{"tag":42},{"tag":"Fantasy"},["nested"]]}`,
-			want: []string{"Fantasy"},
+			name:   "capped at five after deduplication, like Typesense genres",
+			raw:    `[{"tag":"One","count":9},{"tag":"one","count":8},{"tag":"Two","count":7},{"tag":"Three","count":6},{"tag":"Four","count":5},{"tag":"Five","count":4},{"tag":"Six","count":3}]`,
+			want:   []string{"One", "Two", "Three", "Four", "Five"},
+			wantOK: true,
 		},
 		{
-			name: "empty raw message",
-			raw:  ``,
-			want: nil,
+			name:   "lowercase genre fallback when Genre absent",
+			raw:    `{"genre":[{"tag":"Fantasy"},{"tag":"Adventure"}],"Mood":[{"tag":"dark"}]}`,
+			want:   []string{"Fantasy", "Adventure"},
+			wantOK: true,
 		},
 		{
-			name: "null literal",
-			raw:  `null`,
-			want: nil,
+			name:   "Genre takes precedence over lowercase genre even when empty",
+			raw:    `{"Genre":[],"genre":[{"tag":"Fallback"}]}`,
+			want:   nil,
+			wantOK: true,
 		},
 		{
-			name: "empty object",
-			raw:  `{}`,
-			want: nil,
+			name:   "stringified JSON object",
+			raw:    `"{\"Genre\":[{\"tag\":\"Mystery\"},{\"tag\":\"Thriller\"}],\"Mood\":[{\"tag\":\"tense\"}]}"`,
+			want:   []string{"Mystery", "Thriller"},
+			wantOK: true,
 		},
 		{
-			name: "only non-genre categories",
-			raw:  `{"Mood":[{"tag":"dark"}],"Tag":[{"tag":"magic"}],"Group":[{"tag":"award"}]}`,
-			want: nil,
+			name:   "trims blanks and deduplicates case-insensitively preserving first casing",
+			raw:    `{"Genre":[{"tag":"  "},{"tag":"Fantasy"},{"tag":"fantasy"},{"tag":"  Epic Fantasy  "},{"tag":"EPIC FANTASY"}]}`,
+			want:   []string{"Fantasy", "Epic Fantasy"},
+			wantOK: true,
 		},
 		{
-			name: "non-object JSON array",
-			raw:  `["Fantasy"]`,
-			want: nil,
+			name:   "plain string entries supported alongside objects",
+			raw:    `{"Genre":["Fantasy",{"tag":"Classics"},"fantasy",{"tag":"Horror"}]}`,
+			want:   []string{"Fantasy", "Classics", "Horror"},
+			wantOK: true,
 		},
 		{
-			name: "non-object JSON number",
-			raw:  `123`,
-			want: nil,
+			name:   "skips malformed items inside Genre bucket",
+			raw:    `{"Genre":[null,123,true,{},{"count":5},{"tag":42},{"tag":"Fantasy"},["nested"]]}`,
+			want:   []string{"Fantasy"},
+			wantOK: true,
 		},
 		{
-			name: "malformed JSON",
-			raw:  `{"Genre": [`,
-			want: nil,
+			name:   "a single string bucket is one genre",
+			raw:    `{"Genre":"Fantasy"}`,
+			want:   []string{"Fantasy"},
+			wantOK: true,
 		},
 		{
-			name: "plain non-JSON string",
-			raw:  `"not-json"`,
-			want: nil,
+			name:   "empty object: the full map has no Genre key, so no genres",
+			raw:    `{}`,
+			want:   nil,
+			wantOK: true,
 		},
 		{
-			name: "non-array Genre bucket",
-			raw:  `{"Genre":"Fantasy"}`,
-			want: nil,
+			name:   "only non-genre categories",
+			raw:    `{"Mood":[{"tag":"dark"}],"Tag":[{"tag":"magic"}],"Group":[{"tag":"award"}]}`,
+			want:   nil,
+			wantOK: true,
 		},
-		{
-			name: "null Genre bucket",
-			raw:  `{"Genre":null}`,
-			want: nil,
-		},
+		// Everything below says nothing about the book's genres.
+		{name: "absent field", raw: ``},
+		{name: "null literal", raw: `null`},
+		{name: "non-object JSON number", raw: `123`},
+		{name: "malformed JSON", raw: `{"Genre": [`},
+		{name: "plain non-JSON string", raw: `"not-json"`},
+		{name: "null Genre bucket", raw: `{"Genre":null}`},
+		{name: "numeric Genre bucket", raw: `{"Genre":7}`},
+		{name: "object Genre bucket", raw: `{"Genre":{"tag":"Fantasy"}}`},
+		{name: "array of nothing readable", raw: `[1,2]`},
+		{name: "Genre bucket of nothing readable", raw: `{"Genre":[{"count":3},null]}`},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			got := parseCachedTagGenres(json.RawMessage(tc.raw))
+			got, ok := parseCachedTagGenres(json.RawMessage(tc.raw))
+			if ok != tc.wantOK {
+				t.Fatalf("parseCachedTagGenres(%s) ok = %v, want %v", tc.raw, ok, tc.wantOK)
+			}
 			if !slices.Equal(got, tc.want) {
 				t.Fatalf("parseCachedTagGenres(%s) = %#v, want %#v", tc.raw, got, tc.want)
 			}
@@ -210,8 +237,8 @@ const untaggedBookJSON = `{
 
 func requireSelectsCachedTags(t *testing.T, query string) {
 	t.Helper()
-	if !slices.Contains(strings.Fields(query), "cached_tags") {
-		t.Fatalf("query does not select cached_tags: %s", query)
+	if !strings.Contains(query, cachedTagsGenreSelection) || strings.Count(query, "cached_tags") != 1 {
+		t.Fatalf("query does not select exactly %s: %s", cachedTagsGenreSelection, query)
 	}
 	if slices.Contains(strings.Fields(query), "genres") {
 		t.Fatalf("query must not select non-existent books.genres field: %s", query)
