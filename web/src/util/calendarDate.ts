@@ -24,3 +24,22 @@ export function formatCalendarDate(
   if (Number.isNaN(d.getTime())) return null
   return d.toLocaleDateString(locale, { ...options, timeZone: 'UTC' })
 }
+
+// formatPublishedDate renders a release date for display. Providers that know
+// only the year are stored as January 1 at UTC midnight, and the API has no
+// field that says so, so that exact value is shown as the year alone instead
+// of as a January 1 release. A book that really came out on January 1 loses
+// its day on screen; the stored date is not changed.
+export function formatPublishedDate(
+  value: string | null | undefined,
+  locale?: string | string[],
+): string | null {
+  if (!value) return null
+  const d = new Date(value)
+  if (Number.isNaN(d.getTime())) return null
+  const yearOnly =
+    d.getUTCMonth() === 0 && d.getUTCDate() === 1 &&
+    d.getUTCHours() === 0 && d.getUTCMinutes() === 0 && d.getUTCSeconds() === 0 && d.getUTCMilliseconds() === 0
+  if (yearOnly) return d.toLocaleDateString(locale, { year: 'numeric', timeZone: 'UTC' })
+  return formatCalendarDate(value, locale)
+}

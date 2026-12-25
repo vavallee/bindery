@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { SearchResult } from '../../api/client'
 import MediaBadge from '../../components/MediaBadge'
@@ -75,6 +75,56 @@ function ReleaseRow({
   )
 }
 
+// A result list shows up to 20 indexer rows and up to 20 Soulseek rows. One
+// cut of the whole list hid every Soulseek row behind a book with 20 or more
+// indexer hits, because the Soulseek phase appends its rows after the indexer
+// rows (#4655). The Wanted page panel cuts the same way at 10 (#4654). Each
+// source over the limit gets a toggle that names it and how many rows it
+// hides. The toggle stays mounted (Show fewer once open), so keyboard focus
+// stays on it instead of dropping to the page.
+const LIST_ROWS = 20
+
+function SourceToggle({ source, hidden, open, onToggle }: {
+  source: 'indexer' | 'soulseek'
+  hidden: number
+  open: boolean
+  onToggle: () => void
+}) {
+  const { t } = useTranslation()
+  if (hidden <= 0) return null
+  const label = source === 'indexer'
+    ? (open ? t('bookDetail.results.showFewerIndexer') : t('bookDetail.results.showMoreIndexer', { count: hidden }))
+    : (open ? t('bookDetail.results.showFewerSoulseek') : t('bookDetail.results.showMoreSoulseek', { count: hidden }))
+  return (
+    <button
+      type="button"
+      onClick={onToggle}
+      aria-expanded={open}
+      className="touch-target mt-2 mr-4 text-xs font-medium text-info hover:underline"
+    >
+      {label}
+    </button>
+  )
+}
+
+function ResultList({ results, renderRow }: { results: SearchResult[]; renderRow: (r: SearchResult) => ReactNode }) {
+  const [allIndexer, setAllIndexer] = useState(false)
+  const [allSoulseek, setAllSoulseek] = useState(false)
+  const indexer = results.filter(r => !isSoulseek(r))
+  const soulseek = results.filter(isSoulseek)
+  const rows = [
+    ...(allIndexer ? indexer : indexer.slice(0, LIST_ROWS)),
+    ...(allSoulseek ? soulseek : soulseek.slice(0, LIST_ROWS)),
+  ]
+  return (
+    <>
+      <div className="space-y-1">{rows.map(renderRow)}</div>
+      <SourceToggle source="indexer" hidden={indexer.length - LIST_ROWS} open={allIndexer} onToggle={() => setAllIndexer(o => !o)} />
+      <SourceToggle source="soulseek" hidden={soulseek.length - LIST_ROWS} open={allSoulseek} onToggle={() => setAllSoulseek(o => !o)} />
+    </>
+  )
+}
+
 export function SearchResultsSection({
   results,
   bookMediaType,
@@ -99,13 +149,13 @@ export function SearchResultsSection({
         {ebooks.length > 0 && (
           <section className="mb-4">
             <h3 className="text-sm font-semibold mb-2 text-slate-800 dark:text-zinc-200">{t('bookDetail.results.ebooks', { n: ebooks.length, defaultValue: 'Ebooks ({{n}})' })}</h3>
-            <div className="space-y-1">{ebooks.slice(0, 20).map(r => renderRow(r, 'ebook'))}</div>
+            <ResultList results={ebooks} renderRow={r => renderRow(r, 'ebook')} />
           </section>
         )}
         {audiobooks.length > 0 && (
           <section className="mb-4">
             <h3 className="text-sm font-semibold mb-2 text-slate-800 dark:text-zinc-200">{t('bookDetail.results.audiobooks', { n: audiobooks.length, defaultValue: 'Audiobooks ({{n}})' })}</h3>
-            <div className="space-y-1">{audiobooks.slice(0, 20).map(r => renderRow(r, 'audiobook'))}</div>
+            <ResultList results={audiobooks} renderRow={r => renderRow(r, 'audiobook')} />
           </section>
         )}
       </>
@@ -115,7 +165,7 @@ export function SearchResultsSection({
   return (
     <section className="mb-6">
       <h3 className="text-sm font-semibold mb-2 text-slate-800 dark:text-zinc-200">{t('bookDetail.results.all', { n: results.length, defaultValue: 'Results ({{n}})' })}</h3>
-      <div className="space-y-1">{results.slice(0, 20).map(r => renderRow(r))}</div>
+      <ResultList results={results} renderRow={r => renderRow(r)} />
     </section>
   )
 }

@@ -1923,6 +1923,8 @@ cached copy, the page waits for it to finish and then runs its own refresh.
 
 A refresh also corrects the release date of books you already have. When the provider's record for a book carries a different release date than yours, the book takes the provider's, and a book with no description takes the provider's. The release year feeds the `{Year}` naming token and the year used when searching, so a corrected date can change the folder or file name the next time that book is imported or reorganised. It never empties a field and never touches a field you edited (those are locked). It never replaces a description you already have, and a provider date that only gives the year does not replace a more precise date in the same year. It also leaves alone a field you settled on the Audiobookshelf conflicts page, a date the primary provider did not supply itself (one filled in from a secondary provider), and books you excluded. The book must come from the same provider that answers: a book from another provider, for example an OpenLibrary book while Hardcover is the primary, is skipped, and so is a book that was matched by title or by another work's id rather than by its own id. A refresh also fills a language for a book that has no file yet (a book with a file takes its language from the file) and never replaces a language that is already there. It fills genres the book lacks, and when Hardcover matches the book its genres replace the current ones unless you edited them. Titles are not updated by a refresh. To make a refresh stop changing a date, edit it so it locks.
 
+The book page shows a release date stored as exactly January 1 at UTC midnight as the year alone ("Published 1962"). Several providers store a year only date that way and the stored date does not record that, so a book that really came out on January 1, or one whose date you set to January 1 in the Edit dialog, also shows only its year on the book page. Dates with any other day or time show in full. The stored date is unchanged, and the Edit dialog still shows it in full (#4662).
+
 When a provider fails outright, Bindery keeps the copy it fetched in the last
 24 hours rather than replacing it. How well a refresh can spot a catalogue
 that came back short depends on the provider:
@@ -2505,7 +2507,11 @@ wanted books never uses it.
   its results are added below the ones already shown. Rows you can already see
   never move, so a Grab button does not slide away as you reach for it, and the
   Soulseek results are ranked among themselves, not mixed into the indexer
-  rows. If the Soulseek request fails, or on the book page and the Wanted page slskd reports an
+  rows. The book page lists up to 20 indexer rows and up to 20 Soulseek rows
+  in each list. A source with more has its own button, such as "Show 8 more
+  indexer results", that turns into Show fewer once opened (the Wanted page
+  panel shows 10 of each), so a book with many indexer hits still shows its Soulseek
+  results. If the Soulseek request fails, or on the book page and the Wanted page slskd reports an
   error or a timeout, a note under the results says the Soulseek results may
   be missing and the indexer results stay. The Search page cannot see slskd's
   own errors, so there a slskd timeout simply adds no rows (the debug view on
