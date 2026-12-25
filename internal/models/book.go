@@ -5,6 +5,14 @@ import (
 	"time"
 )
 
+// AudiobookEditionAvailable and AudiobookEditionNone are the only words
+// stored in books.audiobook_edition. Empty means unknown: the fetch has not
+// produced a list yet, the list was empty, or a rebind cleared it.
+const (
+	AudiobookEditionAvailable = "available"
+	AudiobookEditionNone      = "none"
+)
+
 // SeriesRef carries series membership for a book returned by a metadata
 // provider. Not persisted in the books table — used during ingestion to
 // populate the series and series_books tables.
@@ -97,6 +105,19 @@ type Book struct {
 	// a response that never computed it says nothing rather than claiming
 	// every author is monitored.
 	AuthorUnmonitored bool `json:"authorUnmonitored,omitempty"`
+
+	// AudiobookEdition is the last successful Hardcover edition-list result:
+	// AudiobookEditionAvailable, AudiobookEditionNone, or empty when that
+	// result is unknown. Written at fetch time because editions.format keeps
+	// one collapsed string and Edition.IsAudiobook is not stored, so the
+	// editions table cannot answer this later. A normal book save does not
+	// write it, and it is not sent to clients.
+	AudiobookEdition string `json:"-"`
+	// NoAudiobookEdition is the Wanted-list note: the latest successful
+	// edition fetch found editions and no audiobook, and the book still has
+	// no audio of its own. Transport only, stamped on Wanted rows. Omitted
+	// when false, so a response that never computed it says nothing.
+	NoAudiobookEdition bool `json:"noAudiobookEdition,omitempty"`
 
 	// SearchHeldUntil is set on the Wanted list for a book that is Upcoming
 	// (#2523): the scheduled search skips it until this date. Transport only,

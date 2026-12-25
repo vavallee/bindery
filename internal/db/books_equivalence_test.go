@@ -43,7 +43,8 @@ const oldBookColumns = `books.id, books.foreign_id, books.author_id, books.title
 	books.excluded, COALESCE(books.dedup_key, ''),
 	au.id, au.foreign_id, au.name, au.sort_name,
 	COALESCE(books.owner_user_id, 0),
-	COALESCE(books.locked_fields, '[]')`
+	COALESCE(books.locked_fields, '[]'),
+	COALESCE(books.audiobook_edition, '')`
 
 // oldShapeExec rewrites the current book SELECT text back to the previous CTE
 // shape, so the real repo methods run unchanged against it.
