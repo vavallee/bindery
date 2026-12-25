@@ -395,6 +395,18 @@ describe('BookDetailPage — header & metadata', () => {
     expect(await screen.findByText(/^Published /)).toBeInTheDocument()
   })
 
+  it('shows only the year when the release date is a year only Jan 1', async () => {
+    vi.mocked(api.getBook).mockResolvedValue(makeBook({ releaseDate: '1962-01-01T00:00:00Z' }))
+    renderBookDetailPage()
+    expect(await screen.findByText('Published 1962')).toBeInTheDocument()
+  })
+
+  it('shows the full date when the release date is a real day', async () => {
+    vi.mocked(api.getBook).mockResolvedValue(makeBook({ releaseDate: '1962-03-15T00:00:00Z' }))
+    renderBookDetailPage()
+    expect(await screen.findByText(/^Published .*Mar.*15.*1962/)).toBeInTheDocument()
+  })
+
   it('links the author byline to the author page', async () => {
     renderBookDetailPage()
     const link = await screen.findByRole('link', { name: 'Brandon Sanderson' })
@@ -3074,11 +3086,17 @@ describe('BookDetailPage — metadata you already have', () => {
 describe('BookDetailPage release date time zone', () => {
   useTimeZone('America/New_York')
 
-  it('shows Jan 1, 2014 for a UTC midnight release date in New York', async () => {
+  it('shows Jan 2, 2014 for a Jan 2 UTC midnight release date in New York', async () => {
+    vi.mocked(api.getBook).mockResolvedValue(makeBook({ releaseDate: '2014-01-02T00:00:00Z' }))
+    renderBookDetailPage()
+    expect(await screen.findByText(/Jan 2, 2014/)).toBeInTheDocument()
+    expect(screen.queryByText(/Jan 1, 2014/)).toBeNull()
+  })
+
+  it('shows the year 2014, not 2013, for a Jan 1 UTC midnight release date in New York', async () => {
     vi.mocked(api.getBook).mockResolvedValue(makeBook({ releaseDate: '2014-01-01T00:00:00Z' }))
     renderBookDetailPage()
-    expect(await screen.findByText(/Jan 1, 2014/)).toBeInTheDocument()
-    expect(screen.queryByText(/Dec 31, 2013/)).toBeNull()
+    expect(await screen.findByText('Published 2014')).toBeInTheDocument()
   })
 })
 
