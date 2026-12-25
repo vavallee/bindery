@@ -858,10 +858,19 @@ For those actions an `ok` entry carries one of two extra fields:
   queued. The reasons are `no_format_needed` (every format the book wants is
   already on disk), `nothing_wanted` (an author with no monitored wanted book
   still needing a format), `auto_grab_disabled` (a monitor while automatic
-  grabbing is off) and `no_searcher`.
+  grabbing is off), `no_download_client` (a book monitor while no download
+  client is enabled) and `no_searcher`.
 
 A `"action": "search"` while automatic grabbing is off is refused instead,
-with `"ok": false` and `"code": "auto_grab_disabled"` (#2669). Each search
+with `"ok": false` and `"code": "auto_grab_disabled"` (#2669). A
+`"action": "search"` while no download client is enabled is refused the same
+way with `"code": "no_download_client"` (#4656), because nothing the indexers
+return could be grabbed. When both apply the code is `auto_grab_disabled`.
+Only the case of no enabled client at all is refused: a client of the wrong
+protocol or format still lets the search run, and the run then finishes with
+the outcome `no download client for protocol` or
+`no eligible download client for media type`. `POST /book/{id}/search` (the
+interactive search, which grabs nothing) is not affected. Each search
 that runs leaves a `book search finished` line in the log with its outcome,
 and shows in `GET /search/last-debug`.
 

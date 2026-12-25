@@ -36,6 +36,10 @@ type refusalFixture struct {
 	searcher *mockBookSearcher
 	author   *models.Author
 	books    []*models.Book
+	// clients is the download client table of the same database. It is not
+	// wired into the handler here; the no download client tests (#4656) wire
+	// it themselves, so these tests keep the fail open default.
+	clients *db.DownloadClientRepo
 }
 
 func newRefusalFixture(t *testing.T, autoGrab string) *refusalFixture {
@@ -63,7 +67,7 @@ func newRefusalFixture(t *testing.T, autoGrab string) *refusalFixture {
 		t.Fatalf("seed author: %v", err)
 	}
 
-	f := &refusalFixture{ctx: ctx, searcher: newMockBookSearcher(), author: author}
+	f := &refusalFixture{ctx: ctx, searcher: newMockBookSearcher(), author: author, clients: db.NewDownloadClientRepo(database)}
 	for i := 1; i <= 2; i++ {
 		b := &models.Book{
 			ForeignID: fmt.Sprintf("OL_REFUSE_B%d", i), AuthorID: author.ID,

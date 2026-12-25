@@ -67,6 +67,7 @@ vi.mock('react-i18next', () => ({
         'common.search': 'Search',
         'common.cancel': 'Cancel',
         'search.autoGrabDisabled': 'No search was run. Automatic grabbing is off.',
+        'search.noDownloadClient': 'No search was run. No download client is enabled.',
       }
       if (labels[key]) return labels[key]
       if (typeof options === 'string') return options.replace(/\{\{(\w+)\}\}/g, (_, k: string) => String(extra?.[k] ?? ''))
@@ -164,7 +165,11 @@ describe('BooksPage', () => {
   // #2669: with automatic grabbing off the server refuses a bulk search
   // instead of queueing it. This page ignored the response envelope entirely,
   // so it cleared the selection and reloaded as if the search had run.
-  it('says nothing was searched when automatic grabbing is off, and keeps the selection', async () => {
+  it.each([
+    ['automatic grabbing is off', 'auto_grab_disabled', 'No search was run. Automatic grabbing is off.'],
+    // #4656
+    ['no download client is enabled', 'no_download_client', 'No search was run. No download client is enabled.'],
+  ])('says nothing was searched when %s, and keeps the selection', async (_why, code, message) => {
     let listCalls = 0
     server.use(
       http.get(apiUrl('/book'), () => {
@@ -178,7 +183,7 @@ describe('BooksPage', () => {
       }),
       http.post(apiUrl('/book/bulk'), () =>
         HttpResponse.json({
-          results: { 1: { ok: false, code: 'auto_grab_disabled', error: 'automatic grabbing is disabled' } },
+          results: { 1: { ok: false, code, error: 'refused' } },
         }),
       ),
     )
@@ -189,7 +194,7 @@ describe('BooksPage', () => {
     const callsBefore = listCalls
     fireEvent.click(screen.getByRole('button', { name: 'Search' }))
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('No search was run. Automatic grabbing is off.')
+    expect(await screen.findByRole('alert')).toHaveTextContent(message)
     // The selection survives, so a retry after flipping the switch does not
     // mean re-picking every book, and the list is not reloaded because
     // nothing changed.
