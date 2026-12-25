@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"sort"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -206,18 +206,18 @@ func TestSearchWanted_OrderIsTitleThenLeastRecentlySearched(t *testing.T) {
 
 	searcher.refill(2)
 	s.searchWanted()
-	if got, want := searcher.sweepOrder(), titles[:2]; !sameTitles(got, want) {
+	if got, want := searcher.sweepOrder(), titles[:2]; !slices.Equal(got, want) {
 		t.Fatalf("first sweep searched %v, want the first two by title %v", got, want)
 	}
 	searcher.refill(4)
 	s.searchWanted()
-	if got, want := searcher.sweepOrder(), titles[2:]; !sameTitles(got, want) {
+	if got, want := searcher.sweepOrder(), titles[2:]; !slices.Equal(got, want) {
 		t.Fatalf("second sweep searched %v, want the four never searched %v", got, want)
 	}
 	// Everything has a stamp now. The two from the first sweep are the oldest.
 	searcher.refill(2)
 	s.searchWanted()
-	if got, want := searcher.sweepOrder(), titles[:2]; !sameTitles(got, want) {
+	if got, want := searcher.sweepOrder(), titles[:2]; !slices.Equal(got, want) {
 		t.Fatalf("third sweep searched %v, want the two searched longest ago %v", got, want)
 	}
 }
@@ -235,23 +235,34 @@ func TestSearchWanted_ConcurrentSweepAdmitsExactlyTheAllowance(t *testing.T) {
 	seedWantedForSweep(t, database, "Concurrent", 6)
 	searcher := &allowanceSearcher{}
 	s := sweepScheduler(database, searcher)
-	for range 3 {
+	books := db.NewBookRepo(database)
+	stamped := func() int {
+		list, err := books.ListByStatus(context.Background(), models.BookStatusWanted)
+		if err != nil {
+			t.Fatal(err)
+		}
+		n := 0
+		for _, b := range list {
+			if at, err := books.LastAutoSearchedAt(context.Background(), b.ID); err != nil {
+				t.Fatal(err)
+			} else if at != nil {
+				n++
+			}
+		}
+		return n
+	}
+	for sweep := 1; sweep <= 3; sweep++ {
 		searcher.refill(2)
 		s.searchWanted()
 		got := searcher.sweepOrder()
 		if len(got) != 2 || got[0] == got[1] {
-			t.Fatalf("sweep searched %v, want two different books", got)
+			t.Fatalf("sweep %d searched %v, want two different books", sweep, got)
+		}
+		// Each admitted book carries a stamp, so the rotation moves on.
+		if n := stamped(); n != 2*sweep {
+			t.Fatalf("after sweep %d %d books carry a search stamp, want %d", sweep, n, 2*sweep)
 		}
 	}
-}
-
-// sameTitles compares as sets. The order of the titles is asserted by the
-// callers that run one search at a time.
-func sameTitles(got, want []string) bool {
-	g, w := append([]string(nil), got...), append([]string(nil), want...)
-	sort.Strings(g)
-	sort.Strings(w)
-	return strings.Join(g, "|") == strings.Join(w, "|")
 }
 
 // A restart must not reset the rotation: the stamps are in the database, so a
