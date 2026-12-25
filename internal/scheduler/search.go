@@ -101,6 +101,17 @@ func (s *Scheduler) noteAutoSearched(ctx context.Context, book models.Book) {
 // external importer that no library scan has reconciled yet.
 const OutcomeInFlight = "download in flight"
 
+// OutcomeNoClientForProtocol is the search run outcome when the indexers
+// returned releases but no enabled download client takes their protocol, for
+// example usenet releases with only a torrent client enabled. The book page
+// reads it back from the run to say why nothing was grabbed (#4656).
+const OutcomeNoClientForProtocol = "no download client for protocol"
+
+// OutcomeNoClientForMediaType is the search run outcome when a client takes
+// the releases' protocol but none is enabled for the book's format (Enabled
+// for books or Enabled for audiobooks off). Read back like the one above.
+const OutcomeNoClientForMediaType = "no eligible download client for media type"
+
 // neededFormats returns the media types a book still wants and does not have
 // on disk, ebook first. It is the whole-book answer; the wanted sweep narrows
 // it further by removing formats that already have a grab in flight (#2365).

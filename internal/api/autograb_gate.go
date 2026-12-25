@@ -1,10 +1,7 @@
 package api
 
 import (
-	"context"
 	"log/slog"
-
-	"github.com/vavallee/bindery/internal/db"
 )
 
 // The global autoGrab.enabled switch stops every dispatch of an indexer
@@ -38,33 +35,36 @@ const autoGrabDisabledCode = "auto_grab_disabled"
 // on its own, so it says both what did not happen and where to change it.
 const autoGrabDisabledMessage = "automatic grabbing is disabled, so no search was run. Turn on Settings > Metadata Profiles > Enable automatic grabbing, or search this book on its own page to pick a release by hand."
 
-// refuseSearchWhenAutoGrabDisabled reports whether a user initiated bulk
-// search must be refused outright. It reads the same key, with the same fail
+// The gate is asked once per request through BulkHandler.searchGate
+// (download_client_gate.go), which reads the same key, with the same fail
 // open default, as every other caller (autoGrabEnabled), so a handler can
 // never refuse a search the scheduler would have run.
 //
 // Deliberately silent: the log line is emitted by logSearchRefusal after the
 // per ID ownership filter has run, so ids the caller does not own produce no
-// line. Logging the requested id count here instead would let a caller post a
-// list of arbitrary ids and write WARN lines about resources that are not
-// theirs, which is log noise whose volume the caller gets to choose. Nothing
-// leaks back either way; this just keeps the log about work the caller could
+// line. Logging the requested id count instead would let a caller post a list
+// of arbitrary ids and write WARN lines about resources that are not theirs,
+// which is log noise whose volume the caller gets to choose. Nothing leaks
+// back either way; this just keeps the log about work the caller could
 // actually have done.
-func refuseSearchWhenAutoGrabDisabled(ctx context.Context, settings *db.SettingsRepo) bool {
-	return !autoGrabEnabled(ctx, settings)
-}
 
 // logSearchRefusal emits one line for a request whose search was refused,
 // counting only the ids that survived the ownership filter. One line per
 // request, not one per book: the point is to explain a refusal a user is
 // looking at, not to reproduce the scheduler's per book INFO line. A request
-// that refused nothing the caller owns logs nothing.
-func logSearchRefusal(path string, refused int) {
+// that refused nothing the caller owns logs nothing. reason is the searchGate
+// code, so the line names the setting to change.
+func logSearchRefusal(path string, refused int, reason string) {
 	if refused <= 0 {
 		return
 	}
+	if reason == noDownloadClientCode {
+		slog.Warn("manual search refused: no download client is enabled",
+			"path", path, "refused", refused, "reason", reason, "setting", "Settings > Download Clients", "issue", 4656)
+		return
+	}
 	slog.Warn("manual search refused: automatic grabbing is disabled globally",
-		"path", path, "refused", refused, "setting", "autoGrab.enabled", "issue", 2669)
+		"path", path, "refused", refused, "reason", reason, "setting", "autoGrab.enabled", "issue", 2669)
 }
 
 // autoGrabDisabledResult is the per ID entry a refused search reports.

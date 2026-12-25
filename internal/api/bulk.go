@@ -90,6 +90,11 @@ type BulkHandler struct {
 	// autoGrabEnabled's fail open default everywhere else.
 	settings *db.SettingsRepo
 
+	// clients is read only to ask whether any download client is enabled; a
+	// "search" with none is refused like one with auto grab off (#4656). Nil
+	// reads as "a client exists". See download_client_gate.go.
+	clients enabledClientLister
+
 	// refreshAuthor re-reads a single author's metadata from the provider (and
 	// resolves the default media type for any newly-discovered books).
 	// Injected via WithRefreshFunc so the bulk "refresh" action reuses exactly
@@ -186,10 +191,11 @@ type bulkItemResult struct {
 	Error string `json:"error,omitempty"`
 	// Code is a stable machine readable reason for a non-OK entry, set only
 	// where the client is expected to react to the specific cause rather than
-	// just show the message. Today the only value is autoGrabDisabledCode
-	// (#2669), which the web UI turns into a localised message that names the
-	// setting to change. Omitted for ordinary per-ID failures, whose text is
-	// already the whole story.
+	// just show the message. A refused search carries autoGrabDisabledCode
+	// (#2669) or noDownloadClientCode (#4656), which the web UI turns into a
+	// localised message that names the setting to change; a conditional
+	// exclude carries bookHasFilesCode. Omitted for ordinary per-ID failures,
+	// whose text is already the whole story.
 	Code string `json:"code,omitempty"`
 	// Queued is true when this ID handed at least one book to the search
 	// pool AND that search will run: a searcher is wired, automatic grabbing
@@ -227,21 +233,27 @@ const (
 	searchSkipAutoGrabDisabled = "auto_grab_disabled"
 	// searchSkipNoSearcher: no searcher is wired, so nothing can search.
 	searchSkipNoSearcher = "no_searcher"
+	// searchSkipNoDownloadClient (download_client_gate.go): a monitor that
+	// made a book searchable while no download client is enabled (#4656).
 )
 
 // bookSearchSkip reports why a search of book would not run, or "" when it
 // will. It mirrors the cheap checks scheduler.SearchAndGrabBook makes before
-// asking an indexer: a needed format (neededFormats) and the auto grab switch.
+// asking an indexer: a needed format (neededFormats) and the auto grab switch,
+// plus whether any download client is enabled to take a grab (#4656).
 // It does not look at downloads, so a book whose needed formats all have a
 // download in flight still reads as searchable here; SearchAndGrabBook then
 // skips it and records the outcome "download in flight" (#4257).
-// autoGrabOn is passed in because it is read once per request.
-func (h *BulkHandler) bookSearchSkip(book *models.Book, autoGrabOn bool) string {
+// gate is the request's searchGate code, passed in because it is read once
+// per request; callers that already refused on it pass "".
+func (h *BulkHandler) bookSearchSkip(book *models.Book, gate string) string {
 	switch {
 	case h.searcher == nil:
 		return searchSkipNoSearcher
-	case !autoGrabOn:
+	case gate == autoGrabDisabledCode:
 		return searchSkipAutoGrabDisabled
+	case gate == noDownloadClientCode:
+		return searchSkipNoDownloadClient
 	case !book.NeedsEbook() && !book.NeedsAudiobook():
 		return searchSkipNoFormatNeeded
 	}
@@ -261,7 +273,9 @@ type bulkResponse struct {
 // to each requested author and returns ok:true immediately once the work is
 // queued (the search outcome is visible in History). It returns ok:false with
 // code "auto_grab_disabled" instead when the global auto grab switch is off,
-// because nothing would be searched in that case (#2669).
+// because nothing would be searched in that case (#2669), and with code
+// "no_download_client" when no download client is enabled, because nothing
+// found could be grabbed (#4656).
 // "refresh" re-reads each author's metadata from the provider (the same fetch
 // the per-author Refresh endpoint runs) — it fetches metadata only and never
 // auto-grabs, and only adds newly-discovered books for authors whose
@@ -365,12 +379,17 @@ func (h *BulkHandler) AuthorsBulk(w http.ResponseWriter, r *http.Request) {
 	// A "search" that cannot dispatch is refused per ID rather than reported
 	// as ok:true (#2669). Decided once for the whole request: the switch is
 	// global, so it cannot differ between the authors in one batch.
-	searchRefused := req.Action == "search" && refuseSearchWhenAutoGrabDisabled(r.Context(), h.settings)
+	// The same holds for the download client check (#4656).
+	gate := ""
+	if req.Action == "search" {
+		gate = h.searchGate(r.Context())
+	}
+	searchRefused := gate != ""
 	// Counted, not the requested id count: only ids the caller actually owns
 	// reach the refusal, so a stranger posting a list of ids cannot make the
 	// log talk about other people's authors.
 	searchesRefused := 0
-	defer func() { logSearchRefusal("author bulk search", searchesRefused) }()
+	defer func() { logSearchRefusal("author bulk search", searchesRefused, gate) }()
 
 	for _, id := range req.IDs {
 		key := fmt.Sprintf("%d", id)
@@ -427,7 +446,7 @@ func (h *BulkHandler) AuthorsBulk(w http.ResponseWriter, r *http.Request) {
 			// "not found" and cannot learn the author exists from a
 			// refusal that only an owner should be able to trigger.
 			if searchRefused {
-				resp.Results[key] = autoGrabDisabledResult()
+				resp.Results[key] = searchRefusalResult(gate)
 				searchesRefused++
 				continue
 			}
@@ -439,10 +458,10 @@ func (h *BulkHandler) AuthorsBulk(w http.ResponseWriter, r *http.Request) {
 			// A shared author holds other accounts' books too; queue searches
 			// only for the ones this caller may act on.
 			books = writableBooks(r.Context(), books)
-			// searchRefused already returned above, so the switch is on.
+			// searchRefused already returned above, so the gate is open.
 			for i := range books {
 				b := books[i]
-				if b.Status == models.BookStatusWanted && b.Monitored && h.bookSearchSkip(&b, true) == "" {
+				if b.Status == models.BookStatusWanted && b.Monitored && h.bookSearchSkip(&b, "") == "" {
 					searchTargets = append(searchTargets, b)
 					queued = true
 				}
@@ -614,10 +633,15 @@ func (h *BulkHandler) BooksBulk(w http.ResponseWriter, r *http.Request) {
 	runIDs := map[int64]string{}
 
 	// Same refusal as the author and wanted bulk paths: the multi-select
-	// Search on the author page posts here (#2669).
-	searchRefused := req.Action == "search" && refuseSearchWhenAutoGrabDisabled(r.Context(), h.settings)
+	// Search on the author page and the book page's Automatic search post here
+	// (#2669, #4656). A monitor asks too, for the search it may start.
+	gate := ""
+	if req.Action == "search" || req.Action == "monitor" {
+		gate = h.searchGate(r.Context())
+	}
+	searchRefused := req.Action == "search" && gate != ""
 	searchesRefused := 0
-	defer func() { logSearchRefusal("book bulk search", searchesRefused) }()
+	defer func() { logSearchRefusal("book bulk search", searchesRefused, gate) }()
 
 	for _, id := range req.IDs {
 		key := fmt.Sprintf("%d", id)
@@ -634,7 +658,7 @@ func (h *BulkHandler) BooksBulk(w http.ResponseWriter, r *http.Request) {
 			var becameSearchable bool
 			book, becameSearchable, opErr = h.setBookMonitored(r.Context(), id, true)
 			if opErr == nil && becameSearchable && book != nil {
-				if skipped = h.bookSearchSkip(book, autoGrabEnabled(r.Context(), h.settings)); skipped == "" {
+				if skipped = h.bookSearchSkip(book, gate); skipped == "" {
 					runID = h.queueSearch(r.Context(), &searchTargets, runIDs, *book)
 					queued = true
 				}
@@ -654,12 +678,12 @@ func (h *BulkHandler) BooksBulk(w http.ResponseWriter, r *http.Request) {
 				continue
 			}
 			if searchRefused {
-				resp.Results[key] = autoGrabDisabledResult()
+				resp.Results[key] = searchRefusalResult(gate)
 				searchesRefused++
 				continue
 			}
-			// searchRefused already returned above, so the switch is on.
-			if skipped = h.bookSearchSkip(book, true); skipped == "" {
+			// searchRefused already returned above, so the gate is open.
+			if skipped = h.bookSearchSkip(book, ""); skipped == "" {
 				runID = h.queueSearch(r.Context(), &searchTargets, runIDs, *book)
 				queued = true
 			}
@@ -729,15 +753,17 @@ func (h *BulkHandler) WantedBulk(w http.ResponseWriter, r *http.Request) {
 	// 500-id bulk search was ~500 of those. A nil map (query error) makes every
 	// lookup miss, which yields the same not-owned result the per-id path did.
 	var booksByID map[int64]*models.Book
-	searchRefused := false
+	gate := ""
 	searchesRefused := 0
-	defer func() { logSearchRefusal("wanted bulk search", searchesRefused) }()
+	defer func() { logSearchRefusal("wanted bulk search", searchesRefused, gate) }()
 	if req.Action == "search" {
 		booksByID, _ = h.books.GetByIDs(r.Context(), req.IDs)
-		// Refuse rather than accept work that the auto grab switch will
-		// throw away in a goroutine the user never sees (#2669).
-		searchRefused = refuseSearchWhenAutoGrabDisabled(r.Context(), h.settings)
+		// Refuse rather than accept work that the auto grab switch, or the
+		// lack of any download client, will throw away in a goroutine the
+		// user never sees (#2669, #4656).
+		gate = h.searchGate(r.Context())
 	}
+	searchRefused := gate != ""
 
 	for _, id := range req.IDs {
 		key := fmt.Sprintf("%d", id)
@@ -754,12 +780,12 @@ func (h *BulkHandler) WantedBulk(w http.ResponseWriter, r *http.Request) {
 				continue
 			}
 			if searchRefused {
-				resp.Results[key] = autoGrabDisabledResult()
+				resp.Results[key] = searchRefusalResult(gate)
 				searchesRefused++
 				continue
 			}
-			// searchRefused already returned above, so the switch is on.
-			if skipped = h.bookSearchSkip(book, true); skipped == "" {
+			// searchRefused already returned above, so the gate is open.
+			if skipped = h.bookSearchSkip(book, ""); skipped == "" {
 				runID = h.queueSearch(r.Context(), &searchTargets, runIDs, *book)
 				queued = true
 			}

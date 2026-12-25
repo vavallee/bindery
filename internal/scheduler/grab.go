@@ -323,10 +323,10 @@ func (s *Scheduler) searchAndGrabFormat(ctx context.Context, book models.Book, m
 	if len(results) == 0 && resultCountBeforeClientFilter > 0 {
 		if resultProtocolEnabled {
 			slog.Warn("SearchAndGrabBook: no enabled download client eligible for media type", "book", book.Title, "mediaType", mediaType)
-			outcome = "no eligible download client for media type"
+			outcome = OutcomeNoClientForMediaType
 		} else {
 			slog.Warn("SearchAndGrabBook: no enabled download client for protocol", "book", book.Title)
-			outcome = "no download client for protocol"
+			outcome = OutcomeNoClientForProtocol
 		}
 		return
 	}
@@ -518,7 +518,7 @@ func (s *Scheduler) searchAndGrabFormat(ctx context.Context, book models.Book, m
 	}
 	if len(candidates) == 0 {
 		slog.Warn("SearchAndGrabBook: no enabled download client for protocol", "book", book.Title, "protocol", best.Protocol)
-		outcome = "no download client for protocol"
+		outcome = OutcomeNoClientForProtocol
 		return
 	}
 	// No cross-protocol fallback: a usenet release must not be pushed to a
@@ -527,7 +527,7 @@ func (s *Scheduler) searchAndGrabFormat(ctx context.Context, book models.Book, m
 	eligible := db.FilterEligibleForMediaType(candidates, mediaType)
 	if len(eligible) == 0 {
 		slog.Warn("SearchAndGrabBook: no enabled download client eligible for media type", "book", book.Title, "protocol", best.Protocol, "mediaType", mediaType)
-		outcome = "no eligible download client for media type"
+		outcome = OutcomeNoClientForMediaType
 		return
 	}
 	ranked := db.RankClientsForMediaType(eligible, mediaType)

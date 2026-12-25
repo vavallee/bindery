@@ -609,6 +609,8 @@
     "grabbed": "Grabbed",
     "autoGrabDisabled": "No search was run. Automatic grabbing is off, which also stops these Search buttons. Turn on Settings > Metadata Profiles > Enable automatic grabbing, or open a single book and use Search Indexers there to pick a release yourself.",
     "autoGrabDisabledSingleBook": "No search was run. Automatic grabbing is off, so Bindery will not pick a release for you. Turn on Settings > Metadata Profiles > Enable automatic grabbing, or use the Search button on this page to see the releases and grab one yourself.",
+    "noDownloadClient": "No search was run. No download client is enabled, so nothing Bindery found could be grabbed. Add or enable one in Settings, Download Clients, or open a single book and use Search Indexers there to see the releases.",
+    "noDownloadClientSingleBook": "No search was run. No download client is enabled, so Bindery has nowhere to send a release. Add or enable one in Settings, Download Clients. The Search button on this page still lists the releases from your indexers.",
     "noClient": {
       "body": "Nothing was grabbed — no enabled download client can handle this release. Add or enable a download client to start downloads.",
       "action": "Set up Download Clients"
@@ -3841,6 +3843,8 @@
     "autoSearchNoIndexers": "No search ran because no indexer is configured. Add one in Settings, Indexers.",
     "autoSearchAllIndexersDisabled": "No search ran because every indexer is disabled. Enable one in Settings, Indexers.",
     "autoSearchInFlight": "No search ran because every format this book needs already has a download in flight. To get another copy, use Search indexers on this page and grab a release yourself, or remove the download from the Queue and run Automatic search again.",
+    "autoSearchNoClientForProtocol": "The search ran but nothing was grabbed: no enabled download client takes the kind of release your indexers returned, for example torrents with only a Usenet client. Add or enable a matching client in Settings, Download Clients.",
+    "autoSearchNoClientForFormat": "The search ran but nothing was grabbed: no enabled download client is eligible for this book's format. Turn on Eligible for books or Eligible for audiobooks on a client in Settings, Download Clients.",
     "autoSearchStarted": "Automatic search started. Bindery is picking the best release it can find and grabbing it; the result shows up in the Queue and in History.",
     "autoSearchFailed": "Automatic search failed",
     "noIndexers": "No indexers configured — add one in",
