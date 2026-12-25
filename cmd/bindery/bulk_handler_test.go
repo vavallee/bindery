@@ -69,9 +69,9 @@ func TestNewBulkHandler_WiresTheSearchGate(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			h := newBulkHandler(ctx, bulkHandlerDeps{
+			h := newBulkHandler(ctx, clients, bulkHandlerDeps{
 				authors: authors, books: books, blocklist: db.NewBlocklistRepo(database),
-				series: db.NewSeriesRepo(database), settings: settings, clients: clients,
+				series: db.NewSeriesRepo(database), settings: settings,
 				searcher: nopBookSearcher{}, runs: searchruns.NewStore(10, searchruns.DefaultTTL),
 			})
 			rec := httptest.NewRecorder()

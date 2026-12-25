@@ -17,7 +17,6 @@ type bulkHandlerDeps struct {
 	blocklist *db.BlocklistRepo
 	series    *db.SeriesRepo
 	settings  *db.SettingsRepo
-	clients   *db.DownloadClientRepo
 	searcher  api.BookSearcher
 	runs      *searchruns.Store
 }
@@ -27,8 +26,10 @@ type bulkHandlerDeps struct {
 // and the download client table lets a search with no enabled client be
 // refused instead of reported as started (#4656). Both fail open when
 // missing, so leaving one out would turn the refusal off silently; the test
-// next door posts a search through this constructor to catch that.
-func newBulkHandler(ctx context.Context, d bulkHandlerDeps) *api.BulkHandler {
+// next door posts a search through this constructor to catch that. clients is
+// a required argument rather than a deps field, so leaving it out of main
+// fails to compile instead of failing open.
+func newBulkHandler(ctx context.Context, clients *db.DownloadClientRepo, d bulkHandlerDeps) *api.BulkHandler {
 	h := api.NewBulkHandler(d.authors, d.books, d.blocklist, d.searcher).
 		WithSearchRuns(d.runs).
 		WithSeriesRepo(d.series).
@@ -36,8 +37,8 @@ func newBulkHandler(ctx context.Context, d bulkHandlerDeps) *api.BulkHandler {
 		WithLifetimeCtx(ctx)
 	// A nil *DownloadClientRepo inside the interface would not read as nil
 	// there, and ListEnabled would then dereference it.
-	if d.clients != nil {
-		h.WithDownloadClients(d.clients)
+	if clients != nil {
+		h.WithDownloadClients(clients)
 	}
 	return h
 }

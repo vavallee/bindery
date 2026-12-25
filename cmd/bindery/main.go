@@ -845,9 +845,9 @@ func main() {
 	importListHandler := api.NewImportListHandler(importListRepo, settingsRepo, hcSyncer, userRepo).WithDailyQuota(dailyQuota)
 	metadataProfileHandler := api.NewMetadataProfileHandler(metadataProfileRepo)
 	delayProfileHandler := api.NewDelayProfileHandler(delayProfileRepo)
-	bulkHandler := newBulkHandler(appCtx, bulkHandlerDeps{
+	bulkHandler := newBulkHandler(appCtx, dlClientRepo, bulkHandlerDeps{
 		authors: authorRepo, books: bookRepo, blocklist: blocklistRepo, series: seriesRepo,
-		settings: settingsRepo, clients: dlClientRepo, searcher: sched, runs: searchRuns,
+		settings: settingsRepo, searcher: sched, runs: searchRuns,
 	}).
 		// Bulk "refresh" reuses the per-author catalogue fetch (metadata only,
 		// never auto-grabs). Resolve the default media type per call so newly

@@ -2809,6 +2809,25 @@ describe('BookDetailPage automatic search (#2668)', () => {
       }
     })
 
+    // A second click stops the first watch, so its late outcome cannot
+    // overwrite what the second click said (here a refusal).
+    it('stops watching when Automatic search is pressed again', async () => {
+      vi.useFakeTimers()
+      try {
+        finishAfter5s('no download client for protocol')
+        await start()
+        vi.mocked(api.searchBookAutomatic).mockResolvedValue({
+          results: { '42': { ok: false, code: 'no_download_client', error: 'no download client is enabled' } },
+        })
+        fireEvent.click(screen.getByRole('button', { name: new RegExp(autoLabel) }))
+        await act(async () => { await vi.advanceTimersByTimeAsync(70000) })
+        expect(screen.getByText(translate('search.noDownloadClientSingleBook'))).toBeInTheDocument()
+        expect(screen.queryByText(translate('bookDetail.autoSearchNoClientForProtocol'))).toBeNull()
+      } finally {
+        vi.useRealTimers()
+      }
+    })
+
     it('gives up after about a minute and keeps "started"', async () => {
       vi.useFakeTimers()
       try {
