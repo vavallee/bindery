@@ -218,4 +218,20 @@ describe('AuthorMetadataLinkModal', () => {
     if (!row) throw new Error('candidate row not found')
     expect(row.querySelector('a[href="https://openlibrary.org/authors/OL220796A"]')).not.toBeNull()
   })
+
+  // #4660: the letter shown for a candidate with no photo is decoration.
+  it('hides the initial placeholder from assistive tech', async () => {
+    vi.mocked(api.searchAuthorLinkCandidates).mockResolvedValue([
+      author({ id: 0, foreignAuthorId: 'OL1529996A', authorName: 'David Annandale', imageUrl: '' }),
+    ])
+
+    const { container } = render(
+      <AuthorMetadataLinkModal author={author()} onClose={vi.fn()} onLinked={vi.fn()} />,
+    )
+
+    await screen.findByText('David Annandale')
+    const initial = Array.from(container.ownerDocument.querySelectorAll('div')).find(d => d.textContent === 'D' && d.children.length === 0)
+    expect(initial).toBeDefined()
+    expect(initial).toHaveAttribute('aria-hidden', 'true')
+  })
 })

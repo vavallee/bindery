@@ -576,7 +576,6 @@
     "booksHeading": "Böcker",
     "filteredCount": "{{shown}} av {{total}}",
     "groupBySeries": "Gruppera efter serie",
-    "showFlatList": "Visa som platt lista",
     "stats": {
       "books": "Böcker",
       "inLibrary": "I biblioteket",

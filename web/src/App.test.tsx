@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, fireEvent, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import App from './App'
+import { ModalPanel } from './components/useModal'
 import { api } from './api/client'
 
 const { authState, logoutMock } = vi.hoisted(() => ({
@@ -391,6 +392,89 @@ describe('Shell — mobile navigation', () => {
     expect(panel.className).toContain('max-h-[calc(100dvh-4rem-1px-env(safe-area-inset-top))]')
     expect(panel.className).toContain('overflow-y-auto')
     expect(panel.className).toContain('overscroll-contain')
+  })
+
+  // #4661: Escape did nothing, so a keyboard user had to find the menu
+  // button again to close the menu. It now closes like the app's other
+  // popovers and puts focus back on the button.
+  it('closes on Escape and returns focus to the menu button', () => {
+    renderShell()
+    const btn = screen.getByRole('button', { name: /toggle menu/i })
+    fireEvent.click(btn)
+    const firstLink = document.querySelector('div.xl\\:hidden > nav a') as HTMLElement
+    firstLink.focus()
+    expect(firstLink).toHaveFocus()
+
+    fireEvent.keyDown(firstLink, { key: 'Escape' })
+
+    expect(document.querySelector('div.xl\\:hidden > nav')).toBeNull()
+    expect(btn).toHaveAttribute('aria-expanded', 'false')
+    expect(btn).toHaveFocus()
+  })
+
+  it('closes on Escape wherever focus is on the page', () => {
+    renderShell()
+    const btn = screen.getByRole('button', { name: /toggle menu/i })
+    fireEvent.click(btn)
+    ;(document.activeElement as HTMLElement | null)?.blur()
+
+    fireEvent.keyDown(document.body, { key: 'Escape' })
+
+    expect(document.querySelector('div.xl\\:hidden > nav')).toBeNull()
+    expect(btn).toHaveFocus()
+  })
+
+  it('ignores keys other than Escape', () => {
+    renderShell()
+    fireEvent.click(screen.getByRole('button', { name: /toggle menu/i }))
+    fireEvent.keyDown(document.body, { key: 'Enter' })
+    expect(document.querySelector('div.xl\\:hidden > nav')).not.toBeNull()
+  })
+
+  // A control inside the menu that uses Escape itself (the search box
+  // clearing its text) claims it with preventDefault; that press must not
+  // also close the menu.
+  it('leaves the menu open when something inside already handled Escape', () => {
+    renderShell()
+    fireEvent.click(screen.getByRole('button', { name: /toggle menu/i }))
+    const firstLink = document.querySelector('div.xl\\:hidden > nav a') as HTMLElement
+    firstLink.addEventListener('keydown', e => { if (e.key === 'Escape') e.preventDefault() })
+    fireEvent.keyDown(firstLink, { key: 'Escape' })
+    expect(document.querySelector('div.xl\\:hidden > nav')).not.toBeNull()
+  })
+
+  // Review of #4674: the menu's listener was added before the dialog's, so
+  // it ran first. One Escape then closed both and pulled focus out of the
+  // dialog onto the menu button. With a dialog open, Escape is the dialog's.
+  it('leaves the menu alone when Escape is closing a dialog', () => {
+    renderShell()
+    const btn = screen.getByRole('button', { name: /toggle menu/i })
+    fireEvent.click(btn)
+    const onClose = vi.fn()
+    render(
+      <ModalPanel onClose={onClose} labelledBy="probe-title" history={false}>
+        <h2 id="probe-title">Probe</h2>
+        <button type="button">Inside</button>
+      </ModalPanel>,
+    )
+    const inside = screen.getByRole('button', { name: 'Inside' })
+    inside.focus()
+
+    fireEvent.keyDown(inside, { key: 'Escape' })
+
+    expect(onClose).toHaveBeenCalledTimes(1)
+    expect(btn).toHaveAttribute('aria-expanded', 'true')
+    expect(btn).not.toHaveFocus()
+  })
+
+  it('does not take focus on Escape while the menu is closed', () => {
+    renderShell()
+    const btn = screen.getByRole('button', { name: /toggle menu/i })
+    const skip = screen.getByRole('link', { name: 'Skip to content' })
+    skip.focus()
+    fireEvent.keyDown(skip, { key: 'Escape' })
+    expect(btn).not.toHaveFocus()
+    expect(skip).toHaveFocus()
   })
 })
 
