@@ -1120,7 +1120,7 @@ describe('AuthorDetailPage', () => {
     expect(within(standaloneSection).getByText('Elantris')).toBeInTheDocument()
 
     // Toggling back returns to the flat list (headings gone).
-    fireEvent.click(screen.getByRole('switch', { name: 'Show flat list' }))
+    fireEvent.click(screen.getByRole('switch', { name: 'Group by series' }))
     await waitFor(() => expect(screen.queryByRole('heading', { name: /Mistborn/ })).not.toBeInTheDocument())
   })
 })
@@ -2505,5 +2505,23 @@ describe('AuthorDetailPage: photo placeholder (#4660)', () => {
     const initial = Array.from(container.querySelectorAll('div')).find(d => d.textContent === 'B' && d.children.length === 0)
     expect(initial).toBeDefined()
     expect(initial).toHaveAttribute('aria-hidden', 'true')
+  })
+})
+
+// Found in the #4674 review: the view switch showed "Group by series" but
+// was named "Show flat list" while on.
+describe('AuthorDetailPage: Group by series switch name', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    installLocalStorageMock()
+    vi.mocked(api.listAuthorSeries).mockResolvedValue([])
+  })
+
+  it('keeps the name Group by series when it is on', async () => {
+    renderAuthorDetailPage([makeBook({ id: 1, title: 'A', status: 'imported' })], 'table')
+    await screen.findByText('A')
+    fireEvent.click(screen.getByRole('switch', { name: 'Group by series' }))
+    const toggle = screen.getByRole('switch', { name: 'Group by series' })
+    expect(toggle).toHaveAttribute('aria-checked', 'true')
   })
 })

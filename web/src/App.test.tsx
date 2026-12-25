@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, fireEvent, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import App from './App'
+import { ModalPanel } from './components/useModal'
 import { api } from './api/client'
 
 const { authState, logoutMock } = vi.hoisted(() => ({
@@ -440,6 +441,30 @@ describe('Shell — mobile navigation', () => {
     firstLink.addEventListener('keydown', e => { if (e.key === 'Escape') e.preventDefault() })
     fireEvent.keyDown(firstLink, { key: 'Escape' })
     expect(document.querySelector('div.xl\\:hidden > nav')).not.toBeNull()
+  })
+
+  // Review of #4674: the menu's listener was added before the dialog's, so
+  // it ran first. One Escape then closed both and pulled focus out of the
+  // dialog onto the menu button. With a dialog open, Escape is the dialog's.
+  it('leaves the menu alone when Escape is closing a dialog', () => {
+    renderShell()
+    const btn = screen.getByRole('button', { name: /toggle menu/i })
+    fireEvent.click(btn)
+    const onClose = vi.fn()
+    render(
+      <ModalPanel onClose={onClose} labelledBy="probe-title" history={false}>
+        <h2 id="probe-title">Probe</h2>
+        <button type="button">Inside</button>
+      </ModalPanel>,
+    )
+    const inside = screen.getByRole('button', { name: 'Inside' })
+    inside.focus()
+
+    fireEvent.keyDown(inside, { key: 'Escape' })
+
+    expect(onClose).toHaveBeenCalledTimes(1)
+    expect(btn).toHaveAttribute('aria-expanded', 'true')
+    expect(btn).not.toHaveFocus()
   })
 
   it('does not take focus on Escape while the menu is closed', () => {

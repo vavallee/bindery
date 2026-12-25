@@ -146,11 +146,14 @@ function Shell() {
   // Escape closes the menu and puts focus back on its button, like MoreMenu
   // and the other popovers (#4661). A control inside that used Escape itself
   // (the search box clearing its text) calls preventDefault, and that press
-  // leaves the menu open.
+  // leaves the menu open. While a dialog is open, Escape is the dialog's: this
+  // listener was added before useModal's, so it would otherwise run first,
+  // close the menu too and pull focus out of the dialog.
   useEffect(() => {
     if (!menuOpen) return
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || e.defaultPrevented) return
+      if (document.querySelector('[aria-modal="true"], dialog[open]')) return
       setMenuOpen(false)
       menuButtonRef.current?.focus()
     }

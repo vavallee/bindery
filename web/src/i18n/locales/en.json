@@ -1386,6 +1386,7 @@
       "add": "Add to shortlist",
       "remove": "Remove from shortlist",
       "on": "Shortlisted",
+      "onFor": "Shortlisted, {{name}}",
       "off": "Not shortlisted",
       "hint": "Marks the series so you can find it again. When series checking is turned on in Settings, Bindery also checks it for new books on its own; otherwise use Fill gaps."
     },

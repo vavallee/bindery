@@ -2171,6 +2171,34 @@ describe('SeriesPage filters', () => {
 
 // The heading, count, buttons and card labels were hardcoded English, so a
 // translated locale still showed them in English (found translating #2994).
+// Same defect class as #4659, found in its review: the shortlist switch was
+// named for the action ("Add to shortlist" / "Remove from shortlist") while
+// it showed "Shortlisted" / "Not shortlisted", and no card said which series
+// it was. The name is now fixed, carries the series title, starts with the
+// visible text, and aria-checked carries on or off.
+describe('SeriesPage shortlist switch name', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.mocked(api.listAllBooks).mockResolvedValue([])
+    vi.mocked(api.listAllAuthors).mockResolvedValue([])
+    vi.mocked(api.getSeriesHardcoverLink).mockRejectedValue(new Error('not linked'))
+  })
+
+  it('names each switch after its series whatever the state', async () => {
+    renderSeriesPage([
+      { id: 1, foreignSeriesId: 'series-1', title: 'Mistborn', description: '', monitored: true, books: [] },
+      { id: 2, foreignSeriesId: 'series-2', title: 'Dune', description: '', monitored: false, books: [] },
+    ])
+    await screen.findByRole('heading', { name: 'Mistborn' })
+    const on = screen.getByRole('switch', { name: 'Shortlisted, Mistborn' })
+    const off = screen.getByRole('switch', { name: 'Shortlisted, Dune' })
+    expect(on).toHaveAttribute('aria-checked', 'true')
+    expect(off).toHaveAttribute('aria-checked', 'false')
+    expect(on).toHaveTextContent(/^Shortlisted$/)
+    expect(off).toHaveTextContent(/^Shortlisted$/)
+  })
+})
+
 describe('SeriesPage translations', () => {
   afterEach(async () => {
     await act(async () => { await i18n.changeLanguage('en') })
@@ -2186,7 +2214,7 @@ describe('SeriesPage translations', () => {
         rename: 'Umbenennen',
         bookCount_one: '{{count}} Buch',
         bookCount_other: '{{count}} Bücher',
-        shortlist: { off: 'Nicht vorgemerkt' },
+        shortlist: { on: 'Vorgemerkt' },
       },
     }, true, true)
     await act(async () => { await i18n.changeLanguage('de') })
@@ -2202,7 +2230,7 @@ describe('SeriesPage translations', () => {
     expect(screen.getByRole('button', { name: 'Serie hinzufügen' })).toBeInTheDocument()
     expect(screen.getAllByRole('button', { name: 'Umbenennen' })).toHaveLength(2)
     expect(screen.getAllByText('0 Bücher')).toHaveLength(2)
-    expect(screen.getAllByText('Nicht vorgemerkt')).toHaveLength(2)
+    expect(screen.getAllByText('Vorgemerkt')).toHaveLength(2)
     expect(document.title).toBe('Serien · Bindery')
     expect(screen.queryByRole('heading', { level: 2, name: 'Series' })).not.toBeInTheDocument()
   })

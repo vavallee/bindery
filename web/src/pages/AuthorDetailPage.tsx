@@ -1418,7 +1418,7 @@ export default function AuthorDetailPage() {
             <Switch
               checked={groupBySeries}
               onChange={() => setGroupBySeries(v => !v)}
-              label={groupBySeries ? t('authorDetail.showFlatList', 'Show flat list') : t('authorDetail.groupBySeries', 'Group by series')}
+              label={t('authorDetail.groupBySeries', 'Group by series')}
             >
               {t('authorDetail.groupBySeries', 'Group by series')}
             </Switch>
