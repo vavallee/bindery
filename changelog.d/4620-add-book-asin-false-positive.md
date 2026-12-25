@@ -1,2 +1,0 @@
-### Fixed
-- **Add Book no longer mistakes a ten letter word for an ASIN** (#4620). Searching for a single word such as `barchester`, `brideshead` or `bitterblue` failed with "Could not reach the metadata provider" and never ran a title search. Only a query with a digit in it is now treated as an ASIN. When an ASIN lookup fails or finds nothing, Add Book now also tries a title search, and shows the lookup error only if that finds nothing as well. Thanks @LiebenS.

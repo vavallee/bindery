@@ -1,2 +1,0 @@
-### Changed
-- **The Wanted page shows indexer results without waiting for Soulseek.** Searching a book from the Wanted list now shows the indexer results as soon as they are ready, with a "Still searching Soulseek" line under them while slskd answers, the same as on the book page. Before, the page waited for both and a slow slskd could keep you looking at a spinner for most of a minute. Searching another book, or leaving the page, cancels the search that is still waiting.
