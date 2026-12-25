@@ -1,0 +1,2 @@
+### Fixed
+- **A capitalised word in a download name is no longer taken for an Audible ASIN.** When a download names both an audio and an ebook format, an ASIN in its name marks it as the audiobook. A word such as `BEGINNINGS` or `BARCHESTER` counted as one, so an ebook release with an audio extra could be filed in the audiobook slot. An ASIN now needs at least one digit, the same rule the importer uses since the last release, and real ASINs such as `B08G9PRS1K` still count.
