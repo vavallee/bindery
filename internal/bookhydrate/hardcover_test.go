@@ -1004,6 +1004,9 @@ func TestEditionHasAudioMarker(t *testing.T) {
 		{"Audible Studios", true},
 		{"mp3 edition", true},
 		{"Cassette", true},
+		{"Listened", true},
+		{"listened", true},
+		{"Unlistened", false},
 		{"hardcover, mcdermott edition", false},
 		{"McDonald & Co", false},
 		{"Hardcover", false},
@@ -1015,6 +1018,212 @@ func TestEditionHasAudioMarker(t *testing.T) {
 			t.Errorf("editionHasAudioMarker(%q) = %v; want %v", tc.text, got, tc.want)
 		}
 	}
+}
+
+func TestHydrateHardcoverEditionsRecognizesListenedFormat(t *testing.T) {
+	for _, tc := range []struct {
+		name           string
+		mediaType      string
+		pinned         bool
+		locks          []string
+		wantMediaType  string
+		wantASIN       string
+		wantDuration   int
+		wantEnrichCall int
+	}{
+		{
+			name:           "audiobook promotes ASIN duration and enriches",
+			mediaType:      models.MediaTypeAudiobook,
+			wantMediaType:  models.MediaTypeAudiobook,
+			wantASIN:       "B000LISTN1",
+			wantDuration:   36000,
+			wantEnrichCall: 1,
+		},
+		{
+			name:           "unpinned ebook widens to both",
+			mediaType:      models.MediaTypeEbook,
+			wantMediaType:  models.MediaTypeBoth,
+			wantASIN:       "B000LISTN1",
+			wantDuration:   36000,
+			wantEnrichCall: 1,
+		},
+		{
+			name:           "pinned ebook stays ebook without audio promotion",
+			mediaType:      models.MediaTypeEbook,
+			pinned:         true,
+			wantMediaType:  models.MediaTypeEbook,
+			wantASIN:       "",
+			wantDuration:   0,
+			wantEnrichCall: 0,
+		},
+		{
+			name:           "locked ASIN and duration are respected",
+			mediaType:      models.MediaTypeAudiobook,
+			locks:          []string{models.BookFieldASIN, models.BookFieldDurationSeconds},
+			wantMediaType:  models.MediaTypeAudiobook,
+			wantASIN:       "",
+			wantDuration:   0,
+			wantEnrichCall: 0,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			books, editions, book, ctx := newHydrateBook(t, "hc:listened-book", "hardcover", tc.mediaType)
+			if len(tc.locks) > 0 {
+				book.LockedFields = tc.locks
+				if err := books.Update(ctx, book); err != nil {
+					t.Fatal(err)
+				}
+			}
+			asin := "b000listn1"
+			enricher := &fakeAudiobookEnricher{}
+			result := HydrateHardcoverEditions(ctx, Options{
+				Book:            book,
+				Provider:        "hardcover",
+				Editions:        editions,
+				Books:           books,
+				Enricher:        enricher,
+				MediaTypePinned: tc.pinned,
+				FetchEditions: func(context.Context, string) ([]models.Edition, error) {
+					return []models.Edition{{
+						ForeignID:       "hc:listened-ed",
+						Title:           "Listened Audio",
+						ASIN:            &asin,
+						Format:          "Listened",
+						Language:        "eng",
+						ImageURL:        "https://img.example/listened.jpg",
+						DurationSeconds: 36000,
+						Monitored:       true,
+					}}, nil
+				},
+			})
+			if result.Err != nil {
+				t.Fatalf("hydrate err = %v", result.Err)
+			}
+			stored, err := books.GetByID(ctx, book.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if stored.MediaType != tc.wantMediaType || stored.ASIN != tc.wantASIN || stored.DurationSeconds != tc.wantDuration || enricher.calls != tc.wantEnrichCall {
+				t.Fatalf("mediaType=%q asin=%q duration=%d enrich=%d; want %q %q %d %d (result=%+v)",
+					stored.MediaType, stored.ASIN, stored.DurationSeconds, enricher.calls,
+					tc.wantMediaType, tc.wantASIN, tc.wantDuration, tc.wantEnrichCall, result)
+			}
+		})
+	}
+}
+
+func TestHydrateHardcoverEditionsIsAudiobookSignal(t *testing.T) {
+	t.Run("non-descriptive format with IsAudiobook ranks ahead of unknown runtime", func(t *testing.T) {
+		for _, reverse := range []bool{false, true} {
+			t.Run(fmt.Sprintf("reverse=%v", reverse), func(t *testing.T) {
+				books, editions, book, ctx := newHydrateBook(t, "hc:is-audiobook-rank", "hardcover", models.MediaTypeAudiobook)
+				libroASIN := "B000LIBRO1"
+				unknownASIN := "B000UNKWN1"
+				fetched := []models.Edition{
+					{ForeignID: "hc:unknown", Format: "Unknown", ASIN: &unknownASIN, Language: "ger", ImageURL: "other", DurationSeconds: 72000},
+					{ForeignID: "hc:libro", Format: "Libro.fm", IsAudiobook: true, ASIN: &libroASIN, Language: "eng", ImageURL: "good", DurationSeconds: 36000},
+				}
+				if reverse {
+					fetched[0], fetched[1] = fetched[1], fetched[0]
+				}
+				enricher := &fakeAudiobookEnricher{}
+				result := HydrateHardcoverEditions(ctx, Options{
+					Book: book, Provider: "hardcover", Editions: editions, Books: books, Enricher: enricher,
+					FetchEditions: func(context.Context, string) ([]models.Edition, error) { return fetched, nil },
+				})
+				if result.Err != nil {
+					t.Fatal(result.Err)
+				}
+				stored, err := books.GetByID(ctx, book.ID)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if stored.ASIN != libroASIN || stored.DurationSeconds != 36000 || stored.Language != "eng" || stored.ImageURL != "good" || enricher.calls != 1 {
+					t.Fatalf("stored asin=%q duration=%d lang=%q cover=%q enrich=%d; want %q 36000 eng good 1 (result=%+v)",
+						stored.ASIN, stored.DurationSeconds, stored.Language, stored.ImageURL, enricher.calls, libroASIN, result)
+				}
+			})
+		}
+	})
+
+	t.Run("stored Unknown format still accepts fetched IsAudiobook", func(t *testing.T) {
+		books, editions, book, ctx := newHydrateBook(t, "hc:stored-unknown-audio", "hardcover", models.MediaTypeAudiobook)
+		if ok, err := editions.UpsertMetadata(ctx, &models.Edition{
+			ForeignID: "hc:audio-ed", BookID: book.ID, Format: "Unknown",
+		}, book.ForeignID, book.MetadataProvider); err != nil || !ok {
+			t.Fatalf("seed edition: ok=%v err=%v", ok, err)
+		}
+		asin := "B000AUDIO9"
+		result := HydrateHardcoverEditions(ctx, Options{
+			Book: book, Provider: "hardcover", Editions: editions, Books: books,
+			FetchEditions: func(context.Context, string) ([]models.Edition, error) {
+				return []models.Edition{{
+					ForeignID: "hc:audio-ed", Format: "Libro.fm", IsAudiobook: true, ASIN: &asin, DurationSeconds: 36000,
+				}}, nil
+			},
+		})
+		if result.Err != nil {
+			t.Fatal(result.Err)
+		}
+		stored, err := books.GetByID(ctx, book.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !result.ASINPromoted || stored.ASIN != asin || stored.DurationSeconds != 36000 {
+			t.Fatalf("expected IsAudiobook hydration over stored Unknown: asin=%q duration=%d result=%+v", stored.ASIN, stored.DurationSeconds, result)
+		}
+	})
+
+	t.Run("stored ebook row blocks fetched IsAudiobook override", func(t *testing.T) {
+		books, editions, book, ctx := newHydrateBook(t, "hc:stored-ebook-guard", "hardcover", models.MediaTypeAudiobook)
+		if ok, err := editions.UpsertMetadata(ctx, &models.Edition{
+			ForeignID: "hc:ebook-ed", BookID: book.ID, Format: "Kindle", IsEbook: true,
+		}, book.ForeignID, book.MetadataProvider); err != nil || !ok {
+			t.Fatalf("seed edition: ok=%v err=%v", ok, err)
+		}
+		asin := "B000EBOOK9"
+		result := HydrateHardcoverEditions(ctx, Options{
+			Book: book, Provider: "hardcover", Editions: editions, Books: books,
+			FetchEditions: func(context.Context, string) ([]models.Edition, error) {
+				return []models.Edition{{
+					ForeignID: "hc:ebook-ed", Format: "Digital", IsAudiobook: true, ASIN: &asin, DurationSeconds: 36000,
+				}}, nil
+			},
+		})
+		if result.Err != nil {
+			t.Fatal(result.Err)
+		}
+		stored, err := books.GetByID(ctx, book.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if result.ASINPromoted || result.BookUpdated || stored.ASIN != "" || stored.DurationSeconds != 0 {
+			t.Fatalf("stored ebook was promoted as audio: asin=%q duration=%d result=%+v", stored.ASIN, stored.DurationSeconds, result)
+		}
+	})
+
+	t.Run("fetched IsEbook and IsAudiobook both true stays rejected", func(t *testing.T) {
+		books, editions, book, ctx := newHydrateBook(t, "hc:mixed-flags-guard", "hardcover", models.MediaTypeAudiobook)
+		asin := "B000MIXED1"
+		result := HydrateHardcoverEditions(ctx, Options{
+			Book: book, Provider: "hardcover", Editions: editions, Books: books,
+			FetchEditions: func(context.Context, string) ([]models.Edition, error) {
+				return []models.Edition{{
+					ForeignID: "hc:mixed-ed", Format: "Kindle", IsEbook: true, IsAudiobook: true, ASIN: &asin, DurationSeconds: 36000,
+				}}, nil
+			},
+		})
+		if result.Err != nil {
+			t.Fatal(result.Err)
+		}
+		stored, err := books.GetByID(ctx, book.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if result.ASINPromoted || result.BookUpdated || stored.ASIN != "" || stored.DurationSeconds != 0 {
+			t.Fatalf("mixed ebook+audiobook edition was promoted: asin=%q duration=%d result=%+v", stored.ASIN, stored.DurationSeconds, result)
+		}
+	})
 }
 
 // A row last written as CURRENT_TIMESTAMP (migrations 082/084) or in the #914

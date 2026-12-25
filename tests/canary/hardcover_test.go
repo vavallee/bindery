@@ -53,6 +53,24 @@ func TestHardcoverSearchBooksAndGetBook(t *testing.T) {
 	if got.Title == "" {
 		t.Errorf("GetBook(%q) parsed a book with no title", first.ForeignID)
 	}
+
+	editions, err := c.GetEditions(ctx, first.ForeignID)
+	if err != nil {
+		t.Fatalf("GetEditions(%q): %v", first.ForeignID, err)
+	}
+	if len(editions) == 0 {
+		t.Fatalf("GetEditions(%q) returned no editions; expected at least one", first.ForeignID)
+	}
+	audiobooks := 0
+	for _, ed := range editions {
+		if ed.IsAudiobook {
+			audiobooks++
+		}
+	}
+	if audiobooks == 0 {
+		t.Errorf("GetEditions(%q) returned %d editions with 0 IsAudiobook=true; expected audio editions for %q (Hardcover reading_format schema may have drifted)", first.ForeignID, len(editions), first.Title)
+	}
+	t.Logf("GetEditions(%q): %d editions, %d audiobooks", first.ForeignID, len(editions), audiobooks)
 }
 
 // TestHardcoverGetAuthorWorksByName is the regression canary for #1048: the
