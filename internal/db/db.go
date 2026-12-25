@@ -1008,6 +1008,16 @@ func applyMigration(database *sql.DB, version int, name, content string) (err er
 	}
 
 	for _, stmt := range statements {
+		// A failed statement aborts the transaction, so a column that is
+		// already there has to be skipped before Exec. See
+		// addColumnAlreadyPresent.
+		present, e := addColumnAlreadyPresent(tx, stmt)
+		if e != nil {
+			return fmt.Errorf("migration %d statement: %w\nSQL: %s", version, e, stmt)
+		}
+		if present {
+			continue
+		}
 		if _, e := tx.Exec(stmt); e != nil {
 			return fmt.Errorf("migration %d statement: %w\nSQL: %s", version, e, stmt)
 		}
