@@ -1,2 +1,0 @@
-### Fixed
-- **A torrent with no book file no longer imports another download's book.** When a Transmission torrent, or a qBittorrent torrent without a root folder, holds only files Bindery does not import, such as a RAR archive, Bindery searched the client's shared download folder and could import another download's book, or the whole folder as an audiobook, as this book. The download is now blocked with *No book files in this torrent*. Thanks @alexg0 for the fix.
