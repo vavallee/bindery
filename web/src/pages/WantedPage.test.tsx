@@ -94,6 +94,7 @@ vi.mock('react-i18next', () => ({
         'wanted.unmonitoredAuthorsBody': 'Bindery does not search for these automatically.',
         'wanted.viewUnmonitoredAuthors': 'View unmonitored authors',
         'search.autoGrabDisabled': 'No search was run. Automatic grabbing is off.',
+        'search.noDownloadClient': 'No search was run. No download client is enabled.',
       }
       return labels[key] ?? key
     },
@@ -1148,6 +1149,57 @@ describe('WantedPage', () => {
     expect(screen.getByText('2 selected')).toBeInTheDocument()
     // And the list is not reloaded, because nothing changed.
     expect(api.listWantedPage).toHaveBeenCalledTimes(1)
+  })
+})
+
+// #4656: with no enabled download client the server refuses the search with
+// its own code. Before the fix it answered ok:true, ran every indexer and then
+// dropped the results, while the page just reloaded.
+describe('WantedPage with no download client (#4656)', () => {
+  const refused = {
+    results: {
+      1: { ok: false, code: 'no_download_client', error: 'no download client is enabled' },
+      2: { ok: false, code: 'no_download_client', error: 'no download client is enabled' },
+    },
+  }
+
+  it('says no client is enabled when the selection Search is refused, and keeps the selection', async () => {
+    vi.mocked(api.listWantedPage).mockResolvedValue(pageOf([
+      makeBook({ id: 1, title: 'Dune' }),
+      makeBook({ id: 2, title: 'Hyperion' }),
+    ]))
+    vi.mocked(api.bulkActionWanted).mockResolvedValue(refused)
+
+    renderWantedPage()
+    await screen.findByRole('link', { name: 'Dune' })
+    fireEvent.click(screen.getByTitle('Select Dune'))
+    fireEvent.click(screen.getByTitle('Select Hyperion'))
+    clickBulkAction('Search')
+
+    expect(await screen.findByText('No search was run. No download client is enabled.')).toBeInTheDocument()
+    expect(screen.queryByText('No search was run. Automatic grabbing is off.')).not.toBeInTheDocument()
+    expect(screen.getByText('2 selected')).toBeInTheDocument()
+    expect(api.listWantedPage).toHaveBeenCalledTimes(1)
+  })
+
+  it('says no client is enabled when Search this page is refused, without reloading', async () => {
+    vi.mocked(api.listWantedPage).mockResolvedValue(pageOf([
+      makeBook({ id: 1, title: 'Dune' }),
+      makeBook({ id: 2, title: 'Hyperion' }),
+    ]))
+    vi.mocked(api.bulkActionWanted).mockResolvedValue(refused)
+
+    renderWantedPage()
+    await screen.findByRole('link', { name: 'Dune' })
+    fireEvent.click(screen.getByRole('button', { name: 'wanted.searchPage' }))
+    await acceptConfirm()
+
+    expect(await screen.findByText('No search was run. No download client is enabled.')).toBeInTheDocument()
+    expect(api.listWantedPage).toHaveBeenCalledTimes(1)
+  })
+
+  it('names the download client setting in the English message', () => {
+    expect(enLocale.search.noDownloadClient).toContain('Settings, Download Clients')
   })
 })
 
