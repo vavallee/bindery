@@ -99,7 +99,7 @@ function ResultList({ results, renderRow }: { results: SearchResult[]; renderRow
         <button
           type="button"
           onClick={() => setShowAll(true)}
-          className="mt-2 text-xs font-medium text-info hover:underline"
+          className="touch-target mt-2 text-xs font-medium text-info hover:underline"
         >
           {t('bookDetail.results.showAll', { n: results.length })}
         </button>
