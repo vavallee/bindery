@@ -1136,7 +1136,7 @@ describe('AuthorDetailPage', () => {
     expect(within(standaloneSection).getByText('Elantris')).toBeInTheDocument()
 
     // Toggling back returns to the flat list (headings gone).
-    fireEvent.click(screen.getByRole('switch', { name: 'Show flat list' }))
+    fireEvent.click(screen.getByRole('switch', { name: 'Group by series' }))
     await waitFor(() => expect(screen.queryByRole('heading', { name: /Mistborn/ })).not.toBeInTheDocument())
   })
 })
@@ -1640,7 +1640,7 @@ describe('AuthorDetailPage — Previous/Next navigation (#2548, frontend-only)',
     )
 
     await screen.findByText('Brandon Sanderson')
-    fireEvent.click(screen.getByRole('switch', { name: 'Stop monitoring' }))
+    fireEvent.click(screen.getByRole('switch', { name: 'Monitored' }))
     expect(await screen.findByText('Update failed')).toBeInTheDocument()
 
     fireEvent.click(screen.getByLabelText('Next author'))
@@ -2468,5 +2468,76 @@ describe('AuthorDetailPage on a phone', () => {
     } finally {
       restore()
     }
+  })
+})
+
+// #4659: the switch showed the state ("Monitored" / "Unmonitored") but was
+// named for the action ("Stop monitoring" / "Monitor"), so a voice control
+// user could not say what they saw. It now matches the book page: the fixed
+// word "Monitored" is both the visible text and the name, and aria-checked
+// carries on or off.
+describe('AuthorDetailPage: Monitored switch (#4659)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    installLocalStorageMock()
+    vi.mocked(api.listAuthorSeries).mockResolvedValue([])
+  })
+
+  it('is named and labelled Monitored for a monitored author, and checked', async () => {
+    renderAuthorDetailPage([], 'grid', { monitored: true })
+    const toggle = await screen.findByRole('switch', { name: 'Monitored' })
+    expect(toggle).toHaveAttribute('aria-checked', 'true')
+    expect(toggle).toHaveTextContent(/^Monitored$/)
+  })
+
+  it('keeps the same name and text for an unmonitored author, unchecked', async () => {
+    renderAuthorDetailPage([], 'grid', { monitored: false })
+    const toggle = await screen.findByRole('switch', { name: 'Monitored' })
+    expect(toggle).toHaveAttribute('aria-checked', 'false')
+    expect(toggle).toHaveTextContent(/^Monitored$/)
+  })
+
+  it('keeps saying what a click does in the tooltip', async () => {
+    renderAuthorDetailPage([], 'grid', { monitored: true })
+    expect(await screen.findByRole('switch', { name: 'Monitored' })).toHaveAttribute('title', 'Stop monitoring')
+    cleanup()
+    renderAuthorDetailPage([], 'grid', { monitored: false })
+    expect(await screen.findByRole('switch', { name: 'Monitored' })).toHaveAttribute('title', 'Monitor')
+  })
+})
+
+// #4660: the letter shown in place of a missing photo is decoration; it must
+// not reach the accessibility tree.
+describe('AuthorDetailPage: photo placeholder (#4660)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    installLocalStorageMock()
+    vi.mocked(api.listAuthorSeries).mockResolvedValue([])
+  })
+
+  it('hides the initial from assistive tech when there is no photo', async () => {
+    const { container } = renderAuthorDetailPage([], 'grid', { imageUrl: '', authorName: 'Brandon Sanderson' })
+    await screen.findByRole('heading', { name: 'Brandon Sanderson' })
+    const initial = Array.from(container.querySelectorAll('div')).find(d => d.textContent === 'B' && d.children.length === 0)
+    expect(initial).toBeDefined()
+    expect(initial).toHaveAttribute('aria-hidden', 'true')
+  })
+})
+
+// Found in the #4674 review: the view switch showed "Group by series" but
+// was named "Show flat list" while on.
+describe('AuthorDetailPage: Group by series switch name', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    installLocalStorageMock()
+    vi.mocked(api.listAuthorSeries).mockResolvedValue([])
+  })
+
+  it('keeps the name Group by series when it is on', async () => {
+    renderAuthorDetailPage([makeBook({ id: 1, title: 'A', status: 'imported' })], 'table')
+    await screen.findByText('A')
+    fireEvent.click(screen.getByRole('switch', { name: 'Group by series' }))
+    const toggle = screen.getByRole('switch', { name: 'Group by series' })
+    expect(toggle).toHaveAttribute('aria-checked', 'true')
   })
 })

@@ -24,7 +24,10 @@ function resolveKey(key: string): string | undefined {
 // A stable t() — a fresh reference each render would re-trigger effects with
 // `t` in their dependency array (mirrors react-i18next, whose t is stable).
 function translate(key: string, arg?: unknown): string {
+  // English plural keys (key_one, key_other), picked by a numeric count.
+  const count = arg && typeof arg === 'object' ? (arg as { count?: unknown }).count : undefined
   const resolved = resolveKey(key)
+    ?? (typeof count === 'number' ? resolveKey(`${key}_${count === 1 ? 'one' : 'other'}`) : undefined)
   const fallback = typeof arg === 'string' ? arg : key
   let str = resolved ?? fallback
   if (arg && typeof arg === 'object') {
@@ -309,7 +312,7 @@ describe('SearchResultsSection — dual-format book', () => {
     const { container } = render(
       <SearchResultsSection results={[...ebooks, ...audiobooks]} bookMediaType="both" grabbing={null} onGrab={noop} />,
     )
-    const grabBtns = container.querySelectorAll('button')
+    const grabBtns = Array.from(container.querySelectorAll('button')).filter(b => b.textContent === en.search.grab)
     expect(grabBtns.length).toBe(40) // 20 per section
   })
 
@@ -343,7 +346,7 @@ describe('SearchResultsSection — single-format book', () => {
     const { container } = render(
       <SearchResultsSection results={results} bookMediaType="ebook" grabbing={null} onGrab={noop} />,
     )
-    expect(container.querySelectorAll('button').length).toBe(20)
+    expect(Array.from(container.querySelectorAll('button')).filter(b => b.textContent === en.search.grab).length).toBe(20)
   })
 
   it('renders an indexer detail link when infoUrl is present', () => {
@@ -3186,6 +3189,87 @@ describe('SearchResultsSection: Soulseek results', () => {
     expect(grab).not.toHaveAttribute('aria-disabled')
     fireEvent.click(grab)
     expect(onGrab).toHaveBeenCalledWith(soulseek)
+  })
+
+  // #4655: the Soulseek phase appends its rows after the indexer rows, and a
+  // single cut at 20 hid them all behind a book with 20 or more indexer hits.
+  describe('with more than 20 indexer rows', () => {
+    const indexerRows = (n: number, mediaType = 'ebook') => Array.from({ length: n }, (_, i) =>
+      makeResult({ guid: `g-${mediaType}-${i}`, title: `Indexer ${mediaType} ${i}`, mediaType }))
+    const soulseekRows = (n: number, mediaType = 'ebook') => Array.from({ length: n }, (_, i) =>
+      makeResult({
+        guid: `slskd:${mediaType}:${i}`, title: `Soulseek ${mediaType} ${i}`, indexerId: null, protocol: 'soulseek', mediaType,
+        soulseek: { username: `peer${i}`, freeSlot: true, queueLength: 0, uploadSpeed: 1000, fileCount: 1, format: 'epub' },
+      }))
+
+    it('still lists the Soulseek rows after 25 indexer rows', () => {
+      render(<SearchResultsSection results={[...indexerRows(25), ...soulseekRows(3)]} grabbing={null} onGrab={noop} />)
+      for (let i = 0; i < 3; i++) expect(screen.getByText(`Soulseek ebook ${i}`)).toBeInTheDocument()
+      expect(screen.getByText('Indexer ebook 19')).toBeInTheDocument()
+      expect(screen.queryByText('Indexer ebook 20')).toBeNull()
+    })
+
+    const more = (source: 'Indexer' | 'Soulseek', n: number) =>
+      (n === 1 ? en.bookDetail.results[`showMore${source}_one`] : en.bookDetail.results[`showMore${source}_other`]).replace('{{count}}', String(n))
+
+    it('shows the hidden indexer rows after Show more, keeping focus on the toggle', () => {
+      render(<SearchResultsSection results={[...indexerRows(25), ...soulseekRows(3)]} grabbing={null} onGrab={noop} />)
+      // The name says the source and how many rows it hides, not the total.
+      const toggle = screen.getByRole('button', { name: more('Indexer', 5) })
+      expect(toggle).toHaveAttribute('aria-expanded', 'false')
+      expect(screen.queryByRole('button', { name: /Soulseek result/ })).toBeNull()
+      toggle.focus()
+      fireEvent.click(toggle)
+      expect(screen.getAllByRole('button', { name: en.search.grab })).toHaveLength(28)
+      expect(screen.getByText('Indexer ebook 24')).toBeInTheDocument()
+      expect(screen.getByText('Soulseek ebook 2')).toBeInTheDocument()
+      // The same button, now Show fewer, still holds focus.
+      const fewer = screen.getByRole('button', { name: en.bookDetail.results.showFewerIndexer })
+      expect(fewer).toBe(toggle)
+      expect(fewer).toHaveAttribute('aria-expanded', 'true')
+      expect(document.activeElement).toBe(fewer)
+      fireEvent.click(fewer)
+      expect(screen.queryByText('Indexer ebook 24')).toBeNull()
+    })
+
+    it('cuts the Soulseek rows at 20 too, with their own Show more', () => {
+      render(<SearchResultsSection results={[...indexerRows(3), ...soulseekRows(24)]} grabbing={null} onGrab={noop} />)
+      expect(screen.getByText('Soulseek ebook 19')).toBeInTheDocument()
+      expect(screen.queryByText('Soulseek ebook 20')).toBeNull()
+      expect(screen.getAllByRole('button', { name: en.search.grab })).toHaveLength(23)
+      expect(screen.queryByRole('button', { name: /indexer result/ })).toBeNull()
+      fireEvent.click(screen.getByRole('button', { name: more('Soulseek', 4) }))
+      expect(screen.getByText('Soulseek ebook 23')).toBeInTheDocument()
+      expect(screen.getAllByRole('button', { name: en.search.grab })).toHaveLength(27)
+    })
+
+    it('uses the singular for one hidden row', () => {
+      render(<SearchResultsSection results={indexerRows(21)} grabbing={null} onGrab={noop} />)
+      expect(screen.getByRole('button', { name: more('Indexer', 1) })).toBeInTheDocument()
+    })
+
+    it('offers no Show more when every row is listed', () => {
+      render(<SearchResultsSection results={[...indexerRows(20), ...soulseekRows(3)]} grabbing={null} onGrab={noop} />)
+      expect(screen.getAllByRole('button', { name: en.search.grab })).toHaveLength(23)
+      expect(screen.queryByRole('button', { name: /^Show / })).toBeNull()
+    })
+
+    it('keeps the Soulseek rows in each format section of a dual format book', () => {
+      render(
+        <SearchResultsSection
+          results={[...indexerRows(25, 'ebook'), ...indexerRows(22, 'audiobook'), ...soulseekRows(2, 'ebook'), ...soulseekRows(2, 'audiobook')]}
+          bookMediaType="both" grabbing={null} onGrab={noop}
+        />,
+      )
+      for (const m of ['ebook', 'audiobook']) {
+        expect(screen.getByText(`Soulseek ${m} 0`)).toBeInTheDocument()
+        expect(screen.getByText(`Soulseek ${m} 1`)).toBeInTheDocument()
+      }
+      // Each section has its own toggle, for its own hidden count.
+      fireEvent.click(screen.getByRole('button', { name: en.bookDetail.results.showMoreIndexer_other.replace('{{count}}', '2') }))
+      expect(screen.getByText('Indexer audiobook 21')).toBeInTheDocument()
+      expect(screen.queryByText('Indexer ebook 24')).toBeNull()
+    })
   })
 
   it('has Grab enabled for a Soulseek and an indexer result side by side', () => {
