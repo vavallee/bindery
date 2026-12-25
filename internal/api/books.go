@@ -225,7 +225,7 @@ func (h *BookHandler) EnrichAudiobook(w http.ResponseWriter, r *http.Request) {
 		if h.tryMapAudiobookMetadataByASIN(ctx, book) {
 			// The map rewrites the book's identity, not just the enrichment
 			// columns, so it needs the whole row; still guarded.
-			updated, err = h.books.UpdateIfUnchanged(ctx, book, expectedUpdatedAt)
+			updated, err = h.persistASINIdentityMap(ctx, book, expectedUpdatedAt)
 		} else {
 			updated, err = h.books.UpdateHydratedMetadata(ctx, book, expectedUpdatedAt)
 		}
@@ -1405,6 +1405,7 @@ func (h *BookHandler) ListWanted(w http.ResponseWriter, r *http.Request) {
 	}
 	h.markUnmonitoredAuthors(r.Context(), books)
 	books = h.applyUpcoming(r.Context(), books, upcomingFilter(r))
+	books = h.applyNoAudiobookEdition(r.Context(), books, noAudioEditionFilter(r))
 	writeJSON(w, http.StatusOK, books)
 }
 
@@ -1423,6 +1424,7 @@ func (h *BookHandler) listWantedPage(w http.ResponseWriter, r *http.Request, sco
 		Sort:            r.URL.Query().Get("sort"),
 		IncludeExcluded: includeExcluded,
 		Upcoming:        upcomingFilter(r),
+		NoAudioEdition:  noAudioEditionFilter(r),
 	}, limit, offset)
 	if err != nil {
 		writeServerError(w, r, err)
@@ -1437,6 +1439,7 @@ func (h *BookHandler) listWantedPage(w http.ResponseWriter, r *http.Request, sco
 	}
 	h.markUnmonitoredAuthors(r.Context(), books)
 	books = h.applyUpcoming(r.Context(), books, "")
+	books = h.applyNoAudiobookEdition(r.Context(), books, "")
 	writeJSON(w, http.StatusOK, bookListResponse{Items: books, Total: total, Limit: limit, Offset: offset})
 }
 
@@ -1646,6 +1649,7 @@ func (h *BookHandler) Rebind(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusConflict, map[string]string{"error": "This book changed while it was being rebound. Try again.", "reason": conflictReasonChanged})
 		return
 	}
+	h.clearAudiobookEdition(r.Context(), book)
 	if len(cleared) > 0 {
 		slog.Info("rebind: cleared fields the new record does not have", "bookId", book.ID, "fields", cleared)
 	}

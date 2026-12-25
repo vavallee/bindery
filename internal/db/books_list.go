@@ -97,6 +97,12 @@ type BookListFilter struct {
 	// books held out of the scheduled search until a future date, and
 	// UpcomingHide lists everything else. Empty means no narrowing.
 	Upcoming string
+	// NoAudioEdition narrows by the audiobook-edition note. NoAudioEditionOnly
+	// lists books whose latest successful Hardcover edition fetch found
+	// editions and no audiobook, and that still have no audio of their own;
+	// NoAudioEditionHide lists the rest. Empty does not narrow. The scheduled
+	// search does not read this.
+	NoAudioEdition string
 	// Language restricts to books in one language (#1160). Any spelling
 	// NormalizeLanguageCode knows is accepted ("it", "it-IT", "ita"), since
 	// books.language holds the normalised code. LanguageUnknown lists books
@@ -113,6 +119,34 @@ const (
 	UpcomingOnly = "only"
 	UpcomingHide = "hide"
 )
+
+// Values of BookListFilter.NoAudioEdition. Anything else, including empty,
+// does not narrow: a value the Wanted page does not send must not hide books.
+const (
+	NoAudioEditionOnly = "only"
+	NoAudioEditionHide = "hide"
+)
+
+// noAudiobookEditionPredicate is the Wanted note. One string, so the list
+// filter and the id stamp cannot drift. editions.format is a collapsed
+// string and IsAudiobook is not stored, so the note trusts the word written
+// at fetch time and then refuses a book that has since gained audio of its
+// own, including a file that exists only as a book_files row. COALESCE makes
+// an unknown column a definite false, so the hide list still includes that row.
+const noAudiobookEditionPredicate = `COALESCE(books.audiobook_edition, '') = '` + models.AudiobookEditionNone + `'
+	AND (lower(books.metadata_provider) = 'hardcover' OR books.foreign_id LIKE 'hc:%')
+	AND books.media_type IN ('audiobook','both')
+	AND ` + audiobookFilePathSQL + ` = ''
+	AND trim(coalesce(books.asin, '')) = ''
+	AND books.duration_seconds <= 0
+	AND trim(coalesce(books.narrator, '')) = ''
+	AND lower(books.metadata_provider) NOT IN ('audible', 'audnex')
+	AND books.foreign_id NOT LIKE 'audible:%'
+	AND books.foreign_id NOT LIKE 'audnex:%'
+	AND NOT EXISTS (
+		SELECT 1 FROM book_identifiers bi
+		WHERE bi.book_id = books.id AND lower(bi.provider) IN ('audible', 'audnex')
+	)`
 
 // bookSearchRank returns the ORDER BY prefix that ranks a search result set,
 // and the values its placeholders bind. See searchrank.go for the tiers.
@@ -243,6 +277,12 @@ func (r *BookRepo) ListPageFiltered(ctx context.Context, f BookListFilter, limit
 		where += " AND books.id NOT IN (SELECT book_id FROM book_search_holds WHERE until_at > ?)"
 		args = append(args, time.Now().UTC().Format(discoveryTimeLayout))
 	}
+	switch f.NoAudioEdition {
+	case NoAudioEditionOnly:
+		where += " AND (" + noAudiobookEditionPredicate + ")"
+	case NoAudioEditionHide:
+		where += " AND NOT (" + noAudiobookEditionPredicate + ")"
+	}
 	if f.DownloadableOnly {
 		where += " AND books.status = '" + models.BookStatusImported + "' AND COALESCE(books.file_path, '') <> ''"
 	}
@@ -299,9 +339,10 @@ func (r *BookRepo) ListPageFiltered(ctx context.Context, f BookListFilter, limit
 	}
 
 	// The count needs the author join only for a search (it matches the author's
-	// search key); every other predicate reads books alone. Without a search it
-	// skips the joins and the two book_files CTEs, which otherwise build over the
-	// whole table to count rows they never read.
+	// search key). The audiobook-edition note correlates book_files and
+	// book_identifiers from the WHERE, so it does not need those joins either.
+	// Without a search the count skips the joins and the two book_files CTEs,
+	// which otherwise build over the whole table to count rows they never read.
 	countSQL := "SELECT COUNT(*) FROM books " + where
 	if searchOrder != "" {
 		countSQL = bookCTE + " SELECT COUNT(*) FROM books " + bookJoins + " " + where
@@ -579,4 +620,39 @@ func recentDownloadableQuery(userID int64, limit int) (string, []any) {
 func (r *BookRepo) ListByStatusIncludingExcludedAndUser(ctx context.Context, status string, userID int64) ([]models.Book, error) {
 	where, args := QueryScopeForIncludingNull("books.owner_user_id", "WHERE status = ? AND books.monitored = 1", userID, status)
 	return r.query(ctx, bookCTE+" SELECT "+bookColumns+" FROM books "+bookJoins+" "+where+" ORDER BY books.sort_key, sort_title", args)
+}
+
+// IDsWithNoAudiobookEdition reports which of ids the Wanted note applies to.
+// It uses noAudiobookEditionPredicate, the same text ListPageFiltered adds,
+// so the stamp and the page total cannot disagree. An empty ids does not
+// query. Ids that do not match are absent from the map.
+func (r *BookRepo) IDsWithNoAudiobookEdition(ctx context.Context, ids []int64) (map[int64]bool, error) {
+	out := make(map[int64]bool)
+	if len(ids) == 0 {
+		return out, nil
+	}
+	placeholders := make([]string, len(ids))
+	args := make([]any, len(ids))
+	for i, id := range ids {
+		placeholders[i] = "?"
+		args[i] = id
+	}
+	rows, err := r.exec.QueryContext(ctx,
+		`SELECT books.id FROM books WHERE books.id IN (`+strings.Join(placeholders, ",")+`) AND (`+noAudiobookEditionPredicate+`)`,
+		args...)
+	if err != nil {
+		return nil, fmt.Errorf("audiobook edition note: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, fmt.Errorf("audiobook edition note: %w", err)
+		}
+		out[id] = true
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("audiobook edition note: %w", err)
+	}
+	return out, nil
 }

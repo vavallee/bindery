@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -200,6 +201,42 @@ func TestListScope_WantedPaged_NonAdminIsolated(t *testing.T) {
 	slices.Sort(got)
 	if !slices.Equal(got, []string{"Bob Book", "Global Book"}) || body.Total != 2 {
 		t.Errorf("non-admin bob saw %v total %d, want his own and the unowned book only, total 2", got, body.Total)
+	}
+}
+
+// TestListScope_WantedPaged_NoAudioEditionStaysInScope: the note filter is
+// applied inside the caller's scope. Alice's book matches the note too, so a
+// filter that forgot the owner would return it and the total would be 3.
+func TestListScope_WantedPaged_NoAudioEditionStaysInScope(t *testing.T) {
+	auth.SetEnforceTenancyForTests(t, true)
+	f := newListScopeFixture(t)
+	if _, err := f.database.Exec(`UPDATE books SET media_type = ?, metadata_provider = 'hardcover', audiobook_edition = ?`,
+		models.MediaTypeAudiobook, models.AudiobookEditionNone); err != nil {
+		t.Fatal(err)
+	}
+	ctx := auth.WithUserRole(auth.WithUserID(context.Background(), f.bob), "user")
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/wanted/missing?limit=50&noAudioEdition=only", nil).WithContext(ctx)
+	rec := httptest.NewRecorder()
+	f.booksH.ListWanted(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status %d: %s", rec.Code, rec.Body.String())
+	}
+	var body wantedPageBody
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatalf("decode: %v: %s", err, rec.Body.String())
+	}
+	got := wantedTitles(body.Items)
+	slices.Sort(got)
+	if !slices.Equal(got, []string{"Bob Book", "Global Book"}) || body.Total != 2 {
+		t.Errorf("non-admin bob saw %v total %d, want his own and the unowned book only, total 2", got, body.Total)
+	}
+	for _, b := range body.Items {
+		if !b.NoAudiobookEdition {
+			t.Errorf("%s was in the only list without noAudiobookEdition", b.Title)
+		}
+	}
+	if strings.Contains(rec.Body.String(), "audiobookEdition") || strings.Contains(rec.Body.String(), "Alice Book") {
+		t.Fatalf("response leaked the stored word or Alice's book: %s", rec.Body.String())
 	}
 }
 

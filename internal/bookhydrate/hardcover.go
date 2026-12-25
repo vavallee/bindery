@@ -25,6 +25,10 @@ type BookUpdater interface {
 	UpdateHydratedMetadata(context.Context, *models.Book, string) (bool, error)
 	FillMissingAudiobookDuration(context.Context, *models.Book) (bool, error)
 	ReloadHydratedBook(context.Context, *models.Book) error
+	// SetAudiobookEdition records the edition-list result. "" stores unknown.
+	// It must not change updated_at, or the write would invalidate the
+	// optimistic lock the hydration just used.
+	SetAudiobookEdition(context.Context, int64, string) error
 }
 
 // AudiobookEnricher fills audiobook metadata once an ASIN is known.
@@ -216,9 +220,86 @@ func HydrateHardcoverEditions(ctx context.Context, opts Options) Result {
 		} else {
 			result.BookUpdated = updated
 		}
+		// After the persist above, so an ASIN or duration gained in this same
+		// pass counts, and so a reload has already replaced the in-memory book
+		// with the row that was actually stored.
+		recordAudiobookEdition(ctx, opts.Books, book, editions, &result)
 	}
 
 	return result
+}
+
+// recordAudiobookEdition stores whether the fetched list contained an
+// audiobook. The editions table cannot answer that later: format is one
+// collapsed string and IsAudiobook is not stored. An empty list is unknown,
+// not "none", because nothing was listed. A fetch that failed never reaches
+// here, so the previous word stays.
+func recordAudiobookEdition(ctx context.Context, books BookUpdater, book *models.Book, editions []models.Edition, result *Result) {
+	value := classifyAudiobookEdition(editions, book)
+	if err := books.SetAudiobookEdition(ctx, book.ID, value); err != nil {
+		if result.Err == nil {
+			result.Err = err
+		}
+		slog.Warn("hardcover audiobook edition signal failed", "bookID", book.ID, "error", err)
+		return
+	}
+	book.AudiobookEdition = value
+}
+
+// classifyAudiobookEdition reads the fetched slice's IsAudiobook flags, not
+// the stored edition rows and not isLikelyAudioEdition. A duration that lives
+// only on an edition is not audio evidence; a duration the book itself now
+// carries is, because that is what the library will search for.
+func classifyAudiobookEdition(editions []models.Edition, book *models.Book) string {
+	if len(editions) == 0 {
+		return ""
+	}
+	for i := range editions {
+		if editions[i].IsAudiobook {
+			return models.AudiobookEditionAvailable
+		}
+	}
+	if bookHasAudiobookEvidence(book) {
+		return models.AudiobookEditionAvailable
+	}
+	return models.AudiobookEditionNone
+}
+
+// bookHasAudiobookEvidence reports audio the book itself carries after
+// hydration. Edition format text is deliberately not consulted: a print
+// edition can mention a runtime without being an audiobook, and the flag
+// for that lives on IsAudiobook.
+func bookHasAudiobookEvidence(book *models.Book) bool {
+	if book == nil {
+		return false
+	}
+	if strings.TrimSpace(book.ASIN) != "" || book.DurationSeconds > 0 ||
+		strings.TrimSpace(book.Narrator) != "" || strings.TrimSpace(book.AudiobookFilePath) != "" {
+		return true
+	}
+	if audibleOrAudnexProvider(book.MetadataProvider) || audibleOrAudnexForeignID(book.ForeignID) {
+		return true
+	}
+	for _, id := range book.Identifiers {
+		if audibleOrAudnexProvider(id.Provider) {
+			return true
+		}
+	}
+	return false
+}
+
+func audibleOrAudnexProvider(provider string) bool {
+	switch strings.ToLower(strings.TrimSpace(provider)) {
+	case "audible", "audnex":
+		return true
+	default:
+		return false
+	}
+}
+
+func audibleOrAudnexForeignID(foreignID string) bool {
+	id := strings.ToLower(strings.TrimSpace(foreignID))
+	return strings.HasPrefix(id, "audible:") || strings.HasPrefix(id, "audnex:")
 }
 
 // EditionsOnly returns a hydrator that fetches and stores the Hardcover

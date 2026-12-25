@@ -91,6 +91,7 @@ vi.mock('react-i18next', () => ({
         'wanted.authorUnknown': 'Author unknown',
         'wanted.uploadEpub': 'Upload EPUB',
         'wanted.authorNotMonitored': 'Author not monitored',
+        'wanted.noAudiobookEditionNote': 'No audiobook edition listed',
         'wanted.unmonitoredAuthorsBody': 'Bindery does not search for these automatically.',
         'wanted.viewUnmonitoredAuthors': 'View unmonitored authors',
         'search.autoGrabDisabled': 'No search was run. Automatic grabbing is off.',
@@ -1368,6 +1369,34 @@ describe('WantedPage upcoming books', () => {
     fireEvent.click(screen.getByRole('button', { name: /^common\.filters/ }))
     fireEvent.click(screen.getByRole('radio', { name: 'wanted.upcomingOnly' }))
     await waitFor(() => expect(api.listWantedPage).toHaveBeenLastCalledWith(expect.objectContaining({ upcoming: 'only' })))
+  })
+})
+
+// A wanted audiobook whose Hardcover record lists editions, and none of them
+// are audiobooks, says so on the row. The note is only on the rows it applies
+// to, and it does not mean the scheduled search skipped the book.
+describe('WantedPage books with no audiobook edition', () => {
+  it('marks a row with no listed audiobook edition and leaves the others alone', async () => {
+    vi.mocked(api.listWantedPage).mockResolvedValue(pageOf([
+      makeBook({ id: 1, title: 'Dune', noAudiobookEdition: true }),
+      makeBook({ id: 2, title: 'Messiah' }),
+    ]))
+    renderWantedPage()
+    await screen.findByText('Dune')
+    const note = screen.getByTestId('wanted-no-audiobook-edition')
+    expect(note).toHaveTextContent('No audiobook edition listed')
+    expect(screen.getAllByTestId('wanted-no-audiobook-edition')).toHaveLength(1)
+    const messiah = screen.getByRole('link', { name: 'Messiah' })
+    expect(messiah.parentElement).not.toContainElement(note)
+  })
+
+  it('asks the server for only those books when filtered', async () => {
+    vi.mocked(api.listWantedPage).mockResolvedValue(pageOf([makeBook({ id: 1, title: 'Dune' })]))
+    renderWantedPage()
+    await screen.findByRole('link', { name: 'Dune' })
+    fireEvent.click(screen.getByRole('button', { name: /^common\.filters/ }))
+    fireEvent.click(screen.getByRole('radio', { name: 'wanted.noAudiobookEditionOnly' }))
+    await waitFor(() => expect(api.listWantedPage).toHaveBeenLastCalledWith(expect.objectContaining({ noAudioEdition: 'only' })))
   })
 })
 
