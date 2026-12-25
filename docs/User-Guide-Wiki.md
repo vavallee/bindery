@@ -357,7 +357,10 @@ step (quality profile, metadata profile, root folder, media type, monitor mode, 
 book row to the single-book step (cover, identifiers, format, search on add).
 Rows that already match something in your library say **In your library** with
 an **Open** link instead of Select, and adding one anyway is refused with a
-link to the existing record. An ISBN search, and adding a book row whose
+link to the existing record. Author rows already in your library are listed
+first, so an author you have under a name in another script (村上春樹 for a
+search on "Haruki Murakami") is not pushed below closer spelled duplicates.
+An ISBN search, and adding a book row whose
 result carries no author id (DNB results, for example), look the ISBN up
 across your metadata providers. If the primary provider does not answer during
 that lookup, the search or the add is refused with a message to try again once
