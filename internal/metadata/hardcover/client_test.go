@@ -1497,6 +1497,327 @@ func TestGetEditions_HydratesBookAudioDuration(t *testing.T) {
 	}
 }
 
+func TestGetEditions_HydratesListenedAudiobookEditions(t *testing.T) {
+	cases := []struct {
+		name         string
+		edition      map[string]interface{}
+		wantAudio    bool
+		wantASIN     string
+		wantDuration int
+	}{
+		{
+			name: "Listened reading_format with empty physical and edition format",
+			edition: map[string]interface{}{
+				"id":             201,
+				"title":          "Dune",
+				"asin":           "B000LISTEN1",
+				"reading_format": map[string]interface{}{"format": "Listened"},
+				"audio_seconds":  36000,
+			},
+			wantAudio:    true,
+			wantASIN:     "B000LISTEN1",
+			wantDuration: 36000,
+		},
+		{
+			name: "Listened reading_format with Libro.fm edition_format",
+			edition: map[string]interface{}{
+				"id":             202,
+				"title":          "Dune",
+				"asin":           "B000LIBRO01",
+				"edition_format": "Libro.fm",
+				"reading_format": map[string]interface{}{"format": "Listened"},
+				"audio_seconds":  36000,
+			},
+			wantAudio:    true,
+			wantASIN:     "B000LIBRO01",
+			wantDuration: 36000,
+		},
+		{
+			name: "Listened reading_format with non-descriptive Digital physical_format",
+			edition: map[string]interface{}{
+				"id":              203,
+				"title":           "Dune",
+				"asin":            "B000DIGIT01",
+				"physical_format": "Digital",
+				"reading_format":  map[string]interface{}{"format": "Listened"},
+				"audio_seconds":   36000,
+			},
+			wantAudio:    true,
+			wantASIN:     "B000DIGIT01",
+			wantDuration: 36000,
+		},
+		{
+			name: "Audio CD edition_format masked by Unabridged physical_format",
+			edition: map[string]interface{}{
+				"id":              204,
+				"title":           "Dune",
+				"asin":            "B000UNABRG1",
+				"physical_format": "Unabridged",
+				"edition_format":  "Audio CD",
+				"reading_format":  map[string]interface{}{"format": "Read"},
+				"audio_seconds":   36000,
+			},
+			wantAudio:    true,
+			wantASIN:     "B000UNABRG1",
+			wantDuration: 36000,
+		},
+		{
+			name: "Read physical Hardcover with stray audio_seconds stays non-audio",
+			edition: map[string]interface{}{
+				"id":              205,
+				"title":           "Dune",
+				"asin":            "B000PRINT01",
+				"physical_format": "Hardcover",
+				"reading_format":  map[string]interface{}{"format": "Read"},
+				"audio_seconds":   36000,
+			},
+			wantAudio: false,
+		},
+		{
+			name: "Hardcover physical_format with Listened reading_format stays print",
+			edition: map[string]interface{}{
+				"id":              207,
+				"title":           "Dune",
+				"asin":            "B000PRINT02",
+				"physical_format": "Hardcover",
+				"reading_format":  map[string]interface{}{"format": "Listened"},
+				"audio_seconds":   36000,
+			},
+			wantAudio: false,
+		},
+		{
+			name: "Paperback with Listened reading_format does not promote its ISBN-10 as an ASIN",
+			edition: map[string]interface{}{
+				"id":              208,
+				"title":           "Dune",
+				"asin":            "0441013597",
+				"physical_format": "Paperback",
+				"reading_format":  map[string]interface{}{"format": "Listened"},
+			},
+			wantAudio: false,
+		},
+		{
+			name: "Mass Market edition_format with Listened reading_format stays print",
+			edition: map[string]interface{}{
+				"id":             209,
+				"title":          "Dune",
+				"asin":           "B000PRINT03",
+				"edition_format": "Mass Market Paperback",
+				"reading_format": map[string]interface{}{"format": "Listened"},
+				"audio_seconds":  36000,
+			},
+			wantAudio: false,
+		},
+		{
+			name: "Kindle edition with stray Listened reading_format stays ebook",
+			edition: map[string]interface{}{
+				"id":             206,
+				"title":          "Dune",
+				"asin":           "B000EBOOK01",
+				"edition_format": "Kindle",
+				"reading_format": map[string]interface{}{"format": "Listened"},
+				"audio_seconds":  36000,
+			},
+			wantAudio: false,
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			client := newMockClient(func(r *http.Request) (*http.Response, error) {
+				return gqlResponse(t, http.StatusOK, map[string]interface{}{
+					"editions": []map[string]interface{}{tc.edition},
+				}), nil
+			})
+			database, err := db.OpenMemory()
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer database.Close()
+			ctx := context.Background()
+			author := &models.Author{ForeignID: "hc:listened-author", Name: "Frank Herbert", SortName: "Herbert, Frank", Monitored: true}
+			if err := db.NewAuthorRepo(database).Create(ctx, author); err != nil {
+				t.Fatal(err)
+			}
+			books := db.NewBookRepo(database)
+			book := &models.Book{
+				ForeignID: "hc:dune", AuthorID: author.ID, Title: "Dune", SortTitle: "Dune",
+				MetadataProvider: "hardcover", MediaType: models.MediaTypeAudiobook, Status: models.BookStatusWanted,
+				Monitored: true, Genres: []string{},
+			}
+			if err := books.Create(ctx, book); err != nil {
+				t.Fatal(err)
+			}
+			result := bookhydrate.HydrateHardcoverEditions(ctx, bookhydrate.Options{
+				Book: book, Provider: "hardcover", Editions: db.NewEditionRepo(database), Books: books, FetchEditions: client.GetEditions,
+			})
+			if result.Err != nil {
+				t.Fatal(result.Err)
+			}
+			stored, err := books.GetByID(ctx, book.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if tc.wantAudio {
+				if !result.ASINPromoted || !result.BookUpdated || stored.ASIN != tc.wantASIN || stored.DurationSeconds != tc.wantDuration {
+					t.Fatalf("Listened audio edition not hydrated: asin=%q duration=%d result=%+v, want asin=%q duration=%d",
+						stored.ASIN, stored.DurationSeconds, result, tc.wantASIN, tc.wantDuration)
+				}
+			} else if result.ASINPromoted || result.BookUpdated || stored.ASIN != "" || stored.DurationSeconds != 0 {
+				t.Fatalf("non-audio edition unexpectedly hydrated: asin=%q duration=%d result=%+v",
+					stored.ASIN, stored.DurationSeconds, result)
+			}
+		})
+	}
+}
+
+func TestGetEditions_IsAudiobookClassification(t *testing.T) {
+	cases := []struct {
+		name            string
+		raw             map[string]interface{}
+		wantFormat      string
+		wantIsEbook     bool
+		wantIsAudiobook bool
+	}{
+		{
+			name:            "Listened reading_format alone",
+			raw:             map[string]interface{}{"id": 1, "title": "Dune", "reading_format": map[string]interface{}{"format": "Listened"}},
+			wantFormat:      "Listened",
+			wantIsAudiobook: true,
+		},
+		{
+			name:            "case-insensitive and trimmed listened",
+			raw:             map[string]interface{}{"id": 2, "title": "Dune", "reading_format": map[string]interface{}{"format": "  listened  "}},
+			wantFormat:      "listened",
+			wantIsAudiobook: true,
+		},
+		{
+			name:            "Listened paired with Libro.fm edition_format",
+			raw:             map[string]interface{}{"id": 3, "title": "Dune", "edition_format": "Libro.fm", "reading_format": map[string]interface{}{"format": "Listened"}},
+			wantFormat:      "Libro.fm",
+			wantIsAudiobook: true,
+		},
+		{
+			name:            "audio word wins over a print word in the same format",
+			raw:             map[string]interface{}{"id": 40, "title": "Dune", "physical_format": "Unabridged Audio, Large Print"},
+			wantFormat:      "Unabridged Audio, Large Print",
+			wantIsAudiobook: true,
+		},
+		{
+			name:            "Reprint is not a print binding, so Listened still counts",
+			raw:             map[string]interface{}{"id": 41, "title": "Dune", "edition_format": "Reprint", "reading_format": map[string]interface{}{"format": "Listened"}},
+			wantFormat:      "Reprint",
+			wantIsAudiobook: true,
+		},
+		{
+			name:            "Leatherbound with Listened stays print",
+			raw:             map[string]interface{}{"id": 42, "title": "Dune", "physical_format": "Leatherbound", "reading_format": map[string]interface{}{"format": "Listened"}},
+			wantFormat:      "Leatherbound",
+			wantIsAudiobook: false,
+		},
+		{
+			name:            "Listened paired with Digital physical_format",
+			raw:             map[string]interface{}{"id": 4, "title": "Dune", "physical_format": "Digital", "reading_format": map[string]interface{}{"format": "Listened"}},
+			wantFormat:      "Digital",
+			wantIsAudiobook: true,
+		},
+		{
+			name:            "Audio CD edition_format with Read reading_format",
+			raw:             map[string]interface{}{"id": 5, "title": "Dune", "edition_format": "Audio CD", "reading_format": map[string]interface{}{"format": "Read"}},
+			wantFormat:      "Audio CD",
+			wantIsAudiobook: true,
+		},
+		{
+			name:            "2 CDs physical_format with Read reading_format",
+			raw:             map[string]interface{}{"id": 6, "title": "Dune", "physical_format": "2 CDs", "reading_format": map[string]interface{}{"format": "Read"}},
+			wantFormat:      "2 CDs",
+			wantIsAudiobook: true,
+		},
+		{
+			name:            "Read physical Hardcover with McDermott edition_format is not audio",
+			raw:             map[string]interface{}{"id": 7, "title": "Dune", "physical_format": "Hardcover", "edition_format": "McDermott Edition", "reading_format": map[string]interface{}{"format": "Read"}},
+			wantFormat:      "Hardcover",
+			wantIsAudiobook: false,
+		},
+		{
+			name:            "Unlistened substring does not match listened",
+			raw:             map[string]interface{}{"id": 8, "title": "Dune", "reading_format": map[string]interface{}{"format": "Unlistened"}},
+			wantFormat:      "Unlistened",
+			wantIsAudiobook: false,
+		},
+		{
+			name:            "nil reading_format and empty formats",
+			raw:             map[string]interface{}{"id": 9, "title": "Dune", "reading_format": nil},
+			wantFormat:      "",
+			wantIsAudiobook: false,
+		},
+		{
+			name:            "empty reading_format object and whitespace format",
+			raw:             map[string]interface{}{"id": 10, "title": "Dune", "reading_format": map[string]interface{}{"format": "   "}},
+			wantFormat:      "",
+			wantIsAudiobook: false,
+		},
+		{
+			name:            "Ebook reading_format sets IsEbook not IsAudiobook",
+			raw:             map[string]interface{}{"id": 11, "title": "Dune", "reading_format": map[string]interface{}{"format": "Ebook"}},
+			wantFormat:      "Ebook",
+			wantIsEbook:     true,
+			wantIsAudiobook: false,
+		},
+		{
+			name:            "Kindle edition_format with Listened reading_format stays ebook",
+			raw:             map[string]interface{}{"id": 12, "title": "Dune", "edition_format": "Kindle", "reading_format": map[string]interface{}{"format": "Listened"}},
+			wantFormat:      "Kindle",
+			wantIsEbook:     true,
+			wantIsAudiobook: false,
+		},
+	}
+
+	rawEditions := make([]map[string]interface{}, 0, len(cases))
+	for _, tc := range cases {
+		rawCopy := make(map[string]interface{}, len(tc.raw)+1)
+		for k, v := range tc.raw {
+			rawCopy[k] = v
+		}
+		rawCopy["book"] = map[string]interface{}{"title": "Dune", "slug": "dune"}
+		rawEditions = append(rawEditions, rawCopy)
+	}
+
+	c := newMockClient(func(r *http.Request) (*http.Response, error) {
+		return gqlResponse(t, http.StatusOK, map[string]interface{}{"editions": rawEditions}), nil
+	})
+
+	gotSingle, err := c.GetEditions(context.Background(), "hc:dune")
+	if err != nil {
+		t.Fatalf("GetEditions: %v", err)
+	}
+	gotBatch, err := c.GetEditionsBatch(context.Background(), []string{"hc:dune"})
+	if err != nil {
+		t.Fatalf("GetEditionsBatch: %v", err)
+	}
+
+	for mode, editions := range map[string][]models.Edition{
+		"GetEditions":      gotSingle,
+		"GetEditionsBatch": gotBatch["hc:dune"],
+	} {
+		t.Run(mode, func(t *testing.T) {
+			if len(editions) != len(cases) {
+				t.Fatalf("len(editions) = %d, want %d", len(editions), len(cases))
+			}
+			for i, tc := range cases {
+				t.Run(tc.name, func(t *testing.T) {
+					ed := editions[i]
+					if ed.Format != tc.wantFormat || ed.IsEbook != tc.wantIsEbook || ed.IsAudiobook != tc.wantIsAudiobook {
+						t.Errorf("got Format=%q IsEbook=%v IsAudiobook=%v; want %q %v %v",
+							ed.Format, ed.IsEbook, ed.IsAudiobook,
+							tc.wantFormat, tc.wantIsEbook, tc.wantIsAudiobook)
+					}
+				})
+			}
+		})
+	}
+}
+
 func TestGetEditions_NumericIDUsesBookID(t *testing.T) {
 	var gotQuery string
 	var gotVars map[string]any

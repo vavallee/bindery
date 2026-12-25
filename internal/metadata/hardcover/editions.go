@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -267,7 +268,9 @@ func hardcoverEditionToModel(e hcEdition) models.Edition {
 	if title == "" && e.Book != nil {
 		title = strings.TrimSpace(e.Book.Title)
 	}
-	format := firstNonEmpty(e.PhysicalFormat, e.EditionFormat, hardcoverReadingFormat(e))
+	readingFormat := hardcoverReadingFormat(e)
+	format := firstNonEmpty(e.PhysicalFormat, e.EditionFormat, readingFormat)
+	isEbook := hardcoverEditionIsEbook(format, readingFormat)
 	ed := models.Edition{
 		ForeignID:   idPrefix + strconv.Itoa(e.ID),
 		Title:       title,
@@ -277,7 +280,8 @@ func hardcoverEditionToModel(e hcEdition) models.Edition {
 		NumPages:    positiveIntPtr(e.Pages),
 		Language:    hardcoverLanguageName(e.Language),
 		ImageURL:    hardcoverImageURL(e.Image),
-		IsEbook:     hardcoverEditionIsEbook(format, hardcoverReadingFormat(e)),
+		IsEbook:     isEbook,
+		IsAudiobook: !isEbook && hardcoverEditionIsAudiobookFormat(e.PhysicalFormat, e.EditionFormat, readingFormat),
 		EditionInfo: strings.TrimSpace(e.EditionInformation),
 		Monitored:   true,
 	}
@@ -316,6 +320,55 @@ func hardcoverEditionIsEbook(values ...string) bool {
 		if strings.Contains(normalized, "ebook") ||
 			strings.Contains(normalized, "e-book") ||
 			strings.Contains(normalized, "kindle") {
+			return true
+		}
+	}
+	return false
+}
+
+var (
+	hardcoverCDMarkerRE       = regexp.MustCompile(`\bcds?\b`)
+	hardcoverListenedMarkerRE = regexp.MustCompile(`\blistened\b`)
+)
+
+func hardcoverEditionIsAudiobook(values ...string) bool {
+	for _, value := range values {
+		normalized := strings.ToLower(strings.TrimSpace(value))
+		if normalized == "" {
+			continue
+		}
+		for _, marker := range []string{"audio", "audible", "mp3", "cassette"} {
+			if strings.Contains(normalized, marker) {
+				return true
+			}
+		}
+		if hardcoverCDMarkerRE.MatchString(normalized) || hardcoverListenedMarkerRE.MatchString(normalized) {
+			return true
+		}
+	}
+	return false
+}
+
+// hardcoverEditionIsAudiobookFormat reports whether the edition's formats say
+// audio. An audio marker in physical_format or edition_format always counts.
+// reading_format is how a reader logged the book ("Listened"), so on its own
+// it counts only when neither format field names a print binding: a
+// Hardcover or Paperback edition someone logged as Listened is still print,
+// and its asin field can hold an ISBN-10 that must not become an audiobook
+// ASIN.
+func hardcoverEditionIsAudiobookFormat(physicalFormat, editionFormat, readingFormat string) bool {
+	if hardcoverEditionIsAudiobook(physicalFormat, editionFormat) {
+		return true
+	}
+	return hardcoverEditionIsAudiobook(readingFormat) && !hardcoverEditionIsPrint(physicalFormat, editionFormat)
+}
+
+// hardcoverPrintMarkerRE matches print bindings as whole words.
+var hardcoverPrintMarkerRE = regexp.MustCompile(`\b(hardcover|hardback|hard cover|paperback|softcover|soft cover|mass market|library binding|board book|spiral|leather|leatherbound|hardbound|softback|trade paper|braille|print)\b`)
+
+func hardcoverEditionIsPrint(values ...string) bool {
+	for _, value := range values {
+		if hardcoverPrintMarkerRE.MatchString(strings.ToLower(value)) {
 			return true
 		}
 	}
