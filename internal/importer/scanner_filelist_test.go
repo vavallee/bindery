@@ -356,3 +356,120 @@ func TestResolveAudiobookSource_SharedRootFallsBackToPerFile(t *testing.T) {
 		t.Fatal("issue #903: files at the shared root must fall back to per-file placement")
 	}
 }
+
+// A finished torrent whose own files are only a RAR archive, reported by a
+// Transmission-compatible client (Plundrio for Put.io) whose download folder
+// is shared by every grab. The client's file list names no book or audio file,
+// and the importer then walked the whole shared folder and imported another
+// download's book, or the folder itself as an audiobook, as this book. The
+// fixture is that client's real answer for such a torrent: the single-file
+// transfer sits in a folder named after itself, under /mmovies/downloads,
+// which the client's path remap maps into Bindery's mount.
+func TestImport_TorrentListingNoBookFileImportsNothingFromSharedFolder(t *testing.T) {
+	root := t.TempDir()
+	shared := filepath.Join(root, "downloads")
+	rar := "Wheat Belly.PlentyofeBooks.net.rar/Wheat Belly.PlentyofeBooks.net.rar"
+	otherDownload := filepath.Join(shared, "Emma by Jane Austen.epub", "Emma - Jane Austen.epub")
+	for path, body := range map[string][]byte{
+		filepath.Join(shared, filepath.FromSlash(rar)): []byte("Rar!\x1a\x07\x01\x00"),
+		otherDownload: bookSized("epub"),
+	} {
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, body, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	libraryDir := filepath.Join(root, "ebooks")
+	audiobookDir := filepath.Join(root, "audiobooks")
+	for _, dir := range []string{libraryDir, audiobookDir} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	const hash = "1a87efdeeea85469c11be842f16fab8ba157ba61"
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body struct {
+			Method string `json:"method"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		if body.Method != "torrent-get" {
+			_, _ = w.Write([]byte(`{"result":"success","arguments":{}}`))
+			return
+		}
+		torrent := map[string]any{
+			"id": 107856076, "hashString": hash, "name": "Wheat Belly.PlentyofeBooks.net.rar",
+			"percentDone": 1.0, "status": 6, "downloadDir": "/mmovies/downloads",
+			"leftUntilDone": 0, "sizeWhenDone": 3996102,
+			"files":     []map[string]any{{"name": rar, "length": 3996102, "bytesCompleted": 3996102}},
+			"fileStats": []map[string]any{{"bytesCompleted": 3996102, "wanted": true, "priority": 0}},
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"result": "success", "arguments": map[string]any{"torrents": []any{torrent}}})
+	}))
+	defer srv.Close()
+
+	database, err := db.OpenMemory()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { database.Close() })
+	ctx := context.Background()
+	dlRepo := db.NewDownloadRepo(database)
+	clientRepo := db.NewDownloadClientRepo(database)
+	bookRepo := db.NewBookRepo(database)
+	authorRepo := db.NewAuthorRepo(database)
+	settings := db.NewSettingsRepo(database)
+	if err := settings.Set(ctx, "import.mode", "hardlink"); err != nil {
+		t.Fatal(err)
+	}
+	s := NewScanner(dlRepo, clientRepo, bookRepo, authorRepo, db.NewHistoryRepo(database), libraryDir, audiobookDir, "", "", "").
+		WithDownloadDir(shared).WithAudiobookDownloadDir(shared).WithSettings(settings)
+
+	author := &models.Author{Name: "William Davis", ForeignID: "a-wheat-belly", SortName: "Davis, William"}
+	if err := authorRepo.Create(ctx, author); err != nil {
+		t.Fatal(err)
+	}
+	book := &models.Book{AuthorID: author.ID, Title: "Wheat Belly", ForeignID: "b-wheat-belly", Status: "wanted", MediaType: models.MediaTypeEbook}
+	if err := bookRepo.Create(ctx, book); err != nil {
+		t.Fatal(err)
+	}
+	host, port := scannerTestHostPort(t, srv.URL)
+	client := &models.DownloadClient{Name: "Plundrio (Put.io)", Type: "transmission", Host: host, Port: port,
+		Enabled: true, Category: "/mmovies/downloads", PathRemap: "/mmovies:" + root}
+	if err := clientRepo.Create(ctx, client); err != nil {
+		t.Fatal(err)
+	}
+	torrentID := hash
+	dl := &models.Download{GUID: "guid-wheat-belly", Title: "Wheat Belly By William Davis: Lose the Wheat [PDF, ePub, Kindle]",
+		Status: models.StateDownloading, Protocol: "torrent", TorrentID: &torrentID, BookID: &book.ID, DownloadClientID: &client.ID}
+	if err := dlRepo.Create(ctx, dl); err != nil {
+		t.Fatal(err)
+	}
+
+	s.checkTransmissionDownloads(ctx, client)
+
+	got, err := dlRepo.GetByGUID(ctx, dl.GUID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Status != models.StateImportBlocked || !strings.Contains(got.ErrorMessage, "no book files in this torrent") {
+		t.Errorf("download: status %q, message %q; want importBlocked saying there are no book files in this torrent", got.Status, got.ErrorMessage)
+	}
+	files, err := bookRepo.ListFiles(ctx, book.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range files {
+		t.Errorf("Wheat Belly was given a %s file it does not own: %s", f.Format, f.Path)
+	}
+	for _, dir := range []string{libraryDir, audiobookDir} {
+		for name := range relFiles(t, dir) {
+			t.Errorf("placed in the library: %s", filepath.Join(dir, name))
+		}
+	}
+	if _, err := os.Stat(otherDownload); err != nil {
+		t.Errorf("the other download's book was disturbed: %v", err)
+	}
+}

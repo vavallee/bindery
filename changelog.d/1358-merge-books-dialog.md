@@ -1,2 +1,0 @@
-### Added
-- **Merge into another book, from the book page** (#1358). Admins now have **More → Merge into another book…** on a book. You pick the book to keep from the same author's other books, Bindery shows what would move and why a merge is refused when it is, and the merge only goes ahead after you tick that it cannot be undone (and, for books in different languages, that they really are the same book). The book you keep opens afterwards. Other users and requesters do not see the option. Thanks @ThatDeltaGuy for the request and @Kedryn for the details.

@@ -82,11 +82,16 @@ func TestImportUploadedEPUBHandOffRetiresOnceTheFileArrives(t *testing.T) {
 		files := arrivedFiles{}
 		files.note(f.book.ID, models.MediaTypeEbook, arrived, arrived)
 		f.s.retireHandOffs(f.ctx, files)
-		want := models.StateImportExternal
-		if stamped {
-			want = models.StateImported
+		// An upload row is stamped ebook when it is created. One that carries
+		// no format gets the one the drop handed off (#4649), so it retires too.
+		assertStatus(t, f.downloads, f.ctx, dl.GUID, models.StateImported)
+		got, err := f.downloads.GetByGUID(f.ctx, dl.GUID)
+		if err != nil || got == nil {
+			t.Fatalf("get download: %v", err)
 		}
-		assertStatus(t, f.downloads, f.ctx, dl.GUID, want)
+		if got.MediaType != models.MediaTypeEbook {
+			t.Errorf("stamped=%v: media type = %q, want ebook", stamped, got.MediaType)
+		}
 	}
 }
 
