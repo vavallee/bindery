@@ -716,14 +716,17 @@ export default function SeriesPage() {
                       Labelling it "Monitor series" promised recurring attention
                       the code never gave, which is what #2523 was filed about.
                       The control stays, the wording no longer overstates it. */}
+                  {/* Fixed text and name, as on the Monitored switches (#4659):
+                      the name starts with the visible word and adds the series
+                      title, and aria-checked carries on or off. */}
                   <Switch
                     checked={series.monitored}
                     onChange={() => toggleMonitor(series)}
-                    label={series.monitored ? t('series.shortlist.remove') : t('series.shortlist.add')}
+                    label={t('series.shortlist.onFor', 'Shortlisted, {{name}}', { name: series.title })}
                     title={t('series.shortlist.hint')}
                     className="touch-target"
                   >
-                    {series.monitored ? t('series.shortlist.on') : t('series.shortlist.off')}
+                    {t('series.shortlist.on')}
                   </Switch>
                   {series.monitored && (
                     <>
