@@ -111,6 +111,7 @@ func TestReadKindleMetadata(t *testing.T) {
 		exth: []exthRecord{
 			{exthAuthor, []byte("Kari Nordmann")},
 			{exthAuthor, []byte("Ola Nordmann")},
+			{exthAuthor, []byte("Kari Nordmann")}, // duplicate is dropped
 			{exthISBN, []byte("978-82-05-12345-6")},
 			{exthTitle, []byte("Fjellvinden")},
 			{exthLanguage, []byte("nb-NO")},
@@ -129,6 +130,9 @@ func TestReadKindleMetadata(t *testing.T) {
 	}
 	if meta.Author != "Kari Nordmann" {
 		t.Errorf("author %q: the first EXTH 100 should win", meta.Author)
+	}
+	if want := []string{"Kari Nordmann", "Ola Nordmann"}; !slices.Equal(meta.Authors, want) {
+		t.Errorf("authors %v, want %v", meta.Authors, want)
 	}
 	if meta.ISBN != "9788205123456" {
 		t.Errorf("isbn %q, want the normalised ISBN-13", meta.ISBN)
