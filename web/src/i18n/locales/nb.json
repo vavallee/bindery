@@ -611,7 +611,6 @@
     "booksHeading": "Bøker",
     "filteredCount": "{{shown}} av {{total}}",
     "groupBySeries": "Grupper etter serie",
-    "showFlatList": "Vis som flat liste",
     "stats": {
       "books": "Bøker",
       "inLibrary": "I biblioteket",
@@ -1051,10 +1050,7 @@
     "bookFallback": "Bok {{id}}",
     "excluded": "Ekskludert",
     "shortlist": {
-      "add": "Legg til på kortlisten",
-      "remove": "Fjern fra kortlisten",
       "on": "På kortlisten",
-      "off": "Ikke på kortlisten",
       "hint": "Merker serien så du finner den igjen. Bindery sjekker ennå ikke selv om en serie på kortlisten har fått nye bøker; bruk Fyll hull."
     },
     "genre": {
