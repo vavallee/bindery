@@ -281,7 +281,7 @@ func hardcoverEditionToModel(e hcEdition) models.Edition {
 		Language:    hardcoverLanguageName(e.Language),
 		ImageURL:    hardcoverImageURL(e.Image),
 		IsEbook:     isEbook,
-		IsAudiobook: !isEbook && hardcoverEditionIsAudiobook(e.PhysicalFormat, e.EditionFormat, readingFormat),
+		IsAudiobook: !isEbook && hardcoverEditionIsAudiobookFormat(e.PhysicalFormat, e.EditionFormat, readingFormat),
 		EditionInfo: strings.TrimSpace(e.EditionInformation),
 		Monitored:   true,
 	}
@@ -343,6 +343,32 @@ func hardcoverEditionIsAudiobook(values ...string) bool {
 			}
 		}
 		if hardcoverCDMarkerRE.MatchString(normalized) || hardcoverListenedMarkerRE.MatchString(normalized) {
+			return true
+		}
+	}
+	return false
+}
+
+// hardcoverEditionIsAudiobookFormat reports whether the edition's formats say
+// audio. An audio marker in physical_format or edition_format always counts.
+// reading_format is how a reader logged the book ("Listened"), so on its own
+// it counts only when neither format field names a print binding: a
+// Hardcover or Paperback edition someone logged as Listened is still print,
+// and its asin field can hold an ISBN-10 that must not become an audiobook
+// ASIN.
+func hardcoverEditionIsAudiobookFormat(physicalFormat, editionFormat, readingFormat string) bool {
+	if hardcoverEditionIsAudiobook(physicalFormat, editionFormat) {
+		return true
+	}
+	return hardcoverEditionIsAudiobook(readingFormat) && !hardcoverEditionIsPrint(physicalFormat, editionFormat)
+}
+
+// hardcoverPrintMarkerRE matches print bindings as whole words.
+var hardcoverPrintMarkerRE = regexp.MustCompile(`\b(hardcover|hardback|hard cover|paperback|softcover|soft cover|mass market|library binding|board book|spiral|leather|print)\b`)
+
+func hardcoverEditionIsPrint(values ...string) bool {
+	for _, value := range values {
+		if hardcoverPrintMarkerRE.MatchString(strings.ToLower(value)) {
 			return true
 		}
 	}

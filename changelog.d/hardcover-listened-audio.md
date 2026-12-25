@@ -1,2 +1,2 @@
 ### Fixed
-- **Hardcover `Listened` audiobook editions recognized during hydration**: Hardcover editions whose `reading_format` is `"Listened"` — including editions with an empty or non-descriptive format string such as `"Libro.fm"` or `"Digital"` — are now recognized as audiobooks during metadata hydration, so audiobook ASINs, runtimes, covers, languages, and Audnex enrichment are no longer skipped.
+- **Audiobook editions on Hardcover that readers marked as Listened are recognised again.** Some Hardcover audiobook editions carry no audio format of their own, only the Listened marker, so Bindery skipped them and missed their ASIN, runtime, cover and language. Print editions that someone marked as Listened still count as print. Thanks @mwallace72 for the fix.

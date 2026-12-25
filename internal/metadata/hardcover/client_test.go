@@ -1574,6 +1574,41 @@ func TestGetEditions_HydratesListenedAudiobookEditions(t *testing.T) {
 			wantAudio: false,
 		},
 		{
+			name: "Hardcover physical_format with Listened reading_format stays print",
+			edition: map[string]interface{}{
+				"id":              207,
+				"title":           "Dune",
+				"asin":            "B000PRINT02",
+				"physical_format": "Hardcover",
+				"reading_format":  map[string]interface{}{"format": "Listened"},
+				"audio_seconds":   36000,
+			},
+			wantAudio: false,
+		},
+		{
+			name: "Paperback with Listened reading_format does not promote its ISBN-10 as an ASIN",
+			edition: map[string]interface{}{
+				"id":              208,
+				"title":           "Dune",
+				"asin":            "0441013597",
+				"physical_format": "Paperback",
+				"reading_format":  map[string]interface{}{"format": "Listened"},
+			},
+			wantAudio: false,
+		},
+		{
+			name: "Mass Market edition_format with Listened reading_format stays print",
+			edition: map[string]interface{}{
+				"id":             209,
+				"title":          "Dune",
+				"asin":           "B000PRINT03",
+				"edition_format": "Mass Market Paperback",
+				"reading_format": map[string]interface{}{"format": "Listened"},
+				"audio_seconds":  36000,
+			},
+			wantAudio: false,
+		},
+		{
 			name: "Kindle edition with stray Listened reading_format stays ebook",
 			edition: map[string]interface{}{
 				"id":             206,
