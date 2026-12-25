@@ -4038,7 +4038,8 @@
     "results": {
       "ebooks": "Ebooks ({{n}})",
       "audiobooks": "Audiobooks ({{n}})",
-      "all": "Results ({{n}})"
+      "all": "Results ({{n}})",
+      "showAll": "Show all {{n}}"
     },
     "monitoredLabel": "Monitored",
     "genresLabel": "Genres",

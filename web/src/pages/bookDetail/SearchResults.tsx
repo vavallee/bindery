@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { SearchResult } from '../../api/client'
 import MediaBadge from '../../components/MediaBadge'
@@ -75,6 +75,39 @@ function ReleaseRow({
   )
 }
 
+// A result list shows up to 20 indexer rows and up to 20 Soulseek rows, then
+// a Show all button for the rest. One cut of the whole list hid every
+// Soulseek row behind a book with 20 or more indexer hits, because the
+// Soulseek phase appends its rows after the indexer rows (#4655). The Wanted
+// page panel cuts the same way at 10 (#4654).
+const LIST_ROWS = 20
+function visibleRows(results: SearchResult[]): SearchResult[] {
+  return [
+    ...results.filter(r => !isSoulseek(r)).slice(0, LIST_ROWS),
+    ...results.filter(isSoulseek).slice(0, LIST_ROWS),
+  ]
+}
+
+function ResultList({ results, renderRow }: { results: SearchResult[]; renderRow: (r: SearchResult) => ReactNode }) {
+  const { t } = useTranslation()
+  const [showAll, setShowAll] = useState(false)
+  const rows = showAll ? results : visibleRows(results)
+  return (
+    <>
+      <div className="space-y-1">{rows.map(renderRow)}</div>
+      {rows.length < results.length && (
+        <button
+          type="button"
+          onClick={() => setShowAll(true)}
+          className="mt-2 text-xs font-medium text-info hover:underline"
+        >
+          {t('bookDetail.results.showAll', { n: results.length })}
+        </button>
+      )}
+    </>
+  )
+}
+
 export function SearchResultsSection({
   results,
   bookMediaType,
@@ -99,13 +132,13 @@ export function SearchResultsSection({
         {ebooks.length > 0 && (
           <section className="mb-4">
             <h3 className="text-sm font-semibold mb-2 text-slate-800 dark:text-zinc-200">{t('bookDetail.results.ebooks', { n: ebooks.length, defaultValue: 'Ebooks ({{n}})' })}</h3>
-            <div className="space-y-1">{ebooks.slice(0, 20).map(r => renderRow(r, 'ebook'))}</div>
+            <ResultList results={ebooks} renderRow={r => renderRow(r, 'ebook')} />
           </section>
         )}
         {audiobooks.length > 0 && (
           <section className="mb-4">
             <h3 className="text-sm font-semibold mb-2 text-slate-800 dark:text-zinc-200">{t('bookDetail.results.audiobooks', { n: audiobooks.length, defaultValue: 'Audiobooks ({{n}})' })}</h3>
-            <div className="space-y-1">{audiobooks.slice(0, 20).map(r => renderRow(r, 'audiobook'))}</div>
+            <ResultList results={audiobooks} renderRow={r => renderRow(r, 'audiobook')} />
           </section>
         )}
       </>
@@ -115,7 +148,7 @@ export function SearchResultsSection({
   return (
     <section className="mb-6">
       <h3 className="text-sm font-semibold mb-2 text-slate-800 dark:text-zinc-200">{t('bookDetail.results.all', { n: results.length, defaultValue: 'Results ({{n}})' })}</h3>
-      <div className="space-y-1">{results.slice(0, 20).map(r => renderRow(r))}</div>
+      <ResultList results={results} renderRow={r => renderRow(r)} />
     </section>
   )
 }

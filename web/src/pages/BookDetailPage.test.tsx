@@ -309,7 +309,7 @@ describe('SearchResultsSection — dual-format book', () => {
     const { container } = render(
       <SearchResultsSection results={[...ebooks, ...audiobooks]} bookMediaType="both" grabbing={null} onGrab={noop} />,
     )
-    const grabBtns = container.querySelectorAll('button')
+    const grabBtns = Array.from(container.querySelectorAll('button')).filter(b => b.textContent === en.search.grab)
     expect(grabBtns.length).toBe(40) // 20 per section
   })
 
@@ -343,7 +343,7 @@ describe('SearchResultsSection — single-format book', () => {
     const { container } = render(
       <SearchResultsSection results={results} bookMediaType="ebook" grabbing={null} onGrab={noop} />,
     )
-    expect(container.querySelectorAll('button').length).toBe(20)
+    expect(Array.from(container.querySelectorAll('button')).filter(b => b.textContent === en.search.grab).length).toBe(20)
   })
 
   it('renders an indexer detail link when infoUrl is present', () => {
@@ -3186,6 +3186,56 @@ describe('SearchResultsSection: Soulseek results', () => {
     expect(grab).not.toHaveAttribute('aria-disabled')
     fireEvent.click(grab)
     expect(onGrab).toHaveBeenCalledWith(soulseek)
+  })
+
+  // #4655: the Soulseek phase appends its rows after the indexer rows, and a
+  // single cut at 20 hid them all behind a book with 20 or more indexer hits.
+  describe('with more than 20 indexer rows', () => {
+    const indexerRows = (n: number, mediaType = 'ebook') => Array.from({ length: n }, (_, i) =>
+      makeResult({ guid: `g-${mediaType}-${i}`, title: `Indexer ${mediaType} ${i}`, mediaType }))
+    const soulseekRows = (n: number, mediaType = 'ebook') => Array.from({ length: n }, (_, i) =>
+      makeResult({
+        guid: `slskd:${mediaType}:${i}`, title: `Soulseek ${mediaType} ${i}`, indexerId: null, protocol: 'soulseek', mediaType,
+        soulseek: { username: `peer${i}`, freeSlot: true, queueLength: 0, uploadSpeed: 1000, fileCount: 1, format: 'epub' },
+      }))
+
+    it('still lists the Soulseek rows after 25 indexer rows', () => {
+      render(<SearchResultsSection results={[...indexerRows(25), ...soulseekRows(3)]} grabbing={null} onGrab={noop} />)
+      for (let i = 0; i < 3; i++) expect(screen.getByText(`Soulseek ebook ${i}`)).toBeInTheDocument()
+      expect(screen.getByText('Indexer ebook 19')).toBeInTheDocument()
+      expect(screen.queryByText('Indexer ebook 20')).toBeNull()
+    })
+
+    it('shows every row, both sources, after Show all', () => {
+      render(<SearchResultsSection results={[...indexerRows(25), ...soulseekRows(3)]} grabbing={null} onGrab={noop} />)
+      fireEvent.click(screen.getByRole('button', { name: en.bookDetail.results.showAll.replace('{{n}}', '28') }))
+      expect(screen.getAllByRole('button', { name: en.search.grab })).toHaveLength(28)
+      expect(screen.getByText('Indexer ebook 24')).toBeInTheDocument()
+      expect(screen.getByText('Soulseek ebook 2')).toBeInTheDocument()
+    })
+
+    it('offers no Show all when every row is listed', () => {
+      render(<SearchResultsSection results={[...indexerRows(20), ...soulseekRows(3)]} grabbing={null} onGrab={noop} />)
+      expect(screen.getAllByRole('button', { name: en.search.grab })).toHaveLength(23)
+      expect(screen.queryByRole('button', { name: /Show all/ })).toBeNull()
+    })
+
+    it('keeps the Soulseek rows in each format section of a dual format book', () => {
+      render(
+        <SearchResultsSection
+          results={[...indexerRows(25, 'ebook'), ...indexerRows(22, 'audiobook'), ...soulseekRows(2, 'ebook'), ...soulseekRows(2, 'audiobook')]}
+          bookMediaType="both" grabbing={null} onGrab={noop}
+        />,
+      )
+      for (const m of ['ebook', 'audiobook']) {
+        expect(screen.getByText(`Soulseek ${m} 0`)).toBeInTheDocument()
+        expect(screen.getByText(`Soulseek ${m} 1`)).toBeInTheDocument()
+      }
+      // Each section has its own Show all, for its own count.
+      fireEvent.click(screen.getByRole('button', { name: en.bookDetail.results.showAll.replace('{{n}}', '24') }))
+      expect(screen.getByText('Indexer audiobook 21')).toBeInTheDocument()
+      expect(screen.queryByText('Indexer ebook 24')).toBeNull()
+    })
   })
 
   it('has Grab enabled for a Soulseek and an indexer result side by side', () => {

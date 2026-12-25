@@ -2505,7 +2505,10 @@ wanted books never uses it.
   its results are added below the ones already shown. Rows you can already see
   never move, so a Grab button does not slide away as you reach for it, and the
   Soulseek results are ranked among themselves, not mixed into the indexer
-  rows. If the Soulseek request fails, or on the book page and the Wanted page slskd reports an
+  rows. The book page lists up to 20 indexer rows and up to 20 Soulseek rows
+  in each list, with a Show all button for the rest (the Wanted page panel
+  shows 10 of each), so a book with many indexer hits still shows its Soulseek
+  results. If the Soulseek request fails, or on the book page and the Wanted page slskd reports an
   error or a timeout, a note under the results says the Soulseek results may
   be missing and the indexer results stay. The Search page cannot see slskd's
   own errors, so there a slskd timeout simply adds no rows (the debug view on
