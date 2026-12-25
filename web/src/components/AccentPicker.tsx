@@ -34,7 +34,7 @@ export default function AccentPicker({ labelledBy }: { labelledBy?: string }) {
           key={option}
           className={`inline-flex items-center gap-2 rounded-md border px-2.5 py-1.5 text-sm cursor-pointer text-slate-800 dark:text-zinc-200 ${
             accent === option ? 'border-accent-ring' : 'border-slate-300 dark:border-zinc-700'
-          }`}
+          } pointer-coarse:py-3`}
         >
           <input
             type="radio"

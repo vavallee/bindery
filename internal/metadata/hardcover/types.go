@@ -1,6 +1,7 @@
 package hardcover
 
 import (
+	"encoding/json"
 	"strconv"
 	"strings"
 
@@ -122,6 +123,7 @@ type hcBook struct {
 	Rating                float64            `json:"rating"`
 	UsersCount            int                `json:"users_count"`
 	Genres                []string           `json:"genres"`
+	CachedTags            json.RawMessage    `json:"cached_tags"`
 	ISBNs                 []string           `json:"isbns"`
 	HasAudiobook          bool               `json:"has_audiobook"`
 	HasEbook              bool               `json:"has_ebook"`
@@ -144,6 +146,9 @@ type hcBook struct {
 	// of language, since `books` has no language field of its own.
 	DefaultEbookEdition *hcEditionLanguage `json:"default_ebook_edition"`
 	DefaultAudioEdition *hcEditionLanguage `json:"default_audio_edition"`
+	// fromSearch marks a book built from a Typesense search document, which
+	// carries genres directly and never cached_tags.
+	fromSearch bool
 }
 
 // hcASINEdition is the trimmed edition shape the list/shelf queries inline to

@@ -4,6 +4,8 @@ import { api, Book, HistoryEvent, SearchResult, SearchDebug } from '../../api/cl
 import { useConfirmDialog } from '../../components/useConfirmDialog'
 import { confirmPackGrab, grabErrorText, grabWithForceConfirm } from '../../util/forceGrab'
 import { isAutoGrabRefusal } from '../../util/autoGrabRefusal'
+import { beginSearch, runTwoPhaseSearch } from '../../util/twoPhaseSearch'
+import type { SourcesPhase } from '../../components/SourcesStatus'
 
 interface Options {
   book: Book | null
@@ -28,6 +30,14 @@ export function useBookSearch({ book, isAdmin, setBook, setEvents, setError, for
   const [filtered, setFiltered] = useState<SearchResult[]>([])
   const [filteredTotal, setFilteredTotal] = useState<number | undefined>(undefined)
   const [searchDebug, setSearchDebug] = useState<SearchDebug | null>(null)
+  // The Soulseek phase of the interactive search (#4604): the indexer results
+  // show first, and this says whether slskd is still being asked.
+  const [sourcesPhase, setSourcesPhase] = useState<SourcesPhase>('idle')
+  // The search in flight. A new search, or leaving the page, aborts it, which
+  // also cancels the server's pending Soulseek search, and a late answer from
+  // an aborted search is dropped by the checks in runSearch.
+  const searchAbort = useRef<AbortController | null>(null)
+  useEffect(() => () => searchAbort.current?.abort(), [])
   // #1636: the results of an interactive search render below the metadata
   // sections, often well below the fold, and a sweep can take 10 to 18
   // seconds. revealResults is set when a search finishes so the effect below
@@ -48,6 +58,8 @@ export function useBookSearch({ book, isAdmin, setBook, setEvents, setError, for
 
   const runSearch = async () => {
     if (!book) return
+    const slot = beginSearch(searchAbort)
+    setSourcesPhase('idle')
     setSearching(true)
     setResults(null)
     setFiltered([])
@@ -58,24 +70,36 @@ export function useBookSearch({ book, isAdmin, setBook, setEvents, setError, for
     // releases reads as if the automatic run produced the list (#2668).
     setAutoSearchNotice(null)
     setAutoSearchStatus(null)
-    try {
-      // GET /indexer is admin only, so a user role account never asks, and a
-      // failed list only loses the "no indexers" hint, never the results.
-      const [r, indexers] = await Promise.all([
-        api.searchBook(book.id),
-        isAdmin ? api.listIndexers().catch(() => null) : Promise.resolve(null),
-      ])
-      setHasIndexers(indexers === null ? null : indexers.length > 0)
-      setResults(r.results)
-      setFiltered(r.filtered ?? [])
-      setFilteredTotal(r.filteredTotal)
-      setSearchDebug(r.debug ?? null)
-      setRevealResults(true)
-    } catch (e) {
-      setError(e instanceof Error ? e.message : t('bookDetail.searchFailed'))
-    } finally {
-      setSearching(false)
-    }
+    // GET /indexer is admin only, so a user role account never asks, and a
+    // failed list only loses the "no indexers" hint, never the results.
+    const seen: { indexers: Awaited<ReturnType<typeof api.listIndexers>> | null } = { indexers: null }
+    await runTwoPhaseSearch({
+      slot,
+      fetchPhase: async (sources, signal) => {
+        if (sources === 'only') return api.searchBook(book.id, { sources, signal })
+        const [r, list] = await Promise.all([
+          api.searchBook(book.id, { sources, signal }),
+          isAdmin ? api.listIndexers().catch(() => null) : Promise.resolve(null),
+        ])
+        seen.indexers = list
+        return r
+      },
+      onView: (view, stage) => {
+        setResults(view.results)
+        setFiltered(view.filtered)
+        setFilteredTotal(view.filteredTotal)
+        setSearchDebug(view.debug)
+        if (stage === 2) return
+        setHasIndexers(seen.indexers === null ? null : seen.indexers.length > 0)
+        setRevealResults(true)
+        setSearching(false)
+      },
+      onPhase: setSourcesPhase,
+      onFailure: e => {
+        setError(e instanceof Error ? e.message : t('bookDetail.searchFailed'))
+        setSearching(false)
+      },
+    })
   }
 
   useEffect(() => {
@@ -188,6 +212,9 @@ export function useBookSearch({ book, isAdmin, setBook, setEvents, setError, for
 
   const grab = async (r: SearchResult) => {
     if (!book) return
+    // The search this list came from. If the user starts another while the
+    // grab runs, the grab must not cancel it or clear its list.
+    const searchAtGrab = searchAbort.current
     if (r.pack && !await confirmPackGrab(r, forceConfirm, t)) return
     setGrabbing(r.guid)
     setGrabError(null)
@@ -216,9 +243,16 @@ export function useBookSearch({ book, isAdmin, setBook, setEvents, setError, for
       ])
       setBook(b)
       setEvents(h.items)
-      setResults(null)
-      setFiltered([])
-      setFilteredTotal(undefined)
+      if (searchAbort.current === searchAtGrab) {
+        setResults(null)
+        setFiltered([])
+        setFilteredTotal(undefined)
+        // The list is gone, so a Soulseek answer still on its way has nothing
+        // to be added to: cancel it and drop the status line.
+        searchAbort.current?.abort()
+        searchAbort.current = null
+        setSourcesPhase('idle')
+      }
     } catch (e) {
       setGrabError(grabErrorText(e, t))
     } finally {
@@ -236,6 +270,7 @@ export function useBookSearch({ book, isAdmin, setBook, setEvents, setError, for
     filtered,
     filteredTotal,
     searchDebug,
+    sourcesPhase,
     searchResultsRef,
     hasIndexers,
     grabbing,

@@ -45,14 +45,14 @@ export default function FolderImportRow({ item, row, result, importing, onPick, 
   return (
     <div className="rounded-lg border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-3">
       <div className="flex items-start gap-3">
-        <input
+        <label className="inline-flex pointer-coarse:-m-3.5 pointer-coarse:p-3.5"><input
           type="checkbox"
           className="mt-1"
           checked={Boolean(row?.selected)}
           disabled={!matched || Boolean(accepted)}
           onChange={onToggle}
           aria-label={t('manualImport.selectUnit', { name: item.name, defaultValue: `Select ${item.name}` })}
-        />
+        /></label>
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
             <span className="font-medium text-sm truncate">{item.name}</span>
@@ -123,7 +123,7 @@ export default function FolderImportRow({ item, row, result, importing, onPick, 
               <fieldset className="space-y-1">
                 <legend className="text-xs text-fg-muted">{t('manualImport.pickCandidate', 'Pick the correct book')}</legend>
                 {item.candidates.map(c => (
-                  <label key={c.id} className="flex items-center gap-2 text-xs cursor-pointer">
+                  <label key={c.id} className="flex items-center gap-2 text-xs cursor-pointer pointer-coarse:py-3">
                     <input
                       type="radio"
                       name={`cand-${item.path}`}
@@ -174,7 +174,7 @@ export default function FolderImportRow({ item, row, result, importing, onPick, 
             onChange={e => onFormat(e.target.value)}
             disabled={Boolean(accepted)}
             aria-label={t('manualImport.formatLabel', 'Format')}
-            className="text-xs px-2 py-1 rounded border border-slate-300 dark:border-zinc-700 bg-white dark:bg-zinc-950"
+            className="text-xs px-2 py-1 rounded border border-slate-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 pointer-coarse:min-h-11"
           >
             <option value="">{t('manualImport.formatAuto', 'Auto')}</option>
             <option value="ebook">{t('manualImport.formatEbook', 'Ebook')}</option>

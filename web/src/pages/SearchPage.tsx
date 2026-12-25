@@ -11,6 +11,8 @@ import { useIsAdmin } from '../auth/AuthContext'
 import ReleaseSwarm from '../components/ReleaseSwarm'
 import { SoulseekBadge, SoulseekDetail, isSoulseek } from '../components/SoulseekRelease'
 import { errorText } from '../util/errorText'
+import { beginSearch, runTwoPhaseSearch } from '../util/twoPhaseSearch'
+import SourcesStatus, { SourcesPhase } from '../components/SourcesStatus'
 
 export default function SearchPage() {
   const { t } = useTranslation()
@@ -52,6 +54,9 @@ export default function SearchPage() {
   // Two quick header searches: only the latest one's answer is shown, even
   // when the earlier, slower one comes back last.
   const searchSeq = useRef(0)
+  const searchAbort = useRef<AbortController | null>(null)
+  useEffect(() => () => searchAbort.current?.abort(), [])
+  const [sourcesPhase, setSourcesPhase] = useState<SourcesPhase>('idle')
 
   useEffect(() => {
     document.title = `${t('search.pageTitle', 'Search')} · Bindery`
@@ -70,15 +75,24 @@ export default function SearchPage() {
     setNeedsClient(false)
     setNeedsEligibleClient(null)
     setResults(null)
+    setSourcesPhase('idle')
     const seq = ++searchSeq.current
-    try {
-      const r = await api.searchIndexers(q)
-      if (seq === searchSeq.current) setResults(r)
-    } catch (e) {
-      if (seq === searchSeq.current) setError(errorText(e, t('search.searchFailed', 'Search failed')))
-    } finally {
-      if (seq === searchSeq.current) setSearching(false)
-    }
+    // A newer search, or leaving the page, aborts this one, which also cancels
+    // the server's pending Soulseek search (#4604).
+    const slot = beginSearch(searchAbort)
+    await runTwoPhaseSearch({
+      slot: { signal: slot.signal, current: () => slot.current() && seq === searchSeq.current },
+      fetchPhase: (sources, signal) => api.searchIndexersPhase(q, sources, signal),
+      onView: (view, stage) => {
+        setResults(view.results)
+        if (stage === 1) setSearching(false)
+      },
+      onPhase: setSourcesPhase,
+      onFailure: e => {
+        setError(errorText(e, t('search.searchFailed', 'Search failed')))
+        setSearching(false)
+      },
+    })
   }
 
   // Arriving from the header with a query runs it, so the row reads as
@@ -208,7 +222,7 @@ export default function SearchPage() {
         </div>
       )}
 
-      {results !== null && results.length === 0 && (
+      {results !== null && results.length === 0 && sourcesPhase !== 'pending' && (
         <div className="text-center py-10 text-sm text-fg-muted border border-slate-200 dark:border-zinc-800 rounded-lg bg-slate-100 dark:bg-zinc-900">
           {t('search.noResults')}
         </div>
@@ -253,6 +267,8 @@ export default function SearchPage() {
           </div>
         </div>
       )}
+
+      <SourcesStatus phase={sourcesPhase} />
     </div>
   )
 }

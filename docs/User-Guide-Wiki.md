@@ -73,7 +73,9 @@ an arbitrary release is unreliable. The escape hatches:
 
   In **From a folder**, an audiobook's ASIN is read from its audio tags and
   from its file or folder name. A `B...` ASIN written in the name matches a
-  library book with that ASIN outright, as before. An ASIN from the tags alone
+  library book with that ASIN outright, as before. A name counts as holding an
+  ASIN only if the `B...` word contains a digit, so a capitalised title word such
+  as `BEGINNINGS` stays in the title. An ASIN from the tags alone
   never ticks a row: a library book carrying it is offered as a candidate for
   you to pick. The metadata search box starts with the ASIN, and **Search**
   looks up that exact audiobook; **Search by title and author instead** is
@@ -214,6 +216,15 @@ unless you ask it to. Both the author edit dialog and the Authors page bulk
 **Monitor** / **Unmonitor** offer an "apply to existing books" box, unticked by
 default; tick it to bring every book of those authors into line in one action.
 
+Admins can use **Upload EPUB** on a Wanted row to choose or drop a single EPUB
+(up to 32 MiB). Audiobook only books do not show it. Bindery copies the file into
+the ebook library for that title and names it from your naming template. When
+import mode is External and a drop folder is set, the file goes to the drop
+folder instead, as in Manual Import, and the book stays Wanted until your library
+tool has added it. A book with an ebook already in the library keeps its file and
+the upload is refused. Behind a reverse proxy, allow bodies of at least 33 MB for
+this to work (see the Deployment guide).
+
 Two related labels:
 
 - **In library** = Bindery can see at least one file for the book on disk. That is
@@ -324,7 +335,11 @@ monitored.
 | **A request** from a requester account, approved by an admin on Activity → Requests | The requested book or author, added the way Add Book or Add Author would. A book request can name a language (**Default** asks for none); the admin can change or clear it when approving, and the new book gets that language locked before any search runs. A book already in the library is never changed ([multi-user.md](multi-user.md#requester)) |
 
 **Add Author** and **Add Book** open the same dialog. Type an author name, a
-title, an ISBN or an ASIN and press Enter. If a book has a page on Hardcover
+title, an ISBN or an ASIN and press Enter. A query counts as an ASIN when it is
+ten characters, starts with `B` and has at least one digit, so a ten letter word
+such as `barchester` is searched as a title. If an ASIN lookup fails or finds
+nothing, the dialog tries a title search and shows the lookup error only when
+that finds nothing as well. If a book has a page on Hardcover
 that the search does not return, paste the page's address
 (`https://hardcover.app/books/<slug>`) or type `hc:<slug>`: that fetches the
 one book straight from Hardcover and offers it like any other result, so you
@@ -2075,10 +2090,18 @@ and appear here as a group, and you choose which to exclude.
 
 When a provider lists one work as two or three separate books (three
 "Mortal Engines" entries that each hold one edition, or a translated title that
-never joined the original), an admin can merge them. There is no button for it
-yet: it is `POST /api/v1/book/{id}/merge` with `{"winnerId": N}`, described in
-the [API reference](API.md). Add `"dryRun": true` first to see what would move
-and whether anything refuses it.
+never joined the original), an admin can merge them. Open the book that should
+go away, choose **More → Merge into another book…** and pick the book to keep
+from the list of that author's other books (it shows each one's year, format,
+whether it has files and whether it is monitored). Bindery then runs a check
+that changes nothing: it lists what would move and, for anything it refuses,
+says why and what to do about it. The **Merge books** button stays disabled
+until you tick that you understand the merge cannot be undone, and, when the two
+books are in different languages, until you also confirm that. The menu item
+is not shown to other users or to requesters. The same merge is available as
+`POST /api/v1/book/{id}/merge` with `{"winnerId": N}`, described in the
+[API reference](API.md); add `"dryRun": true` first to see what would move and
+whether anything refuses it.
 
 The book you name as the winner stays, with its title, description, language
 and monitored state. The other book's editions, files, history, series
@@ -2440,7 +2463,8 @@ wanted books never uses it.
   then how many files are done. A download is complete only when every file
   arrived. If one file fails, the whole download fails and the rest is cleaned
   up, and you can pick another result. A download that sits queued for 30
-  minutes, or stops receiving bytes for 10 minutes, is cancelled and failed the
+  minutes (change it with `slskd.queue_stall_minutes` in **Settings, Advanced**,
+  5 to 1440 minutes), or stops receiving bytes for 10 minutes, is cancelled and failed the
   same way. Removing it from the Queue cancels it in slskd.
 - Files from peers are checked in block mode when they are imported. An EPUB or
   Kindle file that will not open, one that is a different book, audiobook tags
@@ -2455,12 +2479,25 @@ wanted books never uses it.
 - A search usually takes about 15 seconds longer while slskd waits for peers,
   and slskd runs only one search at a time. Bindery waits at most 45 seconds
   for slskd by default, so the worst case is 45 extra seconds. Change it with
-  `slskd.search_wait_seconds` in **Settings, Advanced** (5 to 50 seconds). A hung slskd can add up to 10 seconds to the wait, so keep it
+  `slskd.search_wait_seconds` in **Settings, Advanced** (5 to 50 seconds). A hung slskd can add up to 13 seconds to the wait of the request that waits for it, so keep it
   at 45 or less if Bindery sits behind a reverse proxy with a 60 second read
   timeout, which is the nginx default. Values above 45 need a longer proxy
   timeout. When the wait runs out, Bindery stops the search in slskd and shows the results
   peers had already sent. If slskd gave nothing in time you get your indexer
   results without Soulseek, and the search debug view lists slskd as timed out.
+- On the book page, the Wanted page and the Search page your indexer results show as soon as
+  they are ready, without waiting for slskd. While slskd is still searching, a
+  line under the results says "Still searching Soulseek". When slskd answers,
+  its results are added below the ones already shown. Rows you can already see
+  never move, so a Grab button does not slide away as you reach for it, and the
+  Soulseek results are ranked among themselves, not mixed into the indexer
+  rows. If the Soulseek request fails, or on the book page and the Wanted page slskd reports an
+  error or a timeout, a note under the results says the Soulseek results may
+  be missing and the indexer results stay. The Search page cannot see slskd's
+  own errors, so there a slskd timeout simply adds no rows (the debug view on
+  the book page lists it). Starting another search, or leaving the page, cancels the one
+  still waiting on slskd. On the Wanted page that includes searching another
+  book.
 - The title and the author's last name leave your machine as search text on the
   Soulseek network. See the privacy note in the
   [deployment guide](DEPLOYMENT.md#slskd-soulseek).

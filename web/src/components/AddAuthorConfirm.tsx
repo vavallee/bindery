@@ -226,7 +226,7 @@ function AddAuthorForm({ author, defaults, primaryProvider, onBack, onClose, onA
             {profiles.length > 1 && (
               <div>
                 <label htmlFor="add-author-profile" className="block text-xs text-fg-muted mb-1">{t('addToLibrary.author.metadataProfile')}</label>
-                <select id="add-author-profile" value={profileId ?? ''} onChange={e => setProfileId(e.target.value ? Number(e.target.value) : null)} className={selectClass}>
+                <select id="add-author-profile" value={profileId ?? ''} onChange={e => setProfileId(e.target.value ? Number(e.target.value) : null)} className={`${selectClass} pointer-coarse:min-h-11`}>
                   {profiles.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
                 </select>
               </div>
@@ -234,7 +234,7 @@ function AddAuthorForm({ author, defaults, primaryProvider, onBack, onClose, onA
             {qualityProfiles.length > 0 && (
               <div>
                 <label htmlFor="add-author-quality-profile" className="block text-xs text-fg-muted mb-1">{t('addToLibrary.author.qualityProfile')}</label>
-                <select id="add-author-quality-profile" value={qualityProfileId ?? ''} onChange={e => { setQualityProfileId(e.target.value ? Number(e.target.value) : null); setQualityProfileChanged(true) }} className={selectClass}>
+                <select id="add-author-quality-profile" value={qualityProfileId ?? ''} onChange={e => { setQualityProfileId(e.target.value ? Number(e.target.value) : null); setQualityProfileChanged(true) }} className={`${selectClass} pointer-coarse:min-h-11`}>
                   <option value="">{t('common.qualityProfileNone')}</option>
                   {qualityProfiles.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
                 </select>
@@ -246,14 +246,14 @@ function AddAuthorForm({ author, defaults, primaryProvider, onBack, onClose, onA
             {rootFolders.length > 0 && (
               <div>
                 <label htmlFor="add-author-root" className="block text-xs text-fg-muted mb-1">{t('addToLibrary.author.rootFolder')}</label>
-                <select id="add-author-root" value={rootFolderId ?? ''} onChange={e => setRootFolderId(e.target.value ? Number(e.target.value) : null)} className={selectClass}>
+                <select id="add-author-root" value={rootFolderId ?? ''} onChange={e => setRootFolderId(e.target.value ? Number(e.target.value) : null)} className={`${selectClass} pointer-coarse:min-h-11`}>
                   {rootFolders.map(rf => <option key={rf.id} value={rf.id}>{rf.path}</option>)}
                 </select>
               </div>
             )}
             <div>
               <label htmlFor="add-author-media" className="block text-xs text-fg-muted mb-1">{t('addToLibrary.author.mediaType')}</label>
-              <select id="add-author-media" value={mediaType} onChange={e => setMediaType(e.target.value as MediaType)} className={selectClass}>
+              <select id="add-author-media" value={mediaType} onChange={e => setMediaType(e.target.value as MediaType)} className={`${selectClass} pointer-coarse:min-h-11`}>
                 <option value="ebook">{t('mediaType.ebook', 'Ebook')}</option>
                 <option value="audiobook">{t('mediaType.audiobook', 'Audiobook')}</option>
                 <option value="both">{t('mediaType.both', 'Both')}</option>
@@ -262,7 +262,7 @@ function AddAuthorForm({ author, defaults, primaryProvider, onBack, onClose, onA
             {rootFolders.length > 0 && mediaType !== 'ebook' && (
               <div>
                 <label htmlFor="add-author-audiobook-root" className="block text-xs text-fg-muted mb-1">{t('addToLibrary.author.audiobookRootFolder')}</label>
-                <select id="add-author-audiobook-root" value={audiobookRootFolderId ?? ''} onChange={e => setAudiobookRootFolderId(e.target.value ? Number(e.target.value) : null)} className={selectClass}>
+                <select id="add-author-audiobook-root" value={audiobookRootFolderId ?? ''} onChange={e => setAudiobookRootFolderId(e.target.value ? Number(e.target.value) : null)} className={`${selectClass} pointer-coarse:min-h-11`}>
                   <option value="">{t('addToLibrary.author.audiobookRootFolderDefault')}</option>
                   {rootFolders.map(rf => <option key={rf.id} value={rf.id}>{rf.path}</option>)}
                 </select>
@@ -270,7 +270,7 @@ function AddAuthorForm({ author, defaults, primaryProvider, onBack, onClose, onA
             )}
             <div>
               <label htmlFor="add-author-monitor-mode" className="block text-xs text-fg-muted mb-1">{t('addToLibrary.author.monitorMode')}</label>
-              <select id="add-author-monitor-mode" value={monitorMode} onChange={e => { setMonitorMode(e.target.value as AuthorMonitorMode); setMonitorOptionsChanged(true) }} className={selectClass}>
+              <select id="add-author-monitor-mode" value={monitorMode} onChange={e => { setMonitorMode(e.target.value as AuthorMonitorMode); setMonitorOptionsChanged(true) }} className={`${selectClass} pointer-coarse:min-h-11`}>
                 <option value="all">{t('monitorMode.all', 'All books')}</option>
                 <option value="future">{t('monitorMode.future', 'Future books only (grows on refresh)')}</option>
                 <option value="latest">{t('monitorMode.latest', 'Latest only')}</option>
@@ -286,7 +286,7 @@ function AddAuthorForm({ author, defaults, primaryProvider, onBack, onClose, onA
             )}
             <div>
               <label htmlFor="add-author-monitor-new-items" className="block text-xs text-fg-muted mb-1">{t('addToLibrary.author.monitorNewItems')}</label>
-              <select id="add-author-monitor-new-items" value={monitorNewItems} onChange={e => { setMonitorNewItems(e.target.value as MonitorNewItems); setMonitorNewItemsChanged(true) }} className={selectClass}>
+              <select id="add-author-monitor-new-items" value={monitorNewItems} onChange={e => { setMonitorNewItems(e.target.value as MonitorNewItems); setMonitorNewItemsChanged(true) }} className={`${selectClass} pointer-coarse:min-h-11`}>
                 <option value="all">{t('monitorNewItems.all', 'Follow monitor mode')}</option>
                 <option value="none">{t('monitorNewItems.none', 'Don’t add them')}</option>
               </select>
@@ -303,7 +303,7 @@ function AddAuthorForm({ author, defaults, primaryProvider, onBack, onClose, onA
                 return t(key, { count, latest: monitorLatestCount })
               })()}
             </p>
-            <label className="flex items-start gap-2 text-sm cursor-pointer select-none">
+            <label className="flex items-start gap-2 text-sm cursor-pointer select-none pointer-coarse:py-3">
               <input type="checkbox" checked={searchOnAdd} onChange={e => setSearchOnAdd(e.target.checked)} className="mt-0.5 flex-shrink-0" />
               <span>
                 <span className="font-medium">{t('addToLibrary.author.autoGrabLabel')}</span>
@@ -324,12 +324,12 @@ function AddAuthorForm({ author, defaults, primaryProvider, onBack, onClose, onA
           <div role="alert" className="mt-3 px-3 py-2 bg-danger-subtle border border-danger-border rounded text-sm text-danger-strong">
             <div>{addError}</div>
             {addConflict?.canonicalAuthorId && (
-              <div className="mt-2 flex flex-wrap gap-3 text-xs font-medium">
-                <a href={`${basePath()}/author/${addConflict.canonicalAuthorId}`} className="underline">{t('addToLibrary.author.openExisting')}</a>
+              <div className="mt-2 flex flex-wrap gap-3 pointer-coarse:gap-y-7 text-xs font-medium">
+                <a href={`${basePath()}/author/${addConflict.canonicalAuthorId}`} className="underline inline-block touch-target">{t('addToLibrary.author.openExisting')}</a>
                 {/* A conflict always involves an existing author the user may
                     want to point at a richer provider, regardless of how
                     complete that record is. */}
-                <a href={`${basePath()}/author/${addConflict.canonicalAuthorId}?linkMetadata=1`} className="underline">{t('addToLibrary.author.findMetadata')}</a>
+                <a href={`${basePath()}/author/${addConflict.canonicalAuthorId}?linkMetadata=1`} className="underline inline-block touch-target">{t('addToLibrary.author.findMetadata')}</a>
               </div>
             )}
           </div>
