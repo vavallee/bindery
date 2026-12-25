@@ -1910,9 +1910,34 @@ without a custom template:
 | `item` | the raw release/book name (the title before it was moved into `message`) |
 | `format` | `ebook` \| `audiobook` on `bookImported`. On `upgrade` it is the file extension of an imported file, such as `epub` (`ebook` if none has one). **Omitted for Apprise targets only** (a URL with a `/notify` path segment) — Apprise reserves `format` for the body markup and rejects anything but `text`/`html`/`markdown` with HTTP 400. Every other consumer still receives it |
 | `mediaFormat` | the same value as `format`, always present. Use this one if your relay is Apprise, or if you want a key that is never stripped |
-| event extras | `author`, `size`, `path`, `status`, `clientId` when relevant |
+| event extras | `author`, `size`, `path`, `skippedFiles`, `replacedFiles`, `status`, `clientId` when relevant |
+| book metadata | optional additive fields (`bookId`, `authorId`, `author`, `bookTitle`, `mediaType`, `releaseDate`, `description`, `imageUrl`, `narrator`) on `bookImported`, `upgrade` and `grabbed` when known. See below |
 | `contentCheck` | on `bookImported` when `import.ebook.content_check` or `import.audiobook.content_check` is `warn` (the default) and the files look like another book, and on `downloadFailed` when `block` refused the download. Absent when the check found nothing worth recording and when it is `off`. Two notes ride without a flag and without any block: `retitled` (a download whose every file names one other title) and `truncated` (the check was skipped because it ran out of time, or a release held more EPUBs than the cap). See below |
 | `requestCreated` extras | `kind` (`book` \| `author`), `username`, `mediaType`, `requestId`. `title`, `author` and `username` have control and invisible characters removed, are length capped, and have `@`, `<`, `>`, `[` and `]` replaced with fullwidth lookalikes, and the `://` of any URL broken the same way, so a title or username cannot mention a channel, use a Slack escape such as `<!channel>`, form a markdown link or autolink a URL. The same request from the same person notifies at most once an hour, and one requester at most 10 times an hour. The event is off on every webhook until its **Request** toggle is turned on |
+
+**Book and author metadata** (#4683) rides as optional, additive fields on
+`bookImported`, `upgrade` and `grabbed` (both automatic and manual or
+pending-approval grabs). Empty or unknown values are omitted:
+
+| Field | Meaning |
+|-------|---------|
+| `bookId` | catalogue book ID (integer); omitted when no book is attached, such as an unmatched import or a free-text grab |
+| `authorId` | author ID (integer); omitted when unknown, matching `bookAnnounced` |
+| `author` | author name (string); now also included on `bookImported`, `upgrade` and manual or pending-approval book-linked `grabbed` events (where `message` becomes `<release> · <author>`, matching automatic grabs); omitted when unknown |
+| `bookTitle` | catalogue book title (string); emitted on book-linked `grabbed` events only, while `item` continues to carry the release title |
+| `mediaType` | concrete media type (`ebook` \| `audiobook`) when known (omitted when unknown or `both`); consistent across `bookImported`, `upgrade` and `grabbed`, and never stripped by Apprise |
+| `releaseDate` | publication date (`YYYY-MM-DD`, UTC) when known, matching `bookAnnounced` |
+| `description` | plain-text synopsis (string) with HTML stripped, collapsed to one line, chat-markup sanitised and capped at 1,000 characters |
+| `imageUrl` | direct public `https://` upstream provider cover URL only (up to 2,048 bytes, no credentials); omitted when empty, stored locally (`bindery-cover:*`), auth-gated (`/api/v1/images`) or pointing to a non-public or local host or IP |
+| `narrator` | audiobook narrator(s) (string, comma-separated) on `audiobook` events only; omitted on `ebook` events, including dual-format books |
+
+All existing payload keys (`eventType`, `title`, `message`, `body`, `item`,
+`format`, `mediaFormat`, `path`, `size`, `skippedFiles`, `replacedFiles`,
+`contentCheck`), Apprise `/notify` `format` stripping and ntfy root-URL `topic`
+delivery remain unchanged. Provider-sourced strings (`author`, `bookTitle`,
+`description`, `narrator`) follow the same control-character and chat-markup
+sanitisation as `requestCreated` (#2676), capped at 200 characters for names,
+titles and narrators and 1,000 characters for descriptions.
 
 **`contentCheck`** (#3015, #3246) says what the post-download content check found. The
 same object rides on the `bookImported` history row's `data` and webhook in
