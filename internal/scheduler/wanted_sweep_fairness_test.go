@@ -82,14 +82,28 @@ func (a *allowanceSearcher) counts() map[string]int {
 }
 
 // paceSweepForTest replaces the 3 second launch gap. A few milliseconds, not
-// zero: the sweep runs two searches at once, and the gap is what makes the
-// book launched first reach the searcher first, so which books a cap admits
-// is the queue order and not a race between two goroutines.
+// zero. The gap alone does not fix which book reaches the searcher first once
+// two searches run at once: a launched search does database work before it
+// reaches the searcher, and under load that outlasts the gap, so a later book
+// can take the last slot of a cap (#4615). Tests that assert WHICH books a cap
+// admits use sweepOneAtATime as well.
 func paceSweepForTest(t *testing.T, gap time.Duration) {
 	t.Helper()
 	old := searchPaceInterval
 	searchPaceInterval = gap
 	t.Cleanup(func() { searchPaceInterval = old })
+}
+
+// sweepOneAtATime runs the sweep with one search in flight. The sweep promises
+// the queue order (never searched first, then least recently searched), and
+// the order searches reach the searcher in is that order only when nothing
+// runs beside them. At the production setting of two the sweep promises the
+// count and the rotation, not which neighbour is first (#4615).
+func sweepOneAtATime(t *testing.T) {
+	t.Helper()
+	old := scheduledWantedSearchConcurrency
+	scheduledWantedSearchConcurrency = 1
+	t.Cleanup(func() { scheduledWantedSearchConcurrency = old })
 }
 
 // seedWantedForSweep creates n monitored wanted ebooks titled "<prefix> 00"
@@ -138,6 +152,7 @@ func TestSearchWanted_CappedSweepsCoverWholeWantedList(t *testing.T) {
 		wanted   = 12
 		perSweep = 4
 	)
+	sweepOneAtATime(t)
 	paceSweepForTest(t, 10*time.Millisecond)
 	database, err := db.OpenMemory()
 	if err != nil {
@@ -177,6 +192,7 @@ func TestSearchWanted_CappedSweepsCoverWholeWantedList(t *testing.T) {
 // book searched longest ago.
 func TestSearchWanted_OrderIsTitleThenLeastRecentlySearched(t *testing.T) {
 	const wanted = 6
+	sweepOneAtATime(t)
 	paceSweepForTest(t, 10*time.Millisecond)
 	database, err := db.OpenMemory()
 	if err != nil {
@@ -206,8 +222,31 @@ func TestSearchWanted_OrderIsTitleThenLeastRecentlySearched(t *testing.T) {
 	}
 }
 
-// sameTitles compares as sets: two searches run at once, so the order two
-// neighbours reach the searcher in is not part of the contract.
+// At the production concurrency the sweep promises how many searches a cap
+// admits and that each is a distinct book, not which of two neighbours is
+// first (#4615). Repeated so a double search of one book would show.
+func TestSearchWanted_ConcurrentSweepAdmitsExactlyTheAllowance(t *testing.T) {
+	paceSweepForTest(t, time.Millisecond)
+	database, err := db.OpenMemory()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer database.Close()
+	seedWantedForSweep(t, database, "Concurrent", 6)
+	searcher := &allowanceSearcher{}
+	s := sweepScheduler(database, searcher)
+	for range 3 {
+		searcher.refill(2)
+		s.searchWanted()
+		got := searcher.sweepOrder()
+		if len(got) != 2 || got[0] == got[1] {
+			t.Fatalf("sweep searched %v, want two different books", got)
+		}
+	}
+}
+
+// sameTitles compares as sets. The order of the titles is asserted by the
+// callers that run one search at a time.
 func sameTitles(got, want []string) bool {
 	g, w := append([]string(nil), got...), append([]string(nil), want...)
 	sort.Strings(g)
@@ -223,6 +262,7 @@ func TestSearchWanted_SearchStampsSurviveRestart(t *testing.T) {
 		wanted   = 6
 		perSweep = 3
 	)
+	sweepOneAtATime(t)
 	paceSweepForTest(t, 10*time.Millisecond)
 	database, err := db.OpenMemory()
 	if err != nil {
