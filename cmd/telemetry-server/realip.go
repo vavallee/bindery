@@ -14,10 +14,19 @@ import (
 // believed when the TCP peer is inside the trusted proxy list
 // (TRUSTED_PROXIES). For a trusted peer it prefers X-Real-Ip set by Traefik
 // (which reflects the actual downstream address regardless of any
-// X-Forwarded-For the client may have injected), then the rightmost address in
-// X-Forwarded-For (the one appended by the closest trusted proxy). Never uses
-// the leftmost X-Forwarded-For value, which a client can spoof freely. With no
-// trusted proxies, or an untrusted peer, the TCP RemoteAddr is the client.
+// X-Forwarded-For the client may have injected), then X-Forwarded-For read
+// from the right, which is the end the trusted proxies append to. Never uses
+// the leftmost X-Forwarded-For value blindly, which a client can spoof freely.
+// With no trusted proxies, or an untrusted peer, the TCP RemoteAddr is the
+// client.
+//
+// An address that is itself a trusted proxy is skipped, in both headers. That
+// is what makes a chain of proxies work: behind a CDN, the reverse proxy's
+// X-Real-Ip is the CDN edge address, and X-Forwarded-For reads
+// "client, edge". With the CDN ranges in TRUSTED_PROXIES the edge is skipped
+// and the client is found; without them every client behind one edge shared a
+// single rate-limit bucket. If every forwarded address is a trusted proxy the
+// result falls back to X-Real-Ip, then the peer.
 func realIP(r *http.Request, trusted []*net.IPNet) string {
 	// RemoteAddr is "IP:port"; strip the port so each unique client IP gets
 	// one rate-limit bucket regardless of which ephemeral port it connects from.
@@ -28,14 +37,22 @@ func realIP(r *http.Request, trusted []*net.IPNet) string {
 	if !ipInNets(peer, trusted) {
 		return peer
 	}
-	if xri := strings.TrimSpace(r.Header.Get("X-Real-Ip")); xri != "" {
+	xri := strings.TrimSpace(r.Header.Get("X-Real-Ip"))
+	if xri != "" && !ipInNets(xri, trusted) {
 		return xri
 	}
 	if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
 		parts := strings.Split(xff, ",")
-		if ip := strings.TrimSpace(parts[len(parts)-1]); ip != "" {
+		for i := len(parts) - 1; i >= 0; i-- {
+			ip := strings.TrimSpace(parts[i])
+			if ip == "" || ipInNets(ip, trusted) {
+				continue
+			}
 			return ip
 		}
+	}
+	if xri != "" {
+		return xri
 	}
 	return peer
 }

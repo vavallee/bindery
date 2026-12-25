@@ -685,6 +685,7 @@ func (s *Scanner) resolveBookAuthor(ctx context.Context, bookID *int64) (*models
 // and drop a second copy (see api.handedOffIndex).
 func (s *Scanner) finishDrop(ctx context.Context, dl *models.Download, layout, linkMode, format string, sources []string, dest string, contentCheck map[string]any) {
 	s.recordHandedOffSource(ctx, dl, sources)
+	s.recordHandOffFormat(ctx, dl, format)
 	s.updateDownloadStatus(ctx, dl.ID, models.StateImportExternal)
 	slog.Info("drop: handoff complete, awaiting library scan",
 		"title", dl.Title, "dst", dest, "format", format, "layout", layout, "mode", linkMode)

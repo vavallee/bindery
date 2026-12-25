@@ -803,6 +803,10 @@ What happens with awkward archives, all of it skipping and never overwriting:
 
 If a zip is refused, extract it yourself, then use **Retry import**. To turn the feature off, untick the setting; the download then waits for an unpacker, as a RAR does.
 
+### "No book files in this torrent"
+
+The download client's file list for the torrent names no book or audio file, usually because the release is packed as an archive. When the download's folder is the client's save path, shared with other downloads, Bindery imports only the files the client lists, so it blocks the download rather than look through that folder for a book. That is always the case for Transmission and for a qBittorrent torrent added without a root folder. A book an unpacker extracts beside the archive is not in that list either, so it is not imported on its own. Extract the book and import it with manual import, or grab another release. Before this check, such a torrent could be imported with another download's book from the shared folder.
+
 ### "Already grabbed" when re-grabbing a release
 
 Clicking **Grab** on a release you already have a Queue entry for is refused with *already grabbed*, and the message now names the state that entry is in.

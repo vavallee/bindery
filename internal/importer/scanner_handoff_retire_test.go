@@ -129,6 +129,22 @@ func TestScanLibrary_RetiresHandOffWhenTheFileArrives(t *testing.T) {
 	}
 }
 
+// A row with no format, as a manual import creates it, is stamped with the
+// format the drop handed off, so the scan can retire it (#4649).
+func TestScanLibrary_RetiresHandOffOfUnstampedDownload(t *testing.T) {
+	f, _ := handOffFixture(t, models.MediaTypeEbook, "")
+	f.handOff(t)
+	if dl, _ := f.reload(t); dl.MediaType != models.MediaTypeEbook {
+		t.Fatalf("media type after hand off = %q, want ebook", dl.MediaType)
+	}
+
+	f.place(t, "Middlemarch.epub")
+	f.scanner.ScanLibrary(context.Background())
+	if got := f.status(t, f.dl.ID); got != models.StateImported {
+		t.Fatalf("status = %q, want imported", got)
+	}
+}
+
 // Plain External mode: the tool has the files from the moment the download
 // completes, so the completion is the line a file must be newer than.
 func TestScanLibrary_RetiresInPlaceHandOff(t *testing.T) {
@@ -174,8 +190,11 @@ func TestScanLibrary_KeepsHandOff(t *testing.T) {
 			after: func(t *testing.T, f *contentFixture, _ string) { f.place(t, "Middlemarch.epub") },
 		},
 		{
-			name: "the download has no format stamp", media: models.MediaTypeEbook, stamp: "",
-			after: func(t *testing.T, f *contentFixture, _ string) { f.place(t, "Middlemarch.epub") },
+			name: "the download has no format stamp", media: models.MediaTypeEbook, stamp: models.MediaTypeEbook,
+			after: func(t *testing.T, f *contentFixture, _ string) {
+				f.stamp(t, f.dl.ID, "")
+				f.place(t, "Middlemarch.epub")
+			},
 		},
 		{
 			name: "the hand off predates the stamp column", media: models.MediaTypeEbook, stamp: models.MediaTypeEbook,
@@ -284,5 +303,42 @@ func TestScanLibrary_RetiresAudiobookHandOff(t *testing.T) {
 	events := f.importedEvents(t)
 	if len(events) != 1 || events[0]["path"] != filepath.Dir(track) {
 		t.Errorf("events = %v, want one naming the audiobook folder %s", events, filepath.Dir(track))
+	}
+}
+
+// The caller's copy of a row can be older than the row: here it has no format
+// while the stored row already has one. The hand off must not overwrite the
+// stored format, nor claim a stamp it did not make on the caller's copy.
+func TestHandOff_StaleCopyDoesNotOverwriteStoredFormat(t *testing.T) {
+	f, _ := handOffFixture(t, models.MediaTypeBoth, models.MediaTypeAudiobook)
+	f.dl.MediaType = ""
+	f.handOff(t)
+
+	if dl, _ := f.reload(t); dl.MediaType != models.MediaTypeAudiobook {
+		t.Errorf("stored media type = %q, want the audiobook stamp kept", dl.MediaType)
+	}
+	if f.dl.MediaType != "" {
+		t.Errorf("caller's copy media type = %q, want it left empty", f.dl.MediaType)
+	}
+}
+
+// The format stamp is best effort: when it cannot be written the drop still
+// completes, and the row is left as it was rather than claimed stamped.
+func TestHandOff_FormatStampFailureStillCompletesTheDrop(t *testing.T) {
+	f, drop := handOffFixture(t, models.MediaTypeEbook, "")
+	if _, err := f.sqlDB.Exec(`CREATE TRIGGER refuse_media_type BEFORE UPDATE OF media_type ON downloads
+		BEGIN SELECT RAISE(ABORT, 'media type write refused'); END`); err != nil {
+		t.Fatal(err)
+	}
+	f.handOff(t)
+
+	if entries, err := os.ReadDir(drop); err != nil || len(entries) == 0 {
+		t.Fatalf("drop folder = %v, %v; want the dropped book", entries, err)
+	}
+	if dl, _ := f.reload(t); dl.MediaType != "" {
+		t.Errorf("stored media type = %q, want none after the failed stamp", dl.MediaType)
+	}
+	if f.dl.MediaType != "" {
+		t.Errorf("caller's copy media type = %q, want none after the failed stamp", f.dl.MediaType)
 	}
 }
