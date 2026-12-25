@@ -725,6 +725,7 @@
     "unmonitored": "Unmonitored",
     "startMonitoring": "Monitor",
     "stopMonitoring": "Stop monitoring",
+    "monitoredFor": "Monitored, {{name}}",
     "deleteConfirm": "Delete this author and all their books?",
     "deleteWithFilesConfirm": "Delete this author, {{total}} book(s), AND {{withFiles}} file(s)/folder(s) on disk?\n\nThis cannot be undone.",
     "bulkDeleteConfirm": "Delete {{count}} author(s) and all their books?",
@@ -814,7 +815,6 @@
     "filteredCount": "{{shown}} of {{total}}",
     "groupBySeries": "Group by series",
     "openSeries": "Open this series on the Series page",
-    "showFlatList": "Show flat list",
     "stats": {
       "books": "Books",
       "inLibrary": "In library",
@@ -1384,10 +1384,8 @@
     "bookFallback": "Book {{id}}",
     "excluded": "Excluded",
     "shortlist": {
-      "add": "Add to shortlist",
-      "remove": "Remove from shortlist",
       "on": "Shortlisted",
-      "off": "Not shortlisted",
+      "onFor": "Shortlisted, {{name}}",
       "hint": "Marks the series so you can find it again. When series checking is turned on in Settings, Bindery also checks it for new books on its own; otherwise use Fill gaps."
     },
     "monitoring": {
