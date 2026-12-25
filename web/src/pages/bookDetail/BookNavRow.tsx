@@ -40,16 +40,13 @@ export default function BookNavRow({ bookId }: { bookId: number }) {
   })()
   const prevId = navState && navState.index > 0 ? navState.ids[navState.index - 1] : null
   const nextId = navState && navState.index < navState.ids.length - 1 ? navState.ids[navState.index + 1] : null
-  // Back skips the entire Previous/Next chain in one jump rather than landing
-  // one book short — see the hopDepth comment on BookNavState above.
-  const backSteps = navState ? navState.hopDepth : 1
   // Both Prev/Next Links below carry the same ids and incremented hopDepth,
   // only the index differs — built once rather than duplicating the object
   // at each Link.
   const navStateFor = (index: number): BookNavState | undefined =>
     navState ? { ids: navState.ids, index, hopDepth: navState.hopDepth + 1 } : undefined
 
-  // Depends only on navState/backSteps, not on `book`, so it renders the same
+  // Depends only on navState, not on `book`, so it renders the same
   // above the page's loading and not-found returns as it does in the loaded
   // page — otherwise every hop blanked the header while the next book
   // loaded, and a book deleted since the list loaded stranded the visitor on
@@ -59,19 +56,25 @@ export default function BookNavRow({ bookId }: { bookId: number }) {
   // within it — not something this change affects.)
   return (
     <div className="mb-4 flex items-center justify-between gap-3 text-sm">
-      {/* No hard-coded destination — a book can be reached from five
-          different lists (Books, an author's own book list, Wanted, a
-          series, a direct link), so there is no single canonical "the
-          list" to name. Instead this walks back exactly as many history
-          entries as the Previous/Next chain is deep (backSteps), landing
-          on whichever list actually started it rather than one book
-          short. */}
-      <button
-        onClick={() => navigate(-backSteps)}
-        className="text-accent-text hover:underline"
-      >
-        {t('bookDetail.back')}
-      </button>
+      {/* When navigated here from a list (Books, an author's book list,
+          Wanted), walk back over the entire Previous/Next chain in one jump
+          (navState.hopDepth) with a neutral "← Back" label that matches any
+          originating list. With no history state (e.g. a fresh tab or direct
+          link), fall back to a real link to /books instead of leaving the
+          app. */}
+      {navState ? (
+        <button
+          type="button"
+          onClick={() => navigate(-navState.hopDepth)}
+          className="text-accent-text hover:underline"
+        >
+          {t('bookDetail.backInHistory')}
+        </button>
+      ) : (
+        <Link to="/books" className="text-accent-text hover:underline inline-block touch-target">
+          {t('bookDetail.back')}
+        </Link>
+      )}
       {navState && (prevId !== null || nextId !== null) && (
         <div className="flex items-center gap-2">
           {prevId !== null && (

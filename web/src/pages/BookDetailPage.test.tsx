@@ -2511,16 +2511,34 @@ describe('BookDetailPage — Previous/Next navigation (#2548, book side)', () =>
     expect(screen.queryByLabelText('Next book')).toBeNull()
   })
 
-  it('Back always uses browser history, even inside a Previous/Next chain, since there is no single canonical list to jump to', async () => {
+  it('Back uses browser history with a neutral label inside a Previous/Next chain, since there is no single canonical list to jump to', async () => {
     let lastLocation = ''
     renderBookDetailPage(
-      ['/books', { pathname: '/book/42', state: { ids: [40, 42, 43], index: 1 } }],
+      ['/author/7', { pathname: '/book/42', state: { ids: [40, 42, 43], index: 1 } }],
       loc => { lastLocation = loc },
     )
     await screen.findByRole('heading', { name: 'The Final Empire' })
 
-    fireEvent.click(screen.getByText('← Books'))
+    const backButton = screen.getByRole('button', { name: '← Back' })
+    expect(screen.queryByRole('link', { name: '← Books' })).toBeNull()
+    fireEvent.click(backButton)
 
+    await waitFor(() => expect(lastLocation).toBe('/author/7'))
+  })
+
+  it('falls back to a real /books link when opened directly with no history state', async () => {
+    let lastLocation = ''
+    renderBookDetailPage(
+      '/book/42',
+      loc => { lastLocation = loc },
+    )
+    await screen.findByRole('heading', { name: 'The Final Empire' })
+
+    const booksLink = screen.getByRole('link', { name: '← Books' })
+    expect(booksLink).toHaveAttribute('href', '/books')
+    expect(screen.queryByRole('button', { name: '← Back' })).toBeNull()
+
+    fireEvent.click(booksLink)
     await waitFor(() => expect(lastLocation).toBe('/books'))
   })
 
@@ -2546,7 +2564,7 @@ describe('BookDetailPage — Previous/Next navigation (#2548, book side)', () =>
     fireEvent.click(screen.getByLabelText('Next book'))
     await screen.findByRole('heading', { name: 'The Hero of Ages' })
 
-    fireEvent.click(screen.getByText('← Books'))
+    fireEvent.click(screen.getByRole('button', { name: '← Back' }))
 
     // Without hopDepth, navigate(-1) would only undo the last hop, landing
     // back on "The Well of Ascension" — one book short of the list.
@@ -2636,7 +2654,7 @@ describe('BookDetailPage — Previous/Next navigation (#2548, book side)', () =>
     renderBookDetailPage({ pathname: '/book/43', state: { ids: [42, 43, 44], index: 1, hopDepth: 1 } })
 
     await screen.findByText('Book not found')
-    expect(screen.getByText('← Books')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '← Back' })).toBeInTheDocument()
     expect(screen.getByLabelText('Previous book')).toBeInTheDocument()
     expect(screen.getByLabelText('Next book')).toBeInTheDocument()
   })
@@ -2656,7 +2674,7 @@ describe('BookDetailPage — Previous/Next navigation (#2548, book side)', () =>
     fireEvent.click(screen.getByLabelText('Next book'))
 
     expect(await screen.findByText('Loading…')).toBeInTheDocument()
-    expect(screen.getByText('← Books')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '← Back' })).toBeInTheDocument()
     expect(screen.getByLabelText('Previous book')).toBeInTheDocument()
     expect(screen.getByLabelText('Next book')).toBeInTheDocument()
 
