@@ -16,7 +16,7 @@ import RebindModal from '../components/RebindModal'
 import RenameFilesModal from '../components/RenameFilesModal'
 import RejectImportDialog from '../components/RejectImportDialog'
 import { useConfirmDialog } from '../components/useConfirmDialog'
-import { formatCalendarDate } from '../util/calendarDate'
+import { formatPublishedDate } from '../util/calendarDate'
 import { metadataRetrievedDate } from '../util/metadataSource'
 import FixMatchModal from '../components/FixMatchModal'
 import EditBookModal from '../components/EditBookModal'
@@ -142,7 +142,7 @@ function BookDetailPageInner() {
   const retrieved = metadataRetrievedDate(book)
 
   const lang = languageName(book.language)
-  const publishedDate = formatCalendarDate(book.releaseDate)
+  const publishedDate = formatPublishedDate(book.releaseDate)
 
   // Mirrors models.Book.NeedsEbook/NeedsAudiobook, which is what
   // scheduler.SearchAndGrabBook feeds into neededFormats(): with no needed
