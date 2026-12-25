@@ -29,6 +29,9 @@ type Edition struct {
 	UpdatedAt   time.Time `json:"updatedAt"`
 	// DurationSeconds carries provider audio runtime to book hydration; it is not stored on editions.
 	DurationSeconds int `json:"-"`
+	// IsAudiobook carries provider-reported audio edition identity (such as
+	// Hardcover's reading_format "Listened") to book hydration; it is not stored on editions.
+	IsAudiobook bool `json:"-"`
 	// LockedFields lists publication fields the user set by hand, see the
 	// EditionField* constants. Both edition upserts test the stored set inside
 	// their SQL and keep a locked column's value, whether the incoming write

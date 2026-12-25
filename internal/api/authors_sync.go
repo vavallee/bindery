@@ -138,6 +138,12 @@ func (h *AuthorHandler) refreshAuthorProfile(ctx context.Context, author *models
 	if upstream == nil {
 		return
 	}
+	// Latin alternate names, judged against the stored name, for an author
+	// that has none yet (#4658). Independent of the profile write below: an
+	// alias is its own row, so a concurrent edit to the author does not drop it.
+	if h.aliases != nil {
+		h.aliases.BackfillLatinAlternateNames(ctx, author, upstream.AlternateNames)
+	}
 	// enrich is set by the caller (#3287): always for an add or a Refresh
 	// click, whose repeat the enrichers' own cache keeps off the network,
 	// and for the other refresh-path syncs once the stamp has aged. A full

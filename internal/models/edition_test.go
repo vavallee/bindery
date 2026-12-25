@@ -1,6 +1,10 @@
 package models
 
-import "testing"
+import (
+	"encoding/json"
+	"strings"
+	"testing"
+)
 
 func TestEditionLocks(t *testing.T) {
 	want := []string{EditionFieldPublisher, EditionFieldPublishDate, EditionFieldISBN13, EditionFieldISBN10, EditionFieldASIN}
@@ -35,5 +39,21 @@ func TestEditionLocks(t *testing.T) {
 	}
 	if e.CanWrite(EditionFieldISBN13) || !e.CanWrite(EditionFieldPublisher) {
 		t.Fatalf("lock on isbn13 should block isbn13 only; locked=%v", e.LockedFields)
+	}
+}
+
+func TestEditionTransientFieldsOmittedFromJSON(t *testing.T) {
+	raw, err := json.Marshal(Edition{
+		ForeignID:       "hc:1",
+		Format:          "Listened",
+		DurationSeconds: 36000,
+		IsAudiobook:     true,
+	})
+	if err != nil {
+		t.Fatalf("json.Marshal: %v", err)
+	}
+	encoded := string(raw)
+	if strings.Contains(encoded, "IsAudiobook") || strings.Contains(encoded, "isAudiobook") || strings.Contains(encoded, "DurationSeconds") || strings.Contains(encoded, "durationSeconds") {
+		t.Fatalf("transient hydration fields leaked into JSON: %s", encoded)
 	}
 }

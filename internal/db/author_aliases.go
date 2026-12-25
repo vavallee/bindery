@@ -20,6 +20,10 @@ import (
 // for no benefit).
 type AuthorAliasRepo struct {
 	db *sql.DB
+	// listForBackfill replaces ListByAuthor inside BackfillLatinAlternateNames
+	// when set. Tests only: it lets a test fail the read while the insert
+	// would still succeed.
+	listForBackfill func(ctx context.Context, authorID int64) ([]models.AuthorAlias, error)
 }
 
 func NewAuthorAliasRepo(db *sql.DB) *AuthorAliasRepo {

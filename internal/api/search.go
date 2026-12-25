@@ -155,6 +155,24 @@ func (h *SearchHandler) stampLibraryAuthors(ctx context.Context, results []autho
 	}
 }
 
+// libraryAuthorsFirst moves the results already in the caller's library to the
+// top, keeping the ranking's order within each group (#4657). The aggregator
+// ranks by how well the name matches the query, so an author the user already
+// has under a name in another script (村上春樹 for "Haruki Murakami") scored
+// zero and came last, below small Latin duplicates. Runs after
+// stampLibraryAuthors, so it sees only the stamps the caller may see.
+func libraryAuthorsFirst(results []authorSearchResult) {
+	slices.SortStableFunc(results, func(a, b authorSearchResult) int {
+		switch {
+		case a.LibraryAuthorID != nil && b.LibraryAuthorID == nil:
+			return -1
+		case a.LibraryAuthorID == nil && b.LibraryAuthorID != nil:
+			return 1
+		}
+		return 0
+	})
+}
+
 const maxBookSearchISBNs = 100
 
 func newBookSearchResult(book models.Book) bookSearchResult {
@@ -254,6 +272,7 @@ func (h *SearchHandler) SearchAuthors(w http.ResponseWriter, r *http.Request) {
 		results[i] = authorSearchResult{Author: authors[i]}
 	}
 	h.stampLibraryAuthors(r.Context(), results)
+	libraryAuthorsFirst(results)
 	writeJSON(w, http.StatusOK, results)
 }
 

@@ -55,6 +55,28 @@ func TestHardcoverSearchBooksAndGetBook(t *testing.T) {
 	if got.Title == "" {
 		t.Errorf("GetBook(%q) parsed a book with no title", first.ForeignID)
 	}
+
+	editions, err := c.GetEditions(ctx, first.ForeignID)
+	if err != nil {
+		t.Fatalf("GetEditions(%q): %v", first.ForeignID, err)
+	}
+	if len(editions) == 0 {
+		t.Fatalf("GetEditions(%q) returned no editions; expected at least one", first.ForeignID)
+	}
+	audiobooks := 0
+	for _, ed := range editions {
+		if ed.IsAudiobook {
+			audiobooks++
+		}
+	}
+	t.Logf("GetEditions(%q): %d editions, %d audiobooks", first.ForeignID, len(editions), audiobooks)
+	if audiobooks == 0 {
+		// Search ranking decides which work this is, and a study guide or an
+		// unrelated "Dune" may have no audio edition at all, so zero audio
+		// editions is not evidence of drift. Drift in reading_format would
+		// already have failed GetEditions above with a GraphQL error.
+		t.Skipf("GetEditions(%q) found no audio edition for %q; skipping the audio check rather than failing on search ranking", first.ForeignID, first.Title)
+	}
 }
 
 // TestHardcoverGetAuthorWorksByName is the regression canary for #1048: the

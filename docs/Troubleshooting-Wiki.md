@@ -1222,6 +1222,26 @@ a provider record), when it is simply a spelling variant of the author's own
 name, or when it is a latin-script name on a non-latin author (the "Murakami"
 to "村上春樹" case). Those keep working exactly as before.
 
+## Searching an author's Latin name does not find them
+
+An author stored under a name in another script, such as 村上春樹, is found by
+a library search for "Murakami" only through a Latin alias. Bindery saves the
+metadata provider's Latin alternate names as aliases when you add the author,
+and also on a metadata refresh (the Refresh button, Refresh all, and the scheduled
+background refresh) when the author has no Latin alias yet. An author that came
+in through a library import or an older version picks them up on its next
+refresh. Check the **Aliases** list on the author page.
+
+Only Latin names on an author whose own name is in another script are saved
+this way, plus the plain spelling of an accented name ("Jo Nesbo" for
+"Jo Nesbø"). Other alternate names a provider lists are often co authors or the
+writers behind a pen name, so they are never saved as aliases.
+
+A refresh only fills the gap. Once the author holds one Latin alias, it does
+not add more, so removing a wrong one while keeping a right one sticks. If you
+remove every Latin alias, the next refresh saves the provider's again; add one
+correct alias by hand to stop that.
+
 ## An author has far fewer books than they should after a refresh
 
 The catalogue sync filters the works the metadata provider returns before creating book rows, so a refresh can legitimately end with far fewer books than the author has written. After the refresh finishes, the author's page shows a note above the book list saying how many works were skipped and by which filter — reload the page if the refresh was still running when you last looked.

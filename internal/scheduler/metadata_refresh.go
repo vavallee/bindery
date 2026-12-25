@@ -302,6 +302,12 @@ loop:
 			continue
 		}
 
+		// Latin alternate names for an author that has none yet, judged
+		// against the stored name, as the Refresh button does (#4658).
+		if s.aliases != nil {
+			s.aliases.BackfillLatinAlternateNames(ctx, &author, updated.AlternateNames)
+		}
+
 		// Enrichment rides on this paced pass, never on GetAuthor, and only
 		// once its stamp has aged, so a library is asked about at most once a
 		// month however often it is refreshed or restarted.
