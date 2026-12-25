@@ -560,16 +560,18 @@ Use `block` with care. The check compares what the file says about itself, so it
 inherits whatever that data gets wrong. Known limits:
 
 - **Spelling variants of a name or title that Bindery does not fold**: a
-  distant transliteration (`Fyodor Dostoyevsky` against `Fjodor Dostojewski`,
-  `Schuld und Suehne` against `Schuld und Sühne`), a different English edition
-  title (`Philosopher's Stone` against `Sorcerer's Stone`), `1984` against
-  `Nineteen Eighty-Four`, or a real name against its pen name when no alias is
-  recorded (`Eric Arthur Blair` for `George Orwell`). Aliases fix author
-  spelling variants and pen names (close transliterations such as `Fyodor
-  Dostoyevsky` against `Fyodor Dostoevsky` and `Joerg Mueller` against `Jörg
-  Müller` are already accepted when the title matches), and a variant title with
-  a matching author is never flagged unless the title is another book in that
-  author's catalogue. Where it matters, leave the check on `warn`.
+  distant transliteration on a retitled edition (`Schuld und Suehne` against
+  `Schuld und Sühne` paired with a different author spelling), a different
+  English edition title (`Philosopher's Stone` against `Sorcerer's Stone`),
+  `1984` against `Nineteen Eighty-Four`, or a real name against its pen name
+  when no alias is recorded (`Eric Arthur Blair` for `George Orwell`). Aliases
+  fix author spelling variants and pen names. When the title matches, local and
+  transliterated author spellings (`Lev Tolstoj`, `Lew Tolstoi`, `Dostojewski,
+  Fjodor`, `Dostoyevsky, Fyodor Mikhailovich`, `Joerg Mueller` against `Jörg
+  Müller`) are accepted and unsure surname matches stay uncertain (warn only,
+  never blocking). A variant title with a matching author is never flagged
+  unless the title is another book in that author's catalogue. Where it
+  matters, leave the check on `warn`.
 - **A download that is wholly one other book**: an audiobook folder whose every
   file carries one other title passes, because that is what a translated or
   retitled edition looks like. In `warn` and `block` the `contentCheck` object
@@ -602,9 +604,12 @@ inherits whatever that data gets wrong. Known limits:
 - **Publisher style creators that are not on the short list** (`Penguin Books`,
   `Baen Books`, `DAW Books`, `Scholastic Press`, `Penguin Group USA`, `Pearson
   Education`, `Pan Macmillan`, `Random House Audio`, `Harlequin`) are read as
-  authors. Only the explicit publisher list and the endings Inc, Ltd, LLC, GmbH,
-  Publishing, Publishers and Group count as no creator, so a wrong title with such
-  a creator can flag.
+  authors when the title also disagrees. Only the explicit publisher list and
+  the endings Inc, Ltd, LLC, GmbH, Publishing, Publishers and Group count as no
+  creator there, so a wrong title with such a creator can flag. On a matching
+  title, a creator that looks like a publisher or imprint (`Ace Books`,
+  `Gollancz`, `Standard Ebooks`, and similar imprint credits) stays uncertain
+  and only warns, never blocking.
 - **Release group stamps in an audiobook album** such as `Downloaded from
   rutracker.org` or `[example.com] Dune` can count as another title, because only
   `www.`, a scheme, a word with two or more dots or a lone domain is read as a web

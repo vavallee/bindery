@@ -407,20 +407,21 @@ func TestEbookContentCheck_UnknownValueFallsBackToWarn(t *testing.T) {
 	}
 }
 
-// When only one side disagrees without naming an unrelated real author on a
-// matching title (#3015, narrowed by #4631 so real unrelated creators on a
-// matching title block), these all import silently in block mode.
+// When only one side disagrees, block mode imports unless the file matches the
+// title while naming an unrelated real author (#3015, tightened by #4631).
 func TestEbookContentCheck_BlockImportsWhenOneSideAgrees(t *testing.T) {
 	cases := []struct {
 		name, fileTitle, fileAuthor string
+		wantBlocked                 bool
 	}{
-		{"series suffix on the book, title agrees and creator is placeholder", "Mary, Mary", "Unknown"},
-		{"series suffix on the book, title agrees with no creator", "Mary, Mary", ""},
-		{"title differs, author agrees", "Cross", "James Patterson"},
-		{"title differs, author listed last first", "Cross", "Patterson, James"},
-		{"empty metadata", "", ""},
-		{"title only", "Cross", ""},
-		{"author only, other", "", "Somebody Else"},
+		{"series suffix on the book, title agrees", "Mary, Mary", "Somebody Else", true},
+		{"series suffix on the book, title agrees and creator is placeholder", "Mary, Mary", "Unknown", false},
+		{"series suffix on the book, title agrees with no creator", "Mary, Mary", "", false},
+		{"title differs, author agrees", "Cross", "James Patterson", false},
+		{"title differs, author listed last first", "Cross", "Patterson, James", false},
+		{"empty metadata", "", "", false},
+		{"title only", "Cross", "", false},
+		{"author only, other", "", "Somebody Else", false},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -428,6 +429,16 @@ func TestEbookContentCheck_BlockImportsWhenOneSideAgrees(t *testing.T) {
 			f.setMode(t, ebookCheckKey, "block")
 			f.writeEpubTitled(t, "book.epub", c.fileTitle, c.fileAuthor)
 			f.importDownload(t)
+			if c.wantBlocked {
+				dl, book := f.reload(t)
+				if dl.Status != models.StateImportBlocked {
+					t.Fatalf("status = %q, want %q", dl.Status, models.StateImportBlocked)
+				}
+				if book.Status != models.BookStatusWanted {
+					t.Errorf("book status = %q, want wanted", book.Status)
+				}
+				return
+			}
 			f.assertImportedSilently(t)
 		})
 	}
@@ -702,16 +713,107 @@ func TestEbookContentCheck_SameTitleDifferentAuthorBlocksAndWarns(t *testing.T) 
 		f2.assertImportedSilently(t)
 	})
 
-	t.Run("transliterated author on same title imports silently", func(t *testing.T) {
-		f := newContentFixture(t, "Crime and Punishment", "Fyodor Dostoevsky")
-		f.setMode(t, ebookCheckKey, "block")
-		f.writeEpubTitled(t, "book.epub", "Crime and Punishment", "Fyodor Dostoyevsky")
-		f.importDownload(t)
-		f.assertImportedSilently(t)
+	t.Run("wanted author credited as editor or illustrator imports silently", func(t *testing.T) {
+		for _, role := range []string{"edt", "ill"} {
+			t.Run("role_"+role, func(t *testing.T) {
+				f := newContentFixture(t, "Dangerous Women", "George R. R. Martin")
+				f.setMode(t, ebookCheckKey, "block")
+				opf := `<?xml version="1.0"?>
+<package xmlns="http://www.idpf.org/2007/opf">
+  <metadata xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:opf="http://www.idpf.org/2007/opf">
+    <dc:title>Dangerous Women</dc:title>
+    <dc:creator opf:role="aut">Contributing Writer</dc:creator>
+    <dc:creator opf:role="` + role + `">George R. R. Martin</dc:creator>
+    <dc:language>en</dc:language>
+  </metadata>
+</package>`
+				src := writeTestEpub(t, "content.opf", opf)
+				data, err := os.ReadFile(src)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(filepath.Join(f.dir, "book.epub"), data, 0o644); err != nil {
+					t.Fatal(err)
+				}
+				f.importDownload(t)
+				f.assertImportedSilently(t)
+			})
+		}
 	})
 
-	t.Run("placeholder and publisher creators on same title import silently", func(t *testing.T) {
-		for _, creator := range []string{"Unknown", "Various", "Scholastic Inc.", "scans@example.org"} {
+	t.Run("local spellings and patronymics on same title never block including Soulseek", func(t *testing.T) {
+		cases := []struct {
+			bookTitle, wantedAuthor, fileAuthor string
+		}{
+			{"Crime and Punishment", "Fyodor Dostoevsky", "Fyodor Dostoyevsky"},
+			{"Crime and Punishment", "Fyodor Dostoevsky", "Dostojewski, Fjodor"},
+			{"Crime and Punishment", "Fyodor Dostoevsky", "Dostoyevsky, Fyodor Mikhailovich"},
+			{"War and Peace", "Leo Tolstoy", "Lev Tolstoj"},
+			{"War and Peace", "Leo Tolstoy", "Lew Tolstoi"},
+		}
+		for _, c := range cases {
+			t.Run(c.fileAuthor, func(t *testing.T) {
+				f := newContentFixture(t, c.bookTitle, c.wantedAuthor)
+				f.dl.Protocol = "soulseek"
+				f.dl.GUID = "slskd:local-" + c.fileAuthor
+				f.writeEpubTitled(t, "book.epub", c.bookTitle, c.fileAuthor)
+				f.importDownload(t)
+				f.assertImportedSilently(t)
+			})
+		}
+	})
+
+	t.Run("unsure local spelling stays uncertain and imports with warning in block and Soulseek mode", func(t *testing.T) {
+		f := newContentFixture(t, "Hamlet", "William Shakespeare")
+		f.dl.Protocol = "soulseek"
+		f.dl.GUID = "slskd:uncertain-spelling"
+		f.writeEpubTitled(t, "book.epub", "Hamlet", "Guillaume Shakespeare")
+		f.importDownload(t)
+		dl, _ := f.reload(t)
+		if dl.Status != models.StateImported {
+			t.Fatalf("status = %q (%s), want imported", dl.Status, dl.ErrorMessage)
+		}
+		cc, ok := f.eventData(t, models.HistoryEventBookImported)["contentCheck"].(map[string]any)
+		if !ok || cc["uncertain"] != true {
+			t.Fatalf("contentCheck = %v, want uncertain=true", cc)
+		}
+	})
+
+	t.Run("publisher and imprint creators stay uncertain and never block in block or Soulseek mode", func(t *testing.T) {
+		for _, creator := range []string{"Ace Books", "Gollancz", "Standard Ebooks", "Scholastic Inc."} {
+			t.Run(creator, func(t *testing.T) {
+				f := newContentFixture(t, "Dune", "Frank Herbert")
+				f.dl.Protocol = "soulseek"
+				f.dl.GUID = "slskd:imprint-" + creator
+				f.writeEpubTitled(t, "book.epub", "Dune", creator)
+				f.importDownload(t)
+				dl, _ := f.reload(t)
+				if dl.Status != models.StateImported {
+					t.Fatalf("status = %q (%s), want imported", dl.Status, dl.ErrorMessage)
+				}
+				if f.blocklisted(t) {
+					t.Error("an uncertain publisher creator was blocklisted")
+				}
+				cc, ok := f.eventData(t, models.HistoryEventBookImported)["contentCheck"].(map[string]any)
+				if !ok || cc["uncertain"] != true {
+					t.Fatalf("contentCheck = %v, want uncertain=true", cc)
+				}
+			})
+		}
+	})
+
+	t.Run("publisher alongside unrelated real author still blocks", func(t *testing.T) {
+		f := newContentFixture(t, "Fail Safe", "Marc Cameron")
+		f.setMode(t, ebookCheckKey, "block")
+		f.writeEpubCreators(t, "book.epub", "Fail-Safe", "Standard Ebooks", "Eugene Burdick")
+		f.importDownload(t)
+		if dl, _ := f.reload(t); dl.Status != models.StateImportBlocked {
+			t.Fatalf("status = %q, want import_blocked", dl.Status)
+		}
+	})
+
+	t.Run("pure placeholder creators on same title import silently", func(t *testing.T) {
+		for _, creator := range []string{"Unknown", "Various", "scans@example.org"} {
 			t.Run(creator, func(t *testing.T) {
 				f := newContentFixture(t, "Fail Safe", "Marc Cameron")
 				f.setMode(t, ebookCheckKey, "block")

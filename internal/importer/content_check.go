@@ -323,27 +323,12 @@ func ebookAuthorMatches(names []string, creator string) bool {
 // script the author has no name in) agrees but is not named, so a rule that
 // needs positive evidence can tell the two apart.
 func ebookAuthorAgreement(names []string, creator string) (agrees, named bool) {
-	return ebookAuthorsAgreement(names, []string{creator}, false)
+	return ebookAuthorsAgreement(names, []string{creator})
 }
 
-// sameTitleAuthorWeightFloor is the minimum MatchAuthorName weight accepted in
-// the ambiguous band when the embedded title already matches the wanted book.
-// Close transliterations such as "Fyodor Dostoevsky"/"Fyodor Dostoyevsky" and
-// "Aleksandr Solzhenitsyn"/"Alexander Solzhenitsyn" land at weight 4.0 (exact
-// given + long close surname, or exact surname + close given), while distinct
-// people such as "Alice Jones"/"Alice James" (2.0), "Frank Herbert"/"Brian
-// Herbert" (1.0), and "Christopher Ross"/"Christopher Rose" (-1.0) stay below.
-const sameTitleAuthorWeightFloor = 4.0
-
 // ebookAuthorsAgreement compares the wanted author's names against every
-// creator entry declared by an ebook (OPF dc:creator or Kindle EXTH 100). When
-// confirmByTitle is true (the caller has already matched the title),
-// textutil.MatchAuthorName(...).ConfirmedByTitle() and high-weight ambiguous
-// close-spelling pairs (>= sameTitleAuthorWeightFloor) are accepted alongside
-// authorMatch so transliterated spellings ("Fyodor Dostoyevsky" vs "Fyodor
-// Dostoevsky", "Joerg Mueller" vs "Jörg Müller") and dropped middle initials
-// stay allowed (#4631).
-func ebookAuthorsAgreement(names, rawCreators []string, confirmByTitle bool) (agrees, named bool) {
+// creator entry declared by an ebook (OPF dc:creator or Kindle EXTH 100).
+func ebookAuthorsAgreement(names, rawCreators []string) (agrees, named bool) {
 	if len(names) == 0 {
 		return true, false
 	}
@@ -362,17 +347,7 @@ func ebookAuthorsAgreement(names, rawCreators []string, confirmByTitle bool) (ag
 	// script is no evidence either way, and an author with one Cyrillic alias
 	// must still be able to disagree with a Latin creator. When the author has
 	// no name in the creator's script at all, nothing can be said.
-	var latin, other []string
-	for _, n := range names {
-		if strings.TrimSpace(n) == "" {
-			continue
-		}
-		if l, lat := scriptOf(n); l && !lat {
-			other = append(other, n)
-		} else {
-			latin = append(latin, n)
-		}
-	}
+	latin, other := splitNamesByScript(names)
 	if len(latin) == 0 && len(other) == 0 {
 		return true, false
 	}
@@ -393,18 +368,258 @@ func ebookAuthorsAgreement(names, rawCreators []string, confirmByTitle bool) (ag
 			if authorMatch(n, c) || authorMatch(c, n) {
 				return true, true
 			}
-			if confirmByTitle {
-				res := textutil.MatchAuthorName(n, c)
-				if res.ConfirmedByTitle() || (res.Kind == textutil.AuthorMatchFuzzyAmbiguous && res.Weight >= sameTitleAuthorWeightFloor) {
-					return true, true
-				}
-			}
 		}
 	}
 	if uncomparableScript {
 		return true, false
 	}
 	return false, false
+}
+
+// splitNamesByScript partitions non-empty author names into Latin and non-Latin
+// pools so creators are compared only against names written in their own script.
+func splitNamesByScript(names []string) (latin, other []string) {
+	for _, n := range names {
+		if strings.TrimSpace(n) == "" {
+			continue
+		}
+		if l, lat := scriptOf(n); l && !lat {
+			other = append(other, n)
+		} else {
+			latin = append(latin, n)
+		}
+	}
+	return latin, other
+}
+
+// sameTitleAuthorOutcome grades the creator list of a file whose embedded title
+// already matches the wanted book (#4631). Soulseek forces block mode, so only
+// clear unrelated real authors are definite mismatches; unsure transliterations
+// and publisher or imprint credits stay uncertain and only warn.
+type sameTitleAuthorOutcome int
+
+const (
+	sameTitleAuthorAgrees sameTitleAuthorOutcome = iota
+	sameTitleAuthorUncertain
+	sameTitleAuthorDefinite
+)
+
+// imprintCreators are well-known book, classic, and ebook publishers or imprints
+// without a corporate ending (used on matching titles to keep publisher credits
+// uncertain rather than definite mismatches, without relaxing placeholderCreator
+// on mismatched titles).
+var imprintCreators = map[string]bool{
+	"ace": true, "ace books": true, "gollancz": true, "victor gollancz": true,
+	"standard ebooks": true, "baen": true, "daw": true, "tor": true, "tor com": true,
+	"bantam": true, "ballantine": true, "berkley": true, "roc": true, "signet": true,
+	"vintage": true, "knopf": true, "alfred a knopf": true, "doubleday": true,
+	"farrar straus and giroux": true, "scribner": true, "putnam": true, "dutton": true,
+	"viking": true, "crown": true, "little brown": true, "hodder": true,
+	"hodder and stoughton": true, "orion": true, "pan": true, "pan macmillan": true,
+	"picador": true, "faber": true, "faber and faber": true, "harper": true,
+	"harpervoyager": true, "harper voyager": true, "harperperennial": true,
+	"harper perennial": true, "william morrow": true, "avon": true, "ebury": true,
+	"cornerstone": true, "century": true, "arrow": true, "corgi": true,
+	"transworld": true, "headline": true, "quercus": true, "canongate": true,
+	"granta": true, "grove": true, "new directions": true, "dover": true,
+	"barnes and noble": true, "wordsworth": true, "harlequin": true, "tachyon": true,
+	"angry robot": true, "solaris": true, "wizards of the coast": true,
+	"open road": true, "feedbooks": true, "smashwords": true, "draft2digital": true,
+	"faded page": true, "manybooks": true, "wikisource": true, "internet archive": true,
+	"heyne": true, "suhrkamp": true, "rowohlt": true, "fischer": true, "s fischer": true,
+	"diogenes": true, "dtv": true, "piper": true, "ullstein": true, "carlsen": true,
+	"blanvalet": true, "goldmann": true, "gallimard": true, "flammarion": true,
+	"albin michel": true, "fayard": true, "bragelonne": true, "planeta": true,
+	"mondadori": true, "einaudi": true,
+}
+
+// imprintCreatorRe recognises structural publisher and imprint naming on
+// matching-title files ("Ace Books", "Standard Ebooks", "Dover Publications",
+// "Penguin Group USA", "Editions du Seuil", "Pearson Education"). It is never
+// called by placeholderCreator, so real surnames like "Stephen House" remain
+// real authors when the title also disagrees.
+var imprintCreatorRe = regexp.MustCompile(`(?i)(?:\b(?:books|ebooks?|e-books?|press|publications?|editions?|éditions?|verlag|classics|library|imprint|house|media|studios?|audio|audiobooks?|digital|company|co|corp|corporation|enterprises?|productions?|syndicate|foundation|society|institute|association|university|archives?|education|editorial|editore|ediciones|group\s+(?:usa|uk|intl|international))\.?$|^(?:editions?|éditions?|verlag|editorial|librairie|presses?)\b)`)
+
+// isNonPublisherPlaceholder reports a creator entry that names nobody at all
+// (blank, email, listed placeholder, or punctuation/initials only). Unlike
+// placeholderCreator, it leaves publisher credits to looksLikePublisherOrImprint
+// so same-title checks can warn on publishers without blocking them.
+func isNonPublisherPlaceholder(c string) bool {
+	c = strings.TrimSpace(c)
+	if c == "" || emailRe.MatchString(c) {
+		return true
+	}
+	if placeholderCreators[textutil.FoldForSearch(c)] {
+		return true
+	}
+	return len(significantAuthorTokens(c)) == 0
+}
+
+// looksLikePublisherOrImprint reports whether c looks like a publisher or
+// imprint credit rather than a personal author name.
+func looksLikePublisherOrImprint(c string) bool {
+	c = strings.TrimSpace(c)
+	if c == "" {
+		return false
+	}
+	folded := textutil.FoldForSearch(c)
+	return publisherCreators[folded] || imprintCreators[folded] ||
+		publisherCreatorRe.MatchString(c) || imprintCreatorRe.MatchString(c)
+}
+
+// authorTranslitReplacer folds common cross-language Latin romanisation
+// variants (Slavic, German, French, ISO-9) to a shared comparison skeleton:
+// "Tolstoy"/"Tolstoj"/"Tolstoi" -> "tolstoi", "Dostoevsky"/"Dostoyevsky"/
+// "Dostojewski" -> "dostoevski", "Fyodor"/"Fjodor" -> "fodor",
+// "Tchaikovsky"/"Tschaikowsky" -> "chaikovski".
+var authorTranslitReplacer = strings.NewReplacer(
+	"schtsch", "sh",
+	"shch", "sh",
+	"tsch", "ch",
+	"tch", "ch",
+	"sch", "sh",
+	"kh", "h",
+	"zh", "z",
+	"ph", "f",
+	"ck", "k",
+	"tz", "ts",
+	"je", "e",
+	"ye", "e",
+	"jo", "o",
+	"yo", "o",
+	"ja", "a",
+	"ya", "a",
+	"ju", "u",
+	"yu", "u",
+	"ie", "i",
+	"ei", "i",
+	"ey", "i",
+	"ij", "i",
+	"yj", "i",
+	"ks", "x",
+	"w", "v",
+	"j", "i",
+	"y", "i",
+)
+
+func foldAuthorTranslit(token string) string {
+	folded := authorTranslitReplacer.Replace(token)
+	var b strings.Builder
+	b.Grow(len(folded))
+	var prev rune
+	for _, r := range folded {
+		if r >= 'a' && r <= 'z' && r == prev {
+			continue
+		}
+		b.WriteRune(r)
+		prev = r
+	}
+	out := b.String()
+	// Fold Russian -off/-eff romanisations ("Rachmaninoff" vs "Rachmaninov")
+	// after double-letter collapse turned them into -of/-ef.
+	if len(out) >= 4 && (strings.HasSuffix(out, "of") || strings.HasSuffix(out, "ef")) {
+		out = out[:len(out)-1] + "v"
+	}
+	return out
+}
+
+var creatorGenSuffixes = map[string]bool{
+	"jr": true, "sr": true, "ii": true, "iii": true, "iv": true, "v": true,
+}
+
+func stripCreatorSuffixes(tokens []string) []string {
+	for len(tokens) > 1 && creatorGenSuffixes[tokens[len(tokens)-1]] {
+		tokens = tokens[:len(tokens)-1]
+	}
+	return tokens
+}
+
+// authorNameParts splits a creator string into normalised given-name tokens and
+// surname token, handling "Last, First Middle" comma forms without breaking
+// trailing generational suffixes like "Walter M. Miller, Jr.".
+func authorNameParts(raw string) (given []string, surname string) {
+	if before, after, ok := strings.Cut(strings.TrimSpace(raw), ","); ok {
+		bToks := strings.Fields(textutil.FoldNonDecomposableLatin(textutil.NormalizeAuthorName(before)))
+		aToks := strings.Fields(textutil.FoldNonDecomposableLatin(textutil.NormalizeAuthorName(after)))
+		if len(bToks) > 0 && len(aToks) > 0 && (len(aToks) != 1 || !creatorGenSuffixes[aToks[0]]) {
+			bToks = stripCreatorSuffixes(bToks)
+			return aToks, bToks[len(bToks)-1]
+		}
+	}
+	toks := strings.Fields(textutil.FoldNonDecomposableLatin(textutil.NormalizeAuthorName(raw)))
+	toks = stripCreatorSuffixes(toks)
+	if len(toks) == 0 {
+		return nil, ""
+	}
+	if len(toks) == 1 {
+		return nil, toks[0]
+	}
+	return toks[:len(toks)-1], toks[len(toks)-1]
+}
+
+// sameTitleGivenAgrees reports whether two given-name token slices are
+// compatible on a matching title: exact transliterated first token (allowing
+// added middle or patronymic names such as "Fyodor Mikhailovich"), a matching
+// first initial, or the same starting letter with high Jaro-Winkler similarity
+// ("Leo" against "Lev"/"Lew", "Aleksandr" against "Alexander").
+func sameTitleGivenAgrees(a, b []string) bool {
+	if len(a) == 0 && len(b) == 0 {
+		return true
+	}
+	if len(a) == 0 || len(b) == 0 {
+		return false
+	}
+	ta, tb := foldAuthorTranslit(a[0]), foldAuthorTranslit(b[0])
+	if ta == tb {
+		return true
+	}
+	ra, rb := []rune(ta), []rune(tb)
+	if ra[0] != rb[0] {
+		return false
+	}
+	if len(ra) == 1 || len(rb) == 1 {
+		return true
+	}
+	return textutil.JaroWinkler(ta, tb) >= 0.80
+}
+
+// sameTitlePairOutcome compares one wanted author name against one file creator
+// entry when the embedded title already agrees with the wanted book.
+func sameTitlePairOutcome(wanted, creator string) sameTitleAuthorOutcome {
+	if authorMatch(wanted, creator) || authorMatch(creator, wanted) {
+		return sameTitleAuthorAgrees
+	}
+	res := textutil.MatchAuthorName(wanted, creator)
+	if res.ConfirmedByTitle() {
+		return sameTitleAuthorAgrees
+	}
+	wGiven, wSurname := authorNameParts(wanted)
+	cGiven, cSurname := authorNameParts(creator)
+	if wSurname != "" && cSurname != "" {
+		twS, tcS := foldAuthorTranslit(wSurname), foldAuthorTranslit(cSurname)
+		surnameExact := twS == tcS
+		minLen := min(len([]rune(twS)), len([]rune(tcS)))
+		surnameJW := 0.0
+		if !surnameExact && (minLen >= 6 || (minLen >= 5 && len(wGiven) == 0 && len(cGiven) == 0)) {
+			surnameJW = textutil.JaroWinkler(twS, tcS)
+		}
+		surnameStrong := surnameExact || (minLen >= 6 && surnameJW >= 0.90)
+		if surnameStrong && sameTitleGivenAgrees(wGiven, cGiven) {
+			return sameTitleAuthorAgrees
+		}
+		if surnameStrong || (minLen >= 6 && surnameJW >= 0.85) ||
+			(len(wGiven) == 0 && len(cGiven) == 0 && minLen >= 5 && surnameJW >= 0.85) {
+			return sameTitleAuthorUncertain
+		}
+		// Un-signposted last-first swap ("Tolstoj Lev" for "Leo Tolstoy"):
+		// keep uncertain rather than blocking.
+		if len(wGiven) == 1 && len(cGiven) == 1 &&
+			foldAuthorTranslit(cGiven[0]) == twS &&
+			sameTitleGivenAgrees(wGiven, []string{cSurname}) {
+			return sameTitleAuthorUncertain
+		}
+	}
+	return sameTitleAuthorDefinite
 }
 
 // placeholderCreators are dc:creator values that name nobody: what a converter,
@@ -481,27 +696,128 @@ func ebookDefiniteMismatch(bookTitle string, names []string, fileTitle, fileCrea
 }
 
 func ebookDefiniteMismatchCreators(bookTitle string, names []string, fileTitle string, creators []string) bool {
-	agrees, _ := ebookAuthorsAgreement(names, creators, false)
+	agrees, _ := ebookAuthorsAgreement(names, creators)
 	return !ebookTitleMatches(bookTitle, fileTitle) && !agrees
 }
 
-// ebookSameTitleDifferentAuthor reports a file whose embedded title matches
-// the wanted book while naming at least one real creator and none of its
-// creators match the wanted author or any known alias (#4631). Missing titles,
-// cross-script titles, missing/empty/placeholder creators, and transliterated
-// or abbreviated author variants accepted by ConfirmedByTitle never flag.
-func ebookSameTitleDifferentAuthor(bookTitle string, names []string, fileTitle string, creators []string) bool {
+// sameTitleEntryAgainstPools compares one creator entry against the wanted
+// author names in its own script. It returns ok=false when the author has no
+// name in that script (cross-script editions cannot disagree).
+func sameTitleEntryAgainstPools(creator string, latin, other []string) (sameTitleAuthorOutcome, bool) {
+	pool := latin
+	if l, lat := scriptOf(creator); l && !lat {
+		pool = other
+	}
+	if len(pool) == 0 {
+		return sameTitleAuthorAgrees, false
+	}
+	best := sameTitleAuthorDefinite
+	for _, n := range pool {
+		switch sameTitlePairOutcome(n, creator) {
+		case sameTitleAuthorAgrees:
+			return sameTitleAuthorAgrees, true
+		case sameTitleAuthorUncertain:
+			best = sameTitleAuthorUncertain
+		}
+	}
+	return best, true
+}
+
+// ebookSameTitleAuthorOutcome grades an ebook whose embedded title agrees with
+// the wanted book (#4631). Pure non-author placeholders ("Unknown", "Various",
+// email addresses) and cross-script editions return sameTitleAuthorAgrees.
+// Publisher or imprint credits ("Ace Books", "Gollancz", "Standard Ebooks") and
+// unsure transliterated surname matches return sameTitleAuthorUncertain so
+// block mode and Soulseek warn without refusing the download. Only a file with
+// at least one unrelated real creator in a comparable script (and no agreeing
+// or uncertain creator) returns sameTitleAuthorDefinite.
+func ebookSameTitleAuthorOutcome(bookTitle string, names []string, fileTitle string, rawCreators []string) sameTitleAuthorOutcome {
 	if strings.TrimSpace(bookTitle) == "" || strings.TrimSpace(fileTitle) == "" {
-		return false
+		return sameTitleAuthorAgrees
 	}
-	if nonLatinAgainstLatin(bookTitle, fileTitle) {
-		return false
+	if nonLatinAgainstLatin(bookTitle, fileTitle) || !ebookTitleMatches(bookTitle, fileTitle) {
+		return sameTitleAuthorAgrees
 	}
-	if !ebookTitleMatches(bookTitle, fileTitle) {
-		return false
+	latin, other := splitNamesByScript(names)
+	if len(latin) == 0 && len(other) == 0 {
+		return sameTitleAuthorAgrees
 	}
-	agrees, _ := ebookAuthorsAgreement(names, creators, true)
-	return !agrees
+
+	uncomparableScript := false
+	sawUncertain := false
+	sawPublisher := false
+	sawDefiniteOther := false
+
+	for _, raw := range rawCreators {
+		parts := splitCreators(raw)
+		if len(parts) == 0 {
+			continue
+		}
+		// Check the whole creator string before splitting on "and"/"&" so
+		// publishers such as "Simon and Schuster" and "Faber and Faber" stay
+		// recognised as publishers rather than two unrelated people.
+		whole := parts[0]
+		if isNonPublisherPlaceholder(whole) {
+			continue
+		}
+		wholeOutcome, ok := sameTitleEntryAgainstPools(whole, latin, other)
+		if !ok {
+			uncomparableScript = true
+			continue
+		}
+		if wholeOutcome == sameTitleAuthorAgrees {
+			return sameTitleAuthorAgrees
+		}
+		if looksLikePublisherOrImprint(whole) {
+			sawPublisher = true
+			continue
+		}
+		if len(parts) == 1 {
+			if wholeOutcome == sameTitleAuthorUncertain {
+				sawUncertain = true
+			} else {
+				sawDefiniteOther = true
+			}
+			continue
+		}
+
+		for _, p := range parts[1:] {
+			if isNonPublisherPlaceholder(p) {
+				continue
+			}
+			if looksLikePublisherOrImprint(p) {
+				sawPublisher = true
+				continue
+			}
+			out, ok := sameTitleEntryAgainstPools(p, latin, other)
+			if !ok {
+				uncomparableScript = true
+				continue
+			}
+			switch out {
+			case sameTitleAuthorAgrees:
+				return sameTitleAuthorAgrees
+			case sameTitleAuthorUncertain:
+				sawUncertain = true
+			case sameTitleAuthorDefinite:
+				sawDefiniteOther = true
+			}
+		}
+	}
+
+	if uncomparableScript {
+		return sameTitleAuthorAgrees
+	}
+	if sawUncertain {
+		return sameTitleAuthorUncertain
+	}
+	if sawDefiniteOther {
+		return sameTitleAuthorDefinite
+	}
+	if sawPublisher {
+		return sameTitleAuthorUncertain
+	}
+	return sameTitleAuthorAgrees
 }
 
 // ebookUnrelatedUnnamed reports a file that names a creator who is nobody
@@ -521,7 +837,7 @@ func ebookUnrelatedUnnamed(book *models.Book, names []string, fileTitle string, 
 	if !hasCreator || strings.TrimSpace(fileTitle) == "" {
 		return false
 	}
-	if _, named := ebookAuthorsAgreement(names, creators, false); named {
+	if _, named := ebookAuthorsAgreement(names, creators); named {
 		return false
 	}
 	if ebookTitleMatches(book.Title, fileTitle) {
@@ -636,7 +952,7 @@ func ebookIsAnotherBookOfTheAuthorCreators(wanted catalogueBook, names []string,
 	if ebookTitleMatches(wanted.title, fileTitle) || !titlesNameDifferentWorks(wanted.title, fileTitle) {
 		return otherWorkNo
 	}
-	if _, named := ebookAuthorsAgreement(names, creators, false); !named {
+	if _, named := ebookAuthorsAgreement(names, creators); !named {
 		return otherWorkNo
 	}
 	verdict := otherWorkNo
@@ -868,9 +1184,16 @@ func (s *Scanner) checkEbookContent(ctx context.Context, book *models.Book, auth
 		read++
 		creators := metaCreators(meta)
 		mismatch := ebookDefiniteMismatchCreators(book.Title, names, meta.Title, creators) ||
-			ebookSameTitleDifferentAuthor(book.Title, names, meta.Title, creators) ||
 			ebookUnrelatedUnnamed(book, names, meta.Title, creators)
 		fileUncertain := false
+		if !mismatch {
+			switch ebookSameTitleAuthorOutcome(book.Title, names, meta.Title, creators) {
+			case sameTitleAuthorDefinite:
+				mismatch = true
+			case sameTitleAuthorUncertain:
+				mismatch, fileUncertain = true, true
+			}
+		}
 		if !mismatch && !ebookTitleMatches(book.Title, meta.Title) {
 			// Title differs and the author agrees: another book by the author?
 			if !catalogueRead {

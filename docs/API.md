@@ -1930,7 +1930,7 @@ same object rides on the `bookImported` history row's `data` and webhook in
 }
 ```
 
-`mismatches` lists the ebook files (EPUB, or MOBI, AZW or AZW3 since #3016) flagged by the check (disagreeing on both title and author, matching the title while naming only unrelated real authors, carrying a placeholder creator with an unrelated title, or naming another book by the same author), at most 10 of them, with `moreTitles` saying how many more there were and `filesRead` how many were opened (at most 20 per release). For an
+`mismatches` lists the ebook files (EPUB, or MOBI, AZW or AZW3 since #3016) flagged by the check (disagreeing on both title and author, matching the title while naming unrelated real authors or uncertain publisher/imprint or transliterated credits, carrying a placeholder creator with an unrelated title, or naming another book by the same author), at most 10 of them, with `moreTitles` saying how many more there were and `filesRead` how many were opened (at most 20 per release). For an
 audiobook (#3246) the object reports what the audio tags said:
 
 ```json

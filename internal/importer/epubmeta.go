@@ -25,11 +25,11 @@ import (
 type EpubMetadata struct {
 	Title  string
 	Author string
-	// Authors is every dc:creator (preferring role="aut" entries when any
-	// exist) or EXTH 100 author the file declares, in document order with
-	// duplicates dropped. Author is its first entry. Co-authored editions
-	// declare each author in a separate element, and the import content check
-	// (#4631) must see every co-author.
+	// Authors is every unique dc:creator (regardless of role) or EXTH 100
+	// author the file declares, in document order with duplicates dropped.
+	// Author still prefers an explicit role="aut" creator for single-author
+	// callers, while the import content check (#4631) compares against every
+	// creator so co-authors, editors, and illustrators are all seen.
 	Authors  []string
 	ISBN     string // normalised (digits only); ISBN-13 preferred over ISBN-10
 	Language string // ISO 639-2/B code from dc:language, normalised ("en" → "eng")
@@ -168,10 +168,10 @@ func epubOPFPath(zr *zip.Reader) (string, error) {
 }
 
 // parseOPFMetadata walks the OPF XML namespace-agnostically and pulls the first
-// dc:title, every dc:creator (preferring role="aut" entries when present), the
-// first dc:identifier that looks like an ISBN, and every dc:language. Walking
-// tokens rather than binding a fixed struct keeps it resilient to the many
-// real-world OPF namespace-prefix and ordering variations.
+// dc:title, every unique dc:creator (keeping Author preferring role="aut" when
+// present), the first dc:identifier that looks like an ISBN, and every
+// dc:language. Walking tokens rather than binding a fixed struct keeps it
+// resilient to the many real-world OPF namespace-prefix and ordering variations.
 func parseOPFMetadata(r io.Reader) (EpubMetadata, error) {
 	dec := xml.NewDecoder(r)
 	var (
@@ -235,15 +235,14 @@ func parseOPFMetadata(r io.Reader) (EpubMetadata, error) {
 			curAttrs = nil
 		}
 	}
-	// Prefer explicit authors (role="aut") over untagged/other creators (which
-	// may be illustrators or editors in multi-creator books).
+	// Keep every unique dc:creator in Authors regardless of role (so editors
+	// and illustrators are checked alongside authors), while Author continues
+	// to prefer an explicit role="aut" creator for single-author callers.
+	meta.Authors = allCreators
 	if len(autCreators) > 0 {
-		meta.Authors = autCreators
-	} else {
-		meta.Authors = allCreators
-	}
-	if len(meta.Authors) > 0 {
-		meta.Author = meta.Authors[0]
+		meta.Author = autCreators[0]
+	} else if len(allCreators) > 0 {
+		meta.Author = allCreators[0]
 	}
 	if meta.ISBN == "" {
 		meta.ISBN = isbn10

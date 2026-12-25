@@ -151,14 +151,14 @@ func TestReadEpubMetadata_PrefersAutCreator(t *testing.T) {
 	if meta.Author != "Brandon Sanderson" {
 		t.Errorf("Author = %q, want %q (role=aut should win)", meta.Author, "Brandon Sanderson")
 	}
-	if want := []string{"Brandon Sanderson"}; !slices.Equal(meta.Authors, want) {
+	if want := []string{"Some Illustrator", "Brandon Sanderson"}; !slices.Equal(meta.Authors, want) {
 		t.Errorf("Authors = %v, want %v", meta.Authors, want)
 	}
 }
 
 // TestReadEpubMetadata_AllCreators pins multi-creator extraction: Author stays
-// the primary creator for existing callers, while Authors holds every unique
-// creator in document order (preferring role="aut" entries when any exist).
+// the primary creator (preferring role="aut") for existing callers, while
+// Authors holds every unique dc:creator in document order regardless of role.
 func TestReadEpubMetadata_AllCreators(t *testing.T) {
 	t.Run("multiple untagged creators", func(t *testing.T) {
 		opf := `<?xml version="1.0"?>
@@ -183,7 +183,7 @@ func TestReadEpubMetadata_AllCreators(t *testing.T) {
 		}
 	})
 
-	t.Run("multiple role=aut creators preferred over non-aut creators", func(t *testing.T) {
+	t.Run("mixed roles keep every creator while Author prefers role=aut", func(t *testing.T) {
 		opf := `<?xml version="1.0"?>
 <package xmlns="http://www.idpf.org/2007/opf">
   <metadata xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:opf="http://www.idpf.org/2007/opf">
@@ -202,7 +202,7 @@ func TestReadEpubMetadata_AllCreators(t *testing.T) {
 		if meta.Author != "Bill Clinton" {
 			t.Errorf("Author = %q, want %q", meta.Author, "Bill Clinton")
 		}
-		if want := []string{"Bill Clinton", "James Patterson"}; !slices.Equal(meta.Authors, want) {
+		if want := []string{"Cover Artist", "Bill Clinton", "Series Editor", "James Patterson"}; !slices.Equal(meta.Authors, want) {
 			t.Errorf("Authors = %v, want %v", meta.Authors, want)
 		}
 	})
