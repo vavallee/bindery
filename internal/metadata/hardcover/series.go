@@ -66,6 +66,7 @@ const seriesCatalogQuery = `query GetBooksBySeries($seriesId: Int!) {
 					release_year
 					ratings_count
 					rating
+					cached_tags(path: "Genre")
 					default_audio_edition_id
 					default_ebook_edition_id
 					contributions {

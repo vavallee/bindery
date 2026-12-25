@@ -70,8 +70,24 @@ func (c *Client) toBook(b hcBook) models.Book {
 		Language:         hardcoverLanguageName(b.Language),
 		IsCompilation:    b.Compilation,
 	}
-	if len(b.Genres) > 0 {
+	switch {
+	case len(b.Genres) > 0:
+		// Typesense search: its top 5 genres.
 		bk.Genres = b.Genres
+	case b.fromSearch:
+		// A search document without genres. Search never selects
+		// cached_tags, and Typesense's empty list is its answer.
+	default:
+		// The GraphQL book queries: the Genre bucket of cached_tags. When it
+		// is absent (the field was dropped after Hardcover rejected it, see
+		// cachedTagsGate) or unreadable, the record cannot speak for genres
+		// (#3104), so a rebind must not empty them.
+		genres, ok := parseCachedTagGenres(b.CachedTags)
+		if !ok {
+			bk.UnknownFields = append(bk.UnknownFields, models.BookFieldGenres)
+		} else if len(genres) > 0 {
+			bk.Genres = genres
+		}
 	}
 	// An inlined audio edition is itself proof the work has an audiobook, and
 	// covers the case where Hardcover reports no default_audio_edition_id but

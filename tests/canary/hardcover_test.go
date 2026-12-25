@@ -4,9 +4,11 @@ package canary_test
 
 import (
 	"os"
+	"slices"
 	"testing"
 
 	"github.com/vavallee/bindery/internal/metadata/hardcover"
+	"github.com/vavallee/bindery/internal/models"
 )
 
 // hardcoverClient returns a client authenticated from HARDCOVER_API_TOKEN,
@@ -74,5 +76,26 @@ func TestHardcoverGetAuthorWorksByName(t *testing.T) {
 	}
 	if b := books[0]; b.ForeignID == "" || b.Title == "" {
 		t.Errorf("first work is missing core fields: ForeignID=%q Title=%q", b.ForeignID, b.Title)
+	}
+}
+
+// TestHardcoverGetBookCarriesGenres guards the cached_tags genre feed (#4652).
+// When Hardcover rejects cached_tags(path: "Genre"), the client retries
+// without the field and the lookup succeeds, so the canaries above stay
+// green. This one fails instead: Dune has genre tags on Hardcover, so genres
+// marked unknown or empty mean the field was dropped or its shape changed.
+func TestHardcoverGetBookCarriesGenres(t *testing.T) {
+	c := hardcoverClient(t)
+
+	got, err := c.GetBook(testCtx(t), "hc:dune")
+	if err != nil {
+		t.Fatalf("GetBook(%q): %v", "hc:dune", err)
+	}
+	if got == nil {
+		t.Fatalf("GetBook(%q) returned nil", "hc:dune")
+	}
+	if slices.Contains(got.UnknownFields, models.BookFieldGenres) || len(got.Genres) == 0 {
+		t.Fatalf("GetBook(%q) genres = %v, unknown = %v: Hardcover's cached_tags Genre bucket was rejected, dropped or changed shape (see cachedTagsGate)",
+			"hc:dune", got.Genres, got.UnknownFields)
 	}
 }
