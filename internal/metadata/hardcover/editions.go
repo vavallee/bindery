@@ -364,7 +364,7 @@ func hardcoverEditionIsAudiobookFormat(physicalFormat, editionFormat, readingFor
 }
 
 // hardcoverPrintMarkerRE matches print bindings as whole words.
-var hardcoverPrintMarkerRE = regexp.MustCompile(`\b(hardcover|hardback|hard cover|paperback|softcover|soft cover|mass market|library binding|board book|spiral|leather|print)\b`)
+var hardcoverPrintMarkerRE = regexp.MustCompile(`\b(hardcover|hardback|hard cover|paperback|softcover|soft cover|mass market|library binding|board book|spiral|leather|leatherbound|hardbound|softback|trade paper|braille|print)\b`)
 
 func hardcoverEditionIsPrint(values ...string) bool {
 	for _, value := range values {

@@ -1698,6 +1698,24 @@ func TestGetEditions_IsAudiobookClassification(t *testing.T) {
 			wantIsAudiobook: true,
 		},
 		{
+			name:            "audio word wins over a print word in the same format",
+			raw:             map[string]interface{}{"id": 40, "title": "Dune", "physical_format": "Unabridged Audio, Large Print"},
+			wantFormat:      "Unabridged Audio, Large Print",
+			wantIsAudiobook: true,
+		},
+		{
+			name:            "Reprint is not a print binding, so Listened still counts",
+			raw:             map[string]interface{}{"id": 41, "title": "Dune", "edition_format": "Reprint", "reading_format": map[string]interface{}{"format": "Listened"}},
+			wantFormat:      "Reprint",
+			wantIsAudiobook: true,
+		},
+		{
+			name:            "Leatherbound with Listened stays print",
+			raw:             map[string]interface{}{"id": 42, "title": "Dune", "physical_format": "Leatherbound", "reading_format": map[string]interface{}{"format": "Listened"}},
+			wantFormat:      "Leatherbound",
+			wantIsAudiobook: false,
+		},
+		{
 			name:            "Listened paired with Digital physical_format",
 			raw:             map[string]interface{}{"id": 4, "title": "Dune", "physical_format": "Digital", "reading_format": map[string]interface{}{"format": "Listened"}},
 			wantFormat:      "Digital",
