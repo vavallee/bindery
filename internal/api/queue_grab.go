@@ -478,6 +478,7 @@ func (h *QueueHandler) grab(ctx context.Context, req grabRequest) (*models.Downl
 	// that is someone else's, or shared with no owner, as for one that does not
 	// exist. A grab creates a download and history row on the book, so a user
 	// who could not edit it cannot grab for it either.
+	var book *models.Book
 	var bookOwner int64
 	if bookID != nil {
 		b, err := h.books.GetByID(ctx, *bookID)
@@ -490,6 +491,7 @@ func (h *QueueHandler) grab(ctx context.Context, req grabRequest) (*models.Downl
 		case !req.ownBook && !auth.CheckWriteOwnership(ctx, b.OwnerUserID):
 			return nil, grabBookSharedError{}
 		}
+		book = b
 		bookOwner = b.OwnerUserID
 	}
 
@@ -660,7 +662,12 @@ func (h *QueueHandler) grab(ctx context.Context, req grabRequest) (*models.Downl
 		"indexerId": indexerID,
 	})
 	if h.notif != nil {
-		h.notif.Send(ctx, notifier.EventGrabbed, map[string]any{"title": req.Title, "size": req.Size})
+		payload := map[string]any{"title": req.Title, "size": req.Size}
+		notifier.ApplyBookMetadata(payload, book, nil, notifier.BookMetadataOptions{
+			MediaType:        dl.MediaType,
+			IncludeBookTitle: true,
+		})
+		h.notif.Send(ctx, notifier.EventGrabbed, payload)
 	}
 	// Strip the apikey back off before the record leaves this function. The row
 	// in the DB and the URL handed to the download client keep the credential;
