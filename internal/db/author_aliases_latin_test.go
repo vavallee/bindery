@@ -3,6 +3,7 @@ package db
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"slices"
 	"sort"
 	"testing"
@@ -108,12 +109,20 @@ func TestBackfillLatinAlternateNames(t *testing.T) {
 }
 
 // A failed alias read writes nothing rather than guessing the slot is empty.
+// Only the read fails: the database stays open, so an insert that fell through
+// after the error would succeed and show up in the alias list.
 func TestBackfillLatinAlternateNames_ListFailureWritesNothing(t *testing.T) {
 	ctx := context.Background()
-	database, authors, aliases := latinAliasFixture(t)
+	_, authors, aliases := latinAliasFixture(t)
 	a := seedAuthor(t, authors, "OL1A", "村上春樹")
-	_ = database.Close()
+	aliases.listForBackfill = func(context.Context, int64) ([]models.AuthorAlias, error) {
+		return nil, errors.New("injected list failure")
+	}
 	if n := aliases.BackfillLatinAlternateNames(ctx, a, []string{"Haruki Murakami"}); n != 0 {
-		t.Errorf("saved %d with the database closed", n)
+		t.Errorf("saved %d after the alias read failed", n)
+	}
+	aliases.listForBackfill = nil
+	if got := sortedAliasNames(t, aliases, a.ID); len(got) != 0 {
+		t.Errorf("aliases written after the alias read failed: %v", got)
 	}
 }

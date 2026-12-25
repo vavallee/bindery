@@ -58,7 +58,11 @@ func (r *AuthorAliasRepo) BackfillLatinAlternateNames(ctx context.Context, autho
 	if !anyLatinAliasBinds(author.Name, names) {
 		return 0
 	}
-	existing, err := r.ListByAuthor(ctx, author.ID)
+	list := r.ListByAuthor
+	if r.listForBackfill != nil {
+		list = r.listForBackfill
+	}
+	existing, err := list(ctx, author.ID)
 	if err != nil {
 		slog.Debug("could not list aliases before saving alternate names", "authorId", author.ID, "error", err)
 		return 0
