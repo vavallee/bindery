@@ -1094,7 +1094,8 @@ func (s *Scanner) tryImportSABnzbd(ctx context.Context, sab *sabnzbd.Client, dl 
 // it avoids the legacy filepath.Walk(downloadPath) and the issue #903 class
 // of bug where a single-file torrent at a shared download root would cause
 // every unrelated sibling to be imported. Pass nil to fall back to the
-// directory walk.
+// directory walk. A non-nil empty list, a torrent whose files hold no book or
+// audio file, blocks the import: downloadPath is the shared download folder.
 func (s *Scanner) tryImportTransmission(ctx context.Context, trans *transmission.Client, client *models.DownloadClient, dl *models.Download, downloadPath string, explicitFiles []string) {
 	var cleanup func() error
 	if client.RemoveOnImport && dl.TorrentID != nil && strings.TrimSpace(*dl.TorrentID) != "" {
