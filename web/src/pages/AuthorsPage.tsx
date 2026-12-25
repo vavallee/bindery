@@ -442,7 +442,7 @@ export default function AuthorsPage() {
         <Link to={`/author/${author.id}`} state={authorNavState(i)} className="flex items-center gap-2">
           <CoverImage loading="lazy" decoding="async" src={author.imageUrl} alt="" className="w-7 h-7 rounded-full object-cover flex-shrink-0"
             fallback={
-              <div className="w-7 h-7 rounded-full bg-slate-200 dark:bg-zinc-800 flex items-center justify-center text-xs font-bold text-fg-muted flex-shrink-0">
+              <div aria-hidden="true" className="w-7 h-7 rounded-full bg-slate-200 dark:bg-zinc-800 flex items-center justify-center text-xs font-bold text-fg-muted flex-shrink-0">
                 {author.authorName.charAt(0)}
               </div>
             }
@@ -479,11 +479,15 @@ export default function AuthorsPage() {
       sortKey: 'monitored',
       className: 'whitespace-nowrap',
       // The table is the management view, so monitoring stays a switch here.
+      // Its name is fixed, as on the author and book pages, and aria-checked
+      // carries on or off; the author's name tells the rows apart (#4659).
+      // The tooltip keeps saying what a click does.
       cell: author => (
         <Switch
           checked={author.monitored}
           onChange={() => handleToggleMonitored(author)}
-          label={author.monitored ? t('authors.stopMonitoring', 'Stop monitoring') : t('authors.startMonitoring', 'Monitor')}
+          label={t('authors.monitoredFor', 'Monitored, {{name}}', { name: author.authorName })}
+          title={author.monitored ? t('authors.stopMonitoring', 'Stop monitoring') : t('authors.startMonitoring', 'Monitor')}
         />
       ),
     },
@@ -666,9 +670,11 @@ export default function AuthorsPage() {
                 {/* While selecting, a click or Enter/Space on the card toggles
                     it instead of opening the author (#3960). */}
                 <Link to={`/author/${author.id}`} state={authorNavState(i)} {...selectingCardProps(selectedIds.size > 0, () => toggleSelect(author.id))} className="flex gap-3 p-4 pl-9 rounded-t-lg focus-visible:-outline-offset-2 hover:bg-slate-200/40 dark:hover:bg-zinc-800/40 transition-colors">
-                  <CoverImage loading="lazy" decoding="async" src={author.imageUrl} alt={author.authorName} className="w-16 h-16 rounded-full object-cover flex-shrink-0"
+                  {/* The heading below names the link, so the photo and the
+                      letter shown without one are decoration (#4660). */}
+                  <CoverImage loading="lazy" decoding="async" src={author.imageUrl} alt="" className="w-16 h-16 rounded-full object-cover flex-shrink-0"
                     fallback={
-                      <div className="w-16 h-16 rounded-full bg-slate-200 dark:bg-zinc-800 flex items-center justify-center flex-shrink-0 text-xl font-bold text-fg-muted">
+                      <div aria-hidden="true" className="w-16 h-16 rounded-full bg-slate-200 dark:bg-zinc-800 flex items-center justify-center flex-shrink-0 text-xl font-bold text-fg-muted">
                         {author.authorName.charAt(0)}
                       </div>
                     }
