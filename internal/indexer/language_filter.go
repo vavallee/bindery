@@ -322,23 +322,23 @@ func SplitByAllowedLanguages(results []newznab.SearchResult, allowed []string) (
 }
 
 // SplitByAllowedLanguagesFor is SplitByAllowedLanguages for a search for one
-// book: own is the wanted book's title and author, whose words never count as
-// evidence of another language, so wanting "Los Alamos Noir" keeps its own
-// release (#4273).
+// book: own is the wanted book's title and author. A release that carries one
+// of them in full does not count its words as evidence of another language,
+// so wanting "Los Alamos: las Cruces" keeps its own release (#4273).
 func SplitByAllowedLanguagesFor(results []newznab.SearchResult, allowed []string, own ...string) (kept, dropped []newznab.SearchResult) {
 	set, restricted := allowedLanguageSet(allowed)
 	if !restricted {
 		return results, nil
 	}
 
-	ownSet := ownWords(own)
+	phrases := ownPhrases(own)
 	filtered := make([]newznab.SearchResult, 0, len(results))
 	for _, r := range results {
 		codes := filterNameLanguageCodes(r.Title)
 		ok := languageAttrOutside(r, codes, set) == ""
 		// An untagged name written in another language (#4273). A tag, or a
 		// tag word naming an allowed language, decides instead.
-		if ok && len(codes) == 0 && functionWordLanguage(r.Title, set, ownSet) != "" {
+		if ok && len(codes) == 0 && functionWordLanguage(r.Title, set, phrases) != "" {
 			ok = false
 		}
 		for _, code := range codes {

@@ -851,14 +851,20 @@ written with capitals, so names and English titles (`Des Hunt`, `Les
 Miserables`) are not read, and a name written entirely in lower case
 (`los.alamos.noir.2019.epub`) is not read at all. A lower case `the`, `of`,
 `and`, `with` or `from` anywhere in the name marks it as English. `der` after
-`van` or `von` is part of a name (`Bessel van der Kolk`), and the words of the
-wanted book's own title and author never count, so wanting an English book
-called "Los Alamos Noir" keeps its release. Words that are also English or
+`van` or `von` is part of a name (`Bessel van der Kolk`). A release that
+carries the wanted book's whole title or author name does not count their
+words, so wanting an English book called "Los Alamos: las Cruces" keeps its
+release, while wanting "The Count of Des Moines" does not let `des` through in
+another book's name. Words that are also English or
 common in names (`die`, `das`, `de`, `du`, `le`, `la`, `del`, `en`) are never
 read. `des` counts as German or French, so a profile allowing French keeps it.
 A tag for an allowed language in the name (`[ENG]`, `English`) wins, and a
 profile that allows any language reads nothing. A dropped release is listed
 under **Filtered** in interactive search, so it can still be grabbed by hand.
+This only catches names written in mixed case. A name written entirely in
+lower case or entirely in capitals, a name with a lower case `the`, `of`,
+`and`, `with` or `from`, and a part number spelled out (`Teil Zwei`) are not
+read, and such a release passes as before.
 
 **The indexer's language attribute is read when the name says nothing.** Some
 indexers send a `language` attribute with each result. When the release name

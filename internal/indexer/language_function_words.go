@@ -55,14 +55,15 @@ var nameParticles = map[string]bool{"van": true, "von": true, "ter": true, "vand
 // functionWordLanguage returns a language outside set that a function word in
 // the release name points to, or "". A word counts only when every language it
 // can belong to is outside set, so "des" does not drop a release for a profile
-// that allows French. English is never a candidate. own holds the lower case
-// words of the wanted book's title and author, which never count.
-func functionWordLanguage(title string, set, own map[string]bool) string {
+// that allows French. English is never a candidate. phrases are the wanted
+// book's title and author as lower case words; see ownWordsIn.
+func functionWordLanguage(title string, set map[string]bool, phrases [][]string) string {
 	title = repairMojibake(title)
 	if title == strings.ToLower(title) {
 		return ""
 	}
-	words := strings.FieldsFunc(title, func(r rune) bool { return !unicode.IsLetter(r) })
+	words := letterWords(title)
+	own := ownWordsIn(words, phrases)
 	for _, w := range words {
 		// A tag naming an allowed language ("[ENG]", "English") wins. Unlike
 		// nameMentionsAllowed, a short lower case word is prose here, not a
@@ -100,12 +101,48 @@ func functionWordLanguage(title string, set, own map[string]bool) string {
 	return ""
 }
 
-// ownWords returns the lower case words of the wanted book's title and author.
-func ownWords(names []string) map[string]bool {
-	own := map[string]bool{}
+// letterWords splits s into its runs of letters.
+func letterWords(s string) []string {
+	return strings.FieldsFunc(s, func(r rune) bool { return !unicode.IsLetter(r) })
+}
+
+// ownPhrases returns the wanted book's title, the title before a colon, and
+// the author, each as lower case words.
+func ownPhrases(names []string) [][]string {
+	var out [][]string
+	add := func(n string) {
+		if ws := letterWords(strings.ToLower(repairMojibake(n))); len(ws) > 0 {
+			out = append(out, ws)
+		}
+	}
 	for _, n := range names {
-		for _, w := range strings.FieldsFunc(strings.ToLower(repairMojibake(n)), func(r rune) bool { return !unicode.IsLetter(r) }) {
-			own[w] = true
+		add(n)
+		if head, _, ok := strings.Cut(n, ":"); ok {
+			add(head)
+		}
+	}
+	return out
+}
+
+// ownWordsIn returns the words of every phrase the release name carries in
+// full, every word of it present. Only those words are exempt, and only for
+// this release: wanting "The Count of Des Moines" does not let "des" through
+// in "Kinder des Nebels", which carries neither "count" nor "moines".
+func ownWordsIn(words []string, phrases [][]string) map[string]bool {
+	have := make(map[string]bool, len(words))
+	for _, w := range words {
+		have[strings.ToLower(w)] = true
+	}
+	own := map[string]bool{}
+	for _, ph := range phrases {
+		all := true
+		for _, w := range ph {
+			all = all && have[w]
+		}
+		if all {
+			for _, w := range ph {
+				own[w] = true
+			}
 		}
 	}
 	return own

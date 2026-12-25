@@ -156,6 +156,18 @@ func TestSplitByAllowedLanguagesFor_OwnTitleAndAuthorExempt(t *testing.T) {
 			t.Errorf("%q dropped while wanting %q by %q", c.title, c.book, c.author)
 		}
 	}
+	// The exemption is for a release that carries the wanted title or author,
+	// not for every release sharing one word with them.
+	for _, c := range []struct{ title, book, author string }{
+		{"Brandon Sanderson - Kinder des Nebels (Mistborn 1) MP3", "The Count of Des Moines", "Jane Smith"},
+		{"Brandon Sanderson - Kinder des Nebels (Mistborn 1) MP3", "The Long Road", "Charles des Granges"},
+		{"Writer - Noir in los Angeles (epub)", "Los Alamos Noir", "Paul Smith"},
+	} {
+		res := []newznab.SearchResult{{GUID: "g", Title: c.title}}
+		if kept, _ := SplitByAllowedLanguagesFor(res, []string{"eng"}, c.book, c.author); len(kept) != 0 {
+			t.Errorf("%q kept while wanting %q by %q: a shared word is not the wanted title", c.title, c.book, c.author)
+		}
+	}
 	// Exempting the wanted words does not exempt others.
 	res := []newznab.SearchResult{{GUID: "g", Title: "Brandon Sanderson - Kinder des Nebels (Mistborn 1) MP3"}}
 	if kept, _ := SplitByAllowedLanguagesFor(res, []string{"eng"}, "Mistborn: The Final Empire", "Brandon Sanderson"); len(kept) != 0 {
