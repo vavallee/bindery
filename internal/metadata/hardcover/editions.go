@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -267,7 +268,9 @@ func hardcoverEditionToModel(e hcEdition) models.Edition {
 	if title == "" && e.Book != nil {
 		title = strings.TrimSpace(e.Book.Title)
 	}
-	format := firstNonEmpty(e.PhysicalFormat, e.EditionFormat, hardcoverReadingFormat(e))
+	readingFormat := hardcoverReadingFormat(e)
+	format := firstNonEmpty(e.PhysicalFormat, e.EditionFormat, readingFormat)
+	isEbook := hardcoverEditionIsEbook(format, readingFormat)
 	ed := models.Edition{
 		ForeignID:   idPrefix + strconv.Itoa(e.ID),
 		Title:       title,
@@ -277,7 +280,8 @@ func hardcoverEditionToModel(e hcEdition) models.Edition {
 		NumPages:    positiveIntPtr(e.Pages),
 		Language:    hardcoverLanguageName(e.Language),
 		ImageURL:    hardcoverImageURL(e.Image),
-		IsEbook:     hardcoverEditionIsEbook(format, hardcoverReadingFormat(e)),
+		IsEbook:     isEbook,
+		IsAudiobook: !isEbook && hardcoverEditionIsAudiobook(e.PhysicalFormat, e.EditionFormat, readingFormat),
 		EditionInfo: strings.TrimSpace(e.EditionInformation),
 		Monitored:   true,
 	}
@@ -316,6 +320,29 @@ func hardcoverEditionIsEbook(values ...string) bool {
 		if strings.Contains(normalized, "ebook") ||
 			strings.Contains(normalized, "e-book") ||
 			strings.Contains(normalized, "kindle") {
+			return true
+		}
+	}
+	return false
+}
+
+var (
+	hardcoverCDMarkerRE       = regexp.MustCompile(`\bcds?\b`)
+	hardcoverListenedMarkerRE = regexp.MustCompile(`\blistened\b`)
+)
+
+func hardcoverEditionIsAudiobook(values ...string) bool {
+	for _, value := range values {
+		normalized := strings.ToLower(strings.TrimSpace(value))
+		if normalized == "" {
+			continue
+		}
+		for _, marker := range []string{"audio", "audible", "mp3", "cassette"} {
+			if strings.Contains(normalized, marker) {
+				return true
+			}
+		}
+		if hardcoverCDMarkerRE.MatchString(normalized) || hardcoverListenedMarkerRE.MatchString(normalized) {
 			return true
 		}
 	}

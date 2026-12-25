@@ -1,0 +1,2 @@
+### Fixed
+- **Hardcover `Listened` audiobook editions recognized during hydration**: Hardcover editions whose `reading_format` is `"Listened"` — including editions with an empty or non-descriptive format string such as `"Libro.fm"` or `"Digital"` — are now recognized as audiobooks during metadata hydration, so audiobook ASINs, runtimes, covers, languages, and Audnex enrichment are no longer skipped.

@@ -127,8 +127,10 @@ func HydrateHardcoverEditions(ctx context.Context, opts Options) Result {
 			continue
 		}
 		result.Upserted++
-		// UpsertMetadata reloads persisted fields; runtime exists only in the provider response.
+		// UpsertMetadata reloads persisted fields; runtime and provider audio
+		// identity exist only in the provider response.
 		edition.DurationSeconds = editions[i].DurationSeconds
+		edition.IsAudiobook = editions[i].IsAudiobook
 		if !isLikelyAudioEdition(editions[i]) {
 			// A retained unknown format must not hide a fetched print format and
 			// turn that print edition into audio solely through its runtime.
@@ -398,7 +400,7 @@ func audioEditionScore(edition models.Edition) int {
 		edition.EditionInfo,
 	}, " "))
 	score := 0
-	if editionHasAudioMarker(text) {
+	if (edition.IsAudiobook && !edition.IsEbook) || editionHasAudioMarker(text) {
 		score += 10
 	}
 	if !edition.IsEbook {
@@ -414,13 +416,17 @@ func isLikelyAudioEdition(edition models.Edition) bool {
 	}, " "))
 	format := strings.TrimSpace(edition.Format)
 	unknownFormat := format == "" || strings.EqualFold(format, "unknown")
-	return editionHasAudioMarker(text) || (unknownFormat && edition.DurationSeconds > 0 && !edition.IsEbook)
+	return (edition.IsAudiobook && !edition.IsEbook) || editionHasAudioMarker(text) || (unknownFormat && edition.DurationSeconds > 0 && !edition.IsEbook)
 }
 
 // cdMarkerRE matches "cd" or "cds" as a whole word, so "Audio CD", "2 CDs"
 // and "CD-ROM" classify as audio while "McDermott" or "McDonald" in free-text
 // edition info does not.
 var cdMarkerRE = regexp.MustCompile(`\bcds?\b`)
+
+// listenedMarkerRE matches Hardcover's "Listened" reading format as a whole
+// word without catching unrelated words such as "unlistened".
+var listenedMarkerRE = regexp.MustCompile(`\blistened\b`)
 
 func editionHasAudioMarker(text string) bool {
 	text = strings.ToLower(text)
@@ -429,5 +435,5 @@ func editionHasAudioMarker(text string) bool {
 			return true
 		}
 	}
-	return cdMarkerRE.MatchString(text)
+	return cdMarkerRE.MatchString(text) || listenedMarkerRE.MatchString(text)
 }
