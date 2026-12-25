@@ -357,7 +357,10 @@ step (quality profile, metadata profile, root folder, media type, monitor mode, 
 book row to the single-book step (cover, identifiers, format, search on add).
 Rows that already match something in your library say **In your library** with
 an **Open** link instead of Select, and adding one anyway is refused with a
-link to the existing record. An ISBN search, and adding a book row whose
+link to the existing record. Author rows already in your library are listed
+first, so an author you have under a name in another script (村上春樹 for a
+search on "Haruki Murakami") is not pushed below closer spelled duplicates.
+An ISBN search, and adding a book row whose
 result carries no author id (DNB results, for example), look the ISBN up
 across your metadata providers. If the primary provider does not answer during
 that lookup, the search or the add is refused with a message to try again once
@@ -512,6 +515,17 @@ external importer that no library scan has matched yet. The book page then
 says nothing was searched. To get another copy anyway, grab a release from
 **Search indexers**, or remove the download from the Queue and run
 **Automatic search** again.
+
+A bulk **Search** and a book's **Automatic search** also refuse when no
+download client is enabled (#4656), because nothing they found could be
+grabbed; the message points at Settings, Download Clients and your selection
+is kept. The book page's interactive **Search indexers** still runs, so a
+library without any download client can still look at releases. If a client
+is enabled but none takes what the indexers returned (Usenet releases with
+only a torrent client, or no client eligible for the book's format), the
+search runs and **Automatic search** then says why nothing was grabbed. The
+book page keeps watching the run for about a minute after you press the
+button, so the message replaces "started" once the indexers have answered.
 
 Each interactive result shows its indexer, size and grab count. Torrent
 results also show seeders and peers when the indexer reports them, as Prowlarr
