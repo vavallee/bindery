@@ -346,9 +346,17 @@ func ParseRelease(title string) ParsedRelease {
 		p.ISBN = b.String()
 	}
 
-	// ASIN (Audible identifier). Uppercase BXXXXXXXXX pattern, 10 chars.
-	if asin := releaseAsinRe.FindString(title); asin != "" {
-		p.ASIN = asin
+	// ASIN (Audible identifier): an uppercase B and nine more letters or
+	// digits, holding at least one digit. "BEGINNINGS" and "BARCHESTER" fit
+	// the letter pattern and are title words, not ASINs (#4640), the rule
+	// findASIN in the importer follows since #4623. The first match that
+	// holds a digit wins, so a lookalike word ahead of a real ASIN does not
+	// hide it.
+	for _, m := range releaseAsinRe.FindAllString(title, -1) {
+		if strings.ContainsAny(m, "0123456789") {
+			p.ASIN = m
+			break
+		}
 	}
 
 	// Format: first recognised format token in the normalized title.
