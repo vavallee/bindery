@@ -8,7 +8,6 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/vavallee/bindery/internal/db"
@@ -42,18 +41,6 @@ func (s *Scanner) ImportFilesFromPath(ctx context.Context, dl *models.Download, 
 // asked for from a grabbed download.
 const ManualDownloadGUIDPrefix = "manual-"
 
-// lockManualBook serialises manual imports of the same book (#2935) and
-// returns the unlock. A download with no book has nothing to collide on.
-func (s *Scanner) lockManualBook(dl *models.Download) func() {
-	if dl == nil || dl.BookID == nil {
-		return func() {}
-	}
-	v, _ := s.manualBookLocks.LoadOrStore(*dl.BookID, &sync.Mutex{})
-	mu := v.(*sync.Mutex)
-	mu.Lock()
-	return mu.Unlock
-}
-
 func (s *Scanner) tryImportInternal(ctx context.Context, dl *models.Download, downloadPath, cleanupClientType, cleanupRemoteID, formatHint string, cleanupFunc func() error, explicitFiles []string) {
 	if s.testImportHook != nil {
 		s.testImportHook(dl, downloadPath, cleanupClientType, explicitFiles)
@@ -70,6 +57,10 @@ func (s *Scanner) tryImportInternal(ctx context.Context, dl *models.Download, do
 		ctx = withStrictContentCheck(ctx)
 	}
 	s.updateDownloadStatus(ctx, dl.ID, models.StateImportPending)
+
+	if s.blockTorrentWithoutBookFiles(ctx, dl, downloadPath, explicitFiles) {
+		return
+	}
 
 	// Read the configured import mode ONCE for the whole download (issue #705
 	// finding 2). Re-reading "import.mode" per file means an operator toggling
@@ -88,6 +79,7 @@ func (s *Scanner) tryImportInternal(ctx context.Context, dl *models.Download, do
 	// both formats share import.mode and this is the same single read as
 	// before.
 	configuredMode := effectiveConfiguredMode(s.downloadImportMode(ctx, downloadPath, formatHint, explicitFiles), cleanupClientType)
+	configuredMode = uploadImportMode(ctx, configuredMode)
 
 	// A part of an audiobook must not be placed, handed off or marked imported
 	// (#4361). Retryable: the pollers wait for the rest (retryWorthwhile). A
@@ -1447,6 +1439,7 @@ func (s *Scanner) tryImportInternal(ctx context.Context, dl *models.Download, do
 		// lands here, so the download still ends up with exactly one
 		// bookImported row naming every format.
 		importData := importHistoryProvenance(dl, ebookImportHistoryData(importedDestPaths))
+		markUploadProvenance(ctx, importData)
 		var replaced []string
 		if upgrade != nil {
 			replaced = s.removeReplaced(ctx, book, upgrade, importedDestPaths, upgradeVerifiedFormats)

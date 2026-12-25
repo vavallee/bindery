@@ -1,2 +1,0 @@
-### Fixed
-- **The Users page uses the page width** (#4541). The table no longer sits in a narrow column, so long emails and display names wrap at natural points instead of in the middle of a word. Auto-approve now shows a dash with the note "Applies to requesters only" for admin and user accounts with no value of their own, instead of an empty cell. An admin or user account that has its own Always or Never value shows that control, because the server honours it.

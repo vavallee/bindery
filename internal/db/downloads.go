@@ -990,6 +990,19 @@ func (r *DownloadRepo) SetHandedOffAt(ctx context.Context, id int64, t time.Time
 	return err
 }
 
+// StampMediaTypeIfUnset records the format slot (ebook or audiobook) a download
+// fills, only when the row has none yet. It reports whether the row was
+// stamped. A format already recorded, such as the one a grab stamps, is never
+// overwritten.
+func (r *DownloadRepo) StampMediaTypeIfUnset(ctx context.Context, id int64, mediaType string) (bool, error) {
+	res, err := r.db.ExecContext(ctx, "UPDATE downloads SET media_type=? WHERE id=? AND media_type=''", mediaType, id)
+	if err != nil {
+		return false, err
+	}
+	n, err := res.RowsAffected()
+	return n > 0, err
+}
+
 // ListRetiredHandOffs returns the downloads a library scan retired from
 // StateImportExternal (#4257) whose book still has a file of that format. Their
 // recorded sources have already been handed off, so the manual import folder

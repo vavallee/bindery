@@ -4,7 +4,7 @@ import { api, Book, HistoryEvent, SearchResult, SearchDebug } from '../../api/cl
 import { useConfirmDialog } from '../../components/useConfirmDialog'
 import { confirmPackGrab, grabErrorText, grabWithForceConfirm } from '../../util/forceGrab'
 import { isAutoGrabRefusal } from '../../util/autoGrabRefusal'
-import { appendSourceResults } from '../../util/appendSourceResults'
+import { beginSearch, runTwoPhaseSearch } from '../../util/twoPhaseSearch'
 import type { SourcesPhase } from '../../components/SourcesStatus'
 
 interface Options {
@@ -58,10 +58,7 @@ export function useBookSearch({ book, isAdmin, setBook, setEvents, setError, for
 
   const runSearch = async () => {
     if (!book) return
-    searchAbort.current?.abort()
-    const ctl = new AbortController()
-    searchAbort.current = ctl
-    const current = () => searchAbort.current === ctl
+    const slot = beginSearch(searchAbort)
     setSourcesPhase('idle')
     setSearching(true)
     setResults(null)
@@ -73,43 +70,36 @@ export function useBookSearch({ book, isAdmin, setBook, setEvents, setError, for
     // releases reads as if the automatic run produced the list (#2668).
     setAutoSearchNotice(null)
     setAutoSearchStatus(null)
-    try {
-      // GET /indexer is admin only, so a user role account never asks, and a
-      // failed list only loses the "no indexers" hint, never the results.
-      const [r, indexers] = await Promise.all([
-        api.searchBook(book.id, { sources: 'defer', signal: ctl.signal }),
-        isAdmin ? api.listIndexers().catch(() => null) : Promise.resolve(null),
-      ])
-      if (!current()) return
-      setHasIndexers(indexers === null ? null : indexers.length > 0)
-      setResults(r.results)
-      setFiltered(r.filtered ?? [])
-      setFilteredTotal(r.filteredTotal)
-      setSearchDebug(r.debug ?? null)
-      setRevealResults(true)
-      setSearching(false)
-      if (!r.sourcesPending) return
-      setSourcesPhase('pending')
-      try {
-        const more = await api.searchBook(book.id, { sources: 'only', signal: ctl.signal })
-        if (!current()) return
-        setResults(prev => appendSourceResults(prev, more.results))
-        setFiltered(prev => appendSourceResults(prev, more.filtered ?? []))
-        if (r.filteredTotal !== undefined || more.filteredTotal !== undefined) {
-          setFilteredTotal((r.filteredTotal ?? 0) + (more.filteredTotal ?? 0))
-        }
-        const sources = more.debug?.sources
-        if (sources) setSearchDebug(prev => (prev ? { ...prev, sources } : more.debug))
-        // slskd failing or timing out is a 200 with an error on its source row.
-        setSourcesPhase(sources?.some(s => s.error) ? 'error' : 'idle')
-      } catch {
-        if (current()) setSourcesPhase('error')
-      }
-    } catch (e) {
-      if (!current()) return
-      setError(e instanceof Error ? e.message : t('bookDetail.searchFailed'))
-      setSearching(false)
-    }
+    // GET /indexer is admin only, so a user role account never asks, and a
+    // failed list only loses the "no indexers" hint, never the results.
+    const seen: { indexers: Awaited<ReturnType<typeof api.listIndexers>> | null } = { indexers: null }
+    await runTwoPhaseSearch({
+      slot,
+      fetchPhase: async (sources, signal) => {
+        if (sources === 'only') return api.searchBook(book.id, { sources, signal })
+        const [r, list] = await Promise.all([
+          api.searchBook(book.id, { sources, signal }),
+          isAdmin ? api.listIndexers().catch(() => null) : Promise.resolve(null),
+        ])
+        seen.indexers = list
+        return r
+      },
+      onView: (view, stage) => {
+        setResults(view.results)
+        setFiltered(view.filtered)
+        setFilteredTotal(view.filteredTotal)
+        setSearchDebug(view.debug)
+        if (stage === 2) return
+        setHasIndexers(seen.indexers === null ? null : seen.indexers.length > 0)
+        setRevealResults(true)
+        setSearching(false)
+      },
+      onPhase: setSourcesPhase,
+      onFailure: e => {
+        setError(e instanceof Error ? e.message : t('bookDetail.searchFailed'))
+        setSearching(false)
+      },
+    })
   }
 
   useEffect(() => {

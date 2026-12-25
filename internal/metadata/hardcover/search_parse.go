@@ -130,6 +130,7 @@ func bookSearchDocumentToBook(doc hcBookSearchDocument) (hcBook, bool) {
 		SeriesRefs:    searchSeriesRefs(doc.FeaturedSeries, doc.FeaturedSeriesID, doc.FeaturedSeriesPosition),
 		Contributions: make([]hcContribution, 0, len(doc.Contributions)),
 		AuthorNames:   doc.AuthorNames,
+		fromSearch:    true,
 	}
 	for _, contribution := range doc.Contributions {
 		author, ok := authorSearchDocumentToAuthor(contribution.Author)

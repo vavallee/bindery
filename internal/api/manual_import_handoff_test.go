@@ -26,6 +26,7 @@ type handoffFixture struct {
 	downloads *db.DownloadRepo
 	settings  *db.SettingsRepo
 	books     *db.BookRepo
+	history   *db.HistoryRepo
 	book      *models.Book
 	intake    string
 	dock      string
@@ -79,10 +80,11 @@ func newHandoffFixture(t *testing.T, mode string) *handoffFixture {
 		}
 	}
 
-	scanner := importer.NewScanner(downloads, db.NewDownloadClientRepo(database), books, authors, db.NewHistoryRepo(database), library, "", "", "", "")
+	history := db.NewHistoryRepo(database)
+	scanner := importer.NewScanner(downloads, db.NewDownloadClientRepo(database), books, authors, history, library, "", "", "", "")
 	scanner.WithSettings(settings)
 	h := NewManualImportHandler(scanner, downloads, books).WithRoots(NewLibraryRoots(nil, base))
-	return &handoffFixture{h: h, scanner: scanner, downloads: downloads, settings: settings, books: books, book: book, intake: intake, dock: dock}
+	return &handoffFixture{h: h, scanner: scanner, downloads: downloads, settings: settings, books: books, history: history, book: book, intake: intake, dock: dock}
 }
 
 func (f *handoffFixture) write(t *testing.T, rel, content string) string {
@@ -194,6 +196,43 @@ func TestManualImportScan_HidesSourceHandedOffToExternalTool(t *testing.T) {
 	}
 	if o := labelled[other]; o.AlreadyImported || o.HandedOff {
 		t.Errorf("untouched file labelled %+v, want neither flag", o)
+	}
+}
+
+// A manual import's row is created with no format, so the hand off stamps the
+// one it dropped. Without it the library scan never retires the row, which
+// stays in the Queue as importExternal (#4649).
+func TestManualImport_HandOffIsRetiredOnceTheFileArrives(t *testing.T) {
+	for name, format := range map[string]string{"format given": models.MediaTypeEbook, "format detected": ""} {
+		t.Run(name, func(t *testing.T) {
+			ctx := context.Background()
+			f := newHandoffFixture(t, "external")
+			src := f.write(t, mobyRel, "moby bytes")
+
+			dl := f.importAndWait(t, src, format, models.StateImportExternal)
+			if dl.MediaType != models.MediaTypeEbook {
+				t.Errorf("media type after hand off = %q, want ebook", dl.MediaType)
+			}
+
+			// File timestamps come from a coarser clock than time.Now.
+			time.Sleep(30 * time.Millisecond)
+			arrived := filepath.Join(filepath.Dir(f.intake), "library", "Herman Melville", "Moby Dick", "Moby Dick.epub")
+			if err := os.MkdirAll(filepath.Dir(arrived), 0o750); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(arrived, make([]byte, 64*1024), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			f.scanner.ScanLibrary(ctx)
+
+			got, err := f.downloads.GetByID(ctx, dl.ID)
+			if err != nil || got == nil {
+				t.Fatalf("get download: %v", err)
+			}
+			if got.Status != models.StateImported {
+				t.Errorf("status after the library scan = %q, want imported", got.Status)
+			}
+		})
 	}
 }
 
@@ -583,7 +622,7 @@ func TestManualImportScan_RetiredHandOffStaysHandedOff(t *testing.T) {
 	src := f.write(t, mobyRel, "moby bytes")
 	dl := f.importAndWait(t, src, models.MediaTypeEbook, models.StateImportExternal)
 
-	// A manual import records no format, so stand in for a grab's retired row.
+	// Stand in for the row a library scan retired.
 	retired := &models.Download{GUID: "retired", BookID: &f.book.ID, Title: "retired", Status: models.StateImportExternal, MediaType: models.MediaTypeEbook}
 	if err := f.downloads.Create(ctx, retired); err != nil {
 		t.Fatal(err)

@@ -28,7 +28,9 @@ var (
 	isbnRe = regexp.MustCompile(`(?:978|979)[-\s]?\d[-\s]?\d[-\s]?\d[-\s]?\d[-\s]?\d[-\s]?\d[-\s]?\d[-\s]?\d[-\s]?\d[-\s]?\d`)
 	// ISBN-10 pattern
 	isbn10Re = regexp.MustCompile(`\b\d{9}[\dXx]\b`)
-	// ASIN pattern: 10-char alphanumeric starting with B (Amazon identifier)
+	// ASIN candidate: 10-char uppercase alphanumeric starting with B. A
+	// candidate is an ASIN only if it also holds a digit; use findASIN and
+	// stripASIN, never this pattern alone (#4623).
 	asinRe = regexp.MustCompile(`\bB[0-9A-Z]{9}\b`)
 	// Year pattern
 	yearRe = regexp.MustCompile(`\b(19|20)\d{2}\b`)
@@ -128,9 +130,9 @@ func ParseFilename(path string) ParsedFile {
 	name = trackCounterPrefixRe.ReplaceAllString(name, "")
 
 	// Extract ASIN if present and strip it so it doesn't pollute the title
-	if asin := asinRe.FindString(name); asin != "" {
+	if asin := findASIN(name); asin != "" {
 		p.ASIN = asin
-		name = strings.TrimSpace(asinRe.ReplaceAllString(name, " "))
+		name = strings.TrimSpace(stripASINs(name))
 	}
 
 	// "Author - [Series #N] - Title" convention (issue #1014): the author leads
@@ -327,4 +329,30 @@ func splitDotWords(s string) string {
 // package cannot be imported by, reads the same set (#3630).
 func IsBookFile(path string) bool {
 	return models.IsBookFilePath(path)
+}
+
+// findASIN returns the first ASIN written in a file or folder name, or "".
+// A word is an ASIN only if it holds a digit: "BARCHESTER" and "BEGINNINGS"
+// match the letter pattern and are ordinary title words (#4623). Any digit
+// qualifies, not only the "B0" prefix, because real ASINs such as the
+// "B1..." and "B2..." ranges exist and a ten letter word has no digit at all.
+// Matching is case sensitive, so a lowercase word never counts.
+func findASIN(name string) string {
+	for _, m := range asinRe.FindAllString(name, -1) {
+		if strings.ContainsAny(m, "0123456789") {
+			return m
+		}
+	}
+	return ""
+}
+
+// stripASINs replaces every ASIN in a name with a space and leaves the words
+// that only look like one, so a title word is not removed with it.
+func stripASINs(name string) string {
+	return asinRe.ReplaceAllStringFunc(name, func(m string) string {
+		if strings.ContainsAny(m, "0123456789") {
+			return " "
+		}
+		return m
+	})
 }

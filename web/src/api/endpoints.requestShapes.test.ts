@@ -1,10 +1,11 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { http, HttpResponse } from 'msw'
 import { apiUrl, server } from '../test/msw'
 import { absApi } from './abs'
 import { bookOrbitApi } from './bookorbit'
 import { seriesApi } from './series'
 import { authApi } from './auth'
+import { queueApi } from './queue'
 
 // Every endpoint helper is a thin wrapper over request(). What matters is the
 // wire contract the backend routes on: method, path, query string and JSON
@@ -39,6 +40,23 @@ function last(): Recorded {
   expect(calls.length).toBeGreaterThan(0)
   return calls[calls.length - 1]
 }
+
+it('uploads the EPUB as a multipart file for the selected book', async () => {
+  const fetch = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+    Response.json({ status: 'imported' }),
+  )
+  try {
+    const file = new File(['ebook'], 'book.epub', { type: 'application/epub+zip' })
+    await expect(queueApi.uploadEpub(7, file)).resolves.toEqual({ status: 'imported' })
+    const [url, options] = fetch.mock.calls[0]
+    expect(url).toBe('/api/v1/book/7/epub')
+    expect(options?.method).toBe('POST')
+    expect(options?.body).toBeInstanceOf(FormData)
+    expect((options?.body as FormData).get('file')).toBe(file)
+  } finally {
+    fetch.mockRestore()
+  }
+})
 
 type Case = [name: string, call: () => Promise<unknown>, method: string, path: string, body?: unknown]
 

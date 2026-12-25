@@ -383,6 +383,7 @@ func (a *aggregatorCore) mergeAuthorWorksSupplements(ctx context.Context, books 
 	complete := true
 	cacheable := true
 	compilationTitles := map[string]struct{}{}
+	primarySubjects := snapshotPrimarySubjects(books)
 	if authorName != "" {
 		for _, provider := range a.authorWorksByNameProviders(ctx) {
 			supplemental, err := a.authorWorksSupplement(ctx, provider, author, authorName)
@@ -420,8 +421,7 @@ func (a *aggregatorCore) mergeAuthorWorksSupplements(ctx context.Context, books 
 	books = pruneAuthorWorkCompilations(books, compilationTitles)
 	books = pruneAuthorWorkBundleTitles(books)
 	books = pruneAuthorWorkRedundantTitles(books)
-	books = pruneAuthorWorkSubjectOutliers(books)
-	books = pruneAuthorWorkSelfReference(books, author)
+	books = pruneAuthorWorksOnPrimarySubjects(books, primarySubjects, author)
 	return books, complete, cacheable
 }
 

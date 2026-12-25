@@ -503,6 +503,7 @@ POST   /api/v1/book/{id}/cover                    set the cover from the request
 POST   /api/v1/book/{id}/search                   manual indexer search
 GET    /api/v1/book/{id}/file                     download the imported file (auth required; `?path=…` serves one specific tracked file, for a book holding several of a format; `?format=ebook|audiobook` picks the format on dual-format books; `?path=` wins when both are sent)
 GET    /api/v1/book/{id}/files                    list the file names behind one tracked path (auth required; `?path=…` is required and must be one of the book's own tracked paths). An audiobook folder lists every file inside it (relative names, at most 500, `truncated` set past that); a single file lists as itself. Files another book tracks inside the folder are left out, as in the zip download
+POST   /api/v1/book/{id}/epub                     import one EPUB for this book (admin only, multipart field `file`, max 32 MiB, one file per request). Returns 200 `{"status":"imported"}` after the file is copied into the library, 202 `{"status":"handed-off"}` when import mode is External with a drop folder and the file was placed there, 400 for an audiobook only book or a file that is not a readable EPUB, 409 if the book already has an ebook (answered before the body is read), 413 over 32 MiB, 422 if the import itself failed. Read and write deadlines for this route are 15 minutes
 GET    /api/v1/book/{id}/calibre                  where the book stands in the Calibre delivery queue (see Calibre below)
 ```
 
@@ -637,6 +638,8 @@ phase's `debug` holds the `sources` rows and no indexer rows, and it does not
 replace the debug record `GET /search/last-debug` serves. Aborting the HTTP
 request cancels the Soulseek search. Any other value of `sources` is a 400.
 Without the parameter both endpoints answer once, with both, exactly as before.
+The web UI sends the two phases from the book page, the Wanted page and the
+Search page; the single request form stays for API clients.
 Automatic searches are unchanged.
 
 Clients written before this ignore the two new keys and see no change. Automatic
@@ -2432,7 +2435,7 @@ say the rest):
 | `search.preferredLanguage` | empty | Preferred release language, used to rank search results and for the recommendation taste profile. |
 | `log.retention_days` | `14` | Days of log entries the daily trim keeps, 1 to 365. `BINDERY_LOG_RETENTION_DAYS` is the environment equivalent. |
 | `prowlarr.search_timeout_seconds` | `60` | HTTP timeout for Prowlarr searches and syncs, 1 to 3600. |
-| `slskd.search_wait_seconds` | `45` | How long an interactive search waits for slskd, queueing included, before it stops the search and uses the partial results, 5 to 50. A hung slskd adds up to 10 seconds, so values above 45 need a proxy read timeout over 60 seconds. |
+| `slskd.search_wait_seconds` | `45` | How long an interactive search waits for slskd, queueing included, before it stops the search and uses the partial results, 5 to 50. A hung slskd adds up to 13 seconds to the request that waits for it, so values above 45 need a proxy read timeout over 60 seconds. |
 | `slskd.queue_stall_minutes` | `30` | How long a Soulseek download may sit queued or starting with nothing moving before it is cancelled in slskd and failed, 5 to 1440 minutes. Applies to every slskd client. A download that is transferring has a fixed 10 minute limit without a new byte. |
 | `import.audiobook.flatten_multi_disc` | `false` | Flatten a multi disc audiobook download into one Part sequence on import. Only runs in copy or hardlink mode. |
 | `hardcover.enhanced_series_enabled` | `false` | Use the enhanced Hardcover series API. Also needs a stored token and the enhanced Hardcover build flag (`BINDERY_ENHANCED_HARDCOVER_API`, on by default). |

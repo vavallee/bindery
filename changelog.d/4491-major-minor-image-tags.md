@@ -1,2 +1,0 @@
-### Added
-- **Image tags that follow a release line** (#4491). Releases now also publish `1.57` (and `v1.57`), which moves to the newest patch release of that minor version, and `1`, which moves to the newest stable release. Follow `1.57` to get bug fixes without new features. Release candidates never move them, and a patch release for an older minor does not move `1` backwards. `latest` and the full version tags work as before.

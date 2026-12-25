@@ -759,6 +759,25 @@ describe('BookDetailPage — search', () => {
       expect(screen.queryByText(en.bookDetail.noResults)).not.toBeInTheDocument()
     })
 
+    it('clears a stale Soulseek line when the next search fails before its first phase answers', async () => {
+      let call = 0
+      vi.mocked(api.listIndexers).mockResolvedValue([makeIndexer()])
+      vi.mocked(api.searchBook).mockImplementation((_id, opts) => {
+        if (opts?.sources === 'only') return new Promise(() => {})
+        call += 1
+        return call === 1
+          ? Promise.resolve({ results: [makeResult({ guid: 'u1', title: 'Usenet Release' })], debug: null, sourcesPending: true })
+          : Promise.reject(new Error('indexers down'))
+      })
+      renderBookDetailPage()
+      await clickSearch()
+      await screen.findByText(en.searchSources.pending)
+
+      await clickSearch()
+      await screen.findByText('indexers down')
+      expect(screen.queryByText(en.searchSources.pending)).not.toBeInTheDocument()
+    })
+
     it('aborts the old search when a new one starts and drops its late Soulseek answer', async () => {
       const signals: Array<AbortSignal | undefined> = []
       let resolveOldSecond: (v: Resp) => void = () => {}

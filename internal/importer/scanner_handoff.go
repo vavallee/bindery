@@ -501,6 +501,7 @@ func (s *Scanner) dropToFolder(ctx context.Context, dl *models.Download, downloa
 	if folder == "" {
 		return false
 	}
+	linkMode = uploadDropLinkMode(ctx, linkMode)
 
 	if len(bookFiles) == 0 {
 		if len(tooSmallFiles) > 0 {
@@ -539,7 +540,7 @@ func (s *Scanner) dropToFolder(ctx context.Context, dl *models.Download, downloa
 	// whose sibling format is not handed off at all (#1632: audiobooks imported
 	// into the library while ebooks drop): nothing but the timeout would ever
 	// release the hold, so holding would only delay this format by days.
-	if s.dropPairGatingEnabled(ctx) && book.MediaType == models.MediaTypeBoth && s.formatDrops(ctx, siblingFormatOf(detectedFormat)) {
+	if s.dropPairGatingEnabled(ctx) && !s.uploadSkipsPairGating(ctx, dl, book, detectedFormat) && book.MediaType == models.MediaTypeBoth && s.formatDrops(ctx, siblingFormatOf(detectedFormat)) {
 		return s.dropPairGated(ctx, dl, book, author, downloadPath, bookFiles, explicitFiles, detectedFormat, folder, layout, linkMode, contentCheck)
 	}
 
@@ -684,6 +685,7 @@ func (s *Scanner) resolveBookAuthor(ctx context.Context, bookID *int64) (*models
 // and drop a second copy (see api.handedOffIndex).
 func (s *Scanner) finishDrop(ctx context.Context, dl *models.Download, layout, linkMode, format string, sources []string, dest string, contentCheck map[string]any) {
 	s.recordHandedOffSource(ctx, dl, sources)
+	s.recordHandOffFormat(ctx, dl, format)
 	s.updateDownloadStatus(ctx, dl.ID, models.StateImportExternal)
 	slog.Info("drop: handoff complete, awaiting library scan",
 		"title", dl.Title, "dst", dest, "format", format, "layout", layout, "mode", linkMode)
