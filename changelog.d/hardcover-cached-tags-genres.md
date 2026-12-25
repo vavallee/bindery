@@ -1,4 +1,0 @@
-### Fixed
-- **Hardcover genres are back outside search** (#669, #3104). Book lookups, ISBN lookups, author refreshes, list and shelf imports, wishlist recommendations and series catalogues read genres from Hardcover's Genre tags again, up to 5 per book, the most used first. When Hardcover has no readable genre tags for a book, a re-bind now keeps the genres the book has instead of emptying them. If Hardcover ever drops the genre tags field, Bindery keeps working without Hardcover genres and tries again a day later. Thanks @mwallace72!
-
-  **Upgrade note:** the first author refresh after upgrading can replace genres you have not locked with Hardcover's (up to 5) on books Hardcover matches. Lock a book's genres by editing them to keep your own. `{Genre}` in file names changes only on the next import into that book or a Reorganize.
