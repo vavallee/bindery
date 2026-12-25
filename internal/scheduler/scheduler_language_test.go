@@ -153,3 +153,24 @@ func TestSearchAndGrabFormat_SearchesTheLocalizedHalfOfABilingualTitle(t *testin
 		t.Errorf("search title = %q, want %q", got, want)
 	}
 }
+
+// The wanted book's own title never counts as evidence of another language
+// (#4273): an English book titled with a lower case Spanish article is grabbed
+// under an English profile, while a German release of it is not.
+func TestSearchAndGrabFormat_OwnTitleWordsAreNotForeignEvidence(t *testing.T) {
+	ctx := context.Background()
+	s, _, downloads, book := languageFixture(t, "eng", []newznab.SearchResult{
+		{GUID: "g-own", Title: "Autore Prova - Los Alamos - las Cruces (2019) epub", NZBURL: "http://127.0.0.1:1/3", Protocol: "usenet"},
+	})
+	book.Title = "Los Alamos: las Cruces"
+
+	s.searchAndGrabFormat(ctx, book, models.MediaTypeEbook, nil)
+
+	rows, err := downloads.List(ctx)
+	if err != nil {
+		t.Fatalf("downloads list: %v", err)
+	}
+	if len(rows) != 1 || rows[0].GUID != "g-own" {
+		t.Fatalf("the book's own release was not grabbed: %+v", rows)
+	}
+}
