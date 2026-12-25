@@ -327,6 +327,11 @@ func SplitByAllowedLanguages(results []newznab.SearchResult, allowed []string) (
 	for _, r := range results {
 		codes := filterNameLanguageCodes(r.Title)
 		ok := languageAttrOutside(r, codes, set) == ""
+		// An untagged name written in another language (#4273). A tag, or a
+		// tag word naming an allowed language, decides instead.
+		if ok && len(codes) == 0 && functionWordLanguage(r.Title, set) != "" {
+			ok = false
+		}
 		for _, code := range codes {
 			if !set[code] {
 				ok = false

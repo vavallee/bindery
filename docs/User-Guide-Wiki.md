@@ -840,6 +840,21 @@ joined name whose first or last part is a language word (for example
 only profile drops those as well. A name whose accented letters arrived garbled
 (`UngekÃ¼rzt` for `Ungekürzt`) is read as the word it was.
 
+**A name with no tag is also read for a few unmistakable words.** Most indexers
+send no language, and a German release such as `Kinder des Nebels (Mistborn 1)
+MP3` carries no tag word at all. When the name has no language tag, a lower
+case German, French, Spanish or Italian article or conjunction (`der`, `des`,
+`und`, `les`, `une`, `los`, `las`, `della`, `degli`), or the German word `Teil`
+or `Folge`, drops it from a profile that does not allow that language. Articles
+only count in lower case, so names and English titles (`Des Hunt`, `Les
+Miserables`) are not read, and `der` after `van` or `von` is part of a name
+(`Bessel van der Kolk`). Words that are also English or common in names (`die`,
+`das`, `de`, `du`, `le`, `la`, `del`, `en`) are never read. `des` counts as
+German or French, so a profile allowing French keeps it. A tag for an allowed
+language in the name (`[ENG]`, `English`) wins, and a profile that allows any
+language reads nothing. A dropped release is listed under **Filtered** in
+interactive search, so it can still be grabbed by hand.
+
 **The indexer's language attribute is read when the name says nothing.** Some
 indexers send a `language` attribute with each result. When the release name
 carries no language tag, no word or code for an allowed language (`[GER]`,
@@ -853,7 +868,8 @@ not change ranking.
 
 **A profile that restricts languages also prefers them.** The filter above can
 only reject a release that is tagged with a language the profile does not
-allow; an untagged release always passes. So that the untagged English file
+allow, or whose name carries one of the words above; any other untagged release
+passes. So that the untagged English file
 does not beat the tagged German ones for a German library, a release whose name
 is tagged with an allowed language is ranked well above an untagged one, enough
 to outweigh a better format and a RETAIL tag. A release with no detectable

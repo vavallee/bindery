@@ -9,7 +9,9 @@ import (
 
 // #4273, the indexer language attribute in the allowed language filter.
 func TestSplitByAllowedLanguages_IndexerAttribute(t *testing.T) {
-	const plain = "Brandon Sanderson - Kinder des Nebels (2012) MP3"
+	// An untagged name with no function word either (#4273 reads those), so
+	// the attribute alone decides.
+	const plain = "Brandon Sanderson - Mistborn Nebel (2012) MP3"
 	cases := []struct {
 		name, title, attr string
 		allowed           []string
