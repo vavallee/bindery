@@ -695,18 +695,56 @@ func TestRebind_HardcoverGenresFromCachedTags(t *testing.T) {
 		}
 	})
 
-	t.Run("empty cached_tags clears unlocked stale genres and keeps language", func(t *testing.T) {
+	t.Run("live fixture: The Martian replaces stale genres with all 8 raw genres and keeps language", func(t *testing.T) {
 		h, books, _, _, _, book, ctx := rebindFixture(t)
 		rebindFromRichRecord(t, h, books, book)
 
 		hc := hardcover.New().WithToken("hc-test").WithTransport(&hcStaticTransport{
-			body: `{"data":{"books":[{"id":102,"title":"Untagged Book","slug":"untagged-book","description":"New desc","cached_tags":[],"contributions":[{"contribution":null,"author":{"id":1,"name":"Frank Herbert","slug":"frank-herbert"}}]}]}}`,
+			body: `{"data":{"books":[{"id":292354,"title":"The Martian","slug":"the-martian","description":"Stranded on Mars","release_date":"2011-09-27","release_year":2011,"cached_tags":[{"tag":"Science Fiction","count":32,"tagSlug":"science-fiction","category":"Genre","categorySlug":"genre","spoilerRatio":0.0},{"tag":"Adventure","count":11,"tagSlug":"adventure","category":"Genre","categorySlug":"genre","spoilerRatio":0.0},{"tag":"Space","count":9,"tagSlug":"space","category":"Genre","categorySlug":"genre","spoilerRatio":0.0},{"tag":"Hard Science Fiction","count":7,"tagSlug":"hard-science-fiction-c7a768a4-925e-4396-a0f3-dc1918f4cfc9","category":"Genre","categorySlug":"genre","spoilerRatio":0.0},{"tag":"Action & Adventure","count":6,"tagSlug":"action-adventure-885c1c28-c861-4e79-906d-e3ce299758ca","category":"Genre","categorySlug":"genre","spoilerRatio":0.0},{"tag":"Thriller","count":7,"tagSlug":"thriller","category":"Genre","categorySlug":"genre","spoilerRatio":0.0},{"tag":"Suspense","count":3,"tagSlug":"suspense","category":"Genre","categorySlug":"genre","spoilerRatio":0.0},{"tag":"Audiobook","count":4,"tagSlug":"audiobook-28d9b978-31e9-43d5-a61a-499c03237945","category":"Genre","categorySlug":"genre","spoilerRatio":0.0}],"contributions":[{"contribution":"Author","author":{"id":123645,"name":"Andy Weir","slug":"andy-weir"}}]}]}}`,
 		})
 		h.WithMetaLookup(&hcRebindLookup{client: hc})
 
 		rec := httptest.NewRecorder()
 		h.Rebind(rec, rebindRequest(book.ID, map[string]any{
-			"provider": "hardcover", "foreign_id": "hc:untagged-book", "force": true,
+			"provider": "hardcover", "foreign_id": "hc:the-martian", "force": true,
+		}))
+		if rec.Code != http.StatusOK {
+			t.Fatalf("want 200, got %d: %s", rec.Code, rec.Body.String())
+		}
+		got, err := books.GetByID(ctx, book.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		wantGenres := []string{
+			"Science Fiction",
+			"Adventure",
+			"Space",
+			"Hard Science Fiction",
+			"Action & Adventure",
+			"Thriller",
+			"Suspense",
+			"Audiobook",
+		}
+		if !slices.Equal(got.Genres, wantGenres) {
+			t.Fatalf("genres = %v, want %v", got.Genres, wantGenres)
+		}
+		if got.Language != "eng" {
+			t.Fatalf("language = %q, want %q preserved (still unknown on GetBook)", got.Language, "eng")
+		}
+	})
+
+	t.Run("live fixture: empty cached_tags array preserves unlocked genres and keeps language", func(t *testing.T) {
+		h, books, _, _, _, book, ctx := rebindFixture(t)
+		rebindFromRichRecord(t, h, books, book)
+
+		hc := hardcover.New().WithToken("hc-test").WithTransport(&hcStaticTransport{
+			body: `{"data":{"books":[{"id":2730090,"title":"Frank Herbert's Dune Saga Collection: Books 1 - 6","slug":"frank-herberts-dune-saga-collection-books-1-6","description":"New desc","cached_tags":[],"contributions":[{"contribution":"Author","author":{"id":171873,"name":"Frank Herbert","slug":"frank-herbert"}}]}]}}`,
+		})
+		h.WithMetaLookup(&hcRebindLookup{client: hc})
+
+		rec := httptest.NewRecorder()
+		h.Rebind(rec, rebindRequest(book.ID, map[string]any{
+			"provider": "hardcover", "foreign_id": "hc:frank-herberts-dune-saga-collection-books-1-6", "force": true,
 		}))
 		if rec.Code != http.StatusOK {
 			t.Fatalf("want 200, got %d: %s", rec.Code, rec.Body.String())
@@ -717,15 +755,15 @@ func TestRebind_HardcoverGenresFromCachedTags(t *testing.T) {
 		if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
 			t.Fatalf("decode response: %v", err)
 		}
-		if !slices.Contains(body.Cleared, models.BookFieldGenres) {
-			t.Fatalf("response cleared = %v, want %q", body.Cleared, models.BookFieldGenres)
+		if slices.Contains(body.Cleared, models.BookFieldGenres) {
+			t.Fatalf("response cleared = %v, must not clear %q on empty Hardcover genres (#4692)", body.Cleared, models.BookFieldGenres)
 		}
 		got, err := books.GetByID(ctx, book.ID)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if len(got.Genres) != 0 {
-			t.Fatalf("unlocked stale genres = %v, want cleared", got.Genres)
+		if !slices.Equal(got.Genres, []string{"Old"}) {
+			t.Fatalf("unlocked genres = %v, want [Old] preserved", got.Genres)
 		}
 		if got.Language != "eng" {
 			t.Fatalf("language = %q, want %q preserved", got.Language, "eng")
@@ -770,20 +808,23 @@ func TestRebind_HardcoverGenresFromCachedTags(t *testing.T) {
 	})
 }
 
-// A Hardcover record whose cached_tags is missing, null or unreadable says
-// nothing about genres. Before #4652's follow up the parser read every such
-// value as "no genres", so a rebind emptied unlocked genres on a parse failure
-// and listed them as cleared (#3104).
+// A Hardcover record whose cached_tags is missing, null, empty or unreadable
+// says nothing about genres. Before #4652's follow up and #4692 the parser read
+// those values as "no genres", so a rebind emptied unlocked genres and listed
+// them as cleared (#3104, #4692).
 func TestRebind_UnreadableHardcoverCachedTagsKeepGenres(t *testing.T) {
 	for name, tags := range map[string]string{
-		"absent":            ``,
-		"null":              `,"cached_tags":null`,
-		"not json":          `,"cached_tags":"not json"`,
-		"null bucket":       `,"cached_tags":{"Genre":null}`,
-		"unreadable list":   `,"cached_tags":[1,2]`,
-		"empty object":      `,"cached_tags":{}`,
-		"object of counts":  `,"cached_tags":{"Fantasy":12}`,
-		"single tag object": `,"cached_tags":{"tag":"X","count":3}`,
+		"absent":                ``,
+		"null":                  `,"cached_tags":null`,
+		"empty array":           `,"cached_tags":[]`,
+		"empty Genre bucket":    `,"cached_tags":{"Genre":[],"Tag":[{"tag":"have phone","count":1}]}`,
+		"other categories only": `,"cached_tags":{"Mood":[{"tag":"dark"}]}`,
+		"not json":              `,"cached_tags":"not json"`,
+		"null bucket":           `,"cached_tags":{"Genre":null}`,
+		"unreadable list":       `,"cached_tags":[1,2]`,
+		"empty object":          `,"cached_tags":{}`,
+		"object of counts":      `,"cached_tags":{"Fantasy":12}`,
+		"single tag object":     `,"cached_tags":{"tag":"X","count":3}`,
 	} {
 		t.Run(name, func(t *testing.T) {
 			h, books, _, _, _, book, ctx := rebindFixture(t)
