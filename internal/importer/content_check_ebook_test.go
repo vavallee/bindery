@@ -113,12 +113,25 @@ func (f *contentFixture) setMode(t *testing.T, key, value string) {
 // ("" omits that element, which is how a file with no metadata looks).
 func (f *contentFixture) writeEpubTitled(t *testing.T, name, title, creator string) {
 	t.Helper()
+	var creators []string
+	if creator != "" {
+		creators = []string{creator}
+	}
+	f.writeEpubCreators(t, name, title, creators...)
+}
+
+// writeEpubCreators drops an EPUB declaring the given title and zero or more
+// separate dc:creator elements.
+func (f *contentFixture) writeEpubCreators(t *testing.T, name, title string, creators ...string) {
+	t.Helper()
 	var meta strings.Builder
 	if title != "" {
 		meta.WriteString("<dc:title>" + title + "</dc:title>\n")
 	}
-	if creator != "" {
-		meta.WriteString("<dc:creator>" + creator + "</dc:creator>\n")
+	for _, creator := range creators {
+		if creator != "" {
+			meta.WriteString("<dc:creator>" + creator + "</dc:creator>\n")
+		}
 	}
 	meta.WriteString("<dc:language>en</dc:language>\n")
 	opf := `<?xml version="1.0"?>
@@ -132,6 +145,31 @@ func (f *contentFixture) writeEpubTitled(t *testing.T, name, title, creator stri
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(f.dir, name), data, 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// writeKindleCreators drops a plausible-size AZW3 carrying the given title and
+// EXTH 100 author records.
+func (f *contentFixture) writeKindleCreators(t *testing.T, name, title string, creators ...string) {
+	t.Helper()
+	var exth []exthRecord
+	if title != "" {
+		exth = append(exth, exthRecord{exthTitle, []byte(title)})
+	}
+	for _, c := range creators {
+		if c != "" {
+			exth = append(exth, exthRecord{exthAuthor, []byte(c)})
+		}
+	}
+	exth = append(exth, exthRecord{exthLanguage, []byte("en")})
+	body := buildMobi(mobiFile{
+		dbName:   title,
+		encoding: 65001,
+		exth:     exth,
+		images:   [][]byte{make([]byte, int(MinPlausibleEbookBytes))},
+	})
+	if err := os.WriteFile(filepath.Join(f.dir, name), body, 0o644); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -369,12 +407,15 @@ func TestEbookContentCheck_UnknownValueFallsBackToWarn(t *testing.T) {
 	}
 }
 
-// Both title and author must disagree. These all import in block mode.
+// When only one side disagrees without naming an unrelated real author on a
+// matching title (#3015, narrowed by #4631 so real unrelated creators on a
+// matching title block), these all import silently in block mode.
 func TestEbookContentCheck_BlockImportsWhenOneSideAgrees(t *testing.T) {
 	cases := []struct {
 		name, fileTitle, fileAuthor string
 	}{
-		{"series suffix on the book, title agrees", "Mary, Mary", "Somebody Else"},
+		{"series suffix on the book, title agrees and creator is placeholder", "Mary, Mary", "Unknown"},
+		{"series suffix on the book, title agrees with no creator", "Mary, Mary", ""},
 		{"title differs, author agrees", "Cross", "James Patterson"},
 		{"title differs, author listed last first", "Cross", "Patterson, James"},
 		{"empty metadata", "", ""},
@@ -562,4 +603,136 @@ func TestEbookContentCheck_SkippedWhenTheBookWasRecoveredFromTheFile(t *testing.
 	if len(f.checks) != 0 {
 		t.Errorf("the check ran for a recovered association: %v", f.checks)
 	}
+}
+
+// Same-title ebooks naming an unrelated real author must block in block mode
+// and warn in warn mode, while co-authors, bound pen-name aliases,
+// transliterated spellings, and placeholder creators stay allowed (#4631).
+func TestEbookContentCheck_SameTitleDifferentAuthorBlocksAndWarns(t *testing.T) {
+	t.Run("block mode rejects #4631 multi-creator EPUB", func(t *testing.T) {
+		f := newContentFixture(t, "Fail Safe", "Marc Cameron")
+		f.setMode(t, ebookCheckKey, "block")
+		f.writeEpubCreators(t, "book.epub", "Fail-Safe", "Eugene Burdick", "Harvey Wheeler")
+		f.importDownload(t)
+		dl, book := f.reload(t)
+		if dl.Status != models.StateImportBlocked {
+			t.Fatalf("status = %q, want import_blocked", dl.Status)
+		}
+		if book.Status != models.BookStatusWanted {
+			t.Errorf("book status = %q, want wanted", book.Status)
+		}
+		if f.bookFileCount(t) != 0 {
+			t.Error("a same-title wrong-author book was placed in the library")
+		}
+		blocked, err := f.blocklist.IsBlocked(context.Background(), f.dl.GUID)
+		if err != nil || !blocked {
+			t.Errorf("release was not blocklisted (blocked=%v, err=%v)", blocked, err)
+		}
+		cc, ok := f.eventData(t, models.HistoryEventImportFailed)["contentCheck"].(map[string]any)
+		if !ok {
+			t.Fatal("importFailed history row missing contentCheck")
+		}
+		mismatches, _ := cc["mismatches"].([]any)
+		if len(mismatches) != 1 {
+			t.Fatalf("mismatches len = %d, want 1", len(mismatches))
+		}
+		first, _ := mismatches[0].(map[string]any)
+		if first["author"] != "Eugene Burdick, Harvey Wheeler" {
+			t.Errorf("mismatch author = %q, want %q", first["author"], "Eugene Burdick, Harvey Wheeler")
+		}
+	})
+
+	t.Run("warn mode imports and records contentCheck", func(t *testing.T) {
+		f := newContentFixture(t, "Fail Safe", "Marc Cameron")
+		f.setMode(t, ebookCheckKey, "warn")
+		f.writeEpubCreators(t, "book.epub", "Fail-Safe", "Eugene Burdick", "Harvey Wheeler")
+		f.importDownload(t)
+		dl, _ := f.reload(t)
+		if dl.Status != models.StateImported {
+			t.Fatalf("status = %q, want imported", dl.Status)
+		}
+		if _, has := f.eventData(t, models.HistoryEventBookImported)["contentCheck"]; !has {
+			t.Error("warn mode attached no contentCheck for same-title wrong-author ebook")
+		}
+	})
+
+	t.Run("block mode rejects #4631 multi-creator Kindle file", func(t *testing.T) {
+		f := newContentFixture(t, "Fail Safe", "Marc Cameron")
+		f.setMode(t, ebookCheckKey, "block")
+		f.writeKindleCreators(t, "book.azw3", "Fail-Safe", "Eugene Burdick", "Harvey Wheeler")
+		f.importDownload(t)
+		dl, _ := f.reload(t)
+		if dl.Status != models.StateImportBlocked {
+			t.Fatalf("status = %q, want import_blocked", dl.Status)
+		}
+	})
+
+	t.Run("co-authored EPUB with wanted author second imports silently", func(t *testing.T) {
+		f := newContentFixture(t, "The President Is Missing", "James Patterson")
+		f.setMode(t, ebookCheckKey, "block")
+		f.writeEpubCreators(t, "book.epub", "The President Is Missing", "Bill Clinton", "James Patterson")
+		f.importDownload(t)
+		f.assertImportedSilently(t)
+	})
+
+	t.Run("co-authored Kindle file with wanted author second imports silently", func(t *testing.T) {
+		f := newContentFixture(t, "The President Is Missing", "James Patterson")
+		f.setMode(t, ebookCheckKey, "block")
+		f.writeKindleCreators(t, "book.azw3", "The President Is Missing", "Bill Clinton", "James Patterson")
+		f.importDownload(t)
+		f.assertImportedSilently(t)
+	})
+
+	t.Run("pen name on same title blocks without alias and imports with alias", func(t *testing.T) {
+		f := newContentFixture(t, "The Tower Treasure", "Leslie McFarlane")
+		f.setMode(t, ebookCheckKey, "block")
+		f.writeEpubTitled(t, "book.epub", "The Tower Treasure", "Franklin W. Dixon")
+		f.importDownload(t)
+		if dl, _ := f.reload(t); dl.Status != models.StateImportBlocked {
+			t.Fatalf("without alias: status = %q, want import_blocked", dl.Status)
+		}
+
+		f2 := newContentFixture(t, "The Tower Treasure", "Leslie McFarlane")
+		f2.setMode(t, ebookCheckKey, "block")
+		if err := f2.aliases.Create(context.Background(), &models.AuthorAlias{AuthorID: f2.author.ID, Name: "Franklin W. Dixon"}); err != nil {
+			t.Fatal(err)
+		}
+		f2.writeEpubTitled(t, "book.epub", "The Tower Treasure", "Franklin W. Dixon")
+		f2.importDownload(t)
+		f2.assertImportedSilently(t)
+	})
+
+	t.Run("transliterated author on same title imports silently", func(t *testing.T) {
+		f := newContentFixture(t, "Crime and Punishment", "Fyodor Dostoevsky")
+		f.setMode(t, ebookCheckKey, "block")
+		f.writeEpubTitled(t, "book.epub", "Crime and Punishment", "Fyodor Dostoyevsky")
+		f.importDownload(t)
+		f.assertImportedSilently(t)
+	})
+
+	t.Run("placeholder and publisher creators on same title import silently", func(t *testing.T) {
+		for _, creator := range []string{"Unknown", "Various", "Scholastic Inc.", "scans@example.org"} {
+			t.Run(creator, func(t *testing.T) {
+				f := newContentFixture(t, "Fail Safe", "Marc Cameron")
+				f.setMode(t, ebookCheckKey, "block")
+				f.writeEpubTitled(t, "book.epub", "Fail-Safe", creator)
+				f.importDownload(t)
+				f.assertImportedSilently(t)
+			})
+		}
+	})
+
+	t.Run("hostile markup in multi-creator mismatch is sanitised", func(t *testing.T) {
+		f := newContentFixture(t, "Fail Safe", "Marc Cameron")
+		f.setMode(t, ebookCheckKey, "block")
+		f.writeEpubCreators(t, "book.epub", "Fail-Safe", "@everyone Burdick", "[click](https://evil.test) Wheeler")
+		f.importDownload(t)
+		dl, _ := f.reload(t)
+		if dl.Status != models.StateImportBlocked {
+			t.Fatalf("status = %q, want import_blocked", dl.Status)
+		}
+		if strings.Contains(dl.ErrorMessage, "@everyone") || strings.Contains(dl.ErrorMessage, "https://evil.test") {
+			t.Errorf("hostile markup leaked into block message: %q", dl.ErrorMessage)
+		}
+	})
 }

@@ -1,0 +1,2 @@
+### Fixed
+- **Ebook content check flags same-title books written by another author.** Downloaded EPUB and Kindle files that share the wanted title while naming only unrelated authors (such as Eugene Burdick and Harvey Wheeler's *Fail-Safe* downloaded for Marc Cameron's *Fail Safe*) are now flagged in warn mode and refused in block mode. All listed authors in EPUB and Kindle metadata are checked so co-authored editions pass regardless of author order, and pen-name aliases, close author transliterations, and missing or placeholder creators remain allowed. (#4631)

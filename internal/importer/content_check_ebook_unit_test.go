@@ -110,3 +110,81 @@ func TestEbookDefiniteMismatch_RealMismatches(t *testing.T) {
 		}
 	}
 }
+
+func TestEbookSameTitleDifferentAuthor(t *testing.T) {
+	rows := []struct {
+		name      string
+		bookTitle string
+		names     []string
+		fileTitle string
+		creators  []string
+		want      bool
+	}{
+		// Real same-title, different-author mismatches (#4631).
+		{"#4631 Fail Safe vs Fail-Safe", "Fail Safe", []string{"Marc Cameron"}, "Fail-Safe", []string{"Eugene Burdick", "Harvey Wheeler"}, true},
+		{"#4631 single combined creator", "Fail Safe", []string{"Marc Cameron"}, "Fail-Safe", []string{"Eugene Burdick & Harvey Wheeler"}, true},
+		{"same title with series suffix, different real author", "Mary, Mary: Alex Cross, Book 11", []string{"James Patterson"}, "Mary, Mary", []string{"Somebody Else"}, true},
+		{"pen name without alias on record", "The Tower Treasure", []string{"Leslie McFarlane"}, "The Tower Treasure", []string{"Franklin W. Dixon"}, true},
+		{"placeholder alongside unrelated real creator", "Fail Safe", []string{"Marc Cameron"}, "Fail-Safe", []string{"Unknown", "Eugene Burdick"}, true},
+		{"distinct author sharing surname only", "Dune", []string{"Frank Herbert"}, "Dune", []string{"Brian Herbert"}, true},
+		{"distinct author with close short surname", "The Book", []string{"Christopher Ross"}, "The Book", []string{"Christopher Rose"}, true},
+		{"distinct author with diverging short surname", "The Book", []string{"Alice Jones"}, "The Book", []string{"Alice James"}, true},
+
+		// Allowed: matching author, co-authors, aliases, transliterations.
+		{"co-author listed second in separate dc:creator", "The President Is Missing", []string{"James Patterson"}, "The President Is Missing", []string{"Bill Clinton", "James Patterson"}, false},
+		{"pen name matched through alias", "The Tower Treasure", []string{"Leslie McFarlane", "Franklin W. Dixon"}, "The Tower Treasure", []string{"Franklin W. Dixon"}, false},
+		{"transliterated Russian surname spelling", "Crime and Punishment", []string{"Fyodor Dostoevsky"}, "Crime and Punishment", []string{"Fyodor Dostoyevsky"}, false},
+		{"transliterated Russian given-name spelling", "The Gulag Archipelago", []string{"Aleksandr Solzhenitsyn"}, "The Gulag Archipelago", []string{"Alexander Solzhenitsyn"}, false},
+		{"co-authored transliterated spelling", "Crime and Punishment", []string{"Fyodor Dostoevsky"}, "Crime and Punishment", []string{"Constance Garnett", "Fyodor Dostoyevsky"}, false},
+		{"German umlaut romanisation accepted via ConfirmedByTitle", "Die Geschichte", []string{"Jörg Müller"}, "Die Geschichte", []string{"Joerg Mueller"}, false},
+		{"dropped middle initials accepted via ConfirmedByTitle", "A Game of Thrones", []string{"George R. R. Martin"}, "A Game of Thrones", []string{"George Martin"}, false},
+
+		// Allowed: missing, empty, or placeholder creators never block.
+		{"no creators", "Fail Safe", []string{"Marc Cameron"}, "Fail-Safe", nil, false},
+		{"blank creator", "Fail Safe", []string{"Marc Cameron"}, "Fail-Safe", []string{"   "}, false},
+		{"placeholder Unknown", "Fail Safe", []string{"Marc Cameron"}, "Fail-Safe", []string{"Unknown"}, false},
+		{"placeholder Various", "Fail Safe", []string{"Marc Cameron"}, "Fail-Safe", []string{"Various"}, false},
+		{"combined placeholders", "Fail Safe", []string{"Marc Cameron"}, "Fail-Safe", []string{"Unknown; Various"}, false},
+		{"multiple placeholder creators", "Fail Safe", []string{"Marc Cameron"}, "Fail-Safe", []string{"Unknown", "Various"}, false},
+		{"publisher creator", "Fail Safe", []string{"Marc Cameron"}, "Fail-Safe", []string{"Scholastic Inc."}, false},
+		{"email creator", "Fail Safe", []string{"Marc Cameron"}, "Fail-Safe", []string{"scans@example.org"}, false},
+		{"punctuation or initials only", "Fail Safe", []string{"Marc Cameron"}, "Fail-Safe", []string{"J. K."}, false},
+
+		// Allowed: missing title, different title, cross-script, or no author on record.
+		{"empty file title", "Fail Safe", []string{"Marc Cameron"}, "", []string{"Eugene Burdick"}, false},
+		{"empty book title", "", []string{"Marc Cameron"}, "Fail-Safe", []string{"Eugene Burdick"}, false},
+		{"different title handled elsewhere", "The Racketeer", []string{"John Grisham"}, "Recursion", []string{"Blake Crouch"}, false},
+		{"non-Latin file title against Latin book title", "Crime and Punishment", []string{"Fyodor Dostoevsky"}, "Преступление и наказание", []string{"Лев Толстой"}, false},
+		{"non-Latin creator with Latin-only author record", "Crime and Punishment", []string{"Fyodor Dostoevsky"}, "Crime and Punishment", []string{"Фёдор Достоевский"}, false},
+		{"mixed scripts fail open when one creator is uncomparable", "Crime and Punishment", []string{"Fyodor Dostoevsky"}, "Crime and Punishment", []string{"Eugene Burdick", "Фёдор Достоевский"}, false},
+		{"mixed scripts match when another creator agrees", "Crime and Punishment", []string{"Fyodor Dostoevsky"}, "Crime and Punishment", []string{"Фёдор Достоевский", "Fyodor Dostoevsky"}, false},
+		{"no wanted author names", "Fail Safe", nil, "Fail-Safe", []string{"Eugene Burdick"}, false},
+		{"only blank wanted author names", "Fail Safe", []string{"  "}, "Fail-Safe", []string{"Eugene Burdick"}, false},
+	}
+	for _, r := range rows {
+		t.Run(r.name, func(t *testing.T) {
+			if got := ebookSameTitleDifferentAuthor(r.bookTitle, r.names, r.fileTitle, r.creators); got != r.want {
+				t.Errorf("ebookSameTitleDifferentAuthor(%q, %v, %q, %v) = %v, want %v",
+					r.bookTitle, r.names, r.fileTitle, r.creators, got, r.want)
+			}
+		})
+	}
+}
+
+func TestMetaCreatorsAndDisplayHelpers(t *testing.T) {
+	if got := metaCreators(EpubMetadata{Author: "A", Authors: []string{"A", "B"}}); len(got) != 2 || got[1] != "B" {
+		t.Errorf("metaCreators(Authors) = %v, want [A B]", got)
+	}
+	if got := metaCreators(EpubMetadata{Author: "Solo"}); len(got) != 1 || got[0] != "Solo" {
+		t.Errorf("metaCreators(Author fallback) = %v, want [Solo]", got)
+	}
+	if got := metaCreators(EpubMetadata{}); len(got) != 0 {
+		t.Errorf("metaCreators(empty) = %v, want nil", got)
+	}
+	if got := metaDisplayAuthor(EpubMetadata{Author: "A", Authors: []string{"A", "B"}}); got != "A, B" {
+		t.Errorf("metaDisplayAuthor(multi) = %q, want %q", got, "A, B")
+	}
+	if got := metaDisplayAuthor(EpubMetadata{Author: "Solo", Authors: []string{"Solo"}}); got != "Solo" {
+		t.Errorf("metaDisplayAuthor(single) = %q, want %q", got, "Solo")
+	}
+}

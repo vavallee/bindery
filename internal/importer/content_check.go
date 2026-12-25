@@ -274,6 +274,27 @@ func ebookTitleMatches(bookTitle, fileTitle string) bool {
 	return contentTitleSupports(bookTitle, fileTitle, true)
 }
 
+// metaCreators returns every creator declared on meta, falling back to Author
+// for callers that populated only the single-author field.
+func metaCreators(meta EpubMetadata) []string {
+	if len(meta.Authors) > 0 {
+		return meta.Authors
+	}
+	if strings.TrimSpace(meta.Author) != "" {
+		return []string{meta.Author}
+	}
+	return nil
+}
+
+// metaDisplayAuthor formats the file's creator(s) for mismatch messages and
+// History rows, joining co-authors when the file declared more than one.
+func metaDisplayAuthor(meta EpubMetadata) string {
+	if len(meta.Authors) > 1 {
+		return strings.Join(meta.Authors, ", ")
+	}
+	return meta.Author
+}
+
 // ebookPositivelyMatches reports whether a file's own metadata affirmatively
 // says it is the wanted book, by a standard fit for deleting a file: the title
 // equals the book's main title and series number (strictTitleEqual, equality
@@ -302,11 +323,39 @@ func ebookAuthorMatches(names []string, creator string) bool {
 // script the author has no name in) agrees but is not named, so a rule that
 // needs positive evidence can tell the two apart.
 func ebookAuthorAgreement(names []string, creator string) (agrees, named bool) {
-	creators := splitCreators(creator)
-	if len(creators) == 0 || len(names) == 0 {
+	return ebookAuthorsAgreement(names, []string{creator}, false)
+}
+
+// sameTitleAuthorWeightFloor is the minimum MatchAuthorName weight accepted in
+// the ambiguous band when the embedded title already matches the wanted book.
+// Close transliterations such as "Fyodor Dostoevsky"/"Fyodor Dostoyevsky" and
+// "Aleksandr Solzhenitsyn"/"Alexander Solzhenitsyn" land at weight 4.0 (exact
+// given + long close surname, or exact surname + close given), while distinct
+// people such as "Alice Jones"/"Alice James" (2.0), "Frank Herbert"/"Brian
+// Herbert" (1.0), and "Christopher Ross"/"Christopher Rose" (-1.0) stay below.
+const sameTitleAuthorWeightFloor = 4.0
+
+// ebookAuthorsAgreement compares the wanted author's names against every
+// creator entry declared by an ebook (OPF dc:creator or Kindle EXTH 100). When
+// confirmByTitle is true (the caller has already matched the title),
+// textutil.MatchAuthorName(...).ConfirmedByTitle() and high-weight ambiguous
+// close-spelling pairs (>= sameTitleAuthorWeightFloor) are accepted alongside
+// authorMatch so transliterated spellings ("Fyodor Dostoyevsky" vs "Fyodor
+// Dostoevsky", "Joerg Mueller" vs "Jörg Müller") and dropped middle initials
+// stay allowed (#4631).
+func ebookAuthorsAgreement(names, rawCreators []string, confirmByTitle bool) (agrees, named bool) {
+	if len(names) == 0 {
 		return true, false
 	}
-	if creatorIsPlaceholder(creators) {
+	var creators []string
+	for _, raw := range rawCreators {
+		parts := splitCreators(raw)
+		if len(parts) == 0 || creatorIsPlaceholder(parts) {
+			continue
+		}
+		creators = append(creators, parts...)
+	}
+	if len(creators) == 0 {
 		return true, false
 	}
 	// A creator is compared with the names in its own script. A name in another
@@ -324,6 +373,10 @@ func ebookAuthorAgreement(names []string, creator string) (agrees, named bool) {
 			latin = append(latin, n)
 		}
 	}
+	if len(latin) == 0 && len(other) == 0 {
+		return true, false
+	}
+	uncomparableScript := false
 	for _, c := range creators {
 		if placeholderCreator(c) {
 			continue
@@ -333,13 +386,23 @@ func ebookAuthorAgreement(names []string, creator string) (agrees, named bool) {
 			pool = other
 		}
 		if len(pool) == 0 {
-			return true, false
+			uncomparableScript = true
+			continue
 		}
 		for _, n := range pool {
 			if authorMatch(n, c) || authorMatch(c, n) {
 				return true, true
 			}
+			if confirmByTitle {
+				res := textutil.MatchAuthorName(n, c)
+				if res.ConfirmedByTitle() || (res.Kind == textutil.AuthorMatchFuzzyAmbiguous && res.Weight >= sameTitleAuthorWeightFloor) {
+					return true, true
+				}
+			}
 		}
+	}
+	if uncomparableScript {
+		return true, false
 	}
 	return false, false
 }
@@ -414,7 +477,31 @@ func creatorIsPlaceholder(creators []string) bool {
 // book with odd metadata usually still gets one of the two right. Missing
 // metadata never counts.
 func ebookDefiniteMismatch(bookTitle string, names []string, fileTitle, fileCreator string) bool {
-	return !ebookTitleMatches(bookTitle, fileTitle) && !ebookAuthorMatches(names, fileCreator)
+	return ebookDefiniteMismatchCreators(bookTitle, names, fileTitle, []string{fileCreator})
+}
+
+func ebookDefiniteMismatchCreators(bookTitle string, names []string, fileTitle string, creators []string) bool {
+	agrees, _ := ebookAuthorsAgreement(names, creators, false)
+	return !ebookTitleMatches(bookTitle, fileTitle) && !agrees
+}
+
+// ebookSameTitleDifferentAuthor reports a file whose embedded title matches
+// the wanted book while naming at least one real creator and none of its
+// creators match the wanted author or any known alias (#4631). Missing titles,
+// cross-script titles, missing/empty/placeholder creators, and transliterated
+// or abbreviated author variants accepted by ConfirmedByTitle never flag.
+func ebookSameTitleDifferentAuthor(bookTitle string, names []string, fileTitle string, creators []string) bool {
+	if strings.TrimSpace(bookTitle) == "" || strings.TrimSpace(fileTitle) == "" {
+		return false
+	}
+	if nonLatinAgainstLatin(bookTitle, fileTitle) {
+		return false
+	}
+	if !ebookTitleMatches(bookTitle, fileTitle) {
+		return false
+	}
+	agrees, _ := ebookAuthorsAgreement(names, creators, true)
+	return !agrees
 }
 
 // ebookUnrelatedUnnamed reports a file that names a creator who is nobody
@@ -423,11 +510,18 @@ func ebookDefiniteMismatch(bookTitle string, names []string, fileTitle, fileCrea
 // says it is the wanted book. A file with no creator at all is not covered, a
 // title that merely differs ("Sorcerer's Stone") shares words and is not
 // covered, and a title in another script is not covered (ebookTitleMatches).
-func ebookUnrelatedUnnamed(book *models.Book, names []string, fileTitle, fileCreator string) bool {
-	if strings.TrimSpace(fileCreator) == "" || strings.TrimSpace(fileTitle) == "" {
+func ebookUnrelatedUnnamed(book *models.Book, names []string, fileTitle string, creators []string) bool {
+	hasCreator := false
+	for _, c := range creators {
+		if strings.TrimSpace(c) != "" {
+			hasCreator = true
+			break
+		}
+	}
+	if !hasCreator || strings.TrimSpace(fileTitle) == "" {
 		return false
 	}
-	if _, named := ebookAuthorAgreement(names, fileCreator); named {
+	if _, named := ebookAuthorsAgreement(names, creators, false); named {
 		return false
 	}
 	if ebookTitleMatches(book.Title, fileTitle) {
@@ -535,10 +629,14 @@ const (
 // distinct books, and otherWorkLikely otherwise. The author must be named in the
 // file: a missing or placeholder creator says nothing.
 func ebookIsAnotherBookOfTheAuthor(wanted catalogueBook, names []string, fileTitle, fileCreator string, catalogue []catalogueBook) otherWork {
+	return ebookIsAnotherBookOfTheAuthorCreators(wanted, names, fileTitle, []string{fileCreator}, catalogue)
+}
+
+func ebookIsAnotherBookOfTheAuthorCreators(wanted catalogueBook, names []string, fileTitle string, creators []string, catalogue []catalogueBook) otherWork {
 	if ebookTitleMatches(wanted.title, fileTitle) || !titlesNameDifferentWorks(wanted.title, fileTitle) {
 		return otherWorkNo
 	}
-	if _, named := ebookAuthorAgreement(names, fileCreator); !named {
+	if _, named := ebookAuthorsAgreement(names, creators, false); !named {
 		return otherWorkNo
 	}
 	verdict := otherWorkNo
@@ -768,8 +866,10 @@ func (s *Scanner) checkEbookContent(ctx context.Context, book *models.Book, auth
 			continue
 		}
 		read++
-		mismatch := ebookDefiniteMismatch(book.Title, names, meta.Title, meta.Author) ||
-			ebookUnrelatedUnnamed(book, names, meta.Title, meta.Author)
+		creators := metaCreators(meta)
+		mismatch := ebookDefiniteMismatchCreators(book.Title, names, meta.Title, creators) ||
+			ebookSameTitleDifferentAuthor(book.Title, names, meta.Title, creators) ||
+			ebookUnrelatedUnnamed(book, names, meta.Title, creators)
 		fileUncertain := false
 		if !mismatch && !ebookTitleMatches(book.Title, meta.Title) {
 			// Title differs and the author agrees: another book by the author?
@@ -782,7 +882,7 @@ func (s *Scanner) checkEbookContent(ctx context.Context, book *models.Book, auth
 					}
 				}
 			}
-			switch ebookIsAnotherBookOfTheAuthor(wantedEntry, names, meta.Title, meta.Author, catalogue) {
+			switch ebookIsAnotherBookOfTheAuthorCreators(wantedEntry, names, meta.Title, creators, catalogue) {
 			case otherWorkConfident:
 				mismatch = true
 			case otherWorkLikely:
@@ -799,7 +899,7 @@ func (s *Scanner) checkEbookContent(ctx context.Context, book *models.Book, auth
 				definite = append(definite, f)
 			}
 			allUncertain = allUncertain && fileUncertain
-			mismatches = append(mismatches, found{safeFileText(filepath.Base(f)), safeFileText(meta.Title), safeFileText(meta.Author)})
+			mismatches = append(mismatches, found{safeFileText(filepath.Base(f)), safeFileText(meta.Title), safeFileText(metaDisplayAuthor(meta))})
 		}
 	}
 	// A context that ended mid read means the answer is incomplete, and an

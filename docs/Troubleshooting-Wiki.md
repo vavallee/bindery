@@ -560,13 +560,16 @@ Use `block` with care. The check compares what the file says about itself, so it
 inherits whatever that data gets wrong. Known limits:
 
 - **Spelling variants of a name or title that Bindery does not fold**: a
-  transliteration (`Fyodor Dostoyevsky` against `Fjodor Dostojewski`, `Schuld und
-  Suehne` against `Schuld und Sühne`), a different English edition title
-  (`Philosopher's Stone` against `Sorcerer's Stone`), `1984` against `Nineteen
-  Eighty-Four`, or a real name against its pen name when no alias is recorded
-  (`Eric Arthur Blair` for `George Orwell`). Aliases fix author spelling variants,
-  and a variant title with a matching author is never flagged because both must
-  disagree. Where it matters, leave the check on `warn`.
+  distant transliteration (`Fyodor Dostoyevsky` against `Fjodor Dostojewski`,
+  `Schuld und Suehne` against `Schuld und Sühne`), a different English edition
+  title (`Philosopher's Stone` against `Sorcerer's Stone`), `1984` against
+  `Nineteen Eighty-Four`, or a real name against its pen name when no alias is
+  recorded (`Eric Arthur Blair` for `George Orwell`). Aliases fix author
+  spelling variants and pen names (close transliterations such as `Fyodor
+  Dostoyevsky` against `Fyodor Dostoevsky` and `Joerg Mueller` against `Jörg
+  Müller` are already accepted when the title matches), and a variant title with
+  a matching author is never flagged unless the title is another book in that
+  author's catalogue. Where it matters, leave the check on `warn`.
 - **A download that is wholly one other book**: an audiobook folder whose every
   file carries one other title passes, because that is what a translated or
   retitled edition looks like. In `warn` and `block` the `contentCheck` object
@@ -582,9 +585,11 @@ inherits whatever that data gets wrong. Known limits:
   foreign files can fall between samples.
 - **Formats that are not read**: `.wma`, `.aac` and `.wav` audiobook files carry no
   tags the check reads, so they fail open, as do unreadable files.
-- **A wrong book with a placeholder creator** (Unknown, calibre, a publisher) imports
-  even in `block` mode, because a creator that names nobody can never disagree and
-  both title and author must disagree to flag.
+- **A wrong book with a placeholder creator** (Unknown, calibre, a publisher)
+  imports even in `block` mode when its title agrees or shares a four-letter word
+  with the wanted book, because a creator that names nobody can never count as a
+  conflicting author (a placeholder creator paired with a completely unrelated
+  title still flags).
 - **A small foreign share is treated as strays**: files that do not support the
   book must be at least 5 percent of the tracks read, so 30 foreign files in 700
   do not flag the folder.
