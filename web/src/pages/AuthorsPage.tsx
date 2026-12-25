@@ -23,7 +23,7 @@ import ViewToggle from '../components/ViewToggle'
 import BulkNotice from '../components/BulkNotice'
 import BulkRelinkPanel from '../components/BulkRelinkPanel'
 import { providerDisplayName } from '../util/metadataSource'
-import { isAutoGrabRefusal } from '../util/autoGrabRefusal'
+import { searchRefusalMessage } from '../util/autoGrabRefusal'
 import { useView } from '../components/useView'
 import SetupChecklist from '../components/SetupChecklist'
 import { btn, btnSize, primaryFill } from '../components/buttons'
@@ -298,10 +298,12 @@ export default function AuthorsPage() {
     setBulkNotice(null)
     try {
       const res = await api.bulkActionAuthors([...selectedIds], action, undefined, applyToExisting)
-      // Same refusal as every other bulk Search surface (#2669): the selection
-      // survives and the list is not reloaded, because nothing happened.
-      if (isAutoGrabRefusal(res)) {
-        setBulkNotice(t('search.autoGrabDisabled'))
+      // Same refusal as every other bulk Search surface (#2669, #4656): the
+      // selection survives and the list is not reloaded, because nothing
+      // happened.
+      const refusal = searchRefusalMessage(res, t)
+      if (refusal) {
+        setBulkNotice(refusal)
         return
       }
       clearSelection()

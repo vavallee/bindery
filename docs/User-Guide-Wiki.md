@@ -513,6 +513,17 @@ says nothing was searched. To get another copy anyway, grab a release from
 **Search indexers**, or remove the download from the Queue and run
 **Automatic search** again.
 
+A bulk **Search** and a book's **Automatic search** also refuse when no
+download client is enabled (#4656), because nothing they found could be
+grabbed; the message points at Settings, Download Clients and your selection
+is kept. The book page's interactive **Search indexers** still runs, so a
+library without any download client can still look at releases. If a client
+is enabled but none takes what the indexers returned (Usenet releases with
+only a torrent client, or no client eligible for the book's format), the
+search runs and **Automatic search** then says why nothing was grabbed. The
+book page keeps watching the run for about a minute after you press the
+button, so the message replaces "started" once the indexers have answered.
+
 Each interactive result shows its indexer, size and grab count. Torrent
 results also show seeders and peers when the indexer reports them, as Prowlarr
 and Jackett do (#3819). Grabs is a lifetime download count, so a release with

@@ -319,6 +319,22 @@ describe('AuthorDetailPage', () => {
     expect(screen.getByText(/Enable automatic grabbing/i)).toBeInTheDocument()
   })
 
+  // #4656: the same refusal when no download client is enabled, naming the
+  // setting to change instead of the server's English error.
+  it('says no search was run when no download client is enabled', async () => {
+    vi.mocked(api.searchAuthorWanted).mockResolvedValue({
+      results: { '42': { ok: false, code: 'no_download_client', error: 'server text' } },
+    })
+
+    renderAuthorDetailPage([makeBook({ id: 10, title: 'Wanted Book', status: 'wanted' })])
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Search 1 wanted' }))
+
+    expect(await screen.findByText(/No download client is enabled/i)).toBeInTheDocument()
+    expect(screen.getByText(/Settings, Download Clients/i)).toBeInTheDocument()
+    expect(screen.queryByText('server text')).toBeNull()
+  })
+
   it('disables author search when there are no monitored wanted books', async () => {
     renderAuthorDetailPage([
       makeBook({ id: 10, title: 'Unmonitored Wanted Book', status: 'wanted', monitored: false }),

@@ -22,7 +22,7 @@ import Checkbox from '../components/Checkbox'
 import { usePolling } from '../components/usePolling'
 import { safeHref } from '../util/safeHref'
 import { formatBytes } from '../util/format'
-import { isAutoGrabRefusal } from '../util/autoGrabRefusal'
+import { searchRefusalMessage } from '../util/autoGrabRefusal'
 import CoverImage from '../components/CoverImage'
 import { btn, btnSize, primaryFill } from '../components/buttons'
 import Alert from '../components/Alert'
@@ -347,11 +347,13 @@ export default function WantedPage() {
     setBulkBusy(true)
     try {
       const res = await api.bulkActionWanted([...selectedIds], action)
-      // Nothing was searched because automatic grabbing is off. Say so and
-      // keep the selection, so pressing Search again after flipping the
-      // setting does not mean re-picking every book (#2669).
-      if (isAutoGrabRefusal(res)) {
-        showToast(t('search.autoGrabDisabled'))
+      // Nothing was searched because automatic grabbing is off (#2669) or no
+      // download client is enabled (#4656). Say which and keep the selection,
+      // so pressing Search again after fixing it does not mean re-picking
+      // every book.
+      const refusal = searchRefusalMessage(res, t)
+      if (refusal) {
+        showToast(refusal)
         return
       }
       clearSelection()
@@ -417,8 +419,9 @@ export default function WantedPage() {
     setBulkBusy(true)
     try {
       const res = await api.bulkActionWanted(pageItemIds, 'search')
-      if (isAutoGrabRefusal(res)) {
-        showToast(t('search.autoGrabDisabled'))
+      const refusal = searchRefusalMessage(res, t)
+      if (refusal) {
+        showToast(refusal)
         return
       }
       load()
