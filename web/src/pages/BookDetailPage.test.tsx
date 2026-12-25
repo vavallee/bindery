@@ -2526,6 +2526,26 @@ describe('BookDetailPage — Previous/Next navigation (#2548, book side)', () =>
     await waitFor(() => expect(lastLocation).toBe('/author/7'))
   })
 
+  // Series, the dashboard and library search link to a book without list
+  // state. Back must return to that page, not jump to /books (#4663).
+  it.each([
+    ['series', '/series/3'],
+    ['library search', '/search?q=empire'],
+    ['dashboard', '/'],
+  ])('Back returns to the %s page a book was opened from without list state', async (_name, origin) => {
+    let lastLocation = ''
+    // An earlier entry too, so going back more than one step would show.
+    renderBookDetailPage(['/settings', origin, '/book/42'], loc => { lastLocation = loc })
+    await screen.findByRole('heading', { name: 'The Final Empire' })
+
+    expect(screen.queryByRole('link', { name: '← Books' })).toBeNull()
+    const back = screen.getByRole('button', { name: '← Back' })
+    expect(back).toHaveClass('touch-target')
+    fireEvent.click(back)
+
+    await waitFor(() => expect(lastLocation).toBe(origin))
+  })
+
   it('falls back to a real /books link when opened directly with no history state', async () => {
     let lastLocation = ''
     renderBookDetailPage(

@@ -1,2 +1,2 @@
 ### Fixed
-- **Book detail back navigation label and direct-link fallback** (#4663). The top back control on a book page now uses a neutral "← Back" label when walking back through in-app list history, and falls back to a real "← Books" link to `/books` when opened directly without router state.
+- **The back button on a book page says where it goes** (#4663). It reads Back and returns you to the page you opened the book from, whether that was a list, a series, the dashboard or a search. A book opened in a new tab or from a link outside Bindery shows Books instead and takes you to your library. Thanks @Han-B1ng for the fix.

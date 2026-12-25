@@ -83,30 +83,31 @@ describe.each(locales)('pages rendered in %s', (locale, bundle) => {
     expectNoRawKeys()
   })
 
+  it('labels the book page Back button and the Books link in the locale', () => {
+    expect(bundle.bookDetail.backInHistory).not.toBe(en.bookDetail.backInHistory)
+    const { unmount } = render(
+      <MemoryRouter initialEntries={['/author/7', { pathname: '/book/42', state: { ids: [42], index: 0 } }]} initialIndex={1}>
+        <BookNavRow bookId={42} />
+      </MemoryRouter>,
+    )
+    expect(screen.getByRole('button', { name: bundle.bookDetail.backInHistory })).toBeInTheDocument()
+    unmount()
+
+    render(
+      <MemoryRouter initialEntries={['/book/42']}>
+        <BookNavRow bookId={42} />
+      </MemoryRouter>,
+    )
+    expect(screen.getByRole('link', { name: bundle.bookDetail.back })).toHaveAttribute('href', '/books')
+    expectNoRawKeys()
+  })
+
   it('lists both languages by their own names in the picker', () => {
     render(<LanguageSwitcher />)
     expect(screen.getByRole('option', { name: 'Norsk bokmål' })).toHaveValue('nb')
     expect(screen.getByRole('option', { name: 'Svenska' })).toHaveValue('sv')
     expectNoRawKeys()
   })
-})
-
-it('uses a neutral history label and keeps the localized books link in Korean', async () => {
-  await act(async () => { await i18n.changeLanguage('ko') })
-  const { unmount } = render(
-    <MemoryRouter initialEntries={['/author/7', { pathname: '/book/42', state: { ids: [42], index: 0 } }]}>
-      <BookNavRow bookId={42} />
-    </MemoryRouter>,
-  )
-  expect(screen.getByRole('button', { name: '← Back' })).toBeInTheDocument()
-  unmount()
-
-  render(
-    <MemoryRouter initialEntries={['/book/42']}>
-      <BookNavRow bookId={42} />
-    </MemoryRouter>,
-  )
-  expect(screen.getByRole('link', { name: '← 도서' })).toHaveAttribute('href', '/books')
 })
 
 afterAll(async () => {

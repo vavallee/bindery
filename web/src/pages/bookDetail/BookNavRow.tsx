@@ -56,17 +56,18 @@ export default function BookNavRow({ bookId }: { bookId: number }) {
   // within it — not something this change affects.)
   return (
     <div className="mb-4 flex items-center justify-between gap-3 text-sm">
-      {/* When navigated here from a list (Books, an author's book list,
-          Wanted), walk back over the entire Previous/Next chain in one jump
-          (navState.hopDepth) with a neutral "← Back" label that matches any
-          originating list. With no history state (e.g. a fresh tab or direct
-          link), fall back to a real link to /books instead of leaving the
-          app. */}
-      {navState ? (
+      {/* Inside the app there is history to go back to: walk back with a
+          neutral "← Back", over the whole Previous/Next chain when a list
+          (Books, an author's book list, Wanted) handed over its state, else
+          one step, to wherever the book was opened from (series, dashboard,
+          search, a merge redirect). Only the first entry of the tab (a fresh
+          tab, a deep link from outside, whose key is "default") has nowhere
+          in the app to go back to, so it links to /books instead (#4663). */}
+      {navState || location.key !== 'default' ? (
         <button
           type="button"
-          onClick={() => navigate(-navState.hopDepth)}
-          className="text-accent-text hover:underline"
+          onClick={() => navigate(-(navState?.hopDepth ?? 1))}
+          className="text-accent-text hover:underline inline-block touch-target"
         >
           {t('bookDetail.backInHistory')}
         </button>
