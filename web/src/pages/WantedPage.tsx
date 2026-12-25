@@ -48,11 +48,13 @@ const ROW_GRID = 'grid grid-cols-[1.5rem_2rem_minmax(0,1fr)] sm:grid-cols-[1.5re
 const ROW_CONTROLS = 'col-start-2 col-span-2 flex flex-wrap items-center gap-2 sm:contents'
 
 // Query-string keys and their defaults; defaults stay out of the URL.
-const LIST_DEFAULTS = { q: '', excluded: '', media: '', sort: 'title-az', upcoming: '' }
+const LIST_DEFAULTS = { q: '', excluded: '', media: '', sort: 'title-az', upcoming: '', noAudio: '' }
 const SORT_MODES = ['title-az', 'title-za', 'date-new', 'date-old', 'author-az', 'author-za'] as const
 const MEDIA_FILTERS = ['', 'ebook', 'audiobook', 'both'] as const
 // Upcoming books (#2523) are held out of the scheduled search until their release date.
 const UPCOMING_FILTERS = ['', 'only', 'hide'] as const
+// Wanted audiobooks whose Hardcover record lists editions and none are audiobooks (#4687).
+const NO_AUDIO_FILTERS = ['', 'only', 'hide'] as const
 
 // The panel is kept short: ten indexer rows and ten Soulseek rows. A single
 // cut of the whole list hid every Soulseek row behind a book with ten or more
@@ -126,7 +128,8 @@ export default function WantedPage() {
   const sort = oneOf(list.values.sort, SORT_MODES, 'title-az')
   const mediaFilter = oneOf(list.values.media, MEDIA_FILTERS, '')
   const upcomingFilter = oneOf(list.values.upcoming, UPCOMING_FILTERS, '')
-  const queryKey = JSON.stringify([searchQuery, showExcluded, sort, mediaFilter, upcomingFilter])
+  const noAudioFilter = oneOf(list.values.noAudio, NO_AUDIO_FILTERS, '')
+  const queryKey = JSON.stringify([searchQuery, showExcluded, sort, mediaFilter, upcomingFilter, noAudioFilter])
   const [totalKey, setTotalKey] = useState<string | null>(null)
   const { page, pageSize, paginationProps } = useServerPagination(total, 50, 'wanted', {
     page: list.page,
@@ -150,13 +153,14 @@ export default function WantedPage() {
       // The server's default is title order; only send a choice.
       sort: sort === 'title-az' ? undefined : sort,
       upcoming: upcomingFilter || undefined,
+      noAudioEdition: noAudioFilter || undefined,
     }).then(({ items, total }) => {
       if (request !== loadRequestRef.current || !mounted.current) return
       setBooks(items)
       setTotal(total)
       setTotalKey(queryKey)
     })
-  }, [page, pageSize, searchQuery, showExcluded, sort, mediaFilter, upcomingFilter, queryKey])
+  }, [page, pageSize, searchQuery, showExcluded, sort, mediaFilter, upcomingFilter, noAudioFilter, queryKey])
 
   const load = () => {
     fetchPage().catch(console.error).finally(() => { if (mounted.current) setLoading(false) })
@@ -493,7 +497,7 @@ export default function WantedPage() {
           ],
         }}
         filters={{
-          activeCount: [mediaFilter, upcomingFilter, showExcluded ? '1' : ''].filter(Boolean).length,
+          activeCount: [mediaFilter, upcomingFilter, noAudioFilter, showExcluded ? '1' : ''].filter(Boolean).length,
           content: (
             <>
               <FilterGroup
@@ -517,6 +521,16 @@ export default function WantedPage() {
                   { value: 'hide' as const, label: t('wanted.upcomingHide') },
                 ]}
               />
+              <FilterGroup
+                label={t('wanted.noAudiobookEditionLabel')}
+                value={noAudioFilter}
+                onChange={next => updateList({ noAudio: next, page: null })}
+                options={[
+                  { value: '' as const, label: t('common.all') },
+                  { value: 'only' as const, label: t('wanted.noAudiobookEditionOnly') },
+                  { value: 'hide' as const, label: t('wanted.noAudiobookEditionHide') },
+                ]}
+              />
               {/* Excluded books are hidden by default. Showing them widens the
                   list, so it lives with the filters as a facet with an
                   explicit "Hidden" default rather than as a loose checkbox. */}
@@ -535,6 +549,7 @@ export default function WantedPage() {
         chips={[
           ...(mediaFilter ? [{ key: 'media', label: t(`common.${mediaFilter}`), onClear: () => updateList({ media: null, page: null }) }] : []),
           ...(upcomingFilter ? [{ key: 'upcoming', label: upcomingFilter === 'only' ? t('wanted.upcomingOnly') : t('wanted.upcomingHide'), onClear: () => updateList({ upcoming: null, page: null }) }] : []),
+          ...(noAudioFilter ? [{ key: 'noAudio', label: noAudioFilter === 'only' ? t('wanted.noAudiobookEditionOnly') : t('wanted.noAudiobookEditionHide'), onClear: () => updateList({ noAudio: null, page: null }) }] : []),
           ...(showExcluded ? [{ key: 'excluded', label: t('wanted.showExcluded'), onClear: () => setShowExcluded(false) }] : []),
         ]}
         summary={loading ? '' : t('books.countLabel', { count: total, defaultValue: '{{count}} books' })}
@@ -586,7 +601,7 @@ export default function WantedPage() {
 
       {loading ? (
         <SkeletonRows />
-      ) : total === 0 && !searchQuery && !mediaFilter && !upcomingFilter ? (
+      ) : total === 0 && !searchQuery && !mediaFilter && !upcomingFilter && !noAudioFilter ? (
         <EmptyState title={t('wanted.empty')}>
           <ImportHints />
         </EmptyState>
@@ -687,6 +702,11 @@ export default function WantedPage() {
                       <div className="truncate text-[10px] text-warning" data-testid="wanted-author-unmonitored">
                         <span aria-hidden="true">⚠ </span>
                         {t('wanted.authorNotMonitored', 'Author not monitored')}
+                      </div>
+                    )}
+                    {book.noAudiobookEdition && (
+                      <div className="truncate text-[10px] text-fg-muted" data-testid="wanted-no-audiobook-edition">
+                        {t('wanted.noAudiobookEditionNote')}
                       </div>
                     )}
                   </div>
