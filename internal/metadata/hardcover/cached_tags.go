@@ -43,6 +43,10 @@ func parseCachedTagGenres(raw json.RawMessage) ([]string, bool) {
 			bucket, found = buckets["genre"]
 		}
 		if !found {
+			// A whole column with other categories but no Genre key
+			// ({"Mood": [...]}) is unknown, not "no genres", on purpose: it
+			// used to clear genres on re-bind, and like an empty Genre list
+			// it now never does (#4692).
 			return nil, false
 		}
 		return parseCachedTagGenreBucket(bucket)
