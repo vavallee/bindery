@@ -2506,8 +2506,9 @@ wanted books never uses it.
   never move, so a Grab button does not slide away as you reach for it, and the
   Soulseek results are ranked among themselves, not mixed into the indexer
   rows. The book page lists up to 20 indexer rows and up to 20 Soulseek rows
-  in each list, with a Show all button for the rest (the Wanted page panel
-  shows 10 of each), so a book with many indexer hits still shows its Soulseek
+  in each list. A source with more has its own button, such as "Show 8 more
+  indexer results", that turns into Show fewer once opened (the Wanted page
+  panel shows 10 of each), so a book with many indexer hits still shows its Soulseek
   results. If the Soulseek request fails, or on the book page and the Wanted page slskd reports an
   error or a timeout, a note under the results says the Soulseek results may
   be missing and the indexer results stay. The Search page cannot see slskd's

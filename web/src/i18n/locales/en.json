@@ -4037,7 +4037,12 @@
       "ebooks": "Ebooks ({{n}})",
       "audiobooks": "Audiobooks ({{n}})",
       "all": "Results ({{n}})",
-      "showAll": "Show all {{n}}"
+      "showMoreIndexer_one": "Show {{count}} more indexer result",
+      "showMoreIndexer_other": "Show {{count}} more indexer results",
+      "showFewerIndexer": "Show fewer indexer results",
+      "showMoreSoulseek_one": "Show {{count}} more Soulseek result",
+      "showMoreSoulseek_other": "Show {{count}} more Soulseek results",
+      "showFewerSoulseek": "Show fewer Soulseek results"
     },
     "monitoredLabel": "Monitored",
     "genresLabel": "Genres",

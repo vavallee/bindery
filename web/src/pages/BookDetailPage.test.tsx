@@ -24,7 +24,10 @@ function resolveKey(key: string): string | undefined {
 // A stable t() — a fresh reference each render would re-trigger effects with
 // `t` in their dependency array (mirrors react-i18next, whose t is stable).
 function translate(key: string, arg?: unknown): string {
+  // English plural keys (key_one, key_other), picked by a numeric count.
+  const count = arg && typeof arg === 'object' ? (arg as { count?: unknown }).count : undefined
   const resolved = resolveKey(key)
+    ?? (typeof count === 'number' ? resolveKey(`${key}_${count === 1 ? 'one' : 'other'}`) : undefined)
   const fallback = typeof arg === 'string' ? arg : key
   let str = resolved ?? fallback
   if (arg && typeof arg === 'object') {
@@ -3206,18 +3209,49 @@ describe('SearchResultsSection: Soulseek results', () => {
       expect(screen.queryByText('Indexer ebook 20')).toBeNull()
     })
 
-    it('shows every row, both sources, after Show all', () => {
+    const more = (source: 'Indexer' | 'Soulseek', n: number) =>
+      (n === 1 ? en.bookDetail.results[`showMore${source}_one`] : en.bookDetail.results[`showMore${source}_other`]).replace('{{count}}', String(n))
+
+    it('shows the hidden indexer rows after Show more, keeping focus on the toggle', () => {
       render(<SearchResultsSection results={[...indexerRows(25), ...soulseekRows(3)]} grabbing={null} onGrab={noop} />)
-      fireEvent.click(screen.getByRole('button', { name: en.bookDetail.results.showAll.replace('{{n}}', '28') }))
+      // The name says the source and how many rows it hides, not the total.
+      const toggle = screen.getByRole('button', { name: more('Indexer', 5) })
+      expect(toggle).toHaveAttribute('aria-expanded', 'false')
+      expect(screen.queryByRole('button', { name: /Soulseek result/ })).toBeNull()
+      toggle.focus()
+      fireEvent.click(toggle)
       expect(screen.getAllByRole('button', { name: en.search.grab })).toHaveLength(28)
       expect(screen.getByText('Indexer ebook 24')).toBeInTheDocument()
       expect(screen.getByText('Soulseek ebook 2')).toBeInTheDocument()
+      // The same button, now Show fewer, still holds focus.
+      const fewer = screen.getByRole('button', { name: en.bookDetail.results.showFewerIndexer })
+      expect(fewer).toBe(toggle)
+      expect(fewer).toHaveAttribute('aria-expanded', 'true')
+      expect(document.activeElement).toBe(fewer)
+      fireEvent.click(fewer)
+      expect(screen.queryByText('Indexer ebook 24')).toBeNull()
     })
 
-    it('offers no Show all when every row is listed', () => {
+    it('cuts the Soulseek rows at 20 too, with their own Show more', () => {
+      render(<SearchResultsSection results={[...indexerRows(3), ...soulseekRows(24)]} grabbing={null} onGrab={noop} />)
+      expect(screen.getByText('Soulseek ebook 19')).toBeInTheDocument()
+      expect(screen.queryByText('Soulseek ebook 20')).toBeNull()
+      expect(screen.getAllByRole('button', { name: en.search.grab })).toHaveLength(23)
+      expect(screen.queryByRole('button', { name: /indexer result/ })).toBeNull()
+      fireEvent.click(screen.getByRole('button', { name: more('Soulseek', 4) }))
+      expect(screen.getByText('Soulseek ebook 23')).toBeInTheDocument()
+      expect(screen.getAllByRole('button', { name: en.search.grab })).toHaveLength(27)
+    })
+
+    it('uses the singular for one hidden row', () => {
+      render(<SearchResultsSection results={indexerRows(21)} grabbing={null} onGrab={noop} />)
+      expect(screen.getByRole('button', { name: more('Indexer', 1) })).toBeInTheDocument()
+    })
+
+    it('offers no Show more when every row is listed', () => {
       render(<SearchResultsSection results={[...indexerRows(20), ...soulseekRows(3)]} grabbing={null} onGrab={noop} />)
       expect(screen.getAllByRole('button', { name: en.search.grab })).toHaveLength(23)
-      expect(screen.queryByRole('button', { name: /Show all/ })).toBeNull()
+      expect(screen.queryByRole('button', { name: /^Show / })).toBeNull()
     })
 
     it('keeps the Soulseek rows in each format section of a dual format book', () => {
@@ -3231,8 +3265,8 @@ describe('SearchResultsSection: Soulseek results', () => {
         expect(screen.getByText(`Soulseek ${m} 0`)).toBeInTheDocument()
         expect(screen.getByText(`Soulseek ${m} 1`)).toBeInTheDocument()
       }
-      // Each section has its own Show all, for its own count.
-      fireEvent.click(screen.getByRole('button', { name: en.bookDetail.results.showAll.replace('{{n}}', '24') }))
+      // Each section has its own toggle, for its own hidden count.
+      fireEvent.click(screen.getByRole('button', { name: en.bookDetail.results.showMoreIndexer_other.replace('{{count}}', '2') }))
       expect(screen.getByText('Indexer audiobook 21')).toBeInTheDocument()
       expect(screen.queryByText('Indexer ebook 24')).toBeNull()
     })

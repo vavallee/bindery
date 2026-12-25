@@ -75,35 +75,52 @@ function ReleaseRow({
   )
 }
 
-// A result list shows up to 20 indexer rows and up to 20 Soulseek rows, then
-// a Show all button for the rest. One cut of the whole list hid every
-// Soulseek row behind a book with 20 or more indexer hits, because the
-// Soulseek phase appends its rows after the indexer rows (#4655). The Wanted
-// page panel cuts the same way at 10 (#4654).
+// A result list shows up to 20 indexer rows and up to 20 Soulseek rows. One
+// cut of the whole list hid every Soulseek row behind a book with 20 or more
+// indexer hits, because the Soulseek phase appends its rows after the indexer
+// rows (#4655). The Wanted page panel cuts the same way at 10 (#4654). Each
+// source over the limit gets a toggle that names it and how many rows it
+// hides. The toggle stays mounted (Show fewer once open), so keyboard focus
+// stays on it instead of dropping to the page.
 const LIST_ROWS = 20
-function visibleRows(results: SearchResult[]): SearchResult[] {
-  return [
-    ...results.filter(r => !isSoulseek(r)).slice(0, LIST_ROWS),
-    ...results.filter(isSoulseek).slice(0, LIST_ROWS),
-  ]
+
+function SourceToggle({ source, hidden, open, onToggle }: {
+  source: 'indexer' | 'soulseek'
+  hidden: number
+  open: boolean
+  onToggle: () => void
+}) {
+  const { t } = useTranslation()
+  if (hidden <= 0) return null
+  const label = source === 'indexer'
+    ? (open ? t('bookDetail.results.showFewerIndexer') : t('bookDetail.results.showMoreIndexer', { count: hidden }))
+    : (open ? t('bookDetail.results.showFewerSoulseek') : t('bookDetail.results.showMoreSoulseek', { count: hidden }))
+  return (
+    <button
+      type="button"
+      onClick={onToggle}
+      aria-expanded={open}
+      className="touch-target mt-2 mr-4 text-xs font-medium text-info hover:underline"
+    >
+      {label}
+    </button>
+  )
 }
 
 function ResultList({ results, renderRow }: { results: SearchResult[]; renderRow: (r: SearchResult) => ReactNode }) {
-  const { t } = useTranslation()
-  const [showAll, setShowAll] = useState(false)
-  const rows = showAll ? results : visibleRows(results)
+  const [allIndexer, setAllIndexer] = useState(false)
+  const [allSoulseek, setAllSoulseek] = useState(false)
+  const indexer = results.filter(r => !isSoulseek(r))
+  const soulseek = results.filter(isSoulseek)
+  const rows = [
+    ...(allIndexer ? indexer : indexer.slice(0, LIST_ROWS)),
+    ...(allSoulseek ? soulseek : soulseek.slice(0, LIST_ROWS)),
+  ]
   return (
     <>
       <div className="space-y-1">{rows.map(renderRow)}</div>
-      {rows.length < results.length && (
-        <button
-          type="button"
-          onClick={() => setShowAll(true)}
-          className="touch-target mt-2 text-xs font-medium text-info hover:underline"
-        >
-          {t('bookDetail.results.showAll', { n: results.length })}
-        </button>
-      )}
+      <SourceToggle source="indexer" hidden={indexer.length - LIST_ROWS} open={allIndexer} onToggle={() => setAllIndexer(o => !o)} />
+      <SourceToggle source="soulseek" hidden={soulseek.length - LIST_ROWS} open={allSoulseek} onToggle={() => setAllSoulseek(o => !o)} />
     </>
   )
 }
