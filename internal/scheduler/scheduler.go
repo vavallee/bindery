@@ -106,7 +106,11 @@ type Scheduler struct {
 	metadataBreakerTrips map[int64]breakerTrip
 }
 
-const scheduledWantedSearchConcurrency = 2
+// scheduledWantedSearchConcurrency is how many wanted searches the scheduled
+// sweep runs at once. A variable so tests can run the sweep one search at a
+// time, which is the only setting where the order books reach the searcher in
+// is the queue order.
+var scheduledWantedSearchConcurrency = 2
 
 // searchPaceInterval is the minimum gap between successive indexer-search
 // launches in the scheduled wanted loop. Kept in sync with the api package's
