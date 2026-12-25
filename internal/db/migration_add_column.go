@@ -1,6 +1,7 @@
 package db
 
 import (
+	"context"
 	"database/sql"
 	"errors"
 	"fmt"
@@ -25,7 +26,8 @@ func addColumnAlreadyPresent(tx *sql.Tx, stmt string) (bool, error) {
 	}
 	var gotType string
 	var notNull, noDefault int
-	err := tx.QueryRow(fmt.Sprintf(
+	// Migrations run at startup, before any request context exists.
+	err := tx.QueryRowContext(context.Background(), fmt.Sprintf(
 		`SELECT type, "notnull", dflt_value IS NULL FROM pragma_table_info('%s') WHERE name = ?`,
 		table,
 	), column).Scan(&gotType, &notNull, &noDefault)
