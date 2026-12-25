@@ -236,21 +236,24 @@ func TestSearchWanted_ConcurrentSweepAdmitsExactlyTheAllowance(t *testing.T) {
 	searcher := &allowanceSearcher{}
 	s := sweepScheduler(database, searcher)
 	books := db.NewBookRepo(database)
-	stamped := func() int {
+	// stamped returns the titles that carry a search stamp.
+	stamped := func() []string {
 		list, err := books.ListByStatus(context.Background(), models.BookStatusWanted)
 		if err != nil {
 			t.Fatal(err)
 		}
-		n := 0
+		var out []string
 		for _, b := range list {
 			if at, err := books.LastAutoSearchedAt(context.Background(), b.ID); err != nil {
 				t.Fatal(err)
 			} else if at != nil {
-				n++
+				out = append(out, b.Title)
 			}
 		}
-		return n
+		slices.Sort(out)
+		return out
 	}
+	admitted := map[string]bool{}
 	for sweep := 1; sweep <= 3; sweep++ {
 		searcher.refill(2)
 		s.searchWanted()
@@ -258,9 +261,19 @@ func TestSearchWanted_ConcurrentSweepAdmitsExactlyTheAllowance(t *testing.T) {
 		if len(got) != 2 || got[0] == got[1] {
 			t.Fatalf("sweep %d searched %v, want two different books", sweep, got)
 		}
-		// Each admitted book carries a stamp, so the rotation moves on.
-		if n := stamped(); n != 2*sweep {
-			t.Fatalf("after sweep %d %d books carry a search stamp, want %d", sweep, n, 2*sweep)
+		for _, title := range got {
+			admitted[title] = true
+		}
+		// Exactly the admitted books carry a stamp, so the rotation moves on
+		// from them. Not a fixed count: a book searched before can reach the
+		// searcher ahead of a never searched one and take its slot.
+		var want []string
+		for title := range admitted {
+			want = append(want, title)
+		}
+		slices.Sort(want)
+		if have := stamped(); !slices.Equal(have, want) {
+			t.Fatalf("after sweep %d the stamped books are %v, want the admitted ones %v", sweep, have, want)
 		}
 	}
 }
