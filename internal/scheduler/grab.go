@@ -218,7 +218,7 @@ func (s *Scheduler) searchAndGrabFormat(ctx context.Context, book models.Book, m
 	if len(filterLangs) == 0 && lang == "en" {
 		filterLangs = book.WithLockedLanguage([]string{"eng"})
 	}
-	results, langDropped := indexer.SplitByAllowedLanguages(results, filterLangs)
+	results, langDropped := indexer.SplitByAllowedLanguagesFor(results, filterLangs, book.Title, authorName)
 	indexer.ObserveLanguageDrops(langDropped)
 	if dbg != nil && len(results) < rawResults {
 		dbg.Filters = append(dbg.Filters, indexer.FilterDebug{

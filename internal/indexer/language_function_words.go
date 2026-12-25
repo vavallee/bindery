@@ -1,6 +1,7 @@
 package indexer
 
 import (
+	"regexp"
 	"strings"
 	"unicode"
 
@@ -13,14 +14,20 @@ import (
 // "Kinder des Nebels" carries no tag word, so before this it passed an
 // English only profile and was auto grabbed.
 //
-// A word here drops a release on its own, so each one has to be strong:
-//   - articles and conjunctions (der, des, und, les, une, los, las, della)
-//     count only when written in lower case. Release names capitalise names,
-//     and an English name or title word ("Des Hunt", "Live and Let Die",
-//     "Les Miserables") is capitalised, while a German, French, Spanish or
-//     Italian title keeps its articles lower case;
-//   - two German nouns (teil, folge) count in any case: German capitalises
-//     nouns, and neither is an English word.
+// A word here drops a release on its own, so it has to be strong evidence:
+//   - articles and conjunctions (der, des, und, les, une, los, las, della,
+//     degli) count only when written in lower case inside a name that is not
+//     all lower case. Release names capitalise names and title words, so
+//     "Des Hunt" and "Les Miserables" are not read, while a German, French,
+//     Spanish or Italian title keeps its articles lower case. An all lower
+//     case name ("los.alamos.noir.2019.epub") has no case to go by and is
+//     not read at all;
+//   - Teil and Folge (German "part" and "episode") count only next to a
+//     number ("Teil 2", "Folge 101", "2. Teil"); alone they can be a surname;
+//   - a lower case English function word (the, of, and, with, from) anywhere
+//     in the name marks it as English, and nothing is read;
+//   - words of the wanted book's own title and author never count
+//     (SplitByAllowedLanguagesFor).
 //
 // Deliberately absent: die, das, le, la, du, de, del, en, el, il and et (English
 // words, name particles such as "du Maurier", "del Toro", "le Carre", or Latin);
@@ -34,10 +41,12 @@ var functionWordLanguages = map[string][]string{
 	"della": {"ita"}, "degli": {"ita"},
 }
 
-// functionNounLanguages are the words above that count in any letter case.
-var functionNounLanguages = map[string][]string{
-	"teil": {"ger"}, "folge": {"ger"},
-}
+// numberedNounRe finds Teil or Folge joined to a number by spaces, dots,
+// underscores or dashes, on either side.
+var numberedNounRe = regexp.MustCompile(`(?i)(?:^|[^\p{L}\p{N}])(?:(teil|folge)[\s._-]*\d+|\d+\.?[\s._-]*(teil|folge))(?:[^\p{L}]|$)`)
+
+// englishFunctionWords mark a name as English when one appears in lower case.
+var englishFunctionWords = map[string]bool{"the": true, "of": true, "and": true, "with": true, "from": true}
 
 // nameParticles precede "der" and "des" in Dutch and German surnames ("Bessel
 // van der Kolk", "von der Leyen"), where the article is part of a name.
@@ -46,35 +55,58 @@ var nameParticles = map[string]bool{"van": true, "von": true, "ter": true, "vand
 // functionWordLanguage returns a language outside set that a function word in
 // the release name points to, or "". A word counts only when every language it
 // can belong to is outside set, so "des" does not drop a release for a profile
-// that allows French. English is never a candidate.
-func functionWordLanguage(title string, set map[string]bool) string {
-	words := strings.FieldsFunc(repairMojibake(title), func(r rune) bool { return !unicode.IsLetter(r) })
-	// A tag naming an allowed language ("[ENG]", "English") wins. Unlike
-	// nameMentionsAllowed, a short lower case word is prose here, not a tag:
-	// "en" in "une saison en enfer" is French, not English.
+// that allows French. English is never a candidate. own holds the lower case
+// words of the wanted book's title and author, which never count.
+func functionWordLanguage(title string, set, own map[string]bool) string {
+	title = repairMojibake(title)
+	if title == strings.ToLower(title) {
+		return ""
+	}
+	words := strings.FieldsFunc(title, func(r rune) bool { return !unicode.IsLetter(r) })
 	for _, w := range words {
+		// A tag naming an allowed language ("[ENG]", "English") wins. Unlike
+		// nameMentionsAllowed, a short lower case word is prose here, not a
+		// tag: "en" in "une saison en enfer" is French, not English.
 		if (len(w) > 3 || w != strings.ToLower(w)) && set[models.NormalizeReleaseLanguageCode(strings.ToLower(w))] {
 			return ""
 		}
+		if englishFunctionWords[w] {
+			return ""
+		}
 	}
-	for i, w := range words {
-		langs, ok := functionNounLanguages[strings.ToLower(w)]
-		if !ok && w == strings.ToLower(w) {
-			langs, ok = functionWordLanguages[w]
-			if ok && i > 0 && nameParticles[strings.ToLower(words[i-1])] {
-				continue
+	outsideSet := func(langs []string) bool {
+		for _, code := range langs {
+			if set[code] {
+				return false
 			}
 		}
-		if !ok {
+		return true
+	}
+	for _, m := range numberedNounRe.FindAllStringSubmatch(title, -1) {
+		noun := strings.ToLower(m[1] + m[2])
+		if !own[noun] && outsideSet([]string{"ger"}) {
+			return "ger"
+		}
+	}
+	for i, w := range words {
+		langs, ok := functionWordLanguages[w]
+		if !ok || own[w] || (i > 0 && nameParticles[strings.ToLower(words[i-1])]) {
 			continue
 		}
-		outside := true
-		for _, code := range langs {
-			outside = outside && !set[code]
-		}
-		if outside {
+		if outsideSet(langs) {
 			return langs[0]
 		}
 	}
 	return ""
+}
+
+// ownWords returns the lower case words of the wanted book's title and author.
+func ownWords(names []string) map[string]bool {
+	own := map[string]bool{}
+	for _, n := range names {
+		for _, w := range strings.FieldsFunc(strings.ToLower(repairMojibake(n)), func(r rune) bool { return !unicode.IsLetter(r) }) {
+			own[w] = true
+		}
+	}
+	return own
 }

@@ -23,6 +23,7 @@ func TestSplitByAllowedLanguages_UntaggedForeignTitles(t *testing.T) {
 		"Brandon Sanderson - Bänder der Trauer (Mistborn 6) (2017) MP3",
 		"Brandon_Sanderson-Kinder_des_Nebels-2012-MP3",
 		"Cornelia Funke - Tintenherz Teil 2 (2005) MP3",
+		"Writer - Die Chroniken 2. Teil (epub)",
 		"Writer - Die drei Fragezeichen Folge 101 MP3",
 		"Writer - Stolz und Vorurteil (epub)",
 		"Victor Hugo - les Misérables (epub)",
@@ -114,5 +115,50 @@ func TestSplitByAllowedLanguages_FunctionWordsYieldToAllowedTag(t *testing.T) {
 		if !keptUnder(title, "eng") {
 			t.Errorf("%q, tagged English, was dropped on a German article", title)
 		}
+	}
+}
+
+// Review of #4706: names that the first version dropped from an English
+// profile. All lower case scene names carry no case signal; an English word
+// such as "the" beside the article marks an English name; Teil and Folge are
+// surnames or words unless a number goes with them.
+func TestSplitByAllowedLanguages_FunctionWordsKeepEnglishReview(t *testing.T) {
+	for _, title := range []string{
+		"los.alamos.noir.2019.epub",
+		"los_alamos_noir_2019_epub",
+		"los alamos - the secret city (epub)",
+		"les miserables victor hugo epub",
+		"stolz und vorurteil epub",
+		"Mad Max und the Wasteland epub",
+		"Charles Folge - Tales (epub)",
+		"Steven Teil - Poems (epub)",
+		"John Doe - Folge Me (epub)",
+		"Writer - Teil of the Dragon (epub)",
+	} {
+		if !keptUnder(title, "eng") {
+			t.Errorf("%q dropped under eng, want kept", title)
+		}
+	}
+}
+
+// The wanted book's own title and author never count as evidence: wanting an
+// English book whose title keeps a foreign article must not drop its release.
+func TestSplitByAllowedLanguagesFor_OwnTitleAndAuthorExempt(t *testing.T) {
+	cases := []struct{ title, book, author string }{
+		{"Paul Smith - Los Alamos Noir (2019) [EPUB]", "Los Alamos Noir", "Paul Smith"},
+		{"Writer - Kinder Of The Moon - las Cruces (epub)", "Kinder of the Moon: las Cruces", "Writer"},
+		{"Anna Folge - Deep Water Teil 2 (epub)", "Deep Water Teil 2", "Anna Folge"},
+		{"Hans der Grosse - The Long Road (epub)", "The Long Road", "Hans der Grosse"},
+	}
+	for _, c := range cases {
+		res := []newznab.SearchResult{{GUID: "g", Title: c.title}}
+		if kept, _ := SplitByAllowedLanguagesFor(res, []string{"eng"}, c.book, c.author); len(kept) != 1 {
+			t.Errorf("%q dropped while wanting %q by %q", c.title, c.book, c.author)
+		}
+	}
+	// Exempting the wanted words does not exempt others.
+	res := []newznab.SearchResult{{GUID: "g", Title: "Brandon Sanderson - Kinder des Nebels (Mistborn 1) MP3"}}
+	if kept, _ := SplitByAllowedLanguagesFor(res, []string{"eng"}, "Mistborn: The Final Empire", "Brandon Sanderson"); len(kept) != 0 {
+		t.Error("a German release of another book was kept")
 	}
 }

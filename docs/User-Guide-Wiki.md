@@ -844,16 +844,21 @@ only profile drops those as well. A name whose accented letters arrived garbled
 send no language, and a German release such as `Kinder des Nebels (Mistborn 1)
 MP3` carries no tag word at all. When the name has no language tag, a lower
 case German, French, Spanish or Italian article or conjunction (`der`, `des`,
-`und`, `les`, `une`, `los`, `las`, `della`, `degli`), or the German word `Teil`
-or `Folge`, drops it from a profile that does not allow that language. Articles
-only count in lower case, so names and English titles (`Des Hunt`, `Les
-Miserables`) are not read, and `der` after `van` or `von` is part of a name
-(`Bessel van der Kolk`). Words that are also English or common in names (`die`,
-`das`, `de`, `du`, `le`, `la`, `del`, `en`) are never read. `des` counts as
-German or French, so a profile allowing French keeps it. A tag for an allowed
-language in the name (`[ENG]`, `English`) wins, and a profile that allows any
-language reads nothing. A dropped release is listed under **Filtered** in
-interactive search, so it can still be grabbed by hand.
+`und`, `les`, `une`, `los`, `las`, `della`, `degli`), or the German `Teil` or
+`Folge` next to a number (`Teil 2`, `Folge 101`), drops it from a profile that
+does not allow that language. Articles count only in lower case inside a name
+written with capitals, so names and English titles (`Des Hunt`, `Les
+Miserables`) are not read, and a name written entirely in lower case
+(`los.alamos.noir.2019.epub`) is not read at all. A lower case `the`, `of`,
+`and`, `with` or `from` anywhere in the name marks it as English. `der` after
+`van` or `von` is part of a name (`Bessel van der Kolk`), and the words of the
+wanted book's own title and author never count, so wanting an English book
+called "Los Alamos Noir" keeps its release. Words that are also English or
+common in names (`die`, `das`, `de`, `du`, `le`, `la`, `del`, `en`) are never
+read. `des` counts as German or French, so a profile allowing French keeps it.
+A tag for an allowed language in the name (`[ENG]`, `English`) wins, and a
+profile that allows any language reads nothing. A dropped release is listed
+under **Filtered** in interactive search, so it can still be grabbed by hand.
 
 **The indexer's language attribute is read when the name says nothing.** Some
 indexers send a `language` attribute with each result. When the release name
