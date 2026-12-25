@@ -2,6 +2,7 @@ package scheduler
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"sync"
@@ -50,6 +51,7 @@ func (p *scriptedAuthorProvider) reset() {
 
 type refreshFixture struct {
 	t        *testing.T
+	database *sql.DB
 	authors  *db.AuthorRepo
 	provider *scriptedAuthorProvider
 	s        *Scheduler
@@ -67,7 +69,7 @@ func newRefreshFixture(t *testing.T, n int) *refreshFixture {
 	metadataRefreshPace = 0
 	t.Cleanup(func() { metadataRefreshPace = prev })
 
-	f := &refreshFixture{t: t, authors: db.NewAuthorRepo(database), provider: &scriptedAuthorProvider{}, ids: map[string]int64{}}
+	f := &refreshFixture{t: t, database: database, authors: db.NewAuthorRepo(database), provider: &scriptedAuthorProvider{}, ids: map[string]int64{}}
 	for i := 0; i < n; i++ {
 		fid := fmt.Sprintf("OL%03dA", i)
 		a := &models.Author{ForeignID: fid, Name: fid, SortName: fid, MetadataProvider: "openlibrary", Monitored: true}

@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { useConfirmDialog } from '../components/useConfirmDialog'
 import ViewToggle from '../components/ViewToggle'
 import BulkNotice from '../components/BulkNotice'
-import { isAutoGrabRefusal } from '../util/autoGrabRefusal'
+import { searchRefusalMessage } from '../util/autoGrabRefusal'
 import { bookStatusBadge } from '../components/bookStatus'
 import { FilterGroup } from '../components/FilterPopover'
 import FilterBar from '../components/FilterBar'
@@ -277,12 +277,13 @@ export default function BooksPage() {
     setBulkNotice(null)
     try {
       const res = await api.bulkActionBooks([...selectedIds], action, mediaType)
-      // The server refused rather than queued: say so and keep the selection,
-      // so retrying after flipping the switch does not mean re-picking every
-      // book (#2669). Reloading here would also be a lie, since nothing
-      // changed.
-      if (isAutoGrabRefusal(res)) {
-        setBulkNotice(t('search.autoGrabDisabled'))
+      // The server refused rather than queued (auto grab off, #2669, or no
+      // download client, #4656): say so and keep the selection, so retrying
+      // after fixing it does not mean re-picking every book. Reloading here
+      // would also be a lie, since nothing changed.
+      const refusal = searchRefusalMessage(res, t)
+      if (refusal) {
+        setBulkNotice(refusal)
         return
       }
       clearSelection()

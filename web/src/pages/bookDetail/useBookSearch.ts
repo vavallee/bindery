@@ -3,9 +3,28 @@ import { useTranslation } from 'react-i18next'
 import { api, Book, HistoryEvent, SearchResult, SearchDebug } from '../../api/client'
 import { useConfirmDialog } from '../../components/useConfirmDialog'
 import { confirmPackGrab, grabErrorText, grabWithForceConfirm } from '../../util/forceGrab'
-import { isAutoGrabRefusal } from '../../util/autoGrabRefusal'
+import { searchRefusalMessage } from '../../util/autoGrabRefusal'
 import { beginSearch, runTwoPhaseSearch } from '../../util/twoPhaseSearch'
 import type { SourcesPhase } from '../../components/SourcesStatus'
+
+// The background watch of an automatic search's run: every 2 s for up to a
+// minute, which covers a slow indexer pool without polling forever.
+export const RUN_WATCH_INTERVAL_MS = 2000
+export const RUN_WATCH_LOOKS = 30
+
+// Resolves after ms, or at once when signal is aborted.
+function sleep(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise(resolve => {
+    if (signal?.aborted) return resolve()
+    const id = setTimeout(done, ms)
+    function done() {
+      clearTimeout(id)
+      signal?.removeEventListener('abort', done)
+      resolve()
+    }
+    signal?.addEventListener('abort', done)
+  })
+}
 
 interface Options {
   book: Book | null
@@ -38,6 +57,9 @@ export function useBookSearch({ book, isAdmin, setBook, setEvents, setError, for
   // an aborted search is dropped by the checks in runSearch.
   const searchAbort = useRef<AbortController | null>(null)
   useEffect(() => () => searchAbort.current?.abort(), [])
+  // The background watch of an automatic search's run (watchRun below).
+  const runWatch = useRef<AbortController | null>(null)
+  useEffect(() => () => runWatch.current?.abort(), [])
   // #1636: the results of an interactive search render below the metadata
   // sections, often well below the fold, and a sweep can take 10 to 18
   // seconds. revealResults is set when a search finishes so the effect below
@@ -70,6 +92,7 @@ export function useBookSearch({ book, isAdmin, setBook, setEvents, setError, for
     // releases reads as if the automatic run produced the list (#2668).
     setAutoSearchNotice(null)
     setAutoSearchStatus(null)
+    runWatch.current?.abort()
     // GET /indexer is admin only, so a user role account never asks, and a
     // failed list only loses the "no indexers" hint, never the results.
     const seen: { indexers: Awaited<ReturnType<typeof api.listIndexers>> | null } = { indexers: null }
@@ -141,20 +164,35 @@ export function useBookSearch({ book, isAdmin, setBook, setEvents, setError, for
   // itself. This posts the book's single id to the bulk endpoint, which is the
   // only API entry point into scheduler.SearchAndGrabBook and already carries
   // the ownership check and the auto-grab refusal (see api/bulk.ts).
-  const finishedRunMessage = async (runId: string): Promise<string | null> => {
-    // Up to 3 looks about 300 ms apart, stopping at the first finished state.
-    let run: Awaited<ReturnType<typeof api.getSearchRun>> | null = null
-    for (let i = 0; i < 3; i++) {
-      if (i > 0) await new Promise(r => setTimeout(r, 300))
-      run = await api.getSearchRun(runId).catch(() => null)
-      if (!run || run.state === 'finished') break
+  type SearchRun = Awaited<ReturnType<typeof api.getSearchRun>>
+  // Looks at the run up to `looks` times, `intervalMs` apart, and returns it
+  // once finished. Null when it is still going after the last look, when a
+  // lookup fails, or when signal is aborted.
+  const waitForRun = async (runId: string, looks: number, intervalMs: number, signal?: AbortSignal): Promise<SearchRun | null> => {
+    for (let i = 0; i < looks; i++) {
+      if (i > 0) await sleep(intervalMs, signal)
+      if (signal?.aborted) return null
+      const run = await api.getSearchRun(runId).catch(() => null)
+      if (!run) return null
+      if (run.state === 'finished') return run
     }
-    if (!run || run.state !== 'finished') return null
+    return null
+  }
+
+  // The status to show instead of "started" for a finished run, or null to
+  // keep "started".
+  const finishedRunMessage = async (run: SearchRun): Promise<string | null> => {
     // Every format the book needs already has a download on its way, for
     // example one handed to an external importer that no scan has matched
     // yet, so nothing was searched (#4257). Such a row does not clear by
     // itself, so name both ways out instead of saying "started".
     if (run.outcome === 'download in flight') return t('bookDetail.autoSearchInFlight')
+    // The indexers answered, but nothing they returned could go to an enabled
+    // client: the protocol has no client (usenet releases with only a torrent
+    // client), or no client of that protocol is eligible for this format
+    // (#4656). These are the scheduler's OutcomeNoClientFor* strings.
+    if (run.outcome === 'no download client for protocol') return t('bookDetail.autoSearchNoClientForProtocol')
+    if (run.outcome === 'no eligible download client for media type') return t('bookDetail.autoSearchNoClientForFormat')
     // 'no results' is the outcome of a run that asked its indexers and got
     // nothing, which is also what no enabled indexer looks like. Skips
     // (unmonitored, auto-grab off, not searched) and failures keep "started".
@@ -169,21 +207,44 @@ export function useBookSearch({ book, isAdmin, setBook, setEvents, setError, for
     }
   }
 
+  // The client outcomes above are only known once every indexer has
+  // answered, which usually takes longer than the short wait behind the
+  // button. So a run still going after that wait is watched in the
+  // background, and "started" is replaced if it ends with something to say
+  // (#4656 review). A new automatic or interactive search, or leaving the
+  // page, stops the watch.
+  const watchRun = (runId: string) => {
+    runWatch.current?.abort()
+    const ctl = new AbortController()
+    runWatch.current = ctl
+    void (async () => {
+      await sleep(RUN_WATCH_INTERVAL_MS, ctl.signal)
+      const run = await waitForRun(runId, RUN_WATCH_LOOKS, RUN_WATCH_INTERVAL_MS, ctl.signal)
+      if (!run || ctl.signal.aborted) return
+      const msg = await finishedRunMessage(run)
+      if (!msg || ctl.signal.aborted) return
+      setAutoSearchStatus({ ok: false, text: msg })
+    })()
+  }
+
   const runAutoSearch = async () => {
     if (!book) return
+    runWatch.current?.abort()
     setAutoSearching(true)
     setAutoSearchNotice(null)
     setAutoSearchStatus(null)
     setError(null)
     try {
       const res = await api.searchBookAutomatic(book.id)
-      // Automatic grabbing being off is not a failure of this book's search,
-      // it is a setting to change, so it gets its own wording. The generic
-      // bulk message tells the reader to open a single book and search there,
-      // which is exactly where this button lives, so it cannot be reused
-      // (#2669 copy, #2668 button).
-      if (isAutoGrabRefusal(res)) {
-        setAutoSearchStatus({ ok: false, text: t('search.autoGrabDisabledSingleBook') })
+      // Automatic grabbing being off, or no download client being enabled
+      // (#4656), is not a failure of this book's search, it is a setting to
+      // change, so it gets its own wording. The generic bulk message tells
+      // the reader to open a single book and search there, which is exactly
+      // where this button lives, so the single book wording is used
+      // (#2669 copy, #2668 button). The interactive Search stays available.
+      const refusal = searchRefusalMessage(res, t, true)
+      if (refusal) {
+        setAutoSearchStatus({ ok: false, text: refusal })
         return
       }
       const item = res.results[String(book.id)]
@@ -196,11 +257,14 @@ export function useBookSearch({ book, isAdmin, setBook, setEvents, setError, for
       // real enabled count: the run's own indexer count includes disabled
       // ones. Any failure here keeps the "started" wording.
       if (item?.runId) {
-        const msg = await finishedRunMessage(item.runId)
+        // Up to 3 looks about 300 ms apart while the button shows busy.
+        const run = await waitForRun(item.runId, 3, 300)
+        const msg = run ? await finishedRunMessage(run) : null
         if (msg) {
           setAutoSearchStatus({ ok: false, text: msg })
           return
         }
+        if (!run) watchRun(item.runId)
       }
       setAutoSearchStatus({ ok: true, text: t('bookDetail.autoSearchStarted') })
     } catch (e) {
