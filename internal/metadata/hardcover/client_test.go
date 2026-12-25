@@ -655,8 +655,11 @@ func TestGetAuthorWorksByName_WithToken(t *testing.T) {
 		if strings.Contains(req.Query, "genres") {
 			t.Fatalf("query requested removed Hardcover books.genres field: %s", req.Query)
 		}
-		if strings.Contains(req.Query, "cached_tags") {
-			t.Fatalf("query requested Hardcover tags as genres: %s", req.Query)
+		// #672 refused every cached_tags selection. Option (e) of #4652 asks
+		// for the Genre bucket only, so Mood, Tag, Group and Content Warning
+		// still never reach Bindery.
+		if !strings.Contains(req.Query, cachedTagsGenreSelection) || strings.Count(req.Query, "cached_tags") != 1 {
+			t.Fatalf("query must request only the Genre bucket of cached_tags: %s", req.Query)
 		}
 		for _, field := range []string{"isbns", "has_audiobook", "has_ebook", "featured_series"} {
 			if strings.Contains(req.Query, field) {
@@ -693,6 +696,16 @@ func TestGetAuthorWorksByName_WithToken(t *testing.T) {
 					"rating":        4.5,
 					"users_count":   2000,
 					"audio_seconds": 7200,
+					"cached_tags": map[string]interface{}{
+						"Genre": []map[string]interface{}{
+							{"tag": "Science Fiction", "category": "Genre", "count": 420},
+							{"tag": "Classics", "category": "Genre", "count": 210},
+						},
+						"Mood":            []map[string]interface{}{{"tag": "adventurous", "category": "Mood", "count": 90}},
+						"Tag":             []map[string]interface{}{{"tag": "desert planet", "category": "Tag", "count": 50}},
+						"Group":           []map[string]interface{}{{"tag": "hugo winner", "category": "Group", "count": 30}},
+						"Content Warning": []map[string]interface{}{{"tag": "Violence", "category": "Content Warning", "count": 12}},
+					},
 					"default_ebook_edition": map[string]interface{}{
 						"language": map[string]interface{}{"language": "English"},
 					},
@@ -747,8 +760,12 @@ func TestGetAuthorWorksByName_WithToken(t *testing.T) {
 	if book.DurationSeconds != 7200 {
 		t.Fatalf("DurationSeconds = %d, want 7200", book.DurationSeconds)
 	}
-	if len(book.Genres) != 0 {
-		t.Fatalf("Genres = %+v", book.Genres)
+	wantGenres := []string{"Science Fiction", "Classics"}
+	if !slices.Equal(book.Genres, wantGenres) {
+		t.Fatalf("Genres = %+v, want %v", book.Genres, wantGenres)
+	}
+	if len(books[1].Genres) != 0 {
+		t.Fatalf("untagged book Genres = %+v, want empty", books[1].Genres)
 	}
 	if book.MediaType != "" {
 		t.Fatalf("MediaType = %q, want empty author import default", book.MediaType)
@@ -3484,8 +3501,10 @@ func TestSearchAuthors_CarriesBookCount(t *testing.T) {
 	}
 }
 
-// The single-book query does not ask for genres or language, so the record
-// must say it cannot speak for them (#3104).
+// A single book record without cached_tags (the field was dropped after a
+// Hardcover schema break, or the book has none cached yet) cannot speak for
+// genres, and the query never asks for the language, so both stay unknown
+// (#3104).
 func TestGetBook_MarksGenresAndLanguageUnknown(t *testing.T) {
 	c := newMockClient(func(r *http.Request) (*http.Response, error) {
 		data := map[string]interface{}{"books": []map[string]interface{}{{"id": 99, "title": "T", "slug": "t"}}}
