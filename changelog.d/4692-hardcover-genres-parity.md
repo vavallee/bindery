@@ -1,0 +1,2 @@
+### Fixed
+- **Hardcover genres match search results and keep existing genres when empty** (#4692). GraphQL book lookups, author refreshes, list and shelf imports, wishlist recommendations and series catalogues now keep Hardcover's raw Genre tag list (up to 10) without capping at 5 or re-sorting by count, matching Hardcover search. A Hardcover record with an empty Genre list is now treated as genres unknown, so a re-bind keeps existing unlocked genres instead of clearing them.
