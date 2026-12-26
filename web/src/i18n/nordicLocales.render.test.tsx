@@ -10,6 +10,7 @@ import CalendarPage from '../pages/CalendarPage'
 import WantedPage from '../pages/WantedPage'
 import SeriesPage from '../pages/SeriesPage'
 import LanguageSwitcher from '../components/LanguageSwitcher'
+import BookNavRow from '../pages/bookDetail/BookNavRow'
 
 // Renders real pages through the real i18n instance in Norwegian and Swedish
 // (#2985). A missing or misspelled key renders as the key path itself, which
@@ -79,6 +80,25 @@ describe.each(locales)('pages rendered in %s', (locale, bundle) => {
     render(<MemoryRouter>{element}</MemoryRouter>)
     await waitFor(() => expect(visibleText()).toContain(translated))
     expect(visibleText()).not.toContain(english)
+    expectNoRawKeys()
+  })
+
+  it('labels the book page Back button and the Books link in the locale', () => {
+    expect(bundle.bookDetail.backInHistory).not.toBe(en.bookDetail.backInHistory)
+    const { unmount } = render(
+      <MemoryRouter initialEntries={['/author/7', { pathname: '/book/42', state: { ids: [42], index: 0 } }]} initialIndex={1}>
+        <BookNavRow bookId={42} />
+      </MemoryRouter>,
+    )
+    expect(screen.getByRole('button', { name: bundle.bookDetail.backInHistory })).toBeInTheDocument()
+    unmount()
+
+    render(
+      <MemoryRouter initialEntries={['/book/42']}>
+        <BookNavRow bookId={42} />
+      </MemoryRouter>,
+    )
+    expect(screen.getByRole('link', { name: bundle.bookDetail.back })).toHaveAttribute('href', '/books')
     expectNoRawKeys()
   })
 

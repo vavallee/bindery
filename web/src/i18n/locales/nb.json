@@ -3084,6 +3084,7 @@
   },
   "bookDetail": {
     "back": "← Bøker",
+    "backInHistory": "← Tilbake",
     "nav": {
       "previous": "‹ Forrige",
       "next": "Neste ›",
