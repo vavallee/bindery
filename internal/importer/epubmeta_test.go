@@ -151,6 +151,61 @@ func TestReadEpubMetadata_PrefersAutCreator(t *testing.T) {
 	if meta.Author != "Brandon Sanderson" {
 		t.Errorf("Author = %q, want %q (role=aut should win)", meta.Author, "Brandon Sanderson")
 	}
+	if want := []string{"Some Illustrator", "Brandon Sanderson"}; !slices.Equal(meta.Authors, want) {
+		t.Errorf("Authors = %v, want %v", meta.Authors, want)
+	}
+}
+
+// TestReadEpubMetadata_AllCreators pins multi-creator extraction: Author stays
+// the primary creator (preferring role="aut") for existing callers, while
+// Authors holds every unique dc:creator in document order regardless of role.
+func TestReadEpubMetadata_AllCreators(t *testing.T) {
+	t.Run("multiple untagged creators", func(t *testing.T) {
+		opf := `<?xml version="1.0"?>
+<package xmlns="http://www.idpf.org/2007/opf">
+  <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
+    <dc:title>Fail-Safe</dc:title>
+    <dc:creator> </dc:creator>
+    <dc:creator>Eugene Burdick</dc:creator>
+    <dc:creator>Harvey Wheeler</dc:creator>
+    <dc:creator>Eugene Burdick</dc:creator>
+  </metadata>
+</package>`
+		meta, err := ReadEpubMetadata(writeTestEpub(t, "content.opf", opf))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if meta.Author != "Eugene Burdick" {
+			t.Errorf("Author = %q, want %q", meta.Author, "Eugene Burdick")
+		}
+		if want := []string{"Eugene Burdick", "Harvey Wheeler"}; !slices.Equal(meta.Authors, want) {
+			t.Errorf("Authors = %v, want %v", meta.Authors, want)
+		}
+	})
+
+	t.Run("mixed roles keep every creator while Author prefers role=aut", func(t *testing.T) {
+		opf := `<?xml version="1.0"?>
+<package xmlns="http://www.idpf.org/2007/opf">
+  <metadata xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:opf="http://www.idpf.org/2007/opf">
+    <dc:title>The President Is Missing</dc:title>
+    <dc:creator opf:role="ill">Cover Artist</dc:creator>
+    <dc:creator opf:role="aut">Bill Clinton</dc:creator>
+    <dc:creator opf:role="edt">Series Editor</dc:creator>
+    <dc:creator opf:role="aut">James Patterson</dc:creator>
+    <dc:creator opf:role="aut">Bill Clinton</dc:creator>
+  </metadata>
+</package>`
+		meta, err := ReadEpubMetadata(writeTestEpub(t, "content.opf", opf))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if meta.Author != "Bill Clinton" {
+			t.Errorf("Author = %q, want %q", meta.Author, "Bill Clinton")
+		}
+		if want := []string{"Cover Artist", "Bill Clinton", "Series Editor", "James Patterson"}; !slices.Equal(meta.Authors, want) {
+			t.Errorf("Authors = %v, want %v", meta.Authors, want)
+		}
+	})
 }
 
 func TestReadEpubMetadata_NonEpubFails(t *testing.T) {

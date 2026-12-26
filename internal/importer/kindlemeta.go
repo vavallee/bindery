@@ -76,8 +76,9 @@ func ReadEbookMetadata(path string) (EpubMetadata, error) {
 
 // ReadKindleMetadata reads a MOBI, AZW or AZW3 file's EXTH metadata into the
 // same struct ReadEpubMetadata fills, so every caller works unchanged: the
-// title from EXTH 503 (else the MOBI full name, else the database name), the
-// first author (EXTH 100), an ISBN (EXTH 104) and the languages (EXTH 524).
+// title from EXTH 503 (else the MOBI full name, else the database name), all
+// authors (EXTH 100, first in Author and every unique entry in Authors), an
+// ISBN (EXTH 104) and the languages (EXTH 524).
 func ReadKindleMetadata(path string) (EpubMetadata, error) {
 	f, err := os.Open(path)
 	if err != nil {
@@ -248,8 +249,8 @@ func parseMobiRecord0(rec []byte) (EpubMetadata, error) {
 		case exthTitle:
 			meta.Title = val
 		case exthAuthor:
-			if meta.Author == "" {
-				meta.Author = val
+			if !slices.Contains(meta.Authors, val) {
+				meta.Authors = append(meta.Authors, val)
 			}
 		case exthISBN:
 			i13, i10 := extractISBN(val)
@@ -265,6 +266,9 @@ func parseMobiRecord0(rec []byte) (EpubMetadata, error) {
 			}
 		}
 	})
+	if len(meta.Authors) > 0 {
+		meta.Author = meta.Authors[0]
+	}
 	if meta.ISBN == "" {
 		meta.ISBN = isbn10
 	}

@@ -948,9 +948,12 @@ upgrading repoints such authors at the default once.
 name can say one book while the EPUB inside is another, and without a check that
 file imports under the wrong book and the book is never searched for again. When
 a download tied to a wanted book finishes, Bindery reads the EPUB's `dc:title`
-and `dc:creator` and compares them with the book. Only a definite mismatch
-counts: the title does not match **and** the author does not match, or the
-title is another book by the same author (see below).
+and every `dc:creator` regardless of role (on Kindle files, `EXTH 503` and
+every `EXTH 100` entry) and compares them with the book. Only a definite
+mismatch blocks: the title does not match **and** the author does not match,
+the title matches while every real creator named in the file is someone other
+than the wanted author, or the title is another book by the same author (see
+below).
 
 A title matches when, after case, accents, punctuation, a leading article and
 `&` against `and` are set aside, it equals the book's title or one of its
@@ -968,23 +971,36 @@ Mister, Missus and Saint, hyphens and apostrophes left out (`Hitch-Hiker's` and
 not try to equate `Philosopher's Stone` with `Sorcerer's Stone` or `1984` with
 `Nineteen Eighty-Four`.
 
-An author matches when the file's `dc:creator` names the book's author or one of
-its known aliases. A pen name or house name works through the alias list, so
-"Franklin W. Dixon" counts as Leslie McFarlane once that alias is on the author.
+An author matches when any of the file's `dc:creator` (or Kindle `EXTH 100`)
+entries names the book's author or one of its known aliases, regardless of
+creator role or author order, so co-authored, edited, and illustrated editions
+pass. A pen name or house name works through the alias list, so "Franklin W.
+Dixon" counts as Leslie McFarlane once that alias is on the author. When the
+file's title agrees with the wanted book, local or transliterated author
+spellings (`Lev Tolstoj`, `Lew Tolstoi`, `Dostojewski, Fjodor`, `Dostoyevsky,
+Fyodor Mikhailovich`, `Joerg Mueller` for `Jörg Müller`) and dropped middle
+initials also match. When Bindery is unsure on a matching title (a translated
+given name with a matching surname, a looser long-surname transliteration, or a
+creator that looks like a publisher or imprint such as `Ace Books`, `Gollancz`,
+or `Standard Ebooks`), it marks the finding `uncertain` and only warns, even in
+`block` mode or on Soulseek. A file whose title matches while naming only
+unrelated real authors (such as Eugene Burdick's *Fail-Safe* grabbed for Marc
+Cameron's *Fail Safe*) is flagged as a definite mismatch.
 A creator that names nobody is read as no creator at all, so it can never
-disagree: `Unknown`, `Anonymous`, `Various`, `calibre`, `Project Gutenberg`, a
-publisher such as `Penguin Group` or `Scholastic Inc.`, or anything containing an
-`@`. A file with no title or no author never counts as a mismatch, and neither
-does a comparison across scripts: if one side has no Latin letters and the other
-does (a Russian, Japanese, Hebrew, Arabic or Chinese edition of a book the
-catalogue holds in Latin letters), that title or author cannot disagree. Two
-non-Latin texts are still compared with each other. A file whose title differs but
-whose author agrees is imported, with one exception: when the file's title is
-clearly a different work than the wanted book and is also the title of another
-book in that author's catalogue in Bindery. Take the wanted `Hawk` and a file
-titled `City of the Dead: A Maximum Ride Novel` by `James Patterson, Mindy
-McGinnis`, with `City of the Dead` among the author's books. The file's creator
-must name the author, so a missing or placeholder creator never triggers this.
+disagree: `Unknown`, `Anonymous`, `Various`, `calibre`, `Project Gutenberg`, or
+anything containing an `@` (and corporate publishers such as `Penguin Group` or
+`Scholastic Inc.` on mismatched titles). A file with no title or no real
+creator never counts as a same-title author mismatch, and neither does a
+comparison across scripts: if one side has no Latin letters and the other does
+(a Russian, Japanese, Hebrew, Arabic or Chinese edition of a book the catalogue
+holds in Latin letters), that title or author cannot disagree. Two non-Latin
+texts are still compared with each other. A file whose title differs but whose
+author agrees is imported, with one exception: when the file's title is clearly
+a different work than the wanted book and is also the title of another book in
+that author's catalogue in Bindery. Take the wanted `Hawk` and a file titled
+`City of the Dead: A Maximum Ride Novel` by `James Patterson, Mindy McGinnis`,
+with `City of the Dead` among the author's books. The file's creator must name
+the author, so a missing or placeholder creator never triggers this.
 
 How Bindery treats it depends on how sure it is. When the other book sits at a
 different position in a series the wanted book is also in (`Hawk` is book 1 and

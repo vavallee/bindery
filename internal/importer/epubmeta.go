@@ -23,8 +23,14 @@ import (
 // metadata is far more reliable than the release filename, which routinely
 // encodes author/title/series in inconsistent orders (issue #1014).
 type EpubMetadata struct {
-	Title    string
-	Author   string
+	Title  string
+	Author string
+	// Authors is every unique dc:creator (regardless of role) or EXTH 100
+	// author the file declares, in document order with duplicates dropped.
+	// Author still prefers an explicit role="aut" creator for single-author
+	// callers, while the import content check (#4631) compares against every
+	// creator so co-authors, editors, and illustrators are all seen.
+	Authors  []string
 	ISBN     string // normalised (digits only); ISBN-13 preferred over ISBN-10
 	Language string // ISO 639-2/B code from dc:language, normalised ("en" → "eng")
 	// Languages is every dc:language the OPF declares, normalised, in document
@@ -162,18 +168,19 @@ func epubOPFPath(zr *zip.Reader) (string, error) {
 }
 
 // parseOPFMetadata walks the OPF XML namespace-agnostically and pulls the first
-// dc:title, the first dc:creator (preferring one marked role="aut"), and the
-// first dc:identifier that looks like an ISBN. Walking tokens rather than
-// binding a fixed struct keeps it resilient to the many real-world OPF
-// namespace-prefix and ordering variations.
+// dc:title, every unique dc:creator (keeping Author preferring role="aut" when
+// present), the first dc:identifier that looks like an ISBN, and every
+// dc:language. Walking tokens rather than binding a fixed struct keeps it
+// resilient to the many real-world OPF namespace-prefix and ordering variations.
 func parseOPFMetadata(r io.Reader) (EpubMetadata, error) {
 	dec := xml.NewDecoder(r)
 	var (
-		meta       EpubMetadata
-		cur        string     // local name of the element we're inside
-		curAttrs   []xml.Attr // its attributes
-		creatorAut string     // a creator explicitly marked role="aut"
-		isbn10     string     // fallback if no ISBN-13 found
+		meta        EpubMetadata
+		cur         string     // local name of the element we're inside
+		curAttrs    []xml.Attr // its attributes
+		allCreators []string   // every unique dc:creator in document order
+		autCreators []string   // every unique dc:creator explicitly marked role="aut"
+		isbn10      string     // fallback if no ISBN-13 found
 	)
 	for {
 		tok, err := dec.Token()
@@ -198,11 +205,11 @@ func parseOPFMetadata(r io.Reader) (EpubMetadata, error) {
 					meta.Title = val
 				}
 			case "creator":
-				if meta.Author == "" {
-					meta.Author = val
+				if !slices.Contains(allCreators, val) {
+					allCreators = append(allCreators, val)
 				}
-				if attrRole(curAttrs) == "aut" && creatorAut == "" {
-					creatorAut = val
+				if attrRole(curAttrs) == "aut" && !slices.Contains(autCreators, val) {
+					autCreators = append(autCreators, val)
 				}
 			case "identifier":
 				if i13, i10 := extractISBN(val); i13 != "" {
@@ -228,10 +235,14 @@ func parseOPFMetadata(r io.Reader) (EpubMetadata, error) {
 			curAttrs = nil
 		}
 	}
-	// Prefer an explicit author (role="aut") over the first creator (which may
-	// be an illustrator/editor in multi-creator books).
-	if creatorAut != "" {
-		meta.Author = creatorAut
+	// Keep every unique dc:creator in Authors regardless of role (so editors
+	// and illustrators are checked alongside authors), while Author continues
+	// to prefer an explicit role="aut" creator for single-author callers.
+	meta.Authors = allCreators
+	if len(autCreators) > 0 {
+		meta.Author = autCreators[0]
+	} else if len(allCreators) > 0 {
+		meta.Author = allCreators[0]
 	}
 	if meta.ISBN == "" {
 		meta.ISBN = isbn10

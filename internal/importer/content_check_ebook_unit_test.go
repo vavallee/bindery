@@ -110,3 +110,131 @@ func TestEbookDefiniteMismatch_RealMismatches(t *testing.T) {
 		}
 	}
 }
+
+func TestEbookSameTitleAuthorOutcome(t *testing.T) {
+	rows := []struct {
+		name      string
+		bookTitle string
+		names     []string
+		fileTitle string
+		creators  []string
+		want      sameTitleAuthorOutcome
+	}{
+		// Definite same-title, different-author mismatches (#4631).
+		{"#4631 Fail Safe vs Fail-Safe", "Fail Safe", []string{"Marc Cameron"}, "Fail-Safe", []string{"Eugene Burdick", "Harvey Wheeler"}, sameTitleAuthorDefinite},
+		{"#4631 single combined creator", "Fail Safe", []string{"Marc Cameron"}, "Fail-Safe", []string{"Eugene Burdick & Harvey Wheeler"}, sameTitleAuthorDefinite},
+		{"same title with series suffix, different real author", "Mary, Mary: Alex Cross, Book 11", []string{"James Patterson"}, "Mary, Mary", []string{"Somebody Else"}, sameTitleAuthorDefinite},
+		{"pen name without alias on record", "The Tower Treasure", []string{"Leslie McFarlane"}, "The Tower Treasure", []string{"Franklin W. Dixon"}, sameTitleAuthorDefinite},
+		{"placeholder alongside unrelated real creator", "Fail Safe", []string{"Marc Cameron"}, "Fail-Safe", []string{"Unknown", "Eugene Burdick"}, sameTitleAuthorDefinite},
+		{"publisher alongside unrelated real creator", "Fail Safe", []string{"Marc Cameron"}, "Fail-Safe", []string{"Standard Ebooks", "Eugene Burdick"}, sameTitleAuthorDefinite},
+		{"combined publisher and unrelated real creator", "Fail Safe", []string{"Marc Cameron"}, "Fail-Safe", []string{"Standard Ebooks; Eugene Burdick"}, sameTitleAuthorDefinite},
+		{"distinct author with close short surname", "The Book", []string{"Christopher Ross"}, "The Book", []string{"Christopher Rose"}, sameTitleAuthorDefinite},
+		{"distinct author with diverging short surname", "The Book", []string{"Alice Jones"}, "The Book", []string{"Alice James"}, sameTitleAuthorDefinite},
+		{"distinct mononyms", "Iliad", []string{"Homer"}, "Iliad", []string{"Virgil"}, sameTitleAuthorDefinite},
+		{"non-Latin against non-Latin different author", "Преступление и наказание", []string{"Фёдор Достоевский"}, "Преступление и наказание", []string{"Лев Толстой"}, sameTitleAuthorDefinite},
+
+		// Allowed (silent): matching author, co-authors, aliases, local spellings, patronymics.
+		{"co-author listed second in separate dc:creator", "The President Is Missing", []string{"James Patterson"}, "The President Is Missing", []string{"Bill Clinton", "James Patterson"}, sameTitleAuthorAgrees},
+		{"pen name matched through alias", "The Tower Treasure", []string{"Leslie McFarlane", "Franklin W. Dixon"}, "The Tower Treasure", []string{"Franklin W. Dixon"}, sameTitleAuthorAgrees},
+		{"transliterated Russian surname spelling", "Crime and Punishment", []string{"Fyodor Dostoevsky"}, "Crime and Punishment", []string{"Fyodor Dostoyevsky"}, sameTitleAuthorAgrees},
+		{"German transliteration comma form Dostojewski, Fjodor", "Crime and Punishment", []string{"Fyodor Dostoevsky"}, "Crime and Punishment", []string{"Dostojewski, Fjodor"}, sameTitleAuthorAgrees},
+		{"Russian patronymic comma form Dostoyevsky, Fyodor Mikhailovich", "Crime and Punishment", []string{"Fyodor Dostoevsky"}, "Crime and Punishment", []string{"Dostoyevsky, Fyodor Mikhailovich"}, sameTitleAuthorAgrees},
+		{"local spelling Lev Tolstoj for Leo Tolstoy", "War and Peace", []string{"Leo Tolstoy"}, "War and Peace", []string{"Lev Tolstoj"}, sameTitleAuthorAgrees},
+		{"local spelling Lew Tolstoi for Leo Tolstoy", "War and Peace", []string{"Leo Tolstoy"}, "War and Peace", []string{"Lew Tolstoi"}, sameTitleAuthorAgrees},
+		{"initial with transliterated surname", "Crime and Punishment", []string{"Fyodor Dostoevsky"}, "Crime and Punishment", []string{"F. M. Dostojewski"}, sameTitleAuthorAgrees},
+		{"transliterated Russian given-name spelling", "The Gulag Archipelago", []string{"Aleksandr Solzhenitsyn"}, "The Gulag Archipelago", []string{"Alexander Solzhenitsyn"}, sameTitleAuthorAgrees},
+		{"transliterated given and surname Peter Tschaikowsky", "Swan Lake", []string{"Pyotr Ilyich Tchaikovsky"}, "Swan Lake", []string{"Peter Tschaikowsky"}, sameTitleAuthorAgrees},
+		{"long close transliterated surname with matching given", "The Cherry Orchard", []string{"Anton Chekhov"}, "The Cherry Orchard", []string{"Anton Tschechow"}, sameTitleAuthorAgrees},
+		{"Russian -off vs -ov transliteration", "Memoirs", []string{"Sergei Rachmaninov"}, "Memoirs", []string{"Sergey Rachmaninoff"}, sameTitleAuthorAgrees},
+		{"co-authored transliterated spelling in combined string", "Crime and Punishment", []string{"Fyodor Dostoevsky"}, "Crime and Punishment", []string{"Constance Garnett & Dostojewski, Fjodor"}, sameTitleAuthorAgrees},
+		{"German umlaut romanisation accepted via ConfirmedByTitle", "Die Geschichte", []string{"Jörg Müller"}, "Die Geschichte", []string{"Joerg Mueller"}, sameTitleAuthorAgrees},
+		{"dropped middle initials accepted via ConfirmedByTitle", "A Game of Thrones", []string{"George R. R. Martin"}, "A Game of Thrones", []string{"George Martin"}, sameTitleAuthorAgrees},
+		{"generational suffix after comma", "A Canticle for Leibowitz", []string{"Walter M. Miller"}, "A Canticle for Leibowitz", []string{"Walter M. Miller, Jr."}, sameTitleAuthorAgrees},
+		{"identical mononym", "Iliad", []string{"Homer"}, "Iliad", []string{"Homer"}, sameTitleAuthorAgrees},
+		{"transliterated mononym", "Golden Verses", []string{"Pythagoras"}, "Golden Verses", []string{"Pithagoras"}, sameTitleAuthorAgrees},
+		{"publisher alongside matching author", "Fail Safe", []string{"Marc Cameron"}, "Fail-Safe", []string{"Standard Ebooks", "Marc Cameron"}, sameTitleAuthorAgrees},
+
+		// Uncertain (warn-only, never blocks): unsure local spellings, surname-only similarity, publishers/imprints.
+		{"translated first name with matching surname", "Hamlet", []string{"William Shakespeare"}, "Hamlet", []string{"Guillaume Shakespeare"}, sameTitleAuthorUncertain},
+		{"translated first name same initial below given threshold", "Around the World", []string{"Jules Verne"}, "Around the World", []string{"Julio Verne"}, sameTitleAuthorUncertain},
+		{"shared surname different given name", "Dune", []string{"Frank Herbert"}, "Dune", []string{"Brian Herbert"}, sameTitleAuthorUncertain},
+		{"honorific before transliterated name", "War and Peace", []string{"Leo Tolstoy"}, "War and Peace", []string{"Graf Lew Nikolajewitsch Tolstoi"}, sameTitleAuthorUncertain},
+		{"looser long transliterated surname", "The Gulag Archipelago", []string{"Aleksandr Solzhenitsyn"}, "The Gulag Archipelago", []string{"Alex Solschenizyn"}, sameTitleAuthorUncertain},
+		{"close mononym local spelling", "The Republic", []string{"Plato"}, "The Republic", []string{"Platon"}, sameTitleAuthorUncertain},
+		{"un-signposted last-first transliteration swap", "War and Peace", []string{"Leo Tolstoy"}, "War and Peace", []string{"Tolstoj Lev"}, sameTitleAuthorUncertain},
+		{"bare transliterated surname without given name", "War and Peace", []string{"Leo Tolstoy"}, "War and Peace", []string{"Tolstoj"}, sameTitleAuthorUncertain},
+		{"combined creator with uncertain spelling", "Hamlet", []string{"William Shakespeare"}, "Hamlet", []string{"Some Editor; Guillaume Shakespeare"}, sameTitleAuthorUncertain},
+		{"imprint Ace Books", "Dune", []string{"Frank Herbert"}, "Dune", []string{"Ace Books"}, sameTitleAuthorUncertain},
+		{"imprint Gollancz", "Dune", []string{"Frank Herbert"}, "Dune", []string{"Gollancz"}, sameTitleAuthorUncertain},
+		{"imprint Standard Ebooks", "War and Peace", []string{"Leo Tolstoy"}, "War and Peace", []string{"Standard Ebooks"}, sameTitleAuthorUncertain},
+		{"corporate publisher Scholastic Inc.", "Fail Safe", []string{"Marc Cameron"}, "Fail-Safe", []string{"Scholastic Inc."}, sameTitleAuthorUncertain},
+		{"publisher with and in name", "The Waste Land", []string{"T. S. Eliot"}, "The Waste Land", []string{"Faber and Faber"}, sameTitleAuthorUncertain},
+		{"publisher with corporate region suffix", "Dune", []string{"Frank Herbert"}, "Dune", []string{"Penguin Group USA"}, sameTitleAuthorUncertain},
+		{"leading Editions publisher", "The Stranger", []string{"Albert Camus"}, "The Stranger", []string{"Editions Gallimard"}, sameTitleAuthorUncertain},
+		{"combined publishers", "Dune", []string{"Frank Herbert"}, "Dune", []string{"Ace Books; Gollancz"}, sameTitleAuthorUncertain},
+		{"placeholder and publisher", "Dune", []string{"Frank Herbert"}, "Dune", []string{"Unknown; Standard Ebooks"}, sameTitleAuthorUncertain},
+
+		// Allowed (silent): missing, empty, or pure placeholder creators.
+		{"no creators", "Fail Safe", []string{"Marc Cameron"}, "Fail-Safe", nil, sameTitleAuthorAgrees},
+		{"blank creator", "Fail Safe", []string{"Marc Cameron"}, "Fail-Safe", []string{"   "}, sameTitleAuthorAgrees},
+		{"placeholder Unknown", "Fail Safe", []string{"Marc Cameron"}, "Fail-Safe", []string{"Unknown"}, sameTitleAuthorAgrees},
+		{"placeholder Various", "Fail Safe", []string{"Marc Cameron"}, "Fail-Safe", []string{"Various"}, sameTitleAuthorAgrees},
+		{"combined placeholders", "Fail Safe", []string{"Marc Cameron"}, "Fail-Safe", []string{"Unknown; Various"}, sameTitleAuthorAgrees},
+		{"multiple placeholder creators", "Fail Safe", []string{"Marc Cameron"}, "Fail-Safe", []string{"Unknown", "Various"}, sameTitleAuthorAgrees},
+		{"email creator", "Fail Safe", []string{"Marc Cameron"}, "Fail-Safe", []string{"scans@example.org"}, sameTitleAuthorAgrees},
+		{"punctuation or initials only", "Fail Safe", []string{"Marc Cameron"}, "Fail-Safe", []string{"J. K."}, sameTitleAuthorAgrees},
+
+		// Allowed (silent): missing title, different title, cross-script, or no author on record.
+		{"empty file title", "Fail Safe", []string{"Marc Cameron"}, "", []string{"Eugene Burdick"}, sameTitleAuthorAgrees},
+		{"empty book title", "", []string{"Marc Cameron"}, "Fail-Safe", []string{"Eugene Burdick"}, sameTitleAuthorAgrees},
+		{"different title handled elsewhere", "The Racketeer", []string{"John Grisham"}, "Recursion", []string{"Blake Crouch"}, sameTitleAuthorAgrees},
+		{"non-Latin file title against Latin book title", "Crime and Punishment", []string{"Fyodor Dostoevsky"}, "Преступление и наказание", []string{"Лев Толстой"}, sameTitleAuthorAgrees},
+		{"non-Latin creator with Latin-only author record", "Crime and Punishment", []string{"Fyodor Dostoevsky"}, "Crime and Punishment", []string{"Фёдор Достоевский"}, sameTitleAuthorAgrees},
+		{"mixed scripts fail open when one creator is uncomparable", "Crime and Punishment", []string{"Fyodor Dostoevsky"}, "Crime and Punishment", []string{"Eugene Burdick", "Фёдор Достоевский"}, sameTitleAuthorAgrees},
+		{"combined string with uncomparable script fails open", "Crime and Punishment", []string{"Fyodor Dostoevsky"}, "Crime and Punishment", []string{"Some Translator & Фёдор Достоевский"}, sameTitleAuthorAgrees},
+		{"mixed scripts match when another creator agrees", "Crime and Punishment", []string{"Fyodor Dostoevsky"}, "Crime and Punishment", []string{"Фёдор Достоевский", "Fyodor Dostoevsky"}, sameTitleAuthorAgrees},
+		{"no wanted author names", "Fail Safe", nil, "Fail-Safe", []string{"Eugene Burdick"}, sameTitleAuthorAgrees},
+		{"only blank wanted author names", "Fail Safe", []string{"  "}, "Fail-Safe", []string{"Eugene Burdick"}, sameTitleAuthorAgrees},
+	}
+	for _, r := range rows {
+		t.Run(r.name, func(t *testing.T) {
+			if got := ebookSameTitleAuthorOutcome(r.bookTitle, r.names, r.fileTitle, r.creators); got != r.want {
+				t.Errorf("ebookSameTitleAuthorOutcome(%q, %v, %q, %v) = %v, want %v",
+					r.bookTitle, r.names, r.fileTitle, r.creators, got, r.want)
+			}
+		})
+	}
+}
+
+func TestSameTitleAuthorHelpers(t *testing.T) {
+	if looksLikePublisherOrImprint("") || looksLikePublisherOrImprint("   ") {
+		t.Error("blank string must not look like a publisher")
+	}
+	if given, surname := authorNameParts("   "); given != nil || surname != "" {
+		t.Errorf("authorNameParts(blank) = (%v, %q), want (nil, \"\")", given, surname)
+	}
+	if given, surname := authorNameParts("Walter M. Miller Jr."); len(given) != 2 || surname != "miller" {
+		t.Errorf("authorNameParts(Jr) = (%v, %q), want ([walter m], \"miller\")", given, surname)
+	}
+	if got := sameTitlePairOutcome("Jane Smith", "Jane Smyth"); got != sameTitleAuthorAgrees {
+		t.Errorf("sameTitlePairOutcome(Smith/Smyth) = %v, want agrees", got)
+	}
+}
+
+func TestMetaCreatorsAndDisplayHelpers(t *testing.T) {
+	if got := metaCreators(EpubMetadata{Author: "A", Authors: []string{"A", "B"}}); len(got) != 2 || got[1] != "B" {
+		t.Errorf("metaCreators(Authors) = %v, want [A B]", got)
+	}
+	if got := metaCreators(EpubMetadata{Author: "Solo"}); len(got) != 1 || got[0] != "Solo" {
+		t.Errorf("metaCreators(Author fallback) = %v, want [Solo]", got)
+	}
+	if got := metaCreators(EpubMetadata{}); len(got) != 0 {
+		t.Errorf("metaCreators(empty) = %v, want nil", got)
+	}
+	if got := metaDisplayAuthor(EpubMetadata{Author: "A", Authors: []string{"A", "B"}}); got != "A, B" {
+		t.Errorf("metaDisplayAuthor(multi) = %q, want %q", got, "A, B")
+	}
+	if got := metaDisplayAuthor(EpubMetadata{Author: "Solo", Authors: []string{"Solo"}}); got != "Solo" {
+		t.Errorf("metaDisplayAuthor(single) = %q, want %q", got, "Solo")
+	}
+}
