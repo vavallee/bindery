@@ -598,6 +598,14 @@ An EPUB uploaded from the Wanted page (admin only) follows the same rule: with I
 
 Bindery parks the download as *handed off* and reconciles the managed copy the external tool lands in `BINDERY_LIBRARY_DIR` on the next **library scan** (so the library dir must still point at where the external tool ultimately writes). When that scan matches a file to the same book and format as the download, and the file changed on disk after the hand off, the download becomes imported and a Book imported History row is written (#4257). The test is the file's change time, so a copy or move that keeps the old modification time still counts; on Windows the modification time is used, and such a row stays in the queue until removed. For a book wanted in both formats, `import.drop_pair_gating` (off by default, `import.drop_pair_gating_timeout_hours` as the escape hatch) holds the first format until its sibling arrives so a paired reader such as Storyteller ingests them together (#942). Gating only holds a format when its sibling is also handed off; with audiobooks imported into the library, ebooks drop straight away.
 
+### Tag a torrent after an external import
+
+In **Settings → Advanced**, set `import.tag` to one tag such as `library-imported`. Leave it empty to disable tagging. Bindery skips disabled clients and clients with **Remove torrent after import** on. Currently only qBittorrent supports adding a tag without replacing existing labels.
+
+Test with automatic deletion off. The torrent should stay untagged at handoff. Bindery waits for a scan to find one matching nonempty library file and checks that the torrent has one selected book. Shared jobs and ambiguous matches stay untagged. A failed tag request leaves the import intact and is not retried.
+
+Open the library copy before enabling cleanup. The scan cannot verify another tool's database transaction or identify every edition. Require the tag and your seeding limits in the cleanup rule. Deleting a torrent can also remove its extras.
+
 ## Environment variables
 
 The OIDC and reverse proxy variables (`BINDERY_LOCAL_AUTH_ENABLED`, `BINDERY_OIDC_REDIRECT_BASE_URL`, `BINDERY_OIDC_AUTO_PROVISION`, `BINDERY_OIDC_DEFAULT_ROLE`, `BINDERY_OIDC_EMAIL_LINK`, `BINDERY_OIDC_ADMIN_GROUP`, `BINDERY_OIDC_GROUP_CLAIM`, `BINDERY_OIDC_<ID>_CLIENT_SECRET` (a provider's client secret, for example `BINDERY_OIDC_KEYCLOAK_CLIENT_SECRET` for provider id `keycloak`, kept out of the database) with the optional `BINDERY_OIDC_<ID>_ISSUER` that binds it to one issuer (always set it with the secret; without it an admin can point the provider at another issuer and receive the secret), `BINDERY_PROXY_AUTH_HEADER`, `BINDERY_PROXY_AUTO_PROVISION`) are documented in [OIDC](auth-oidc.md) and [proxy auth](auth-proxy.md).
