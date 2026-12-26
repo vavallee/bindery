@@ -999,6 +999,51 @@ func (c *Client) DeleteTorrent(ctx context.Context, hash string, deleteFiles boo
 	return nil
 }
 
+// AddTag adds a validated tag to the torrent identified by its v1 or v2 hash.
+// Callers must supply one nonempty name without commas. Invalid hashes,
+// cancellation and request failures return an error without a retry.
+func (c *Client) AddTag(ctx context.Context, hash, tag string) error {
+	// Never let a stored torrent ID select "all" or a pipe-separated list.
+	const (
+		v1HashBytes = 20
+		v2HashBytes = 32
+	)
+	decoded, err := hex.DecodeString(hash)
+	validHash := err == nil && (len(decoded) == v1HashBytes || len(decoded) == v2HashBytes)
+	if !validHash {
+		return errors.New("expected a single torrent hash")
+	}
+
+	// Keep the reverse proxy prefix and send tag data only in the request body.
+	if strings.ContainsAny(c.baseURL, "?#") {
+		return errors.New("qBittorrent base URL cannot contain a query or fragment")
+	}
+	form := url.Values{"hashes": {hash}, "tags": {tag}}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.baseURL+"/", strings.NewReader(form.Encode()))
+	if err != nil {
+		return fmt.Errorf("build tag request: %w", err)
+	}
+	req.URL = req.URL.JoinPath("/api/v2/torrents/addTags")
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+
+	// Never replay the tag request at a redirect destination. Keep the shared
+	// client's cookie jar and transport without changing its redirect policy.
+	if err := c.ensureLoggedIn(ctx); err != nil {
+		return err
+	}
+	client := *c.http
+	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	resp, err := client.Do(req)
+	if err != nil {
+		return fmt.Errorf("tag torrent: %w", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("tag torrent HTTP %d", resp.StatusCode)
+	}
+	return nil
+}
+
 // setCategory assigns a category to a torrent by hash.
 func (c *Client) setCategory(ctx context.Context, hash, category string) error {
 	form := url.Values{
