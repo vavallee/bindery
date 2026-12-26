@@ -201,3 +201,111 @@ func TestSeriesLabelAttributionReachesSearchEntrypoints(t *testing.T) {
 		}
 	}
 }
+
+// A benign leading prefix before the title ("086 Fail-Safe") is accepted by
+// matchAnchored, so conflictingTitleAuthor must also read the trailing dash
+// attribution after those prefixes (#4631).
+func TestFilterRelevantBenignPrefixDashAttribution(t *testing.T) {
+	cases := []struct {
+		title, author, release string
+		want                   bool
+	}{
+		// The reported #4631 release (hyphen, en-dash, em-dash).
+		{"Fail Safe", "Marc Cameron", "086 Fail-Safe - Eugene Burdick & Harvey Wheeler", false},
+		{"Fail Safe", "Marc Cameron", "086 Fail-Safe – Eugene Burdick & Harvey Wheeler", false},
+		{"Fail Safe", "Marc Cameron", "086 Fail-Safe — Eugene Burdick & Harvey Wheeler", false},
+		// Other benign non-author prefixes accepted by matchAnchored.
+		{"Fail Safe", "Marc Cameron", "Book 086 Fail-Safe - Eugene Burdick", false},
+		{"Fail Safe", "Marc Cameron", "Vol. 2 Fail-Safe - Eugene Burdick", false},
+		{"Fail Safe", "Marc Cameron", "The Fail-Safe - Eugene Burdick", false},
+		// Matching author or non-author trailing metadata stays accepted.
+		{"Fail Safe", "Marc Cameron", "086 Fail-Safe - Marc Cameron", true},
+		{"Fail Safe", "Marc Cameron", "086 Fail-Safe - Cameron", true},
+		{"Fail Safe", "Marc Cameron", "086 Fail-Safe - Unabridged EPUB", true},
+		{"Fail Safe", "Marc Cameron", "086 Fail-Safe - A Novel EPUB", true},
+		// Author - Title - Subtitle stays unaffected.
+		{"Fail Safe", "Marc Cameron", "Marc Cameron - Fail Safe - Unabridged", true},
+		{"Fail Safe", "Marc Cameron", "Marc Cameron - Fail Safe - Retail EPUB", true},
+		// Foreign prefix words are not benign prefixes; author-prefixed titles
+		// without a separator before the title are not read as conflicting.
+		{"Fail Safe", "Marc Cameron", "Marc Cameron Fail Safe - Unabridged", true},
+		// No author requested: nothing to conflict with.
+		{"Fail Safe", "", "086 Fail-Safe - Eugene Burdick & Harvey Wheeler", true},
+	}
+	for _, f := range relevanceFilters {
+		for _, c := range cases {
+			t.Run(f.name+"/"+c.release, func(t *testing.T) {
+				got := f.fn(toResults(c.release), c.title, c.author, nil)
+				if (len(got) == 1) != c.want {
+					t.Fatalf("%s(%q, %q, %q): kept=%v, want %v", f.name, c.release, c.title, c.author, len(got) == 1, c.want)
+				}
+			})
+		}
+	}
+}
+
+func TestConflictingTitleAuthorBenignPrefixBoundaries(t *testing.T) {
+	primary := authorTokens("Marc Cameron")
+	alias := authorTokens("Marcus Cam")
+
+	const aliased = "086 Fail-Safe - Marcus Cam"
+	if !conflictingTitleAuthor(aliased, "Fail Safe", [][]string{primary}) {
+		t.Fatalf("%q not read as conflicting without alias", aliased)
+	}
+	if conflictingTitleAuthor(aliased, "Fail Safe", [][]string{primary, alias}) {
+		t.Fatalf("%q rejected although attribution matches alias", aliased)
+	}
+
+	// Non-benign prefix words (foreign title words or author names) must not
+	// satisfy the benign-prefix check, and empty titles must not match.
+	if conflictingTitleAuthor("Beyond 086 Fail-Safe - Eugene Burdick", "Fail Safe", [][]string{primary}) {
+		t.Fatal("foreign prefix word before title was treated as benign")
+	}
+	if conflictingTitleAuthor("Marc Cameron Fail-Safe - Subtitle Text", "Fail Safe", [][]string{primary}) {
+		t.Fatal("author name before title was treated as a benign non-author prefix")
+	}
+	if conflictingTitleAuthor("086 Failsafe - Eugene Burdick", "Safe", [][]string{primary}) {
+		t.Fatal("substring suffix without word boundary matched title")
+	}
+	if conflictingTitleAuthor("086 - Eugene Burdick", "", [][]string{primary}) {
+		t.Fatal("empty title matched non-empty benign prefix")
+	}
+}
+
+// The #4631 release must be dropped by both production search entry points:
+// SearchBookWithOutcomes (scheduler) and SearchBookWithDebug (interactive).
+func TestBenignPrefixDashAttributionReachesSearchEntrypoints(t *testing.T) {
+	const wrong = "086 Fail-Safe - Eugene Burdick &amp; Harvey Wheeler"
+	const wrongDecoded = "086 Fail-Safe - Eugene Burdick & Harvey Wheeler"
+	const right = "086 Fail-Safe - Marc Cameron"
+	feed := `<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:newznab="http://www.newznab.com/DTD/2010/feeds/attributes/">
+  <channel>
+    <newznab:response offset="0" total="2"/>
+    <item><title>` + wrong + `</title><guid isPermaLink="false">g0</guid><enclosure url="https://fake/dl/0" length="1000" type="application/x-nzb"/></item>
+    <item><title>` + right + `</title><guid isPermaLink="false">g1</guid><enclosure url="https://fake/dl/1" length="1000" type="application/x-nzb"/></item>
+  </channel>
+</rss>`
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/xml")
+		_, _ = w.Write([]byte(feed))
+	}))
+	defer srv.Close()
+
+	idxs := []models.Indexer{{ID: 1, Name: "test", URL: srv.URL, Enabled: true, Categories: []int{7020}}}
+	crit := MatchCriteria{Title: "Fail Safe", Author: "Marc Cameron"}
+	ctx := context.Background()
+	debugged, _ := newTestSearcher().SearchBookWithDebug(ctx, idxs, crit)
+	outcomes, _ := newTestSearcher().SearchBookWithOutcomes(ctx, idxs, crit)
+	for name, got := range map[string][]string{
+		"SearchBookWithDebug":    resultTitles(debugged),
+		"SearchBookWithOutcomes": resultTitles(outcomes),
+	} {
+		if slices.Contains(got, wrongDecoded) {
+			t.Errorf("%s kept the wrong author release %q", name, wrongDecoded)
+		}
+		if !slices.Contains(got, right) {
+			t.Errorf("%s dropped the right release %q (got %q)", name, right, got)
+		}
+	}
+}
