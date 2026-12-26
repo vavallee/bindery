@@ -2466,11 +2466,36 @@ wanted books never uses it.
   user name of the peer, how many files that peer offers in the folder, and
   either **free slot** (the peer would start sending at once) or the length of
   its queue.
-- One result is one folder from one peer in one format, so a peer who shares an
-  EPUB and a PDF of the same book shows two results. Bindery reads the format
-  from the file extension and leaves out files that are not books or
-  audiobooks. It does not guess an author or title it cannot read from the
-  names.
+- One result is one book from one peer in one format, so a peer who shares an
+  EPUB and a PDF of the same book shows two results. An e-book is one file, so
+  a folder named for an author that holds three e-books shows three results,
+  one per book. An audiobook folder is one result named after the folder, and
+  the `CD1`, `Disc 2` and `Part 3` folders inside it count as that book's own,
+  listed in disc order. When Bindery cannot tell that a folder holds several
+  books, it shows the folder as one result, as it always did. It splits a folder
+  only when the book you searched for makes it clear: a folder of mp3 files named
+  for the author and not for the title (`Frank Herbert` holding `Dune.mp3` and
+  `Dune Messiah.mp3`), or several m4b or m4a files with different names, which
+  are normally one book each. Chapters with their own titles stay one result, and so do files whose names
+  differ only by a part or disc marker, spelled out or not (`Dune Part One`,
+  `Dune Part Two`, `Disc A`, `Pt II`). Volumes of a series (`Dune Vol 1`, `Dune Vol 2`) stay separate results. The one case Bindery cannot tell apart is
+  an author folder that holds a single book as titled chapters (`The Spice.mp3`,
+  `The Worm.mp3`): it shows as separate results, one per file. A part marker it
+  does not recognise can also make the halves of one book show as separate
+  results, so check the file list. A numbered list of different books in one folder
+  (`01 - Dune.mp3`, `02 - Dune Messiah.mp3`) still shows as one result named
+  after the folder, so check the file list before grabbing it. Bindery reads the
+  format from the file extension and leaves out files that are not books or
+  audiobooks. One peer shows at most 25 results.
+- Peers write "Author - Title" and "Title - Author" about equally often.
+  Bindery tells them apart by the book you searched for, and when a name does
+  not match that book it leaves the author and title blank instead of
+  guessing. The result's own title always shows the full name the peer used.
+- Discs that cannot be downloaded into one folder without mixing up their files
+  (both have `01.mp3`, or both start their tracks at 01) show as one result per
+  disc, named with the disc folder, for example
+  `Project Hail Mary - Andy Weir (CD1) [MP3]`. Each of those results is only
+  part of the book.
 - **Grab works on these results**, the same button as for any other result.
   Grabbing is by hand only: the automatic search for wanted books never uses
   Soulseek and never grabs from it. Auto grab is not included.

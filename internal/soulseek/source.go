@@ -88,7 +88,7 @@ func (s *Source) Search(ctx context.Context, q indexer.SourceQuery) ([]newznab.S
 	if err != nil {
 		return nil, err
 	}
-	return Releases(s.name, resp, q.MediaType), nil
+	return ReleasesFor(s.name, resp, q.MediaType, Wanted{Title: q.Title, Author: q.Author}), nil
 }
 
 // search shares one slskd search between concurrent callers with the same

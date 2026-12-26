@@ -36,7 +36,7 @@ func TestReleasesDropFoldersPastTheGrabCaps(t *testing.T) {
 	}
 	many := slskd.SearchResponse{Username: "v"}
 	for i := 0; i <= slskd.MaxGrabFiles; i++ {
-		many.Files = append(many.Files, file(`d\`+string(rune('a'+i%26))+strconv.Itoa(i)+`.mp3`, 10))
+		many.Files = append(many.Files, file(`d\Track `+strconv.Itoa(i)+`.mp3`, 10))
 	}
 	if got := Releases("S", []slskd.SearchResponse{many}, ""); len(got) != 0 {
 		t.Errorf("a folder of %d files was offered", len(many.Files))
