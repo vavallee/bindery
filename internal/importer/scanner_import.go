@@ -1049,7 +1049,7 @@ func (s *Scanner) tryImportInternal(ctx context.Context, dl *models.Download, do
 		s.createHistoryEventData(ctx, models.HistoryEventBookImported, dl.Title, dl.BookID, dl.OwnerUserID, withContentCheck(historyMeta, contentCheck))
 		observeImportSuccess(dl, models.MediaTypeAudiobook)
 		s.recordFixMatchMove(ctx, book, destDir)
-		s.notify(ctx, notifierEventBookImported, withContentCheckPayload(importedPayload(book, dl, models.MediaTypeAudiobook, destDir, mergeSkippedFiles), contentCheck))
+		s.notify(ctx, notifierEventBookImported, withContentCheckPayload(importedPayload(book, author, edition, dl, models.MediaTypeAudiobook, destDir, mergeSkippedFiles), contentCheck))
 		// A folder source moved wholesale, so nothing is left of it. A lone
 		// file moved out of a usenet job folder leaves that folder behind,
 		// with whatever extras the release carried (#3647). A merge that
@@ -1455,11 +1455,11 @@ func (s *Scanner) tryImportInternal(ctx context.Context, dl *models.Download, do
 		if upgrade != nil {
 			// An upgrade is announced as an upgrade, not also as an import, so
 			// a notification set to both does not fire twice for one book.
-			payload := importedPayload(book, dl, upgradeFormat(importedDestPaths), "", nil)
+			payload := importedPayload(book, author, edition, dl, upgradeFormat(importedDestPaths), "", nil)
 			payload["replacedFiles"] = len(replaced)
 			s.notify(ctx, notifierEventUpgrade, withContentCheckPayload(payload, contentCheck))
 		} else {
-			s.notify(ctx, notifierEventBookImported, withContentCheckPayload(importedPayload(book, dl, models.MediaTypeEbook, "", nil), contentCheck))
+			s.notify(ctx, notifierEventBookImported, withContentCheckPayload(importedPayload(book, author, edition, dl, models.MediaTypeEbook, "", nil), contentCheck))
 		}
 
 		// For "move" mode bindery has no further use for the source files. The

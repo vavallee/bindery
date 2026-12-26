@@ -22,6 +22,7 @@ import (
 	"github.com/vavallee/bindery/internal/indexer"
 	"github.com/vavallee/bindery/internal/jobs"
 	"github.com/vavallee/bindery/internal/models"
+	"github.com/vavallee/bindery/internal/notifier"
 )
 
 // grimmoryPusher mirrors a just-imported ebook into Grimmory's BookDrop (#826).
@@ -557,17 +558,16 @@ func (s *Scanner) notify(ctx context.Context, eventType string, payload map[stri
 	s.notif.Send(ctx, eventType, payload)
 }
 
-// importedPayload builds the EventBookImported webhook payload. The book may
-// be nil in the unmatched-import edge case; in that case fall back to the
-// download title so the webhook still carries a meaningful "title". Path is
-// optional ("" omits it from the payload) — the ebook path varies per file in
-// a multi-format bundle so emitting one of them would be misleading.
-// skippedFiles is non-empty only for a shared-folder merge (#1959) that
-// declined to overwrite one or more same-named files already present from
-// the book's other format — surfaced here so a webhook/notifier consumer
-// sees it alongside the normal import event instead of it only reaching a
-// log line.
-func importedPayload(book *models.Book, dl *models.Download, format, path string, skippedFiles []string) map[string]interface{} {
+// importedPayload builds the EventBookImported and EventUpgrade webhook
+// payload. The book may be nil in the unmatched-import edge case; in that case
+// fall back to the download title so the webhook still carries a meaningful
+// "title". Path is optional ("" omits it from the payload) — the ebook path
+// varies per file in a multi-format bundle so emitting one of them would be
+// misleading. skippedFiles is non-empty only for a shared-folder merge (#1959)
+// that declined to overwrite one or more same-named files already present from
+// the book's other format — surfaced here so a webhook/notifier consumer sees
+// it alongside the normal import event instead of it only reaching a log line.
+func importedPayload(book *models.Book, author *models.Author, edition *models.Edition, dl *models.Download, format, path string, skippedFiles []string) map[string]interface{} {
 	title := ""
 	if book != nil {
 		title = book.Title
@@ -585,6 +585,22 @@ func importedPayload(book *models.Book, dl *models.Download, format, path string
 	if len(skippedFiles) > 0 {
 		p["skippedFiles"] = skippedFiles
 	}
+	var mediaType string
+	switch {
+	case format == models.MediaTypeAudiobook:
+		mediaType = models.MediaTypeAudiobook
+	case format != "":
+		mediaType = models.MediaTypeEbook
+	}
+	var editionNarrators []string
+	if edition != nil {
+		editionNarrators = edition.Narrators
+	}
+	notifier.ApplyBookMetadata(p, book, author, notifier.BookMetadataOptions{
+		MediaType:        mediaType,
+		EditionNarrators: editionNarrators,
+		IncludeBookTitle: false,
+	})
 	return p
 }
 

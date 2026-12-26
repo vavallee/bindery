@@ -17,6 +17,7 @@ import (
 	"github.com/vavallee/bindery/internal/indexer/newznab"
 	"github.com/vavallee/bindery/internal/metrics"
 	"github.com/vavallee/bindery/internal/models"
+	"github.com/vavallee/bindery/internal/notifier"
 	"github.com/vavallee/bindery/internal/searchruns"
 )
 
@@ -678,14 +679,20 @@ func (s *Scheduler) searchAndGrabFormat(ctx context.Context, book models.Book, m
 	}
 	// Publish EventGrabbed so user-configured notification webhooks fire for
 	// auto-grabs as well as the queue-page manual grabs (issue #849). Payload
-	// shape mirrors the queue.go manual-grab Send so existing webhook
-	// templates keep working without modification; "author" is added because
-	// we have it here and it costs nothing.
-	s.notify(ctx, notifierEventGrabbed, map[string]interface{}{
-		"title":  best.Title,
-		"size":   best.Size,
-		"author": authorName,
+	// shape mirrors queue_grab.go's manual-grab Send so existing webhook
+	// templates keep working without modification; ApplyBookMetadata adds the
+	// optional catalogue metadata (including "author") from records already in
+	// memory.
+	payload := map[string]interface{}{
+		"title": best.Title,
+		"size":  best.Size,
+	}
+	notifier.ApplyBookMetadata(payload, &book, nil, notifier.BookMetadataOptions{
+		MediaType:        mediaType,
+		AuthorName:       authorName,
+		IncludeBookTitle: true,
 	})
+	s.notify(ctx, notifierEventGrabbed, payload)
 	// Scope the deletion to the format just grabbed. Deleting all pending
 	// entries for the book would discard the other format's candidates for a
 	// dual-format ('both') book, forcing an unnecessary re-search (see #707).
