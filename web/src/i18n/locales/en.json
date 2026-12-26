@@ -3809,6 +3809,7 @@
   },
   "bookDetail": {
     "back": "← Books",
+    "backInHistory": "← Back",
     "nav": {
       "previous": "‹ Previous",
       "next": "Next ›",
