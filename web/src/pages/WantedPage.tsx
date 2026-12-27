@@ -728,9 +728,7 @@ export default function WantedPage() {
                         className={`touch-target ${btn.ghost} px-2 py-1 text-xs`}
                         title={t('wanted.unmonitorHint')}
                       >
-                        {unmonitoringId === book.id
-                          ? '…'
-                          : t('wanted.unmonitorBook', 'Unmonitor book')}
+                        {t('wanted.unmonitorBook', 'Unmonitor book')}
                       </button>
                       <button
                         type="button"
