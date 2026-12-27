@@ -179,7 +179,7 @@ export default function SetupChecklist() {
   }
 
   return (
-    <div className="mb-6 flex items-center gap-3 px-3 py-2 rounded-lg bg-slate-100 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 text-sm">
+    <div className="mb-6 flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 rounded-lg bg-slate-100 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 text-sm">
       <span className="font-medium text-slate-900 dark:text-white whitespace-nowrap">
         {t('setupChecklist.title', 'Setup progress')}
       </span>
@@ -204,10 +204,13 @@ export default function SetupChecklist() {
       </span>
       <span className="text-fg-muted whitespace-nowrap sm:hidden">{done}/{stepList.length}</span>
 
+      {/* Below sm the next step takes its own line after Dismiss and may wrap;
+          on one line with the title, count and Dismiss it shrank to nothing
+          on a phone (#4669). From sm up it shares the row and truncates. */}
       {next && (
-        <span className="min-w-0 flex items-center gap-2 truncate">
+        <span className="order-last sm:order-none basis-full sm:basis-auto min-w-0 flex flex-wrap sm:flex-nowrap items-center gap-x-2 sm:truncate">
           <span className="text-fg-muted whitespace-nowrap">{t('setupChecklist.next', 'Next:')}</span>
-          <span className="text-slate-800 dark:text-zinc-200 truncate">{t(next.labelKey, next.fallback)}</span>
+          <span className="text-slate-800 dark:text-zinc-200 min-w-0 sm:truncate">{t(next.labelKey, next.fallback)}</span>
           {next.to && (
             <Link to={next.to} className="text-accent-text hover:underline whitespace-nowrap">
               {t(next.actionKey!, next.actionFallback!)}
