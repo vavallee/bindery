@@ -110,7 +110,11 @@ export default function DataTable<T, K extends string | number>({
 
   return (
     <div className="border border-slate-200 dark:border-zinc-800 rounded-lg overflow-hidden">
-      <div className="overflow-x-auto">
+      {/* relative makes this box the containing block for absolutely
+          positioned content such as the sr-only Actions label. Without it
+          that label sat at the table's full width against the page, and a
+          phone could scroll the whole page sideways (#4669). */}
+      <div className="relative overflow-x-auto">
         <table className="w-full text-sm" aria-label={ariaLabel}>
           <thead>
             <tr className="bg-slate-100 dark:bg-zinc-900 border-b border-slate-200 dark:border-zinc-800">
