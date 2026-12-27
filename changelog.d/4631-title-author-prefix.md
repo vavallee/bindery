@@ -1,0 +1,2 @@
+### Fixed
+- **Search drops another author's book when a number comes before the title.** A release such as `086 Fail-Safe - Eugene Burdick & Harvey Wheeler` matched a search for *Fail Safe* by Marc Cameron, because a track number, a word like "The" or a "Book 2" in front of the title stopped Bindery from reading the name after the dash. That name is now checked the same way as when the title comes first, and a series tagline after the dash, such as `03 The Primal Hunter 16 - A LitRPG Adventure`, is still kept. Thanks @mwallace72 for the fix and @dkids for the report.

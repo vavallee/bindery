@@ -365,10 +365,11 @@ func TestConvertersMarkGenresUnknownWhenCachedTagsUnreadable(t *testing.T) {
 		{"empty object", `{}`, true, nil},
 		{"object of counts", `{"Fantasy":12}`, true, nil},
 		{"single tag object", `{"tag":"X","count":3}`, true, nil},
-		{"whole column without Genre", `{"Mood":[{"tag":"dark"}]}`, false, nil},
+		{"whole column without Genre", `{"Mood":[{"tag":"dark"}]}`, true, nil},
+		{"whole column empty Genre", `{"Genre":[],"Mood":[{"tag":"dark"}]}`, true, nil},
+		{"empty path shape", `[]`, true, nil},
 		{"path shape", `[{"tag":"Science Fiction","count":9},{"tag":"Classics","count":2}]`, false, []string{"Science Fiction", "Classics"}},
 		{"keyed shape", `{"Genre":[{"tag":"Classics"}],"Mood":[{"tag":"dark"}]}`, false, []string{"Classics"}},
-		{"empty path shape", `[]`, false, nil},
 	}
 	for pathName, p := range paths {
 		for _, tc := range cases {

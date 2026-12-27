@@ -79,6 +79,7 @@ vi.mock('react-i18next', () => ({
         'common.loading': 'Loading...',
         'common.search': 'Search',
         'common.unmonitor': 'Unmonitor',
+        'wanted.unmonitorBook': 'Unmonitor book',
         'common.blocklist': 'Blocklist',
         'common.selectAllPage': 'Select all on this page',
         'books.mediaEbook': '📖 Ebook',
@@ -474,7 +475,7 @@ describe('WantedPage', () => {
 
     await screen.findByRole('link', { name: 'Dune' })
     expect(screen.getByText('2 books')).toBeInTheDocument()
-    fireEvent.click(screen.getAllByRole('button', { name: 'Unmonitor' })[0])
+    fireEvent.click(screen.getAllByRole('button', { name: 'Unmonitor book' })[0])
     expect(await screen.findByText('1 books')).toBeInTheDocument()
   })
 
@@ -1060,7 +1061,7 @@ describe('WantedPage', () => {
     renderWantedPage()
 
     await screen.findByRole('link', { name: 'Dune' })
-    fireEvent.click(screen.getByRole('button', { name: 'Unmonitor' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Unmonitor book' }))
 
     expect(api.updateBook).toHaveBeenCalledWith(1, { monitored: false })
     expect(screen.queryByRole('link', { name: 'Dune' })).not.toBeInTheDocument()
@@ -1268,6 +1269,20 @@ describe('WantedPage — book link nav state (#2548, book side)', () => {
 // A book whose author is unmonitored is never searched by the sweep (#2742),
 // so on this page it is indistinguishable from one whose grab is slow. The row
 // says which it is, and only for the rows it applies to.
+describe('WantedPage row unmonitor button', () => {
+  it('names the book, not the author, in the shipped English wording (#4664)', () => {
+    expect(enLocale.wanted.unmonitorBook).toBe('Unmonitor book')
+  })
+
+  it('labels the row button Unmonitor book next to the author warning', async () => {
+    vi.mocked(api.listWantedPage).mockResolvedValue(pageOf([makeBook({ id: 1, title: 'Dune', authorUnmonitored: true })]))
+    render(<MemoryRouter><WantedPage /></MemoryRouter>)
+    await screen.findByText('Dune')
+    expect(screen.getByTestId('wanted-author-unmonitored')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Unmonitor book' })).toBeInTheDocument()
+  })
+})
+
 describe('WantedPage author monitoring hint', () => {
   const renderPage = () => render(<MemoryRouter><WantedPage /></MemoryRouter>)
 

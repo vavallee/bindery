@@ -85,7 +85,7 @@ is emptied the same way. A field you locked is not emptied, although the
 re-bind still drops the lock itself, as it always did. When the provider could
 not answer for a field (for example OpenLibrary's search lookup failed,
 Hardcover's single book fetch, which does not carry language, or a Hardcover
-record whose genre tags were missing or could not be read), the field is left
+record with no genre tags or tags that could not be read), the field is left
 alone. The rating, original title, cover, narrator, duration,
 ASIN, format and files are never emptied. When the new record does have a
 value, it replaces yours as before. The re-bind result lists what was emptied
@@ -131,26 +131,25 @@ G and "Thomas De Quincey" under D, and the limits of the heuristic.
 
 ## Hardcover genres
 
-Hardcover genres come from the book's Genre tags on Hardcover: at most 5, the
-most used first, capped like the genres Hardcover's own search returns. Book lookups,
-ISBN lookups, author refreshes, list and shelf imports, wishlist
-recommendations and series catalogues all read them. When Hardcover matches a
-book on an author refresh, its genres replace the ones you have not edited,
-including subjects from OpenLibrary and genres an Audiobookshelf or Calibre
-import wrote. Edit a book's genres to lock them and keep your own. The
-`{Genre}` naming token uses the first genre, and nothing is renamed when it
-changes: the next import into that book uses the new folder, and Reorganize
-moves the files already there.
+Hardcover genres come from the book's Genre tags on Hardcover, in the order
+Hardcover returns them (up to Hardcover's limit of 10, matching Hardcover's own
+search results). Book lookups, ISBN lookups, author refreshes, list and shelf
+imports, wishlist recommendations and series catalogues all read them. When
+Hardcover matches a book on an author refresh, its genres replace the ones you
+have not edited, including subjects from OpenLibrary and genres an
+Audiobookshelf or Calibre import wrote. Edit a book's genres to lock them and
+keep your own. The `{Genre}` naming token uses the first genre, and nothing is
+renamed when it changes: the next import into that book uses the new folder,
+and Reorganize moves the files already there.
 
-When Hardcover is missing the genre tags for a book, or they cannot be read,
-Bindery treats that book's genres as unknown, never as empty, so nothing is
-cleared. If Hardcover rejects the genre tags field itself, Bindery repeats the
-request without it, so lookups and refreshes keep working without Hardcover
-genres, logs one warning, and tries the field again after 24 hours. The
-OpenLibrary checks that drop another author's books from a catalogue (a
-networking textbook from a novelist's namesake, a companion guide about the
-author) keep reading OpenLibrary's own subjects after Hardcover genres replace
-them.
+When Hardcover has no genre tags for a book, or they cannot be read, Bindery
+treats that book's genres as unknown, never as empty, so nothing is cleared. If
+Hardcover rejects the genre tags field itself, Bindery repeats the request
+without it, so lookups and refreshes keep working without Hardcover genres,
+logs one warning, and tries the field again after 24 hours. The OpenLibrary
+checks that drop another author's books from a catalogue (a networking textbook
+from a novelist's namesake, a companion guide about the author) keep reading
+OpenLibrary's own subjects after Hardcover genres replace them.
 
 ## Genre overrides in bulk (#1446)
 

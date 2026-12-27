@@ -2260,6 +2260,7 @@
   },
   "bookDetail": {
     "back": "← Böcker",
+    "backInHistory": "← Tillbaka",
     "nav": {
       "previous": "‹ Föregående",
       "next": "Nästa ›",

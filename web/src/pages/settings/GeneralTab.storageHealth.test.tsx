@@ -1,6 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor, fireEvent } from '@testing-library/react'
 import GeneralTab from '../../test/allGeneralSections'
+import { GeneralSettings } from './GeneralTab'
+import { GENERAL_SECTIONS } from './generalSections'
 import { api, type StorageHealth } from '../../api/client'
 
 vi.mock('../../components/ThemeToggle', () => ({ default: () => <button type="button">Theme</button> }))
@@ -64,6 +66,29 @@ describe('GeneralTab storage health', () => {
     // Two healthy dirs both show the OK badge.
     await waitFor(() => expect(screen.getAllByText('settings.general.storageHealthOk').length).toBeGreaterThanOrEqual(2))
     expect(screen.getByText('settings.general.storageHardlinkOk')).toBeTruthy()
+  })
+
+  it('says the library path is only a fallback and links to Root Folders (#4671)', async () => {
+    vi.mocked(api.getStorage).mockResolvedValue(storage())
+    const onNavigate = vi.fn()
+    render(<GeneralSettings sections={GENERAL_SECTIONS} onNavigate={onNavigate} />)
+    expect(await screen.findByText(/settings\.general\.libraryDirRootFolderNote/)).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'settings.general.libraryDirRootFolderLink' }))
+    expect(onNavigate).toHaveBeenCalledWith('rootfolders')
+  })
+
+  it('opens the Root Folders tab by URL when no navigate handler is given (#4671)', async () => {
+    vi.mocked(api.getStorage).mockResolvedValue(storage())
+    const assign = vi.fn()
+    vi.stubGlobal('location', { ...window.location, assign })
+    try {
+      render(<GeneralSettings sections={GENERAL_SECTIONS} />)
+      await screen.findByText(/settings\.general\.libraryDirRootFolderNote/)
+      fireEvent.click(screen.getByRole('button', { name: 'settings.general.libraryDirRootFolderLink' }))
+      expect(assign).toHaveBeenCalledWith('/settings?tab=rootfolders')
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 
   it('renders a failing reason for a missing dir and the cross-filesystem warning', async () => {

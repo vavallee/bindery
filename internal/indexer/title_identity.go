@@ -44,7 +44,9 @@ func identityWords(folded string) []string {
 // numbers stripped of zero padding (foldTitleTokens), because the keyword
 // matchers accept "Vol 07" for a "Volume 7" title: without the fold,
 // "Title Vol 07 - Other Author" would be accepted on its title while its
-// attribution went unread.
+// attribution went unread. The dash forms also accept benign non-author prefix
+// tokens before the title (bare numbers, stop words, generic series markers)
+// to match what matchAnchored allows when matching the title (#4631).
 func conflictingTitleAuthor(release, title string, authorSets [][]string) bool {
 	normalizedTitle := foldTitleTokens(NormalizeRelease(title))
 	normalizedRelease := foldTitleTokens(NormalizeRelease(release))
@@ -54,7 +56,7 @@ func conflictingTitleAuthor(release, title string, authorSets [][]string) bool {
 	} else {
 		for _, separator := range []string{" - ", " – ", " — "} {
 			before, after, ok := strings.Cut(release, separator)
-			if ok && foldTitleTokens(NormalizeRelease(before)) == normalizedTitle {
+			if ok && dashLeftMatchesTitle(foldTitleTokens(NormalizeRelease(before)), normalizedTitle) {
 				attribution = NormalizeRelease(after)
 				break
 			}
@@ -113,6 +115,30 @@ func namesWantedAuthor(normalizedRelease string, authorSets [][]string) bool {
 		}
 	}
 	return false
+}
+
+// dashLeftMatchesTitle reports whether before (the folded text before a dash
+// separator) names normalizedTitle, optionally preceded only by benign
+// non-author prefix tokens such as bare numbers, stop words, or generic series
+// markers. Author names and foreign title words fail the check, keeping
+// "Author - Title - Subtitle" unaffected (#4631).
+func dashLeftMatchesTitle(before, normalizedTitle string) bool {
+	if before == normalizedTitle {
+		return true
+	}
+	if normalizedTitle == "" {
+		return false
+	}
+	prefix, ok := strings.CutSuffix(before, " "+normalizedTitle)
+	if !ok {
+		return false
+	}
+	for _, tok := range strings.Fields(prefix) {
+		if !benignPrefixToken(tok, nil) {
+			return false
+		}
+	}
+	return true
 }
 
 // foldTitleTokens rewrites every volume marker spelling in a

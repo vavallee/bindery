@@ -38,15 +38,50 @@ func TestParseCachedTagGenres(t *testing.T) {
 			wantOK: true,
 		},
 		{
-			name:   "path selection shape: an empty array means no genres",
-			raw:    `[]`,
-			want:   nil,
+			name: "live fixture: The Martian keeps all 8 genres in raw non-monotonic count order",
+			raw:  liveMartianCachedTagsJSON,
+			want: []string{
+				"Science Fiction",
+				"Adventure",
+				"Space",
+				"Hard Science Fiction",
+				"Action & Adventure",
+				"Thriller",
+				"Suspense",
+				"Audiobook",
+			},
 			wantOK: true,
 		},
 		{
-			name:   "highest count first when every tag carries a count",
-			raw:    `{"Genre":[{"tag":"Space Opera","count":5},{"tag":"Science Fiction","count":500},{"tag":"Classics","count":50}]}`,
-			want:   []string{"Science Fiction", "Classics", "Space Opera"},
+			name: "live fixture: All Systems Red keeps non-monotonic count order",
+			raw:  liveAllSystemsRedCachedTagsJSON,
+			want: []string{
+				"Science Fiction",
+				"Space",
+				"Fantasy",
+				"Adventure",
+				"Science Fiction & Fantasy",
+				"Sci-fi",
+				"Mystery",
+				"Hard Science Fiction",
+			},
+			wantOK: true,
+		},
+		{
+			name: "live fixture: The Hobbit keeps all 10 genres without capping at 5",
+			raw:  liveHobbitCachedTagsJSON,
+			want: []string{
+				"Fantasy",
+				"Classics",
+				"Adventure",
+				"Young Adult",
+				"Literary Fiction",
+				"Epic",
+				"Science Fiction",
+				"High Fantasy",
+				"General",
+				"Action & Adventure",
+			},
 			wantOK: true,
 		},
 		{
@@ -56,27 +91,15 @@ func TestParseCachedTagGenres(t *testing.T) {
 			wantOK: true,
 		},
 		{
-			name:   "equal counts keep array order",
-			raw:    `[{"tag":"B","count":3},{"tag":"A","count":3},{"tag":"C","count":7}]`,
-			want:   []string{"C", "B", "A"},
-			wantOK: true,
-		},
-		{
-			name:   "capped at five after deduplication, like Typesense genres",
-			raw:    `[{"tag":"One","count":9},{"tag":"one","count":8},{"tag":"Two","count":7},{"tag":"Three","count":6},{"tag":"Four","count":5},{"tag":"Five","count":4},{"tag":"Six","count":3}]`,
-			want:   []string{"One", "Two", "Three", "Four", "Five"},
+			name:   "raw order kept regardless of counts and deduplicated case-insensitively",
+			raw:    `[{"tag":"One","count":1},{"tag":"one","count":99},{"tag":"Two","count":2},{"tag":"Three","count":3},{"tag":"Four","count":4},{"tag":"Five","count":5},{"tag":"Six","count":6}]`,
+			want:   []string{"One", "Two", "Three", "Four", "Five", "Six"},
 			wantOK: true,
 		},
 		{
 			name:   "lowercase genre fallback when Genre absent",
 			raw:    `{"genre":[{"tag":"Fantasy"},{"tag":"Adventure"}],"Mood":[{"tag":"dark"}]}`,
 			want:   []string{"Fantasy", "Adventure"},
-			wantOK: true,
-		},
-		{
-			name:   "Genre takes precedence over lowercase genre even when empty",
-			raw:    `{"Genre":[],"genre":[{"tag":"Fallback"}]}`,
-			want:   nil,
 			wantOK: true,
 		},
 		{
@@ -109,16 +132,16 @@ func TestParseCachedTagGenres(t *testing.T) {
 			want:   []string{"Fantasy"},
 			wantOK: true,
 		},
-
-		{
-			name:   "only non-genre categories",
-			raw:    `{"Mood":[{"tag":"dark"}],"Tag":[{"tag":"magic"}],"Group":[{"tag":"award"}]}`,
-			want:   nil,
-			wantOK: true,
-		},
-		// Everything below says nothing about the book's genres.
+		// Everything below has no readable genres and marks genres unknown (#3104, #4692).
+		{name: "live fixture: empty path array from Dune Saga Collection", raw: `[]`},
+		{name: "live fixture: whole column with empty Genre from Dune Saga Collection", raw: liveDuneSagaCollectionWholeTagsJSON},
+		{name: "live fixture: null path from Operation Haystack", raw: `null`},
+		{name: "live fixture: empty whole column from Operation Haystack", raw: `{}`},
+		{name: "Genre takes precedence over lowercase genre even when empty", raw: `{"Genre":[],"genre":[{"tag":"Fallback"}]}`},
+		{name: "only non-genre categories", raw: `{"Mood":[{"tag":"dark"}],"Tag":[{"tag":"magic"}],"Group":[{"tag":"award"}]}`},
+		{name: "whitespace-only tag array", raw: `[{"tag":"  "},{"tag":"\t"}]`},
+		{name: "blank single string bucket", raw: `{"Genre":"   "}`},
 		{name: "absent field", raw: ``},
-		{name: "null literal", raw: `null`},
 		{name: "non-object JSON number", raw: `123`},
 		{name: "malformed JSON", raw: `{"Genre": [`},
 		{name: "plain non-JSON string", raw: `"not-json"`},
@@ -126,9 +149,6 @@ func TestParseCachedTagGenres(t *testing.T) {
 		{name: "numeric Genre bucket", raw: `{"Genre":7}`},
 		{name: "object Genre bucket", raw: `{"Genre":{"tag":"Fantasy"}}`},
 		{name: "array of nothing readable", raw: `[1,2]`},
-		// Objects with no Genre key and no other category: under the path
-		// selection these can only be a bucket that changed type.
-		{name: "empty object", raw: `{}`},
 		{name: "object of tag counts", raw: `{"Fantasy":12,"Horror":3}`},
 		{name: "single tag object", raw: `{"tag":"X","count":3}`},
 		{name: "Genre bucket of nothing readable", raw: `{"Genre":[{"count":3},null]}`},
@@ -175,7 +195,7 @@ func TestToBook_CachedTagsGenresFallback(t *testing.T) {
 		}
 	})
 
-	t.Run("empty Genres and empty CachedTags keep non-nil empty slice", func(t *testing.T) {
+	t.Run("empty Genres and empty CachedTags keep non-nil empty slice and mark genres unknown", func(t *testing.T) {
 		got := c.toBook(hcBook{
 			ID:         3,
 			Title:      "Untagged",
@@ -185,7 +205,104 @@ func TestToBook_CachedTagsGenresFallback(t *testing.T) {
 		if got.Genres == nil || len(got.Genres) != 0 {
 			t.Fatalf("Genres = %#v, want non-nil empty []string{}", got.Genres)
 		}
+		if !slices.Contains(got.UnknownFields, models.BookFieldGenres) {
+			t.Fatalf("UnknownFields = %v, want %q present for empty cached_tags", got.UnknownFields, models.BookFieldGenres)
+		}
 	})
+}
+
+// Live Hardcover responses captured from https://api.hardcover.app/v1/graphql
+// on public catalog books (#4692). Typesense doc.genres mirrors the raw
+// cached_tags(path: "Genre") array verbatim, including non-monotonic counts
+// (The Martian, All Systems Red) and all 10 entries (The Hobbit).
+const liveMartianCachedTagsJSON = `[{"tag":"Science Fiction","count":32,"tagSlug":"science-fiction","category":"Genre","categorySlug":"genre","spoilerRatio":0.0},{"tag":"Adventure","count":11,"tagSlug":"adventure","category":"Genre","categorySlug":"genre","spoilerRatio":0.0},{"tag":"Space","count":9,"tagSlug":"space","category":"Genre","categorySlug":"genre","spoilerRatio":0.0},{"tag":"Hard Science Fiction","count":7,"tagSlug":"hard-science-fiction-c7a768a4-925e-4396-a0f3-dc1918f4cfc9","category":"Genre","categorySlug":"genre","spoilerRatio":0.0},{"tag":"Action & Adventure","count":6,"tagSlug":"action-adventure-885c1c28-c861-4e79-906d-e3ce299758ca","category":"Genre","categorySlug":"genre","spoilerRatio":0.0},{"tag":"Thriller","count":7,"tagSlug":"thriller","category":"Genre","categorySlug":"genre","spoilerRatio":0.0},{"tag":"Suspense","count":3,"tagSlug":"suspense","category":"Genre","categorySlug":"genre","spoilerRatio":0.0},{"tag":"Audiobook","count":4,"tagSlug":"audiobook-28d9b978-31e9-43d5-a61a-499c03237945","category":"Genre","categorySlug":"genre","spoilerRatio":0.0}]`
+
+const liveMartianSearchDocJSON = `{"id":"292354","title":"The Martian","slug":"the-martian","release_year":2011,"rating":4.447173375962796,"ratings_count":6881,"genres":["Science Fiction","Adventure","Space","Hard Science Fiction","Action & Adventure","Thriller","Suspense","Audiobook"],"author_names":["Andy Weir"]}`
+
+const liveAllSystemsRedCachedTagsJSON = `[{"tag":"Science Fiction","count":42,"tagSlug":"science-fiction","category":"Genre","categorySlug":"genre","spoilerRatio":0.0},{"tag":"Space","count":9,"tagSlug":"space","category":"Genre","categorySlug":"genre","spoilerRatio":0.0},{"tag":"Fantasy","count":9,"tagSlug":"fantasy","category":"Genre","categorySlug":"genre","spoilerRatio":0.0},{"tag":"Adventure","count":7,"tagSlug":"adventure","category":"Genre","categorySlug":"genre","spoilerRatio":0.0},{"tag":"Science Fiction & Fantasy","count":11,"tagSlug":"science-fiction-fantasy-4c14c349-8d52-4893-aaf0-34f7e33bf275","category":"Genre","categorySlug":"genre","spoilerRatio":0.0},{"tag":"Sci-fi","count":5,"tagSlug":"sci-fi","category":"Genre","categorySlug":"genre","spoilerRatio":0.0},{"tag":"Mystery","count":5,"tagSlug":"mystery","category":"Genre","categorySlug":"genre","spoilerRatio":0.0},{"tag":"Hard Science Fiction","count":4,"tagSlug":"hard-science-fiction-c7a768a4-925e-4396-a0f3-dc1918f4cfc9","category":"Genre","categorySlug":"genre","spoilerRatio":0.0}]`
+
+const liveAllSystemsRedSearchDocJSON = `{"id":"427971","title":"All Systems Red","slug":"all-systems-red","release_year":2017,"rating":4.069247877072382,"ratings_count":4946,"genres":["Science Fiction","Space","Fantasy","Adventure","Science Fiction & Fantasy","Sci-fi","Mystery","Hard Science Fiction"],"author_names":["Martha Wells"]}`
+
+const liveHobbitCachedTagsJSON = `[{"tag":"Fantasy","count":60,"tagSlug":"fantasy","category":"Genre","categorySlug":"genre","spoilerRatio":0.0},{"tag":"Classics","count":27,"tagSlug":"classics","category":"Genre","categorySlug":"genre","spoilerRatio":0.0},{"tag":"Adventure","count":13,"tagSlug":"adventure","category":"Genre","categorySlug":"genre","spoilerRatio":0.0},{"tag":"Young Adult","count":9,"tagSlug":"young-adult","category":"Genre","categorySlug":"genre","spoilerRatio":0.0},{"tag":"Literary Fiction","count":5,"tagSlug":"literary-fiction","category":"Genre","categorySlug":"genre","spoilerRatio":0.0},{"tag":"Epic","count":5,"tagSlug":"epic-cb4665c5-e348-4bed-8498-0954580449b2","category":"Genre","categorySlug":"genre","spoilerRatio":0.0},{"tag":"Science Fiction","count":5,"tagSlug":"science-fiction","category":"Genre","categorySlug":"genre","spoilerRatio":0.0},{"tag":"High Fantasy","count":4,"tagSlug":"high-fantasy-dfcd50f5-2789-45fc-9ee3-3e4354620e62","category":"Genre","categorySlug":"genre","spoilerRatio":0.0},{"tag":"General","count":4,"tagSlug":"general","category":"Genre","categorySlug":"genre","spoilerRatio":0.0},{"tag":"Action & Adventure","count":4,"tagSlug":"action-adventure-885c1c28-c861-4e79-906d-e3ce299758ca","category":"Genre","categorySlug":"genre","spoilerRatio":0.0}]`
+
+const liveHobbitSearchDocJSON = `{"id":"2459845","title":"The Hobbit, or There and Back Again","slug":"the-hobbit","release_year":1937,"rating":4.316088516746412,"ratings_count":8360,"genres":["Fantasy","Classics","Adventure","Young Adult","Literary Fiction","Epic","Science Fiction","High Fantasy","General","Action & Adventure"],"author_names":["J.R.R. Tolkien"]}`
+
+const liveDuneSagaCollectionWholeTagsJSON = `{"Tag":[{"tag":"have phone","count":1,"tagSlug":"have-phone","category":"Tag","categorySlug":"tag","spoilerRatio":0.0},{"tag":"have pc","count":1,"tagSlug":"have-pc","category":"Tag","categorySlug":"tag","spoilerRatio":0.0},{"tag":"Literature & general reading","count":1,"tagSlug":"literature-and-general-reading","category":"Tag","categorySlug":"tag","spoilerRatio":0.0}],"Mood":[],"Genre":[],"Group":[],"Content Warning":[]}`
+
+func TestSearchBooksAndGetBook_GenresMatchLiveFixtures(t *testing.T) {
+	tests := []struct {
+		name         string
+		query        string
+		foreignID    string
+		searchDoc    string
+		getBookEntry string
+	}{
+		{
+			name:         "The Martian (8 genres, non-monotonic counts)",
+			query:        "The Martian",
+			foreignID:    "hc:the-martian",
+			searchDoc:    liveMartianSearchDocJSON,
+			getBookEntry: `{"id":292354,"title":"The Martian","slug":"the-martian","release_date":"2011-09-27","release_year":2011,"ratings_count":6881,"rating":4.447173375962796,"cached_tags":` + liveMartianCachedTagsJSON + `,"contributions":[{"contribution":"Author","author":{"id":123645,"name":"Andy Weir","slug":"andy-weir"}}]}`,
+		},
+		{
+			name:         "All Systems Red (8 genres, non-monotonic counts)",
+			query:        "All Systems Red",
+			foreignID:    "hc:all-systems-red",
+			searchDoc:    liveAllSystemsRedSearchDocJSON,
+			getBookEntry: `{"id":427971,"title":"All Systems Red","slug":"all-systems-red","release_date":"2017-01-01","release_year":2017,"ratings_count":4946,"rating":4.069247877072382,"cached_tags":` + liveAllSystemsRedCachedTagsJSON + `,"contributions":[{"contribution":"Author","author":{"id":168073,"name":"Martha Wells","slug":"martha-wells"}}]}`,
+		},
+		{
+			name:         "The Hobbit (10 genres, uncapped parity with Typesense)",
+			query:        "The Hobbit",
+			foreignID:    "hc:the-hobbit",
+			searchDoc:    liveHobbitSearchDocJSON,
+			getBookEntry: `{"id":2459845,"title":"The Hobbit, or There and Back Again","slug":"the-hobbit","release_date":"1937-09-21","release_year":1937,"ratings_count":8360,"rating":4.316088516746412,"cached_tags":` + liveHobbitCachedTagsJSON + `,"contributions":[{"contribution":"Author","author":{"id":132049,"name":"J.R.R. Tolkien","slug":"jrr-tolkien"}}]}`,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			searchClient := newMockClient(func(*http.Request) (*http.Response, error) {
+				resp := `{"data":{"search":{"results":{"hits":[{"document":` + tc.searchDoc + `}]}}}}`
+				return &http.Response{
+					StatusCode: http.StatusOK,
+					Body:       io.NopCloser(strings.NewReader(resp)),
+					Header:     make(http.Header),
+				}, nil
+			}).WithToken("hc-token")
+
+			searchBooks, err := searchClient.SearchBooks(context.Background(), tc.query)
+			if err != nil {
+				t.Fatalf("SearchBooks: %v", err)
+			}
+			if len(searchBooks) != 1 {
+				t.Fatalf("len(searchBooks) = %d, want 1", len(searchBooks))
+			}
+
+			getClient := newMockClient(func(*http.Request) (*http.Response, error) {
+				resp := `{"data":{"books":[` + tc.getBookEntry + `]}}`
+				return &http.Response{
+					StatusCode: http.StatusOK,
+					Body:       io.NopCloser(strings.NewReader(resp)),
+					Header:     make(http.Header),
+				}, nil
+			}).WithToken("hc-token")
+
+			gotBook, err := getClient.GetBook(context.Background(), tc.foreignID)
+			if err != nil {
+				t.Fatalf("GetBook: %v", err)
+			}
+			if gotBook == nil {
+				t.Fatal("GetBook returned nil")
+			}
+			if !slices.Equal(gotBook.Genres, searchBooks[0].Genres) {
+				t.Fatalf("GetBook Genres = %v, want exact match with SearchBooks Genres = %v", gotBook.Genres, searchBooks[0].Genres)
+			}
+			if slices.Contains(gotBook.UnknownFields, models.BookFieldGenres) {
+				t.Fatalf("UnknownFields = %v, must not contain %q when genres are populated", gotBook.UnknownFields, models.BookFieldGenres)
+			}
+		})
+	}
 }
 
 const testCachedTagsJSON = `{
@@ -461,47 +578,68 @@ func TestHardcoverQueries_PopulateGenresFromCachedTags(t *testing.T) {
 	})
 }
 
-func TestGetBook_EmptyCachedTagsClearsGenresNotLanguage(t *testing.T) {
-	c := newMockClient(func(*http.Request) (*http.Response, error) {
-		return &http.Response{
-			StatusCode: http.StatusOK,
-			Body:       io.NopCloser(strings.NewReader(`{"data":{"books":[` + untaggedBookJSON + `]}}`)),
-			Header:     make(http.Header),
-		}, nil
-	}).WithToken("hc-token")
-
-	upstream, err := c.GetBook(context.Background(), "hc:untagged-book")
-	if err != nil {
-		t.Fatalf("GetBook: %v", err)
-	}
-	if upstream == nil {
-		t.Fatal("GetBook returned nil")
-	}
-	if !slices.Contains(upstream.UnknownFields, models.BookFieldLanguage) {
-		t.Fatalf("UnknownFields = %v, want %q present", upstream.UnknownFields, models.BookFieldLanguage)
-	}
-	if slices.Contains(upstream.UnknownFields, models.BookFieldGenres) {
-		t.Fatalf("UnknownFields = %v, must not contain %q now that cached_tags is selected", upstream.UnknownFields, models.BookFieldGenres)
+func TestGetBook_EmptyCachedTagsMarksGenresAndLanguageUnknown(t *testing.T) {
+	tests := []struct {
+		name string
+		slug string
+		body string
+	}{
+		{
+			name: "live fixture: empty path array from Dune Saga Collection",
+			slug: "hc:frank-herberts-dune-saga-collection-books-1-6",
+			body: `{"data":{"books":[{"id":2730090,"title":"Frank Herbert's Dune Saga Collection: Books 1 - 6","slug":"frank-herberts-dune-saga-collection-books-1-6","cached_tags":[],"contributions":[{"contribution":"Author","author":{"id":171873,"name":"Frank Herbert","slug":"frank-herbert"}}]}]}}`,
+		},
+		{
+			name: "live fixture: null path from Operation Haystack",
+			slug: "hc:operation-haystack",
+			body: `{"data":{"books":[{"id":468733,"title":"Operation Haystack","slug":"operation-haystack","release_date":"1959-03-11","release_year":1959,"cached_tags":null,"contributions":[{"contribution":"Author","author":{"id":171873,"name":"Frank Herbert","slug":"frank-herbert"}}]}]}}`,
+		},
 	}
 
-	unlocked := models.Book{
-		Genres:   []string{"Stale Genre"},
-		Language: "eng",
-	}
-	cleared := unlocked.ClearProviderFieldsMissingFrom(upstream, nil)
-	if !slices.Contains(cleared, models.BookFieldGenres) || len(unlocked.Genres) != 0 {
-		t.Fatalf("unlocked genres should clear on empty cached_tags: cleared=%v genres=%v", cleared, unlocked.Genres)
-	}
-	if unlocked.Language != "eng" {
-		t.Fatalf("language should stay preserved because it is unknown: got %q", unlocked.Language)
-	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			c := newMockClient(func(*http.Request) (*http.Response, error) {
+				return &http.Response{
+					StatusCode: http.StatusOK,
+					Body:       io.NopCloser(strings.NewReader(tc.body)),
+					Header:     make(http.Header),
+				}, nil
+			}).WithToken("hc-token")
 
-	locked := models.Book{
-		Genres:   []string{"User Genre"},
-		Language: "eng",
-	}
-	lockedCleared := locked.ClearProviderFieldsMissingFrom(upstream, []string{models.BookFieldGenres})
-	if slices.Contains(lockedCleared, models.BookFieldGenres) || !slices.Equal(locked.Genres, []string{"User Genre"}) {
-		t.Fatalf("locked genres must survive empty cached_tags: cleared=%v genres=%v", lockedCleared, locked.Genres)
+			upstream, err := c.GetBook(context.Background(), tc.slug)
+			if err != nil {
+				t.Fatalf("GetBook: %v", err)
+			}
+			if upstream == nil {
+				t.Fatal("GetBook returned nil")
+			}
+			if !slices.Contains(upstream.UnknownFields, models.BookFieldLanguage) {
+				t.Fatalf("UnknownFields = %v, want %q present", upstream.UnknownFields, models.BookFieldLanguage)
+			}
+			if !slices.Contains(upstream.UnknownFields, models.BookFieldGenres) {
+				t.Fatalf("UnknownFields = %v, want %q present when Hardcover has no genres (#4692)", upstream.UnknownFields, models.BookFieldGenres)
+			}
+
+			unlocked := models.Book{
+				Genres:   []string{"Stale Genre"},
+				Language: "eng",
+			}
+			cleared := unlocked.ClearProviderFieldsMissingFrom(upstream, nil)
+			if slices.Contains(cleared, models.BookFieldGenres) || !slices.Equal(unlocked.Genres, []string{"Stale Genre"}) {
+				t.Fatalf("unlocked genres must survive empty Hardcover genres: cleared=%v genres=%v", cleared, unlocked.Genres)
+			}
+			if unlocked.Language != "eng" {
+				t.Fatalf("language should stay preserved because it is unknown: got %q", unlocked.Language)
+			}
+
+			locked := models.Book{
+				Genres:   []string{"User Genre"},
+				Language: "eng",
+			}
+			lockedCleared := locked.ClearProviderFieldsMissingFrom(upstream, []string{models.BookFieldGenres})
+			if slices.Contains(lockedCleared, models.BookFieldGenres) || !slices.Equal(locked.Genres, []string{"User Genre"}) {
+				t.Fatalf("locked genres must survive empty cached_tags: cleared=%v genres=%v", lockedCleared, locked.Genres)
+			}
+		})
 	}
 }

@@ -159,7 +159,9 @@ func distinctCount(nums []int) int {
 // different author although it names none (#4527).
 //
 // It is exact on purpose and only for the full wanted title, which must end in
-// the book's own number (titleNum) and be the whole text before the dash:
+// the book's own number (titleNum) and be the whole text before the dash, apart
+// from the benign prefix (a track number, "Book 16") that dashLeftMatchesTitle
+// accepts for conflictingTitleAuthor too, so the two readings stay in step:
 //   - the text after the dash starts, after connecting words only, with a
 //     tagline ownSubtitle would accept: derived from numbered siblings, at least
 //     two different numbers, all of them below the book's own number (a
@@ -176,7 +178,7 @@ func (tr *trailingRules) dashTaglineIsNotAuthor(release, title string) bool {
 	wanted := foldTitleTokens(NormalizeRelease(title))
 	for _, sep := range []string{" - ", " \u2013 ", " \u2014 "} {
 		before, after, ok := strings.Cut(release, sep)
-		if !ok || foldTitleTokens(NormalizeRelease(before)) != wanted {
+		if !ok || !dashLeftMatchesTitle(foldTitleTokens(NormalizeRelease(before)), wanted) {
 			continue
 		}
 		attribution := NormalizeRelease(after)
