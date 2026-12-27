@@ -1,0 +1,2 @@
+### Fixed
+- **The Authors page fits a phone screen again.** Below 640px the Setup progress card put the next step on the same line as everything else and squeezed it down to a couple of letters or nothing; the next step now gets its own line. The page also no longer scrolls sideways on a phone: a hidden label in the table's Actions column was being placed at the full table width against the page, so the whole page could be dragged left. The table still scrolls inside its own box. (#4669)
