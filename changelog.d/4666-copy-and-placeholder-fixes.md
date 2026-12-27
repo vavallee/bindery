@@ -1,4 +1,0 @@
-### Fixed
-- **Add to library only promises what it can do** (#4666). Opened from Add Author, the dialog now describes searching for an author by name instead of titles, ISBNs and ASINs. Once a search shows Hardcover was not searched because no API token is set, the description stops suggesting you paste a Hardcover link.
-- **The ASIN field on an audiobook page reads as an example** (#4667). The placeholder now says "for example, B08GB58KD5", so it is no longer mistaken for the book's own ASIN.
-- **Settings explains how the library path relates to Root Folders** (#4671). Under Storage, the library directory now says new ebook imports go there only when the author has no root folder and no default root folder is set, and that the library scan always reads it. The Root Folders description now says which folder ebooks and audiobooks use by default.
