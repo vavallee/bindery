@@ -27,7 +27,7 @@ import { oneOf, useListParams, useUrlSearchInput } from '../components/useListPa
 import AddToLibraryModal from '../components/AddToLibraryModal'
 import BookRating from '../components/BookRating'
 import CoverImage from '../components/CoverImage'
-import { btn } from '../components/buttons'
+import { btn, btnSize } from '../components/buttons'
 import { errorText } from '../util/errorText'
 import { calendarYear } from '../util/calendarDate'
 import CoverPlaceholder from '../components/CoverPlaceholder'
@@ -144,6 +144,8 @@ export default function BooksPage() {
   // server refusing a search because automatic grabbing is off (#2669).
   const [bulkNotice, setBulkNotice] = useState<string | null>(null)
   const [showAddBook, setShowAddBook] = useState(false)
+  // Set when the add dialog was opened from an empty search (#4668).
+  const [addQuery, setAddQuery] = useState<string | undefined>(undefined)
   const addBookButtonRef = useRef<HTMLButtonElement>(null)
   const addBookWasOpenRef = useRef(false)
   const loadRequestRef = useRef(0)
@@ -498,7 +500,20 @@ export default function BooksPage() {
             {needsAny && <GettingStartedGuidance reasonKey="gettingStarted.reasonBooks" needsIndexer={needsIndexer} needsClient={needsClient} />}
           </EmptyState>
         ) : (
-          <EmptyState variant="no-match" title={t('books.noMatch')} />
+          <EmptyState
+            variant="no-match"
+            title={t('books.noMatch')}
+            action={debouncedSearch ? (
+              <button
+                type="button"
+                data-testid="books-search-metadata"
+                onClick={() => { setAddQuery(debouncedSearch); setShowAddBook(true) }}
+                className={`${btn.primary} ${btnSize.md}`}
+              >
+                {t('common.searchMetadataFor', 'Search metadata for "{{query}}"', { query: debouncedSearch })}
+              </button>
+            ) : undefined}
+          />
         )
       ) : (
         view === 'table' ? (
@@ -626,7 +641,8 @@ export default function BooksPage() {
       {showAddBook && (
         <AddToLibraryModal
           mode="book"
-          onClose={() => setShowAddBook(false)}
+          initialQuery={addQuery}
+          onClose={() => { setShowAddBook(false); setAddQuery(undefined) }}
           onAdded={added => {
             // An author add has nothing on this list until its catalogue
             // syncs, so land on the author instead of refreshing an unchanged

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
+import { MemoryRouter } from 'react-router'
 import CalendarPage from './CalendarPage'
 import { api } from '../api/client'
 import type { Book } from '../api/client'
@@ -29,7 +30,7 @@ describe('CalendarPage month names', () => {
 
   it('renders English month and weekday names in English', async () => {
     await act(async () => { await i18n.changeLanguage('en') })
-    render(<CalendarPage />)
+    render(<MemoryRouter><CalendarPage /></MemoryRouter>)
     expect(await screen.findByText('March 2026')).toBeInTheDocument()
     expect(await screen.findByText('Releasing in March 2026')).toBeInTheDocument()
     expect(screen.getByText('Mar 5')).toBeInTheDocument()
@@ -38,7 +39,7 @@ describe('CalendarPage month names', () => {
 
   it('follows the active language', async () => {
     await act(async () => { await i18n.changeLanguage('fr') })
-    render(<CalendarPage />)
+    render(<MemoryRouter><CalendarPage /></MemoryRouter>)
     expect(await screen.findByText('mars 2026')).toBeInTheDocument()
     expect(await screen.findByText('Sorties en mars 2026')).toBeInTheDocument()
     expect(screen.getByText('5 mars')).toBeInTheDocument()
@@ -65,7 +66,7 @@ describe('CalendarPage day cells on a phone', () => {
   })
 
   it('lists only the tapped day in the agenda, and the whole month again on a second tap', async () => {
-    render(<CalendarPage />)
+    render(<MemoryRouter><CalendarPage /></MemoryRouter>)
     const day = await screen.findByRole('button', { name: 'Mar 5: 1 release' })
     const agenda = screen.getByTestId('calendar-agenda')
     expect(within(agenda).getByText('Late March Release')).toBeInTheDocument()
@@ -82,7 +83,7 @@ describe('CalendarPage day cells on a phone', () => {
   })
 
   it('offers the whole month back from the agenda header', async () => {
-    render(<CalendarPage />)
+    render(<MemoryRouter><CalendarPage /></MemoryRouter>)
     fireEvent.click(await screen.findByRole('button', { name: 'Mar 20: 1 release' }))
     expect(within(screen.getByTestId('calendar-agenda')).queryByText('Spring Release')).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Show the whole month' }))
@@ -91,7 +92,7 @@ describe('CalendarPage day cells on a phone', () => {
   })
 
   it('leaves days without releases as plain cells', async () => {
-    render(<CalendarPage />)
+    render(<MemoryRouter><CalendarPage /></MemoryRouter>)
     await screen.findByRole('button', { name: 'Mar 5: 1 release' })
     expect(screen.queryByRole('button', { name: /^Mar 6/ })).not.toBeInTheDocument()
   })
@@ -100,7 +101,7 @@ describe('CalendarPage day cells on a phone', () => {
   // they follow the accent preset (Settings, Appearance). They used to be the
   // success green whatever the accent.
   it('marks today and the tapped day in the accent colour, not the success green', async () => {
-    render(<CalendarPage />)
+    render(<MemoryRouter><CalendarPage /></MemoryRouter>)
     const day = await screen.findByRole('button', { name: 'Mar 5: 1 release' })
     const todays = screen.getAllByText('15').filter(el => el.className.includes('rounded-full'))
     expect(todays.length).toBeGreaterThan(0)
@@ -111,5 +112,30 @@ describe('CalendarPage day cells on a phone', () => {
     fireEvent.click(day)
     expect(day.className).toContain('bg-row-selected')
     expect(day.className).not.toContain('success')
+  })
+})
+
+// An empty month used to read only "No monitored books releasing this month",
+// with no hint that unmonitored authors are why (#4670).
+describe('CalendarPage empty month', () => {
+  beforeEach(() => {
+    localStorage.clear()
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-03-15T12:00:00Z'))
+    vi.mocked(api.listAllBooks).mockResolvedValue([])
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+    localStorage.clear()
+  })
+
+  it('links to the unmonitored authors list', async () => {
+    render(<MemoryRouter><CalendarPage /></MemoryRouter>)
+    expect(await screen.findByText('No monitored books releasing this month')).toBeInTheDocument()
+    expect(screen.getByText(/only shows monitored books/)).toBeInTheDocument()
+    const link = screen.getByTestId('calendar-view-unmonitored-authors')
+    expect(link).toHaveAttribute('href', '/authors')
+    fireEvent.click(link)
+    expect(localStorage.getItem('bindery.filter.authors.monitored')).toBe('unmonitored')
   })
 })
