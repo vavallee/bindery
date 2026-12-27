@@ -99,7 +99,9 @@ export function shortHint(item: AdoptionItem, t: TFunction): string {
   switch (item.reason) {
     case 'author_not_in_library':
       return author
-        ? t('adoption.short.authorMissing', { author, defaultValue: '{{author}} is not in your library' })
+        // The same key and words as the group row, so a lone book and a
+        // group read as one state (#4665). The author is named in the row.
+        ? t('adoption.group.sentence', 'Author not in your library yet')
         : t('adoption.short.authorUnreadable', 'No author could be read')
     case 'no_candidate_books':
       return t('adoption.short.noCandidates', { author, defaultValue: 'No book by {{author}} is waiting for a file' })
