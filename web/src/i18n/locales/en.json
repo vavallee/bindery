@@ -1086,6 +1086,7 @@
     "ebookDone": "📖 ✓",
     "audiobookDone": "🎧 ✓",
     "selectBook": "Select {{title}}",
+    "unmonitorBook": "Unmonitor book",
     "unmonitorHint": "Stop monitoring this book",
     "showExcluded": "Show excluded",
     "excluded": "Excluded",

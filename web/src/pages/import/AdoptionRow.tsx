@@ -49,6 +49,8 @@ const AdoptionRow = forwardRef<HTMLTableRowElement, Props>(function AdoptionRow(
   const top = weak ? undefined : candidate
   const strength = matchStrength(item, top)
   const full = adoptionHint(item, t)
+  // Same tone as the group row's "Author not in your library yet" (#4665).
+  const missingAuthor = item.reason === 'author_not_in_library' && !item.authorConflict && !!(item.parsedAuthor || item.authorFolder)
   const tooltip = [full.sentence, full.tooltip].filter(Boolean).join('\n')
   // The hint line is one short phrase; the full explanation used to live only
   // in a hover tooltip, which touch screens never show. Tapping the phrase
@@ -192,7 +194,7 @@ const AdoptionRow = forwardRef<HTMLTableRowElement, Props>(function AdoptionRow(
               aria-expanded={hintOpen}
               aria-controls={hintId}
               title={tooltip}
-              className="max-w-full truncate text-left underline decoration-dotted underline-offset-2 hover:text-slate-700 dark:hover:text-zinc-300"
+              className={`max-w-full truncate text-left underline decoration-dotted underline-offset-2 ${missingAuthor ? 'text-warning' : 'hover:text-slate-700 dark:hover:text-zinc-300'}`}
             >
               {shortHint(item, t)}
             </button>
