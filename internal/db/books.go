@@ -71,6 +71,12 @@ const bookCTE = ""
 // join was missing. LEFT JOIN so an orphan author_id (author row deleted
 // but book still references it) returns NULL columns rather than dropping
 // the book from the result; the scan loop handles the NULLs.
+//
+// audiobookFilePathSQL is the audiobook path a book read reports: the stored
+// column, else the first audiobook file row. The wanted note uses the same
+// text, so a file that exists only as a book_files row still counts as owned.
+const audiobookFilePathSQL = `COALESCE(NULLIF(books.audiobook_file_path, ''), (SELECT bf.path FROM book_files bf WHERE bf.format = 'audiobook' AND bf.book_id = books.id ORDER BY bf.id LIMIT 1), '')`
+
 const bookColumns = `books.id, books.foreign_id, books.author_id, books.title, books.sort_title,
 	books.original_title, books.description, books.image_url, books.release_date,
 	books.genres, books.average_rating, books.ratings_count, books.monitored, books.status,
@@ -80,12 +86,11 @@ const bookColumns = `books.id, books.foreign_id, books.author_id, books.title, b
 	books.created_at, books.updated_at, CAST(books.updated_at AS TEXT),
 	COALESCE(NULLIF(books.ebook_file_path, ''),
 		(SELECT bf.path FROM book_files bf WHERE bf.format = 'ebook' AND bf.book_id = books.id ORDER BY bf.id LIMIT 1), ''),
-	COALESCE(NULLIF(books.audiobook_file_path, ''),
-		(SELECT bf.path FROM book_files bf WHERE bf.format = 'audiobook' AND bf.book_id = books.id ORDER BY bf.id LIMIT 1), ''),
-	books.excluded, COALESCE(books.dedup_key, ''),
+	` + audiobookFilePathSQL + `, books.excluded, COALESCE(books.dedup_key, ''),
 	au.id, au.foreign_id, au.name, au.sort_name,
 	COALESCE(books.owner_user_id, 0),
-	COALESCE(books.locked_fields, '[]')`
+	COALESCE(books.locked_fields, '[]'),
+	COALESCE(books.audiobook_edition, '')`
 
 // bookJoins is the LEFT JOIN that attaches the author row to the books table.
 // Must follow the FROM books clause.
@@ -458,6 +463,30 @@ func (r *BookRepo) FillMissingAudiobookDuration(ctx context.Context, b *models.B
 	return updated > 0, r.ReloadHydratedBook(ctx, b)
 }
 
+// SetAudiobookEdition records the last successful Hardcover edition-list
+// result. "" stores NULL (unknown). Only AudiobookEditionAvailable and
+// AudiobookEditionNone are accepted, so a typo cannot land in the column.
+// updated_at is left alone: this is not a book edit, and bumping it would
+// invalidate the optimistic lock hydration just acquired.
+func (r *BookRepo) SetAudiobookEdition(ctx context.Context, bookID int64, edition string) error {
+	if bookID == 0 {
+		return fmt.Errorf("set audiobook edition: invalid book")
+	}
+	var value any
+	switch edition {
+	case "":
+		value = nil
+	case models.AudiobookEditionAvailable, models.AudiobookEditionNone:
+		value = edition
+	default:
+		return fmt.Errorf("set audiobook edition: %q", edition)
+	}
+	if _, err := r.exec.ExecContext(ctx, `UPDATE books SET audiobook_edition = ? WHERE id = ?`, value, bookID); err != nil {
+		return fmt.Errorf("set audiobook edition for book %d: %w", bookID, err)
+	}
+	return nil
+}
+
 // MarkWantedMonitored updates only the fields needed to queue a book for
 // searching, preserving metadata that may not be present on sparse callers.
 func (r *BookRepo) MarkWantedMonitored(ctx context.Context, id int64) error {
@@ -697,6 +726,7 @@ func (r *BookRepo) query(ctx context.Context, q string, args []any) ([]models.Bo
 			&authorID, &authorForeignID, &authorName, &authorSortName,
 			&b.OwnerUserID,
 			&lockedFieldsStr,
+			&b.AudiobookEdition,
 		)
 		if err != nil {
 			return nil, fmt.Errorf("scan book: %w", err)

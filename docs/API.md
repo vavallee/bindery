@@ -825,10 +825,14 @@ GET    /api/v1/book/lookup?isbn=… | ?asin=… | ?hardcover=…
                                                   when Hardcover has no such book, is turned off as a source, or has no API token saved
 GET    /api/v1/wanted/missing                     list wanted-but-missing books. A bare array, every one of them, unless `limit` is passed:
                                                   `?limit=50&offset=0&search=&includeExcluded=` answers {"items":[..],"total":N,"limit":50,"offset":0}.
-                                                  `total` counts every wanted book you can see that matches `search` and `includeExcluded`,
-                                                  whatever the page. `limit` is capped at 500; `search` and `offset` apply only with `limit`
+                                                  `total` counts every wanted book you can see that matches `search`, `includeExcluded`,
+                                                  `upcoming` and `noAudioEdition`, whatever the page. `limit` is capped at 500; `search` and `offset` apply only with `limit`
                                                   `upcoming=only` lists only Upcoming books (held out of the scheduled search until a future
-                                                  release date, #2523), `upcoming=hide` lists the rest; each book carries `searchHeldUntil` while held
+                                                  release date, #2523), `upcoming=hide` lists the rest; each book carries `searchHeldUntil` while held.
+                                                  `noAudioEdition=only` lists wanted audiobooks whose latest successful Hardcover edition fetch
+                                                  returned editions and no audiobook edition, and that still have no audio of their own;
+                                                  `noAudioEdition=hide` lists the rest. Any other value does not filter. A matching book carries
+                                                  `noAudiobookEdition`, omitted when it does not apply
 POST   /api/v1/wanted/bulk                        bulk action on wanted books: search, unmonitor, blocklist
 ```
 

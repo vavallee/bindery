@@ -211,6 +211,10 @@ authors (they were deleted meanwhile, or, with several users, they are shared
 authors only an admin may change), the message after the click says how many
 were changed and how many were not found or not yours to change.
 
+When Hardcover lists editions for a wanted audiobook and none of them are
+audiobooks, the row says "No audiobook edition listed". The Audiobook edition
+filter can show only those rows or hide them. Automatic search still runs.
+
 Turning an author's switch off does not rewrite their books' own switches
 unless you ask it to. Both the author edit dialog and the Authors page bulk
 **Monitor** / **Unmonitor** offer an "apply to existing books" box, unticked by

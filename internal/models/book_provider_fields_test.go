@@ -50,7 +50,11 @@ var bookFieldDecisions = map[string]string{
 
 	// Transport only or joined, never persisted on the row.
 	"IsCompilation": "keep: transport", "AuthorUnmonitored": "keep: transport", "SearchHeldUntil": "keep: transport",
-	"Author": "keep: joined", "ImportInFlight": "keep: transport", "Identifiers": "keep: joined",
+	// Cleared by its own write when the work changes, not as a field the new
+	// provider record failed to supply.
+	"AudiobookEdition":   "keep: edition-list signal, cleared on identity change by its own write",
+	"NoAudiobookEdition": "keep: transport",
+	"Author":             "keep: joined", "ImportInFlight": "keep: transport", "Identifiers": "keep: joined",
 	"SeriesRefs": "keep: relinked by the caller", "AllSeriesRefs": "keep: transport only",
 	"ProviderISBNs":            "keep: transport",
 	"CreditedAuthorForeignIDs": "keep: transport", "UnknownFields": "keep: transport", "Cleared": "keep: transport",

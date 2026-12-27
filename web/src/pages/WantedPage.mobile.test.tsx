@@ -74,4 +74,20 @@ describe('WantedPage on a phone', () => {
     expect(screen.getByText('wanted.colFormat').className).toContain('hidden sm:block')
     expect(screen.getByText('wanted.colActions').className).toContain('hidden sm:block')
   })
+
+  it('keeps the no-audiobook-edition note in the title cell', async () => {
+    vi.mocked(api.listWantedPage).mockResolvedValue({
+      items: [{ ...book, noAudiobookEdition: true }],
+      total: 1,
+      limit: 50,
+      offset: 0,
+    })
+    render(<MemoryRouter><WantedPage /></MemoryRouter>)
+    const note = await screen.findByTestId('wanted-no-audiobook-edition')
+    const title = screen.getByRole('link', { name: book.title })
+    // The title cell is the first row at phone width. The format controls
+    // wrap onto the line under it, so the note has to stay with the title.
+    expect(title.parentElement).toContainElement(note)
+    expect(screen.getByTestId('wanted-row-controls')).not.toContainElement(note)
+  })
 })
