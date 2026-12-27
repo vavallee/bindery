@@ -73,6 +73,9 @@ export default function AuthorsPage() {
   // Both Add buttons open the same search-first dialog (#1227); the mode
   // only seeds the placeholder.
   const [addMode, setAddMode] = useState<'author' | 'book' | null>(null)
+  // Set when the add dialog was opened from an empty search, so it starts on
+  // that query (#4668).
+  const [addQuery, setAddQuery] = useState<string | undefined>(undefined)
   const [showAddSeries, setShowAddSeries] = useState(false)
   const [showMerge, setShowMerge] = useState(false)
   const [showMonitorModeBulk, setShowMonitorModeBulk] = useState(false)
@@ -616,10 +619,24 @@ export default function AuthorsPage() {
         <EmptyState
           variant="no-match"
           title={t('authors.noMatch', { query: search })}
-          action={monitoredFilter ? (
-            <button type="button" onClick={() => setMonitoredFilter('')} className={`${btn.secondary} ${btnSize.md}`}>
-              {t('common.clearFilter', 'Clear filter')}
-            </button>
+          action={(monitoredFilter || debouncedSearch) ? (
+            <div className="flex flex-wrap justify-center gap-2">
+              {debouncedSearch && (
+                <button
+                  type="button"
+                  data-testid="authors-search-metadata"
+                  onClick={() => { setAddQuery(debouncedSearch); setAddMode('author') }}
+                  className={`${btn.primary} ${btnSize.md}`}
+                >
+                  {t('common.searchMetadataFor', 'Search metadata for "{{query}}"', { query: debouncedSearch })}
+                </button>
+              )}
+              {monitoredFilter && (
+                <button type="button" onClick={() => setMonitoredFilter('')} className={`${btn.secondary} ${btnSize.md}`}>
+                  {t('common.clearFilter', 'Clear filter')}
+                </button>
+              )}
+            </div>
           ) : undefined}
         />
       ) : view === 'table' ? (
@@ -907,7 +924,8 @@ export default function AuthorsPage() {
       {addMode && (
         <AddToLibraryModal
           mode={addMode}
-          onClose={() => setAddMode(null)}
+          initialQuery={addQuery}
+          onClose={() => { setAddMode(null); setAddQuery(undefined) }}
           onAdded={() => load()}
         />
       )}
