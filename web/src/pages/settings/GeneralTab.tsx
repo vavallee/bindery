@@ -744,6 +744,16 @@ export function GeneralSettings({ sections, onNavigate }: GeneralSettingsProps) 
               value={storage?.libraryDir ?? ''}
               className={`${inputCls} font-mono opacity-80 cursor-default`}
             />
+            <p className="text-xs text-fg-muted mt-1">
+              {t('settings.general.libraryDirRootFolderNote')}{' '}
+              <button
+                type="button"
+                onClick={() => onNavigate ? onNavigate('rootfolders') : window.location.assign('/settings?tab=rootfolders')}
+                className="text-accent-text hover:underline"
+              >
+                {t('settings.general.libraryDirRootFolderLink')}
+              </button>
+            </p>
           </div>
           <div>
             <label htmlFor={`${fid}-9`} className="block text-xs text-fg-muted mb-1">
