@@ -1,2 +1,0 @@
-### Fixed
-- **Clearer wording on Wanted and Import** (#4664, #4665). The Unmonitor button on a Wanted row now reads Unmonitor book, so it cannot be mistaken for an action on the author next to the "Author not monitored" note. On Import, a single book whose author is not in your library now says "Author not in your library yet" in the same orange as a grouped row, instead of gray text with different wording.
