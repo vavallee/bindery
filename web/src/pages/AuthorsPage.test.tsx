@@ -618,6 +618,15 @@ describe('AuthorsPage sort persistence', () => {
     localStorage.clear()
   })
 
+  it('offers a metadata search from an empty search and opens Add to library on that query', async () => {
+    vi.mocked(api.listAuthors).mockResolvedValue({ items: [], total: 0, limit: 100, offset: 0 })
+    await renderAt('/?q=Zzyzx')
+    const button = await screen.findByTestId('authors-search-metadata')
+    fireEvent.click(button)
+    const dialog = await screen.findByRole('dialog')
+    expect(within(dialog).getByDisplayValue('Zzyzx')).toBeInTheDocument()
+  })
+
   it('closes the sort menu once a sort is picked', async () => {
     await renderAt('/')
     await screen.findByText('Andy Weir')

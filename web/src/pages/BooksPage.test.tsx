@@ -278,6 +278,39 @@ describe('BooksPage', () => {
     consoleError.mockRestore()
   })
 
+  it('offers a metadata search from an empty search and opens Add to library on that query', async () => {
+    server.use(
+      http.get(apiUrl('/book'), () => HttpResponse.json({ items: [], total: 0, limit: 50, offset: 0 })),
+      http.get(apiUrl('/search/book'), () => HttpResponse.json({
+        results: [],
+        providers: { answered: ['openlibrary'], failed: [], failedReasons: {}, skipped: [] },
+      })),
+    )
+    render(
+      <MemoryRouter initialEntries={['/?q=Zzyzx']}>
+        <BooksPage />
+      </MemoryRouter>,
+    )
+    const button = await screen.findByTestId('books-search-metadata')
+    expect(button).toHaveTextContent('Search metadata for "Zzyzx"')
+    fireEvent.click(button)
+    expect(screen.getByRole('dialog', { name: 'Add to library' })).toBeInTheDocument()
+    expect(screen.getByPlaceholderText('Title, ISBN, or ASIN')).toHaveValue('Zzyzx')
+  })
+
+  it('does not offer a metadata search when only a filter, not a search, emptied the list', async () => {
+    server.use(
+      http.get(apiUrl('/book'), () => HttpResponse.json({ items: [], total: 0, limit: 50, offset: 0 })),
+    )
+    render(
+      <MemoryRouter initialEntries={['/?media=audiobook']}>
+        <BooksPage />
+      </MemoryRouter>,
+    )
+    await screen.findByText('No books match your search.')
+    expect(screen.queryByTestId('books-search-metadata')).not.toBeInTheDocument()
+  })
+
   it('opens Add Book from the page and reloads after a successful add', async () => {
     let listCalls = 0
     server.use(
