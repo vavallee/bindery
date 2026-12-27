@@ -77,6 +77,20 @@ describe('GeneralTab storage health', () => {
     expect(onNavigate).toHaveBeenCalledWith('rootfolders')
   })
 
+  it('opens the Root Folders tab by URL when no navigate handler is given (#4671)', async () => {
+    vi.mocked(api.getStorage).mockResolvedValue(storage())
+    const assign = vi.fn()
+    vi.stubGlobal('location', { ...window.location, assign })
+    try {
+      render(<GeneralSettings sections={GENERAL_SECTIONS} />)
+      await screen.findByText(/settings\.general\.libraryDirRootFolderNote/)
+      fireEvent.click(screen.getByRole('button', { name: 'settings.general.libraryDirRootFolderLink' }))
+      expect(assign).toHaveBeenCalledWith('/settings?tab=rootfolders')
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
   it('renders a failing reason for a missing dir and the cross-filesystem warning', async () => {
     vi.mocked(api.getStorage).mockResolvedValue(storage({
       hardlinkable: false,

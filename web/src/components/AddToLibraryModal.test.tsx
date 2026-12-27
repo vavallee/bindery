@@ -1074,6 +1074,18 @@ describe('AddToLibraryModal - providers not used by the search (#4212)', () => {
     expect(await screen.findByText('Search by author, title, ISBN, or ASIN. No Hardcover.')).toBeInTheDocument()
   })
 
+  it('still shows results and the Hardcover link offer when the outcome has no skipped list (#4666)', async () => {
+    vi.mocked(api.searchAuthors).mockResolvedValue([])
+    vi.mocked(api.searchBooksWithOutcome).mockResolvedValue({
+      results: [book({ foreignBookId: 'OL1W', title: 'Howl 1' })],
+      providers: { answered: ['openlibrary'], failed: [], failedReasons: {} } as unknown as Outcome,
+    })
+    render(<AddToLibraryModal onClose={vi.fn()} onAdded={vi.fn()} />)
+    typeAndSearch('Howl')
+    expect(await screen.findByText('Howl 1')).toBeInTheDocument()
+    expect(screen.getByText('Search by author, title, ISBN, or ASIN.')).toBeInTheDocument()
+  })
+
   it('keeps the Hardcover link offer when Hardcover answered (#4666)', async () => {
     await run(outcome({ answered: ['openlibrary', 'hardcover'] }))
     await screen.findByText('No results found')
