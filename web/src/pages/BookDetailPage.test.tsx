@@ -2642,6 +2642,8 @@ describe('BookDetailPage — Previous/Next navigation (#2548, book side)', () =>
     await screen.findByRole('heading', { name: 'The Final Empire' })
 
     const asinInput = screen.getByLabelText('ASIN (Audible identifier)') as HTMLInputElement
+    // The placeholder reads as an example, not as this book's ASIN (#4667).
+    expect(asinInput).toHaveAttribute('placeholder', 'for example, B08GB58KD5')
     // An ASIN is an uppercase code, not a word to correct.
     expect(asinInput).toHaveAttribute('autocapitalize', 'characters')
     expect(asinInput).toHaveAttribute('autocorrect', 'off')
