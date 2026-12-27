@@ -33,9 +33,12 @@ type BookMetadataOptions struct {
 	// MediaType is the event's concrete format ("ebook" or "audiobook").
 	// Empty or "both" is omitted; narrator is included only for "audiobook".
 	MediaType string
-	// AuthorName is an optional fallback author display name when neither
-	// author nor book.Author carries one (for example, scheduler auto-grab).
-	AuthorName string
+	// IncludeAuthor adds a SafeText-sanitised "author" field from author or
+	// book.Author. Only enable this on events where "author" is a new field
+	// (bookImported, upgrade); leaving it false on grabbed events preserves
+	// manual-grab message text (no " · author" suffix) and keeps auto-grab's
+	// pre-existing raw "author" key untouched.
+	IncludeAuthor bool
 	// EditionNarrators is the resolved edition's narrator list when an edition
 	// is already in memory; combined with book.Narrator via
 	// models.EffectiveNarrators.
@@ -81,15 +84,14 @@ func ApplyBookMetadata(payload map[string]interface{}, book *models.Book, author
 			authorName = book.Author.Name
 		}
 	}
-	if strings.TrimSpace(authorName) == "" {
-		authorName = opts.AuthorName
-	}
 
 	if authorID > 0 {
 		payload["authorId"] = authorID
 	}
-	if cleanAuthor := SafeText(authorName, bookMetaMaxAuthorRunes); cleanAuthor != "" {
-		payload["author"] = cleanAuthor
+	if opts.IncludeAuthor {
+		if cleanAuthor := SafeText(authorName, bookMetaMaxAuthorRunes); cleanAuthor != "" {
+			payload["author"] = cleanAuthor
+		}
 	}
 
 	if book == nil {

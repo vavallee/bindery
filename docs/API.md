@@ -1923,7 +1923,7 @@ pending-approval grabs). Empty or unknown values are omitted:
 |-------|---------|
 | `bookId` | catalogue book ID (integer); omitted when no book is attached, such as an unmatched import or a free-text grab |
 | `authorId` | author ID (integer); omitted when unknown, matching `bookAnnounced` |
-| `author` | author name (string); now also included on `bookImported`, `upgrade` and manual or pending-approval book-linked `grabbed` events (where `message` becomes `<release> · <author>`, matching automatic grabs); omitted when unknown |
+| `author` | author name (string); added on `bookImported` and `upgrade` (sanitised, omitted when unknown). Automatic `grabbed` keeps its existing raw `author` field unchanged, and manual or pending-approval `grabbed` events keep omitting `author` so their `message` text stays unchanged |
 | `bookTitle` | catalogue book title (string); emitted on book-linked `grabbed` events only, while `item` continues to carry the release title |
 | `mediaType` | concrete media type (`ebook` \| `audiobook`) when known (omitted when unknown or `both`); consistent across `bookImported`, `upgrade` and `grabbed`, and never stripped by Apprise |
 | `releaseDate` | publication date (`YYYY-MM-DD`, UTC) when known, matching `bookAnnounced` |
@@ -1934,10 +1934,11 @@ pending-approval grabs). Empty or unknown values are omitted:
 All existing payload keys (`eventType`, `title`, `message`, `body`, `item`,
 `format`, `mediaFormat`, `path`, `size`, `skippedFiles`, `replacedFiles`,
 `contentCheck`), Apprise `/notify` `format` stripping and ntfy root-URL `topic`
-delivery remain unchanged. Provider-sourced strings (`author`, `bookTitle`,
-`description`, `narrator`) follow the same control-character and chat-markup
-sanitisation as `requestCreated` (#2676), capped at 200 characters for names,
-titles and narrators and 1,000 characters for descriptions.
+delivery remain unchanged. Newly added provider-sourced strings (`bookTitle`,
+`description`, `narrator`, and `author` on `bookImported` and `upgrade`) follow
+the same control-character and chat-markup sanitisation as `requestCreated`
+(#2676), capped at 200 characters for names, titles and narrators and 1,000
+characters for descriptions.
 
 **`contentCheck`** (#3015, #3246) says what the post-download content check found. The
 same object rides on the `bookImported` history row's `data` and webhook in

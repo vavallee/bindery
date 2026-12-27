@@ -680,16 +680,16 @@ func (s *Scheduler) searchAndGrabFormat(ctx context.Context, book models.Book, m
 	// Publish EventGrabbed so user-configured notification webhooks fire for
 	// auto-grabs as well as the queue-page manual grabs (issue #849). Payload
 	// shape mirrors queue_grab.go's manual-grab Send so existing webhook
-	// templates keep working without modification; ApplyBookMetadata adds the
-	// optional catalogue metadata (including "author") from records already in
-	// memory.
+	// templates keep working without modification; "author" stays raw and
+	// always present on the base payload, and ApplyBookMetadata adds the
+	// optional catalogue metadata from records already in memory.
 	payload := map[string]interface{}{
-		"title": best.Title,
-		"size":  best.Size,
+		"title":  best.Title,
+		"size":   best.Size,
+		"author": authorName,
 	}
 	notifier.ApplyBookMetadata(payload, &book, nil, notifier.BookMetadataOptions{
 		MediaType:        mediaType,
-		AuthorName:       authorName,
 		IncludeBookTitle: true,
 	})
 	s.notify(ctx, notifierEventGrabbed, payload)

@@ -155,8 +155,8 @@ func TestQueueGrab_WebhookBookMetadata(t *testing.T) {
 			"eventType":   notifier.EventGrabbed,
 			"title":       "Release Grabbed",
 			"item":        releaseTitle,
-			"message":     releaseTitle + " · Frank Herbert",
-			"author":      "Frank Herbert",
+			"message":     releaseTitle,
+			"body":        releaseTitle,
 			"bookTitle":   "Dune",
 			"mediaType":   models.MediaTypeEbook,
 			"releaseDate": "1965-08-01",
@@ -171,6 +171,9 @@ func TestQueueGrab_WebhookBookMetadata(t *testing.T) {
 		assertWebhookInt64(t, got, "size", 2048000)
 		assertWebhookInt64(t, got, "bookId", book.ID)
 		assertWebhookInt64(t, got, "authorId", author.ID)
+		if v, ok := got["author"]; ok {
+			t.Errorf("manual ebook grab must omit author so message text stays unchanged, got %#v", v)
+		}
 		if v, ok := got["narrator"]; ok {
 			t.Errorf("ebook grab must omit narrator, got %#v", v)
 		}
@@ -219,8 +222,8 @@ func TestQueueGrab_WebhookBookMetadata(t *testing.T) {
 			"eventType":   notifier.EventGrabbed,
 			"title":       "Release Grabbed",
 			"item":        releaseTitle,
-			"message":     releaseTitle + " · Frank Herbert",
-			"author":      "Frank Herbert",
+			"message":     releaseTitle,
+			"body":        releaseTitle,
 			"bookTitle":   "Dune",
 			"mediaType":   models.MediaTypeAudiobook,
 			"releaseDate": "1965-08-01",
@@ -235,6 +238,9 @@ func TestQueueGrab_WebhookBookMetadata(t *testing.T) {
 		assertWebhookInt64(t, got, "size", 512000000)
 		assertWebhookInt64(t, got, "bookId", book.ID)
 		assertWebhookInt64(t, got, "authorId", author.ID)
+		if v, ok := got["author"]; ok {
+			t.Errorf("manual audiobook grab must omit author so message text stays unchanged, got %#v", v)
+		}
 		if v, ok := got["imageUrl"]; ok {
 			t.Errorf("local bindery-cover image must be omitted, got %#v", v)
 		}
@@ -345,8 +351,8 @@ func TestPendingGrab_WebhookIncludesBookMetadata(t *testing.T) {
 		"eventType":   notifier.EventGrabbed,
 		"title":       "Release Grabbed",
 		"item":        releaseTitle,
-		"message":     releaseTitle + " · Ursula K. Le Guin",
-		"author":      "Ursula K. Le Guin",
+		"message":     releaseTitle,
+		"body":        releaseTitle,
 		"bookTitle":   "A Wizard of Earthsea",
 		"mediaType":   models.MediaTypeAudiobook,
 		"releaseDate": "1968-11-01",
@@ -362,4 +368,7 @@ func TestPendingGrab_WebhookIncludesBookMetadata(t *testing.T) {
 	assertWebhookInt64(t, got, "size", 307200000)
 	assertWebhookInt64(t, got, "bookId", book.ID)
 	assertWebhookInt64(t, got, "authorId", author.ID)
+	if v, ok := got["author"]; ok {
+		t.Errorf("pending grab must omit author so message text stays unchanged, got %#v", v)
+	}
 }

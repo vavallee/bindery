@@ -598,6 +598,7 @@ func importedPayload(book *models.Book, author *models.Author, edition *models.E
 	}
 	notifier.ApplyBookMetadata(p, book, author, notifier.BookMetadataOptions{
 		MediaType:        mediaType,
+		IncludeAuthor:    true,
 		EditionNarrators: editionNarrators,
 		IncludeBookTitle: false,
 	})

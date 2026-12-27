@@ -663,6 +663,8 @@ func (h *QueueHandler) grab(ctx context.Context, req grabRequest) (*models.Downl
 	})
 	if h.notif != nil {
 		payload := map[string]any{"title": req.Title, "size": req.Size}
+		// Keep IncludeAuthor false so normalizeEventPayload leaves manual and
+		// pending grab message text as the release title alone (#4683).
 		notifier.ApplyBookMetadata(payload, book, nil, notifier.BookMetadataOptions{
 			MediaType:        dl.MediaType,
 			IncludeBookTitle: true,

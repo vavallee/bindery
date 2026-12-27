@@ -37,6 +37,7 @@ func TestApplyBookMetadata_PopulatesFieldsAndSanitizes(t *testing.T) {
 	payload := map[string]interface{}{"title": "Dune.1965.M4B", "size": int64(512000)}
 	ApplyBookMetadata(payload, book, author, BookMetadataOptions{
 		MediaType:        models.MediaTypeAudiobook,
+		IncludeAuthor:    true,
 		EditionNarrators: []string{"Scott Brick", "Orlagh Cassidy"},
 		IncludeBookTitle: true,
 	})
@@ -81,23 +82,71 @@ func TestApplyBookMetadata_EdgeCasesAndOmissions(t *testing.T) {
 	// Nil payload is a no-op.
 	ApplyBookMetadata(nil, &models.Book{ID: 1}, &models.Author{ID: 2, Name: "A"}, BookMetadataOptions{MediaType: models.MediaTypeEbook})
 
-	t.Run("nil book with fallback author and concrete mediaType", func(t *testing.T) {
+	t.Run("nil book with author and concrete mediaType when IncludeAuthor enabled", func(t *testing.T) {
 		p := map[string]interface{}{"title": "Dune.epub"}
-		ApplyBookMetadata(p, nil, nil, BookMetadataOptions{
+		ApplyBookMetadata(p, nil, &models.Author{ID: 8, Name: "Frank Herbert"}, BookMetadataOptions{
 			MediaType:        models.MediaTypeEbook,
-			AuthorName:       "Frank Herbert",
+			IncludeAuthor:    true,
 			IncludeBookTitle: true,
 		})
 		if p["author"] != "Frank Herbert" {
 			t.Errorf("author = %#v, want Frank Herbert", p["author"])
 		}
+		if p["authorId"] != int64(8) {
+			t.Errorf("authorId = %#v, want 8", p["authorId"])
+		}
 		if p["mediaType"] != models.MediaTypeEbook {
 			t.Errorf("mediaType = %#v, want ebook", p["mediaType"])
 		}
-		for _, absent := range []string{"bookId", "authorId", "bookTitle", "releaseDate", "description", "imageUrl", "narrator"} {
+		for _, absent := range []string{"bookId", "bookTitle", "releaseDate", "description", "imageUrl", "narrator"} {
 			if _, ok := p[absent]; ok {
 				t.Errorf("unexpected key %q = %#v for nil book", absent, p[absent])
 			}
+		}
+	})
+
+	t.Run("IncludeAuthor false omits author and preserves pre-existing raw or empty author", func(t *testing.T) {
+		book := &models.Book{
+			ID:       5,
+			AuthorID: 11,
+			Title:    "Dune @everyone",
+			Author:   &models.Author{ID: 12, Name: "Frank <@U123> Herbert"},
+		}
+		// Manual grab shape: no pre-existing author key must stay absent while authorId is added.
+		manual := map[string]interface{}{"title": "Dune.epub"}
+		ApplyBookMetadata(manual, book, book.Author, BookMetadataOptions{
+			MediaType:        models.MediaTypeEbook,
+			IncludeBookTitle: true,
+		})
+		if _, ok := manual["author"]; ok {
+			t.Errorf("IncludeAuthor=false added unexpected author = %#v", manual["author"])
+		}
+		if manual["authorId"] != int64(12) {
+			t.Errorf("authorId = %#v, want 12", manual["authorId"])
+		}
+
+		// Auto-grab shape with raw markup: existing raw author stays untouched, new fields stay sanitized.
+		rawAuthor := "Frank <@U123> Herbert"
+		autoRaw := map[string]interface{}{"title": "Dune.epub", "author": rawAuthor}
+		ApplyBookMetadata(autoRaw, book, book.Author, BookMetadataOptions{
+			MediaType:        models.MediaTypeEbook,
+			IncludeBookTitle: true,
+		})
+		if autoRaw["author"] != rawAuthor {
+			t.Errorf("author = %#v, want untouched raw %q", autoRaw["author"], rawAuthor)
+		}
+		if got, _ := autoRaw["bookTitle"].(string); got != SafeText(book.Title, bookMetaMaxTitleRunes) {
+			t.Errorf("bookTitle = %q, want SafeText sanitized", got)
+		}
+
+		// Auto-grab shape with empty string author: key stays present as "".
+		autoEmpty := map[string]interface{}{"title": "Dune.epub", "author": ""}
+		ApplyBookMetadata(autoEmpty, book, nil, BookMetadataOptions{
+			MediaType:        models.MediaTypeEbook,
+			IncludeBookTitle: true,
+		})
+		if v, ok := autoEmpty["author"]; !ok || v != "" {
+			t.Errorf("author = (%#v, %v), want (\"\", true)", v, ok)
 		}
 	})
 
@@ -115,6 +164,7 @@ func TestApplyBookMetadata_EdgeCasesAndOmissions(t *testing.T) {
 			Description: "   <p>  </p>   ",
 		}, nil, BookMetadataOptions{
 			MediaType:        models.MediaTypeEbook,
+			IncludeAuthor:    true,
 			EditionNarrators: []string{"Orlagh Cassidy"},
 			IncludeBookTitle: false,
 		})
@@ -136,8 +186,8 @@ func TestApplyBookMetadata_EdgeCasesAndOmissions(t *testing.T) {
 			Author:   &models.Author{ID: 12, Name: "Ursula K. Le Guin"},
 			Narrator: "Rob Inglis",
 		}, nil, BookMetadataOptions{
-			MediaType:  models.MediaTypeAudiobook,
-			AuthorName: "Fallback Author",
+			MediaType:     models.MediaTypeAudiobook,
+			IncludeAuthor: true,
 		})
 		if p["authorId"] != int64(12) {
 			t.Errorf("authorId = %#v, want 12 from book.Author", p["authorId"])
@@ -157,7 +207,8 @@ func TestApplyBookMetadata_EdgeCasesAndOmissions(t *testing.T) {
 			AuthorID: 0,
 			Narrator: "Scott Brick",
 		}, &models.Author{ID: 0, Name: "   "}, BookMetadataOptions{
-			MediaType: models.MediaTypeBoth,
+			MediaType:     models.MediaTypeBoth,
+			IncludeAuthor: true,
 		})
 		if len(p) != 0 {
 			t.Errorf("expected empty payload, got %+v", p)
@@ -283,7 +334,7 @@ func TestApplyBookMetadata_ExistingPayloadKeysUnchanged(t *testing.T) {
 			},
 			book: book,
 			auth: author,
-			opts: BookMetadataOptions{MediaType: models.MediaTypeEbook},
+			opts: BookMetadataOptions{MediaType: models.MediaTypeEbook, IncludeAuthor: true},
 		},
 		{
 			name:  "bookImported audiobook",
@@ -296,7 +347,7 @@ func TestApplyBookMetadata_ExistingPayloadKeysUnchanged(t *testing.T) {
 			},
 			book: book,
 			auth: author,
-			opts: BookMetadataOptions{MediaType: models.MediaTypeAudiobook},
+			opts: BookMetadataOptions{MediaType: models.MediaTypeAudiobook, IncludeAuthor: true},
 		},
 		{
 			name:  "upgrade ebook",
@@ -309,21 +360,49 @@ func TestApplyBookMetadata_ExistingPayloadKeysUnchanged(t *testing.T) {
 			},
 			book: book,
 			auth: author,
-			opts: BookMetadataOptions{MediaType: models.MediaTypeEbook},
+			opts: BookMetadataOptions{MediaType: models.MediaTypeEbook, IncludeAuthor: true},
 		},
 		{
-			name:  "auto grabbed",
+			name:  "auto grabbed preserves raw author",
 			event: EventGrabbed,
 			base: map[string]interface{}{
 				"title":  "Frank Herbert - Dune [EPUB]",
 				"size":   int64(2048000),
-				"author": "Frank Herbert",
+				"author": "Frank <@U123> Herbert",
 			},
 			book: book,
-			auth: nil,
+			auth: author,
 			opts: BookMetadataOptions{
 				MediaType:        models.MediaTypeEbook,
-				AuthorName:       "Frank Herbert",
+				IncludeBookTitle: true,
+			},
+		},
+		{
+			name:  "auto grabbed preserves empty author",
+			event: EventGrabbed,
+			base: map[string]interface{}{
+				"title":  "Frank Herbert - Dune [EPUB]",
+				"size":   int64(2048000),
+				"author": "",
+			},
+			book: book,
+			auth: author,
+			opts: BookMetadataOptions{
+				MediaType:        models.MediaTypeEbook,
+				IncludeBookTitle: true,
+			},
+		},
+		{
+			name:  "book-linked manual grabbed keeps item-only message",
+			event: EventGrabbed,
+			base: map[string]interface{}{
+				"title": "Frank Herbert - Dune [EPUB]",
+				"size":  int64(2048000),
+			},
+			book: book,
+			auth: author,
+			opts: BookMetadataOptions{
+				MediaType:        models.MediaTypeEbook,
 				IncludeBookTitle: true,
 			},
 		},
@@ -387,7 +466,10 @@ func TestSend_BookMetadataWireCompatibility(t *testing.T) {
 		defer srv.Close()
 
 		in := map[string]interface{}{"title": "Dune", "format": models.MediaTypeAudiobook}
-		ApplyBookMetadata(in, book, author, BookMetadataOptions{MediaType: models.MediaTypeAudiobook})
+		ApplyBookMetadata(in, book, author, BookMetadataOptions{
+			MediaType:     models.MediaTypeAudiobook,
+			IncludeAuthor: true,
+		})
 
 		n := testNotifier(&http.Client{})
 		if err := n.send(context.Background(), &models.Notification{URL: srv.URL + "/notify/bindery"}, normalizeEventPayload(EventBookImported, in)); err != nil {
@@ -418,7 +500,7 @@ func TestSend_BookMetadataWireCompatibility(t *testing.T) {
 		}))
 		defer srv.Close()
 
-		in := map[string]interface{}{"title": "Frank Herbert - Dune [EPUB]", "size": int64(4096)}
+		in := map[string]interface{}{"title": "Frank Herbert - Dune [EPUB]", "size": int64(4096), "author": "Frank Herbert"}
 		ApplyBookMetadata(in, book, author, BookMetadataOptions{
 			MediaType:        models.MediaTypeEbook,
 			IncludeBookTitle: true,
@@ -460,7 +542,10 @@ func TestSend_BookMetadataWireCompatibility(t *testing.T) {
 		bigBook.ID = 9007199254740993
 		bigAuthor := &models.Author{ID: 9007199254740995, Name: "Frank Herbert"}
 		in := map[string]interface{}{"title": "Dune", "format": models.MediaTypeEbook}
-		ApplyBookMetadata(in, &bigBook, bigAuthor, BookMetadataOptions{MediaType: models.MediaTypeEbook})
+		ApplyBookMetadata(in, &bigBook, bigAuthor, BookMetadataOptions{
+			MediaType:     models.MediaTypeEbook,
+			IncludeAuthor: true,
+		})
 
 		f.n.Send(context.Background(), EventBookImported, in)
 		f.n.inflight.Wait()
