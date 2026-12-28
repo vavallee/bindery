@@ -68,7 +68,13 @@ export function isPristine(d: ClientDraft): boolean {
   return (Object.keys(base) as (keyof ClientDraft)[]).every(k => k === 'type' || d[k] === base[k])
 }
 
-const CONTROL_CHARS = /[\u0000-\u001f\u007f]/
+function hasControlChar(v: string): boolean {
+  for (let i = 0; i < v.length; i++) {
+    const c = v.charCodeAt(i)
+    if (c < 0x20 || c === 0x7f) return true
+  }
+  return false
+}
 // host, host:port, [v6] or [v6]:port; the port, if any, must be digits.
 const HOST_PORT = /^(\[[^\]]*\]|[^:[\]]*)(:\d*)?$/
 
@@ -78,7 +84,7 @@ const HOST_PORT = /^(\[[^\]]*\]|[^:[\]]*)(:\d*)?$/
 // text. When the value cannot be parsed with confidence and has an "@", or has
 // a control character, it returns "" so the field is not persisted at all.
 export function sanitizeUrlish(v: string): string {
-  if (CONTROL_CHARS.test(v)) return ''
+  if (hasControlChar(v)) return ''
   if (!v.includes('@')) return v
   const m = /^\s*(?:[a-z][a-z0-9+.-]*:)?\/\/|^\s*/i.exec(v) as RegExpExecArray
   const prefix = m[0]
