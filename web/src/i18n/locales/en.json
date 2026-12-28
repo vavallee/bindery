@@ -758,6 +758,7 @@
     "sortUnmonitoredFirst": "Not monitored first"
   },
   "authorDetail": {
+    "monitoredNoBooks": "Monitored (no books selected)",
     "metadataProfileFallback": "This author points at a metadata profile that no longer exists, so \"{{name}}\" is filtering its languages. Pick a profile in Edit to fix it.",
     "nav": {
       "previous": "‹ Previous",
@@ -1107,7 +1108,7 @@
     "authorNotMonitored": "Author not monitored",
     "unmonitoredAuthorsTitle_one": "{{count}} book on this page is for an unmonitored author",
     "unmonitoredAuthorsTitle_other": "{{count}} books on this page are for unmonitored authors",
-    "unmonitoredAuthorsBody": "Bindery never searches for a book on its own while its author is not monitored. You can still search each one by hand.",
+    "unmonitoredAuthorsBody": "Bindery’s automatic searches skip these books while their author is not monitored. Turning Monitored on for a book, or pressing Search, still searches once.",
     "viewUnmonitoredAuthors": "View unmonitored authors",
     "monitorAuthors_one": "Monitor {{count}} author on this page",
     "monitorAuthors_other": "Monitor {{count}} authors on this page",
@@ -3321,6 +3322,7 @@
       "mediaType": "Media type",
       "monitorMode": "Monitor mode",
       "monitorModeHint": "The whole catalogue is added either way. This only decides which of those books Bindery searches for and downloads.",
+      "monitorModeAuthorNote": "The author stays monitored whichever mode you pick, so Bindery refreshes their catalogue and finds new releases.",
       "monitorLatestCount": "Latest book count",
       "monitorNewItems": "Monitor newly discovered books",
       "monitorNewItemsHint": "For books a later refresh finds. “Don’t add them” keeps this author to the catalogue you add today.",
@@ -4054,6 +4056,7 @@
       "showFewerSoulseek": "Show fewer Soulseek results"
     },
     "monitoredLabel": "Monitored",
+    "unmonitoredAuthorNote": "Turning Monitored on also searches your indexers once, even though this author is not monitored. Automatic searches stay off for this author.",
     "genresLabel": "Genres",
     "deleteFormatFiles": "Delete {{format}} files"
   },

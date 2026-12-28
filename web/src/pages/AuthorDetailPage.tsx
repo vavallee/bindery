@@ -772,6 +772,12 @@ export default function AuthorDetailPage() {
   if (!author) return <div className="text-fg-muted">{t('authorDetail.notFound', 'Author not found')}</div>
 
   const searchableWantedCount = books.filter(b => b.status === 'wanted' && b.monitored && !b.excluded).length
+  // An author can be monitored with no monitored books (monitor mode None):
+  // Bindery still refreshes the author and watches for new releases. Say so
+  // in the label rather than leave the switch looking like a contradiction.
+  const monitoredLabel = author.monitored && books.length > 0 && !books.some(b => b.monitored)
+    ? t('authorDetail.monitoredNoBooks', 'Monitored (no books selected)')
+    : t('authors.monitored')
   // Relinking is valid for every author — the backend accepts any record and the
   // candidate search deliberately does not merge same-person records — so the
   // action is always offered. The record's fullness only picks the wording below.
@@ -1212,9 +1218,9 @@ export default function AuthorDetailPage() {
             {/* As on the book page: text and name are the fixed word Monitored
                 (WCAG 2.5.3), aria-checked carries on or off, the tooltip says
                 what a click does (#4659). */}
-            <Switch checked={author.monitored} onChange={handleToggleMonitored} label={t('authors.monitored')} className="px-1"
+            <Switch checked={author.monitored} onChange={handleToggleMonitored} label={monitoredLabel} className="px-1"
               title={author.monitored ? t('authors.stopMonitoring', 'Stop monitoring') : t('authors.startMonitoring', 'Monitor')}>
-              {t('authors.monitored')}
+              {monitoredLabel}
             </Switch>
             {/* One primary action, carrying its own count, so it doesn't need a
                 tooltip to say how much work it will do. */}

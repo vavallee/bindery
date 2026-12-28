@@ -51,6 +51,7 @@ vi.mock('../api/client', async importOriginal => {
     api: {
       ...actual.api,
       getBook: vi.fn(),
+      getAuthor: vi.fn(),
       listHistory: vi.fn(),
       searchBook: vi.fn(),
       searchBookAutomatic: vi.fn(),
@@ -243,6 +244,7 @@ beforeEach(() => {
   vi.clearAllMocks()
   document.title = 'Bindery'
   vi.mocked(api.getBook).mockResolvedValue(makeBook())
+  vi.mocked(api.getAuthor).mockResolvedValue({ ...author, monitored: true })
   vi.mocked(api.listHistory).mockResolvedValue({ items: [], total: 0, limit: 100, offset: 0 })
   vi.mocked(api.searchBook).mockResolvedValue({ results: [], debug: null })
   vi.mocked(api.searchBookAutomatic).mockResolvedValue({ results: { '42': { ok: true } } })
@@ -3385,5 +3387,22 @@ describe('SearchResultsSection: Soulseek results', () => {
       expect(await screen.findByText('Merged “The Final Empire” into “The Well of Ascension”.')).toBeInTheDocument()
       expect(screen.queryByRole('dialog')).toBeNull()
     })
+  })
+})
+
+describe('BookDetailPage unmonitored author note (#4734)', () => {
+  it('says turning Monitored on searches once when the author is not monitored', async () => {
+    vi.mocked(api.getAuthor).mockResolvedValue({ ...author, monitored: false })
+    renderBookDetailPage()
+    const note = await screen.findByTestId('book-unmonitored-author-note')
+    expect(note).toHaveTextContent('Turning Monitored on also searches your indexers once')
+    expect(note).toHaveTextContent('Automatic searches stay off for this author.')
+  })
+
+  it('shows no note when the author is monitored', async () => {
+    renderBookDetailPage()
+    await screen.findByRole('heading', { name: /The Final Empire/ })
+    await waitFor(() => expect(api.getAuthor).toHaveBeenCalled())
+    expect(screen.queryByTestId('book-unmonitored-author-note')).not.toBeInTheDocument()
   })
 })
