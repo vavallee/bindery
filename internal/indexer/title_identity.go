@@ -51,6 +51,7 @@ func conflictingTitleAuthor(release, title string, authorSets [][]string) bool {
 	normalizedTitle := foldTitleTokens(NormalizeRelease(title))
 	normalizedRelease := foldTitleTokens(NormalizeRelease(release))
 	var attribution string
+	dashForm := false
 	if after, ok := strings.CutPrefix(normalizedRelease, normalizedTitle+" by "); ok {
 		attribution = after
 	} else {
@@ -58,6 +59,7 @@ func conflictingTitleAuthor(release, title string, authorSets [][]string) bool {
 			before, after, ok := strings.Cut(release, separator)
 			if ok && dashLeftMatchesTitle(foldTitleTokens(NormalizeRelease(before)), normalizedTitle) {
 				attribution = NormalizeRelease(after)
+				dashForm = true
 				break
 			}
 		}
@@ -84,6 +86,13 @@ func conflictingTitleAuthor(release, title string, authorSets [][]string) bool {
 		return false
 	}
 	words := newznab.SigWords(attribution)
+	if dashForm && len(words) > 0 && benignTrailingToken(words[0], nil) {
+		// "Title - Unabridged by Other Author MP3": the text after the dash
+		// opens with release metadata, which is not an author, but a credit
+		// may still follow it. Read that credit and judge it like any other.
+		attribution = creditAfterBenignTokens(attribution)
+		words = newznab.SigWords(attribution)
+	}
 	if len(words) == 0 || benignTrailingToken(words[0], nil) {
 		return false
 	}
@@ -236,6 +245,38 @@ func byCredit(toks []string, leading bool) string {
 			attribution = append(attribution, a)
 		}
 		return strings.Join(attribution, " ")
+	}
+	return ""
+}
+
+// creditAfterBenignTokens reads a "by <author>" credit from the text after a
+// title's dash when only benign trailing tokens (a format, "unabridged",
+// "retail", a year, a language) sit between the dash and the "by":
+// "unabridged by mallory evil mp3" yields "mallory evil". afterDash is
+// NormalizeRelease output.
+//
+// It returns "" when there is no such "by", when any other word comes first
+// (a subtitle or tagline: its later "by" is left unread, as it always was),
+// or when the "by" credits a narrator, translator or uploader
+// (creditRoleWords: "Unabridged read by John Lee"). The caller then accepts
+// the release on its title. The credit ends at the first attributionStopToken,
+// the same way byCredit ends one. One pass over the tokens, no backtracking.
+func creditAfterBenignTokens(afterDash string) string {
+	toks := strings.Fields(afterDash)
+	for i, tok := range toks {
+		if tok == "by" {
+			if i > 0 && creditRoleWords[toks[i-1]] {
+				return ""
+			}
+			end := i + 1
+			for end < len(toks) && !attributionStopToken(toks[end]) {
+				end++
+			}
+			return strings.Join(toks[i+1:end], " ")
+		}
+		if !benignTrailingToken(tok, nil) {
+			return ""
+		}
 	}
 	return ""
 }
