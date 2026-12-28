@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -71,6 +72,11 @@ type Renamer struct {
 	// a rendered file or folder name (#3468). Off elsewhere, so POSIX paths
 	// are rendered exactly as before.
 	windowsNames bool
+	// ebookFallback and audiobookFallback name a book whose own template
+	// renders no path for it (#4767). They are the built-in defaults; only
+	// tests set anything else.
+	ebookFallback     string
+	audiobookFallback string
 }
 
 // WithWindowsNames sets whether rendered path components are made safe for
@@ -90,7 +96,10 @@ func NewRenamerWithAudiobook(ebookTemplate, audiobookTemplate string) *Renamer {
 	if audiobookTemplate == "" {
 		audiobookTemplate = defaultAudiobookTemplate
 	}
-	return &Renamer{template: ebookTemplate, audiobookTemplate: audiobookTemplate, windowsNames: onWindows}
+	return &Renamer{
+		template: ebookTemplate, audiobookTemplate: audiobookTemplate, windowsNames: onWindows,
+		ebookFallback: defaultNamingTemplate, audiobookFallback: defaultAudiobookTemplate,
+	}
 }
 
 // ResolveNamingTemplates reads the operator's ebook and audiobook destination
@@ -170,6 +179,41 @@ func ebookExt(srcPath string) string {
 	return ""
 }
 
+// ErrEmptyDestination is returned by DestPath and AudiobookDestDir when the
+// destination would be the root folder itself: the naming template gives the
+// book no folder or file name of its own, and the built-in default template did
+// not either. Returning the root would let the caller's free name search pick
+// "<root> (2)", a folder beside the library (#4767).
+var ErrEmptyDestination = errors.New("the naming template gives this book no folder or file name of its own: check the naming template")
+
+// destUnderRoot renders template for the book and joins it under rootFolder.
+// A template that renders to no path of its own for THIS book ("{Series}" for a
+// book in no series, a lone "." or "/", "{Title}/..") would resolve to the root
+// itself, so fallback, the built-in default for the media type, is rendered in
+// its place and one warning names the template and the book (#4767). It returns
+// the destination, the rendered path relative to the root and the template that
+// produced them. When even the fallback lands on the root it returns
+// ErrEmptyDestination.
+//
+// A template that renders any path of its own is returned exactly as before,
+// including one that escapes the root: ensureContained still refuses that.
+func (r *Renamer) destUnderRoot(media, rootFolder, template, fallback string, author *models.Author, book *models.Book, series, seriesNumber, ext string) (dest, rel, used string, err error) {
+	root := filepath.Clean(rootFolder)
+	rel = r.apply(template, author, book, series, seriesNumber, ext)
+	dest = filepath.Join(rootFolder, rel)
+	if filepath.Clean(dest) != root {
+		return dest, rel, template, nil
+	}
+	slog.Warn(fmt.Sprintf("%s naming template %q gives book %q no path of its own, using the default template %q for it",
+		media, template, book.Title, fallback))
+	rel = r.apply(fallback, author, book, series, seriesNumber, ext)
+	dest = filepath.Join(rootFolder, rel)
+	if filepath.Clean(dest) == root {
+		return "", "", "", ErrEmptyDestination
+	}
+	return dest, rel, fallback, nil
+}
+
 // DestPath computes the destination path for an ebook file.
 // series and seriesNumber are the book's primary series title and position
 // (empty strings for standalone books without a series).
@@ -177,17 +221,30 @@ func ebookExt(srcPath string) string {
 // The extension comes from srcPath, or from the file's content when srcPath has
 // none. A destination that would end up without an extension is refused with
 // ErrEbookNoExtension rather than returned (#3217).
+//
+// A template that renders no path for this book falls back to the default
+// template, and the root folder itself is never returned (#4767).
 func (r *Renamer) DestPath(rootFolder string, author *models.Author, book *models.Book, series, seriesNumber, srcPath string) (string, error) {
 	ext := ebookExt(srcPath)
-	dest := filepath.Join(rootFolder, r.apply(r.template, author, book, series, seriesNumber, ext))
-	if ext == "" || len(filepath.Ext(dest)) < 2 {
+	if ext == "" {
 		return "", ErrEbookNoExtension
 	}
-	if templateHasToken(r.template, "ext") {
+	dest, rel, template, err := r.destUnderRoot("ebook", rootFolder, r.template, r.ebookFallback, author, book, series, seriesNumber, ext)
+	if err != nil {
+		return "", err
+	}
+	// The extension is read from the rendered file name, not from the whole
+	// path: a dot in the root folder's name ("books.v2") is not an extension
+	// of the book (#4767).
+	fileExt := filepath.Ext(filepath.Base(filepath.Clean(rel)))
+	if len(fileExt) < 2 {
+		return "", ErrEbookNoExtension
+	}
+	if templateHasToken(template, "ext") {
 		if !strings.HasSuffix(strings.ToLower(dest), "."+strings.ToLower(ext)) {
 			return "", ErrEbookNoExtension
 		}
-	} else if strings.ContainsAny(filepath.Ext(dest), " \t") {
+	} else if strings.ContainsAny(fileExt, " \t") {
 		// A template with no {ext} must still end in a real extension. A space in
 		// what filepath.Ext found means a dot inside the title ("Dr. Book"), not
 		// an extension.
@@ -309,8 +366,14 @@ func EbookTemplateExtNeedsDot(template string) bool {
 // download folder should be moved. The download's internal file structure is
 // preserved inside (multi-part m4b/mp3 + cover + cue sheet stay together).
 // series and seriesNumber are the book's primary series title and position.
+//
+// A template that renders no folder for this book falls back to the default
+// template, and the root folder itself is never returned (#4767).
 func (r *Renamer) AudiobookDestDir(rootFolder string, author *models.Author, book *models.Book, series, seriesNumber string) (string, error) {
-	dest := filepath.Join(rootFolder, r.apply(r.audiobookTemplate, author, book, series, seriesNumber, ""))
+	dest, _, _, err := r.destUnderRoot("audiobook", rootFolder, r.audiobookTemplate, r.audiobookFallback, author, book, series, seriesNumber, "")
+	if err != nil {
+		return "", err
+	}
 	return ensureContained(dest, rootFolder)
 }
 
