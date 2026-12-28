@@ -53,14 +53,14 @@ describe('add client draft across sign out', () => {
   let status = signedIn
   beforeEach(() => {
     status = signedIn
-    unlockDrafts()
+    unlockDrafts('user:admin')
     server.use(
       http.get(apiUrl('/auth/status'), () => HttpResponse.json(status)),
       http.get(apiUrl('/auth/csrf'), () => HttpResponse.json({ csrfToken: 't' })),
       http.post(apiUrl('/auth/logout'), () => { status = makeAuthStatus(); return HttpResponse.json({ ok: true }) }),
     )
   })
-  afterEach(() => { unlockDrafts() })
+  afterEach(() => { unlockDrafts('user:admin') })
 
   async function openAndType() {
     mount()

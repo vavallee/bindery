@@ -2688,7 +2688,7 @@ describe('BookDetailPage — Previous/Next navigation (#2548, book side)', () =>
   // found" with no way out except a manual URL edit.
   it('keeps Back and Previous/Next available when the current book in the chain is not found', async () => {
     vi.mocked(api.getBook).mockImplementation((id: number) =>
-      id === 43 ? Promise.reject(new Error('not found')) : Promise.resolve(makeBook({ id })))
+      id === 43 ? Promise.reject(new ApiError(404, { error: 'not found' }, 'Not Found')) : Promise.resolve(makeBook({ id })))
 
     renderBookDetailPage({ pathname: '/book/43', state: { ids: [42, 43, 44], index: 1, hopDepth: 1 } })
 
@@ -2696,6 +2696,48 @@ describe('BookDetailPage — Previous/Next navigation (#2548, book side)', () =>
     expect(screen.getByRole('button', { name: '← Back' })).toBeInTheDocument()
     expect(screen.getByLabelText('Previous book')).toBeInTheDocument()
     expect(screen.getByLabelText('Next book')).toBeInTheDocument()
+  })
+
+  it('shows a hint and a link back to Books for a missing book (#4762)', async () => {
+    vi.mocked(api.getBook).mockRejectedValue(new ApiError(404, { error: 'not found' }, 'Not Found'))
+    renderBookDetailPage({ pathname: '/book/43' })
+    expect(await screen.findByText('Book not found')).toBeInTheDocument()
+    expect(screen.getByText(/deleted, or the link may be wrong/)).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Back to Books' })).toHaveAttribute('href', '/books')
+  })
+
+  it('treats a 400 for the id as not found (#4762)', async () => {
+    vi.mocked(api.getBook).mockRejectedValue(new ApiError(400, { error: 'invalid id' }, 'Bad Request'))
+    renderBookDetailPage({ pathname: '/book/43' })
+    expect(await screen.findByText('Book not found')).toBeInTheDocument()
+  })
+
+  it('keeps the loading line while a 401 sends the browser to login (#4762)', async () => {
+    vi.mocked(api.getBook).mockRejectedValue(new Error('unauthorized'))
+    renderBookDetailPage({ pathname: '/book/43' })
+    await waitFor(() => expect(api.getBook).toHaveBeenCalled())
+    await act(async () => { await Promise.resolve() })
+    expect(screen.getByText('Loading…')).toBeInTheDocument()
+    expect(screen.queryByText('Could not load this book')).toBeNull()
+    expect(screen.queryByText('Book not found')).toBeNull()
+  })
+
+  it('offers Retry on a load failure and refetches (#4762)', async () => {
+    vi.mocked(api.getBook)
+      .mockRejectedValueOnce(new ApiError(502, { error: 'bad gateway' }, 'Bad Gateway'))
+      .mockResolvedValue(makeBook({ id: 43, title: 'Recovered Book' }))
+    renderBookDetailPage({ pathname: '/book/43' })
+    fireEvent.click(await screen.findByRole('button', { name: 'Retry' }))
+    expect(await screen.findByRole('heading', { name: 'Recovered Book' })).toBeInTheDocument()
+    expect(api.getBook).toHaveBeenCalledTimes(2)
+  })
+
+  it('does not call a server failure "not found" (#4762)', async () => {
+    vi.mocked(api.getBook).mockRejectedValue(new ApiError(500, { error: 'database is locked' }, 'Internal Server Error'))
+    renderBookDetailPage({ pathname: '/book/43' })
+    expect(await screen.findByText('Could not load this book')).toBeInTheDocument()
+    expect(screen.getByText('database is locked')).toBeInTheDocument()
+    expect(screen.queryByText('Book not found')).toBeNull()
   })
 
   // The loading branch is the one every single hop passes through (briefly),
