@@ -31,6 +31,7 @@ import { beginSearch, runTwoPhaseSearch } from '../util/twoPhaseSearch'
 import { FilteredResultsSection } from './BookDetailPage'
 import { errorText } from '../util/errorText'
 import CoverPlaceholder from '../components/CoverPlaceholder'
+import ClientAwareSearchButton from '../components/ClientAwareSearchButton'
 import { useIsAdmin } from '../auth/AuthContext'
 
 // Shared grid template so the header row and every list row line up exactly.
@@ -463,17 +464,16 @@ export default function WantedPage() {
       <div className="flex flex-wrap items-center gap-3 mb-3">
         <h2 className="text-xl font-semibold text-slate-800 dark:text-zinc-200">{t('wanted.title')}</h2>
         {pageItems.length > 0 && (
-          <button
-            type="button"
+          <ClientAwareSearchButton
             onClick={searchPage}
             disabled={bulkBusy}
-            className={`ml-auto ${btn.primary} ${btnSize.md}`}
+            className={`ml-auto ${btnSize.md}`}
             title={t('wanted.searchPageHint', 'Search indexers for every book on this page. Narrow the list with the filters first.')}
           >
             {/* The scope is in the label, not only the tooltip: this searches the
                 books on screen, not every wanted book. */}
             {t('wanted.searchPage', { count: pageItems.length, defaultValue: 'Search this page ({{count}})' })}
-          </button>
+          </ClientAwareSearchButton>
         )}
       </div>
 

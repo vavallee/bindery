@@ -17,12 +17,14 @@ interface Props {
   grabbing: string | null
   grabError: string | null
   bookMediaType?: string
+  /** The server says no download client is enabled (#4760). */
+  noDownloadClient?: boolean
   onGrab: (r: SearchResult) => void
 }
 
 // One region so a finished search can scroll it into view (#1636).
 // scroll-mt clears the sticky header.
-export default function SearchRegion({ regionRef, results, filtered, filteredTotal, searchDebug, sourcesPhase = 'idle', hasIndexers, grabbing, grabError, bookMediaType, onGrab }: Props) {
+export default function SearchRegion({ regionRef, results, filtered, filteredTotal, searchDebug, sourcesPhase = 'idle', hasIndexers, grabbing, grabError, bookMediaType, noDownloadClient, onGrab }: Props) {
   const { t } = useTranslation()
   return (
     <div ref={regionRef} data-testid="search-results-region" className="scroll-mt-20">
@@ -59,6 +61,12 @@ export default function SearchRegion({ regionRef, results, filtered, filteredTot
 
       {results !== null && results.length > 0 && (
         <div className="mt-6">
+          {noDownloadClient && (
+            <p role="status" className="mb-2 text-sm text-fg-muted">
+              {t('search.noClientResults', 'Nothing here can be grabbed until a download client is added.')}{' '}
+              <Link to="/settings?tab=clients" className="underline">{t('search.addClientToDownload', 'Add a download client to download results')}</Link>
+            </p>
+          )}
           <SearchResultsSection
             results={results}
             bookMediaType={bookMediaType}

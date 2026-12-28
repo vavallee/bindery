@@ -30,6 +30,7 @@ vi.mock('../api/client', async importOriginal => {
       updateBook: vi.fn(),
       bulkActionWanted: vi.fn(),
       updateAuthor: vi.fn(),
+      setupState: vi.fn(),
     },
   }
 })
@@ -210,6 +211,7 @@ function renderWantedPage(onLocation?: (location: Located) => void) {
 beforeEach(() => {
   authState.isAdmin = true
   vi.clearAllMocks()
+  vi.mocked(api.setupState).mockReset()
   document.title = 'Bindery'
   vi.mocked(api.listWantedPage).mockResolvedValue(pageOf([]))
   vi.mocked(api.searchBook).mockResolvedValue({ results: [], debug: null })
@@ -1197,6 +1199,38 @@ describe('WantedPage with no download client (#4656)', () => {
 
     expect(await screen.findByText('No search was run. No download client is enabled.')).toBeInTheDocument()
     expect(api.listWantedPage).toHaveBeenCalledTimes(1)
+  })
+
+  // #4760: with no client enabled the bulk search is not the main action.
+  it('marks Search this page aria-disabled with a linked reason when no download client is enabled', async () => {
+    vi.mocked(api.setupState).mockResolvedValue({ hasIndexer: true, hasClient: false, hasAuthor: true, hasGrab: false, hasImport: false, complete: false })
+    vi.mocked(api.listWantedPage).mockResolvedValue(pageOf([makeBook({ id: 1, title: 'Dune' })]))
+
+    renderWantedPage()
+    await screen.findByRole('link', { name: 'Dune' })
+    const link = await screen.findByRole('link', { name: 'search.addClientToDownload' })
+    expect(link).toHaveAttribute('href', '/settings?tab=clients')
+    const button = screen.getByRole('button', { name: 'wanted.searchPage' })
+    expect(button).toHaveAttribute('aria-disabled', 'true')
+    fireEvent.click(button)
+    expect(vi.mocked(api.bulkActionWanted)).not.toHaveBeenCalled()
+  })
+
+  it('leaves Search this page alone when a client is enabled or the answer is unknown', async () => {
+    vi.mocked(api.listWantedPage).mockResolvedValue(pageOf([makeBook({ id: 1, title: 'Dune' })]))
+    for (const answer of [
+      () => Promise.resolve({ hasIndexer: true, hasClient: true, hasAuthor: true, hasGrab: true, hasImport: true, complete: true }),
+      () => Promise.reject(new Error('boom')),
+      () => new Promise<never>(() => {}),
+    ]) {
+      vi.mocked(api.setupState).mockImplementation(answer)
+      const { unmount } = renderWantedPage()
+      await screen.findByRole('link', { name: 'Dune' })
+      await act(async () => { await Promise.resolve() })
+      expect(screen.getByRole('button', { name: 'wanted.searchPage' })).not.toHaveAttribute('aria-disabled')
+      expect(screen.queryByRole('link', { name: 'search.addClientToDownload' })).not.toBeInTheDocument()
+      unmount()
+    }
   })
 
   it('names the download client setting in the English message', () => {
