@@ -58,6 +58,9 @@ const ROW_SELECTED = 'bg-row-selected hover:bg-row-selected-hover'
 const PIN_SELECT = 'sticky left-0 z-[1] bg-inherit'
 const PIN_FIRST_AFTER_SELECT = 'sticky left-10 z-[1] bg-inherit'
 const PIN_FIRST = 'sticky left-0 z-[1] bg-inherit'
+// Row actions pin to the right edge so the More menu stays reachable on a
+// phone, where the table scrolls sideways. Same DOM order, so tabbing is unchanged.
+const PIN_ACTIONS = 'sticky right-0 z-[1] bg-inherit'
 
 // A click that a control inside a cell already handles (a link, a button, a
 // switch, a field) is not also a row click. Enter on a focused button inside
@@ -155,7 +158,7 @@ export default function DataTable<T, K extends string | number>({
                 )
               })}
               {rowActions && (
-                <th scope="col" className="px-3 py-2">
+                <th scope="col" className={`px-3 py-2 ${PIN_ACTIONS}`}>
                   <span className="sr-only">{t('dataTable.actions', 'Actions')}</span>
                 </th>
               )}
@@ -196,7 +199,7 @@ export default function DataTable<T, K extends string | number>({
                     </td>
                   ))}
                   {rowActions && (
-                    <td className="px-3 py-2 text-right whitespace-nowrap" onClick={e => e.stopPropagation()}>
+                    <td className={`px-3 py-2 text-right whitespace-nowrap ${PIN_ACTIONS}`} onClick={e => e.stopPropagation()}>
                       <div className="inline-flex items-center justify-end gap-1">{rowActions(row, i)}</div>
                     </td>
                   )}

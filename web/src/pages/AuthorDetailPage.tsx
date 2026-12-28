@@ -33,6 +33,7 @@ import CatalogueReconciliationModal from '../components/CatalogueReconciliationM
 import DuplicateCandidatesModal from '../components/DuplicateCandidatesModal'
 import CoverImage from '../components/CoverImage'
 import { errorText } from '../util/errorText'
+import DetailNotFound from '../components/DetailNotFound'
 import FilterBar from '../components/FilterBar'
 import { FilterGroup } from '../components/FilterPopover'
 import BookStatusLegend from '../components/BookStatusLegend'
@@ -351,8 +352,7 @@ export default function AuthorDetailPage() {
         setSyncGaveUp(false)
       })
       .catch(err => {
-        setError(errorText(err, t('authorDetail.loadFailed', 'Failed to load')))
-        if (!cancelled) noteSyncFailure(err)
+        if (err instanceof ApiError && err.status === 404) setAuthor(null); else setError(errorText(err, t('authorDetail.loadFailed', 'Failed to load'))); if (!cancelled) noteSyncFailure(err)
       })
       .finally(() => { if (!cancelled) setLoading(false) })
     return () => { cancelled = true }
@@ -770,7 +770,7 @@ export default function AuthorDetailPage() {
   const selectAllVisible = () => setSelected(new Set(filteredBooks.map(b => b.id)))
 
   if (loading) return <div className="text-fg-muted">{t('common.loading', 'Loading…')}</div>
-  if (!author) return <div className="text-fg-muted">{t('authorDetail.notFound', 'Author not found')}</div>
+  if (!author) return <DetailNotFound kind="author" error={error} />
 
   const searchableWantedCount = books.filter(b => b.status === 'wanted' && b.monitored && !b.excluded).length
   // Relinking is valid for every author — the backend accepts any record and the

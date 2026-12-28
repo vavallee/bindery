@@ -156,13 +156,15 @@ describe('LoginPage', () => {
     expect(navigateMock).not.toHaveBeenCalled()
   })
 
-  it('keeps an empty alert region in the form before any error, so a later message is announced and nothing shifts', () => {
+  it('keeps an empty alert region in the form before any error, so a later message is announced, without reserving height (#4763)', () => {
     renderLoginPage()
 
     const alert = screen.getByRole('alert')
     expect(alert).toBeEmptyDOMElement()
     expect(alert.id).not.toBe('')
-    expect(alert.className).toContain('min-h-')
+    // Out of the layout flow while empty: no gap above the button.
+    expect(alert.className).toContain('sr-only')
+    expect(alert.className).not.toMatch(/min-h-|py-/)
     expect(screen.getByLabelText('Username')).not.toHaveAttribute('aria-invalid')
     expect(screen.getByLabelText('Username')).not.toHaveAttribute('aria-describedby')
     // Between the checkbox and the button, where the message used to be mounted.
@@ -187,6 +189,8 @@ describe('LoginPage', () => {
     await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('bad credentials'))
     const alert = screen.getByRole('alert')
     expect(alert).toBe(alertBefore)
+    // Once there is a message it takes its own line.
+    expect(alert.className).not.toContain('sr-only')
     for (const label of ['Username', 'Password']) {
       const input = screen.getByLabelText(label)
       expect(input).toHaveAttribute('aria-invalid', 'true')

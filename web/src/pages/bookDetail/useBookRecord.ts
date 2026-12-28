@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api, Book, HistoryEvent } from '../../api/client'
+import { isNotFoundError } from '../../util/notFoundError'
 import { usePolling } from '../../components/usePolling'
 
 // The book, its history and the page-level error: loading, document title and
@@ -36,7 +37,10 @@ export function useBookRecord(bookId: number) {
       api.getBook(bookId).then(b => { if (!cancelled) { setBook(b); setAsinDraft(b.asin || '') } }),
       api.listHistory({ bookId }).then(({ items }) => setEvents(items)).catch(() => {}),
     ])
-      .catch(err => setError(err instanceof Error ? err.message : t('bookDetail.loadFailed')))
+      .catch(err => {
+        if (isNotFoundError(err)) setBook(null)
+        else setError(err instanceof Error ? err.message : t('bookDetail.loadFailed'))
+      })
       .finally(() => { if (!cancelled) setLoading(false) })
     return () => { cancelled = true }
   }, [bookId, t])

@@ -25,6 +25,7 @@ import { languageName } from '../util/language'
 import CoverImage from '../components/CoverImage'
 import { DeleteBookDialog, DeleteFilesDialog, DeregisterFileDialog, RemoveSeriesDialog } from './bookDetail/BookDialogs'
 import BookNavRow from './bookDetail/BookNavRow'
+import DetailNotFound from '../components/DetailNotFound'
 import FileSection from './bookDetail/FileSection'
 import { FileRow } from './bookDetail/fileRows'
 import HistorySection from './bookDetail/HistorySection'
@@ -147,7 +148,7 @@ function BookDetailPageInner() {
     return (
       <div className="max-w-7xl">
         {navRow}
-        <div className="text-fg-muted">{t('bookDetail.notFound')}</div>
+        <DetailNotFound kind="book" error={error} />
       </div>
     )
   }

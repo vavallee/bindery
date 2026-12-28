@@ -72,6 +72,18 @@ describe('DataTable', () => {
     expect(onRowClick).not.toHaveBeenCalled()
   })
 
+  it('pins the row actions to the right edge so the More menu stays reachable on a phone (#4764)', () => {
+    render(<DataTable ariaLabel="Books" rows={rows} rowKey={r => r.id} rowLabel={r => r.title} columns={columns}
+      rowActions={r => <button type="button">Act {r.title}</button>} />)
+    const row = screen.getByText('Dune').closest('tr')!
+    const cells = row.querySelectorAll('td')
+    expect(cells[cells.length - 1].className).toContain('sticky right-0')
+    expect(cells[cells.length - 1].className).toContain('bg-inherit')
+    // Still the last cell, so the tab order is unchanged.
+    expect(cells[cells.length - 1]).toContainElement(screen.getByRole('button', { name: 'Act Dune' }))
+    expect(screen.getByRole('columnheader', { name: 'Actions' }).className).toContain('sticky right-0')
+  })
+
   it('pins the selection box and the first column for narrow screens', () => {
     render(<DataTable ariaLabel="Books" rows={rows} rowKey={r => r.id} rowLabel={r => r.title} columns={columns}
       selection={{ selected: new Set(), onToggle: vi.fn(), onToggleAll: vi.fn() }} />)

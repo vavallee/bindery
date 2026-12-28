@@ -2566,3 +2566,34 @@ describe('AuthorDetailPage monitored label (#4742)', () => {
     expect(await screen.findByRole('switch', { name: 'Monitored' })).toBeInTheDocument()
   })
 })
+
+describe('AuthorDetailPage: missing author (#4762)', () => {
+  beforeEach(() => { mockMatchMedia(() => false) })
+
+  it('explains a genuine 404 with a heading, a hint and a link back to Authors', async () => {
+    vi.mocked(api.getAuthor).mockRejectedValue(new ApiError(404, { error: 'author not found' }, 'Not Found'))
+    vi.mocked(api.listAllBooks).mockResolvedValue([])
+    render(
+      <MemoryRouter initialEntries={['/author/42']}>
+        <Routes><Route path="/author/:id" element={<AuthorDetailPage />} /></Routes>
+      </MemoryRouter>,
+    )
+    expect(await screen.findByText('Author not found')).toBeInTheDocument()
+    expect(screen.getByText(/deleted, or the link may be wrong/)).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Back to Authors' })).toHaveAttribute('href', '/')
+  })
+
+  it('does not call a server failure "not found": it says the load failed and shows the reason', async () => {
+    vi.mocked(api.getAuthor).mockRejectedValue(new ApiError(500, { error: 'database is locked' }, 'Internal Server Error'))
+    vi.mocked(api.listAllBooks).mockResolvedValue([])
+    render(
+      <MemoryRouter initialEntries={['/author/42']}>
+        <Routes><Route path="/author/:id" element={<AuthorDetailPage />} /></Routes>
+      </MemoryRouter>,
+    )
+    expect(await screen.findByText('Could not load this author')).toBeInTheDocument()
+    expect(screen.getByText('database is locked')).toBeInTheDocument()
+    expect(screen.queryByText('Author not found')).toBeNull()
+    expect(screen.getByRole('link', { name: 'Back to Authors' })).toBeInTheDocument()
+  })
+})
