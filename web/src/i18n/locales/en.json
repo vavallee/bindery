@@ -313,6 +313,14 @@
     "body": "There is nothing at {{path}}.",
     "home": "Go to Authors"
   },
+  "detailNotFound": {
+    "authorHint": "It may have been deleted, or the link may be wrong.",
+    "bookHint": "It may have been deleted, or the link may be wrong.",
+    "backToAuthors": "Back to Authors",
+    "backToBooks": "Back to Books",
+    "authorLoadFailed": "Could not load this author",
+    "bookLoadFailed": "Could not load this book"
+  },
   "manualImport": {
     "title": "Manual Import",
     "description": "Scan a folder of files anywhere on disk, match each book to one already in your catalogue, and import it into your library. Matching is against your catalogue, so add the author first if they are not in Bindery yet. A file with no match can be added from a metadata search.",
