@@ -86,10 +86,10 @@ const HOST_PORT = /^(\[[^\]]*\]|[^:[\]]*)(:\d*)?$/
 export function sanitizeUrlish(v: string): string {
   if (hasControlChar(v)) return ''
   if (!v.includes('@')) return v
-  const m = /^\s*(?:[a-z][a-z0-9+.-]*:)?\/\/|^\s*/i.exec(v) as RegExpExecArray
+  const m = /^\s*(?:[a-z][a-z0-9+.-]*:[/\\]+|\/\/)|^\s*/i.exec(v) as RegExpExecArray
   const prefix = m[0]
   const rest = v.slice(prefix.length)
-  const end = rest.search(/[/?#\s]/)
+  const end = rest.search(/[/\\?#\s]/)
   const authority = end === -1 ? rest : rest.slice(0, end)
   const tail = end === -1 ? '' : rest.slice(end)
   if (/^\s/.test(tail) && tail.includes('@')) return ''
