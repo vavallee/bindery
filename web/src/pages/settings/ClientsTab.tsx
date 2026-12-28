@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
 import { api, DiagnoseResult, DownloadClient, DownloadClientUpdate, RemapCandidate } from '../../api/client'
@@ -12,6 +12,7 @@ import ClientDiagnosePanel from './ClientDiagnosePanel'
 import RemapAssistant from './RemapAssistant'
 import { literalInputAttrs, portInputAttrs, secretInputAttrs, urlInputAttrs } from '../../util/inputAttrs'
 import { errorText } from '../../util/errorText'
+import { DEFAULT_DRAFT, clearClientDraft, loadClientDraft, saveClientDraft, type ClientDraft, type ClientType } from './clientDraft'
 
 // clients is owned by SettingsPage so it can be fetched eagerly on page mount
 // (matching the pre-refactor monolith), not on tab open.
@@ -49,7 +50,7 @@ function scgiFieldLabel(t: TFunction, field: string) {
 
 export default function ClientsTab({ clients, setClients }: Props) {
   const { t } = useTranslation()
-  const [showAddClient, setShowAddClient] = useState(false)
+  const [showAddClient, setShowAddClient] = useState(() => loadClientDraft() !== null)
   const [editingClient, setEditingClient] = useState<number | null>(null)
   const [clientTestResult, setClientTestResult] = useState<Record<number, { ok: boolean; msg: string; warn?: string; assist?: { remotePath: string; candidates: RemapCandidate[]; note?: 'samePath' | 'unsupportedChars' } }>>({})
   const [confirmDeleteClient, setConfirmDeleteClient] = useState<number | null>(null)
@@ -627,29 +628,45 @@ const supportsRemoveOnImport = (t: string) => t === 'qbittorrent' || t === 'tran
 
 function AddClientForm({ onClose, onAdded }: { onClose: () => void; onAdded: (c: DownloadClient) => void }) {
   const fid = useId()
+  const [draft0] = useState(loadClientDraft)
+  const d0 = draft0 ?? DEFAULT_DRAFT
   const { t } = useTranslation()
-  const [name, setName] = useState('SABnzbd')
-  const [type, setType] = useState<'sabnzbd' | 'nzbget' | 'qbittorrent' | 'transmission' | 'deluge' | 'rtorrent' | 'slskd'>('sabnzbd')
-  const [host, setHost] = useState('')
+  const [name, setName] = useState(d0.name)
+  const [type, setType] = useState<ClientType>(d0.type)
+  const [host, setHost] = useState(d0.host)
   const [showErrors, setShowErrors] = useState(false)
-  const [port, setPort] = useState('8080')
+  const [port, setPort] = useState(d0.port)
   const [credential, setCredential] = useState('')
   const [username, setUsername] = useState('')
   const [proxyUsername, setProxyUsername] = useState('')
   const [proxyPassword, setProxyPassword] = useState('')
-  const [useSSL, setUseSSL] = useState(false)
-  const [urlBase, setUrlBase] = useState('')
-  const [category, setCategory] = useState('books')
-  const [categoryAudiobook, setCategoryAudiobook] = useState('')
-  const [enabledForBooks, setEnabledForBooks] = useState(true)
-  const [enabledForAudiobooks, setEnabledForAudiobooks] = useState(true)
-  const [priority, setPriority] = useState('0')
+  const [useSSL, setUseSSL] = useState(d0.useSSL)
+  const [urlBase, setUrlBase] = useState(d0.urlBase)
+  const [category, setCategory] = useState(d0.category)
+  const [categoryAudiobook, setCategoryAudiobook] = useState(d0.categoryAudiobook)
+  const [enabledForBooks, setEnabledForBooks] = useState(d0.enabledForBooks)
+  const [enabledForAudiobooks, setEnabledForAudiobooks] = useState(d0.enabledForAudiobooks)
+  const [priority, setPriority] = useState(d0.priority)
   const [saving, setSaving] = useState(false)
   const [saveError, setSaveError] = useState<string | null>(null)
-  const [pathRemap, setPathRemap] = useState('')
-  const [removeOnImport, setRemoveOnImport] = useState(false)
+  const [pathRemap, setPathRemap] = useState(d0.pathRemap)
+  const [removeOnImport, setRemoveOnImport] = useState(d0.removeOnImport)
   const [testing, setTesting] = useState(false)
   const [testResult, setTestResult] = useState<{ ok: boolean; msg: string; warn?: string } | null>(null)
+  // Keep the text fields as a draft (#4737). Debounced while typing; the latest
+  // values are also flushed on unmount so a quick navigation loses nothing,
+  // unless the form was saved or cancelled, which discards the draft.
+  const current: ClientDraft = { name, type, host, port, useSSL, urlBase, category, categoryAudiobook, enabledForBooks, enabledForAudiobooks, priority, pathRemap, removeOnImport }
+  const latest = useRef(current)
+  latest.current = current
+  const discarded = useRef(false)
+  const draftKey = JSON.stringify(current)
+  useEffect(() => {
+    const timer = setTimeout(() => { if (!discarded.current) saveClientDraft(latest.current) }, 300)
+    return () => clearTimeout(timer)
+  }, [draftKey])
+  useEffect(() => () => { if (!discarded.current) saveClientDraft(latest.current) }, [])
+  const discardDraft = () => { discarded.current = true; clearClientDraft() }
   const labelCls = 'block text-xs text-fg-muted mb-1'
 
   const isPasswordClient = (t: string) => t === 'qbittorrent' || t === 'transmission' || t === 'nzbget' || t === 'deluge' || t === 'rtorrent'
@@ -733,6 +750,7 @@ function AddClientForm({ onClose, onAdded }: { onClose: () => void; onAdded: (c:
     setSaveError(null)
     try {
       const c = await api.addDownloadClient(data)
+      discardDraft()
       onAdded(c)
     } catch (err) {
       setSaveError(errorText(err, t('settings.clients.saveFailed', 'Failed to save')))
@@ -909,7 +927,7 @@ function AddClientForm({ onClose, onAdded }: { onClose: () => void; onAdded: (c:
         </p>
       )}
       <div className="flex gap-2 justify-end">
-        <button onClick={onClose} className="touch-target px-3 py-1.5 text-sm text-fg-muted">{t('common.cancel')}</button>
+        <button onClick={() => { discardDraft(); onClose() }} className="touch-target px-3 py-1.5 text-sm text-fg-muted">{t('common.cancel')}</button>
         <button onClick={handleTest} disabled={testing || !host.trim()} className="touch-target px-3 py-1.5 text-sm text-fg-muted hover:text-slate-900 dark:hover:text-white disabled:opacity-50">{testing ? t('common.testing') : t('common.test')}</button>
         <button onClick={submit} disabled={saving} className={`touch-target px-3 py-1.5 ${primaryFill} rounded text-sm font-medium disabled:opacity-50`}>{t('common.save')}</button>
       </div>
