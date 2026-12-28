@@ -164,6 +164,8 @@ Each `/` in a template starts a new folder. Always use `/`, on every platform, W
 
 A level that renders empty is dropped instead of leaving an empty folder name. That answers the question in [Discussion #1311](https://github.com/vavallee/bindery/discussions/1311): you do not need to put the slash inside the token. Keep it outside and the whole level goes away when there is nothing in it.
 
+If every level comes out empty for a book, as `{Series}` alone does for a book in no series, Bindery names that one book with the default template instead of placing it on the library root, and says so in the log.
+
 Audiobook folder template from that thread, with `{ (Year)}` swapped in so the yearless book stays clean:
 
 ```text
