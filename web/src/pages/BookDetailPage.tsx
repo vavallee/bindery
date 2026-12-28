@@ -96,7 +96,7 @@ function BookDetailPageInner() {
   // Separate from pathCopy so copying an id does not flip a file row's
   // button to "Copied" (#1707).
   const idCopy = useCopyField()
-  const { book, setBook, events, setEvents, loading, error, setError, asinDraft, setAsinDraft, refreshAfterReject } =
+  const { book, setBook, events, setEvents, loading, error, setError, asinDraft, setAsinDraft, refreshAfterReject, reload } =
     useBookRecord(bookId)
   const {
     series, seriesBusy, removeSeries, setRemoveSeries, keptOut, reloadSeries,
@@ -148,7 +148,7 @@ function BookDetailPageInner() {
     return (
       <div className="max-w-7xl">
         {navRow}
-        <DetailNotFound kind="book" error={error} />
+        <DetailNotFound kind="book" error={error} onRetry={reload} />
       </div>
     )
   }
