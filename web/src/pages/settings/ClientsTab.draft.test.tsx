@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { render, screen, fireEvent, act } from '@testing-library/react'
 import ClientsTab from './ClientsTab'
 import { loadClientDraft } from './clientDraft'
+import { clearAllDrafts, unlockDrafts } from '../../util/draftStorage'
 import { api, type DownloadClient } from '../../api/client'
 
 vi.mock('react-i18next', () => ({
@@ -67,10 +68,13 @@ beforeEach(() => {
   vi.clearAllMocks()
   vi.useFakeTimers()
   sessionStorage.clear()
+  // The tab renders here without an AuthProvider, so name the draft owner the
+  // way a status check would.
+  unlockDrafts('user:admin')
 })
 afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks() })
 
-const sab = { v: 1, type: 'sabnzbd', name: 'Draft', host: 'draft-host', port: '8080', useSSL: false, urlBase: '', category: 'books', categoryAudiobook: '', enabledForBooks: true, enabledForAudiobooks: true, priority: '0', pathRemap: '', removeOnImport: false }
+const sab = { v: 2, owner: 'user:admin', type: 'sabnzbd', name: 'Draft', host: 'draft-host', port: '8080', useSSL: false, urlBase: '', category: 'books', categoryAudiobook: '', enabledForBooks: true, enabledForAudiobooks: true, priority: '0', pathRemap: '', removeOnImport: false }
 const seed = (o: object = {}) => sessionStorage.setItem(KEY, JSON.stringify({ ...sab, ...o }))
 const cancel = () => fireEvent.click(screen.getByRole('button', { name: 'common.cancel' }))
 
@@ -100,15 +104,42 @@ describe('add download client draft (#4737)', () => {
     expect(Object.keys(JSON.parse(raw)).join(',')).not.toMatch(/pass|key|token|secret|credential|user/i)
   })
 
-  it('strips userinfo typed into host or url base', () => {
+  it('stores nothing for a host or url base that carries a login', () => {
     render(<Harness initial={[]} />)
     openAdd()
     fireEvent.change(host(), { target: { value: 'http://zuser9:zpass9@h' } })
     fireEvent.change(screen.getByPlaceholderText('/sabnzbd'), { target: { value: 'https://zuser8:zpass8@x/sab' } })
     flush()
+    // Both fields are dropped, which leaves a fresh form: no draft at all.
+    expect(sessionStorage.getItem(KEY)).toBeNull()
+    fireEvent.change(screen.getByPlaceholderText('books'), { target: { value: 'audio' } })
+    flush()
     const raw = sessionStorage.getItem(KEY) as string
     expect(raw).not.toMatch(/zuser|zpass/)
-    expect(JSON.parse(raw).host).toBe('http://h')
+    expect(JSON.parse(raw)).toMatchObject({ host: '', urlBase: '', category: 'audio' })
+    // The live form is not touched: only the stored copy loses the fields.
+    expect(host().value).toBe('http://zuser9:zpass9@h')
+  })
+
+  it('does not save from the debounce timer once drafts are locked', () => {
+    const view = render(<Harness initial={[]} />)
+    openAdd()
+    fireEvent.change(host(), { target: { value: 'internal-nas' } }) // timer pending
+    clearAllDrafts() // the session ends: a 401, a logout, a signed out status
+    flush()
+    expect(sessionStorage.getItem(KEY)).toBeNull()
+    fireEvent.change(host(), { target: { value: 'internal-nas-2' } })
+    flush()
+    expect(sessionStorage.getItem(KEY)).toBeNull()
+    view.unmount()
+    expect(sessionStorage.getItem(KEY)).toBeNull()
+  })
+
+  it('does not reopen for a draft that belongs to another user', () => {
+    seed({ owner: 'user:alice' })
+    render(<Harness initial={[]} />)
+    expect(screen.queryByPlaceholderText('Host')).not.toBeInTheDocument()
+    expect(sessionStorage.getItem(KEY)).toBeNull()
   })
 
   it('clears the draft on cancel and stays closed when you come back', () => {

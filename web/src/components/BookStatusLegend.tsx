@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
-import { bookStatusBadge } from './bookStatus'
+import { bookStatusBadge, type BookFilesOnDisk } from './bookStatus'
 
 // The status legend, as a small "?" beside the status filter rather than a
 // disclosure line above the grid. It is still one click from the labels it
@@ -11,11 +11,14 @@ import { bookStatusBadge } from './bookStatus'
 // hand-maintained copy that drifts. A native <details> keeps it keyboard
 // operable with no script; outside pointerdown, Escape and focus leaving close it, matching
 // MoreMenu and FilterPopover.
-const ENTRIES: Array<{ status: string; monitored: boolean }> = [
+const ENTRIES: Array<{ status: string; monitored: boolean; files?: BookFilesOnDisk }> = [
   { status: 'wanted', monitored: true },
   { status: 'imported', monitored: true },
   { status: 'skipped', monitored: true },
-  { status: 'wanted', monitored: false }, // resolves to "Not monitored"
+  // An unmonitored book with one of two formats on disk: "Partly in library",
+  // with "Not monitored" as the small tag beside it (#4759).
+  { status: 'wanted', monitored: false, files: { mediaType: 'both', ebookFilePath: '/legend/example.epub' } },
+  { status: 'wanted', monitored: false }, // nothing on disk: resolves to "Not monitored"
 ]
 
 export default function BookStatusLegend() {
@@ -65,10 +68,10 @@ export default function BookStatusLegend() {
       <div className="absolute right-0 sm:left-0 sm:right-auto top-full mt-1 z-20 w-72 max-w-[calc(100vw-2rem)] rounded-lg border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-800 shadow-lg p-3">
         <p className="font-semibold text-slate-800 dark:text-zinc-200 mb-2">{title}</p>
         <ul className="flex flex-col gap-y-1.5">
-          {ENTRIES.map(({ status, monitored }) => {
-            const badge = bookStatusBadge(status, monitored, t)
+          {ENTRIES.map(({ status, monitored, files }) => {
+            const badge = bookStatusBadge(status, monitored, t, files)
             return (
-              <li key={`${status}-${monitored}`} className="flex items-baseline gap-2">
+              <li key={`${status}-${monitored}-${files ? 'files' : 'none'}`} className="flex items-baseline gap-2">
                 <span className={`shrink-0 px-2 py-0.5 rounded text-[10px] font-medium ${badge.colorClass}`}>
                   {badge.label}
                 </span>

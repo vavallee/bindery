@@ -1,7 +1,7 @@
 import { useEffect } from 'react'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { act, cleanup, render, screen, fireEvent, waitFor, within } from '@testing-library/react'
-import { MemoryRouter, Route, Routes, useLocation } from 'react-router'
+import { Link, MemoryRouter, Route, Routes, useLocation } from 'react-router'
 import AuthorDetailPage from './AuthorDetailPage'
 import { api, ApiError } from '../api/client'
 import type { Author, Book } from '../api/client'
@@ -2564,5 +2564,90 @@ describe('AuthorDetailPage monitored label (#4742)', () => {
       makeBook({ id: 1, title: 'One', status: 'wanted', monitored: false }),
     ], 'grid', { monitored: false })
     expect(await screen.findByRole('switch', { name: 'Monitored' })).toBeInTheDocument()
+  })
+})
+
+describe('AuthorDetailPage: missing author (#4762)', () => {
+  beforeEach(() => { mockMatchMedia(() => false) })
+
+  it('explains a genuine 404 with a heading, a hint and a link back to Authors', async () => {
+    vi.mocked(api.getAuthor).mockRejectedValue(new ApiError(404, { error: 'author not found' }, 'Not Found'))
+    vi.mocked(api.listAllBooks).mockResolvedValue([])
+    render(
+      <MemoryRouter initialEntries={['/author/42']}>
+        <Routes><Route path="/author/:id" element={<AuthorDetailPage />} /></Routes>
+      </MemoryRouter>,
+    )
+    expect(await screen.findByText('Author not found')).toBeInTheDocument()
+    expect(screen.getByText(/deleted, or the link may be wrong/)).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Back to Authors' })).toHaveAttribute('href', '/')
+  })
+
+  it('does not call a server failure "not found": it says the load failed and shows the reason', async () => {
+    vi.mocked(api.getAuthor).mockRejectedValue(new ApiError(500, { error: 'database is locked' }, 'Internal Server Error'))
+    vi.mocked(api.listAllBooks).mockResolvedValue([])
+    render(
+      <MemoryRouter initialEntries={['/author/42']}>
+        <Routes><Route path="/author/:id" element={<AuthorDetailPage />} /></Routes>
+      </MemoryRouter>,
+    )
+    expect(await screen.findByText('Could not load this author')).toBeInTheDocument()
+    expect(screen.getByText('database is locked')).toBeInTheDocument()
+    expect(screen.queryByText('Author not found')).toBeNull()
+    expect(screen.getByRole('link', { name: 'Back to Authors' })).toBeInTheDocument()
+  })
+
+  function renderAt(path: string, extra?: React.ReactNode) {
+    return render(
+      <MemoryRouter initialEntries={[path]}>
+        {extra}
+        <Routes><Route path="/author/:id" element={<AuthorDetailPage />} /></Routes>
+      </MemoryRouter>,
+    )
+  }
+
+  it('treats the 400 the server gives a malformed id as not found', async () => {
+    vi.mocked(api.getAuthor).mockRejectedValue(new ApiError(400, { error: 'invalid id' }, 'Bad Request'))
+    vi.mocked(api.listAllBooks).mockResolvedValue([])
+    renderAt('/author/42')
+    expect(await screen.findByText('Author not found')).toBeInTheDocument()
+    expect(screen.queryByText('Could not load this author')).toBeNull()
+  })
+
+  it('keeps the loading line, not a failure, while a 401 sends the browser to login', async () => {
+    vi.mocked(api.getAuthor).mockRejectedValue(new Error('unauthorized'))
+    vi.mocked(api.listAllBooks).mockResolvedValue([])
+    renderAt('/author/42')
+    await waitFor(() => expect(api.getAuthor).toHaveBeenCalled())
+    await act(async () => { await Promise.resolve() })
+    expect(screen.getByText('Loading…')).toBeInTheDocument()
+    expect(screen.queryByText('Could not load this author')).toBeNull()
+    expect(screen.queryByText('Author not found')).toBeNull()
+  })
+
+  it('offers Retry on a load failure and loads the author when it works', async () => {
+    vi.mocked(api.getAuthor)
+      .mockRejectedValueOnce(new ApiError(502, { error: 'bad gateway' }, 'Bad Gateway'))
+      .mockResolvedValue(author)
+    vi.mocked(api.listAllBooks).mockResolvedValue([])
+    renderAt('/author/42')
+    fireEvent.click(await screen.findByRole('button', { name: 'Retry' }))
+    expect(await screen.findByRole('heading', { name: 'Brandon Sanderson' })).toBeInTheDocument()
+    expect(api.getAuthor).toHaveBeenCalledTimes(2)
+  })
+
+  it('does not blank the author you moved to when the previous author\'s 404 arrives late', async () => {
+    let late404: (e: Error) => void = () => {}
+    vi.mocked(api.getAuthor).mockImplementation((id: number) =>
+      id === 41
+        ? new Promise((_, reject) => { late404 = reject })
+        : Promise.resolve({ ...author, id }))
+    vi.mocked(api.listAllBooks).mockResolvedValue([])
+    renderAt('/author/41', <Link to="/author/42">next</Link>)
+    fireEvent.click(await screen.findByRole('link', { name: 'next' }).catch(() => screen.getByText('next')))
+    expect(await screen.findByRole('heading', { name: 'Brandon Sanderson' })).toBeInTheDocument()
+    await act(async () => { late404(new ApiError(404, { error: 'not found' }, 'Not Found')) })
+    expect(screen.getByRole('heading', { name: 'Brandon Sanderson' })).toBeInTheDocument()
+    expect(screen.queryByText('Author not found')).toBeNull()
   })
 })

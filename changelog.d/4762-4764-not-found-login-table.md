@@ -1,0 +1,2 @@
+### Fixed
+- **Missing author and book pages, login gap** (#4762, #4763). A missing author or book, or a link with a malformed id, now shows a heading, a short explanation and a link back to Authors or Books instead of one bare line. A server or network error while loading says the page could not be loaded, shows the reason and offers Retry, instead of claiming the record does not exist. The login page no longer leaves an empty gap above the Sign in button.

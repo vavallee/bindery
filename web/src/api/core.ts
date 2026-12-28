@@ -62,6 +62,22 @@ const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS'])
 // rebind conflict exposing `force_required`). Stays an `Error` subclass with a
 // human-readable `.message`, so callers that only read `.message` are
 // unaffected.
+// The message of the error request() throws while it sends the browser to the
+// login page. Callers use it to keep showing a loading state instead of a
+// failure that is about to be replaced by the redirect.
+export const UNAUTHORIZED_MESSAGE = 'unauthorized'
+
+export function isUnauthorizedMessage(message: string | null | undefined): boolean {
+  return message === UNAUTHORIZED_MESSAGE
+}
+
+// True for an API answer that means "there is no such record": a 404, or the
+// 400 the server gives a malformed id. A network failure or a 5xx is a
+// different problem and must not read as "this record does not exist".
+export function isNotFoundError(err: unknown): boolean {
+  return err instanceof ApiError && (err.status === 404 || err.status === 400)
+}
+
 export class ApiError extends Error {
   status: number
   body: { error?: string; message?: string; [key: string]: unknown }
@@ -131,7 +147,7 @@ export async function request<T>(path: string, options?: RequestInit): Promise<T
     // bounce to /setup if no user exists yet.
     clearAllDrafts()
     window.location.href = `${BINDERY_BASE}/login`
-    throw new Error('unauthorized')
+    throw new Error(UNAUTHORIZED_MESSAGE)
   }
   if (!res.ok) {
     const err = await res.json().catch(() => ({ error: res.statusText }))
