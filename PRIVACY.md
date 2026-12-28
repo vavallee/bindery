@@ -1,6 +1,6 @@
 # Privacy Policy
 
-Last updated: 2026-12-05.
+Last updated: 2026-12-28.
 
 This covers the **telemetry ping** Bindery sends to `api.getbindery.dev`. It is the only data Bindery sends anywhere that you did not configure yourself.
 
@@ -34,7 +34,7 @@ Receiving an HTTP request necessarily reveals the sender's IP address, and under
 - **never stores it** — no database table has an IP column;
 - **never logs it**.
 
-The server hosting `api.getbindery.dev` sits behind Cloudflare. Cloudflare resolves the sender's country from the IP address at its edge and passes only a two-letter country code (the `CF-IPCountry` header) to the telemetry server, which adds one to a per-day, per-country counter (`pings`, and `installs` the first time an install pings that day). In the database the country is never stored with the `install_id` or any other per-install field. The server's ping log line (kept by the operator's log system for 30 days) does include the country next to the first 8 characters of the `install_id`, so the two can be associated there for that period. The telemetry server does not read the IP address for this and keeps only the counters. Cloudflare's own processing of the request is described in Cloudflare's privacy policy.
+The server hosting `api.getbindery.dev` sits behind Cloudflare. Cloudflare resolves the sender's country from the IP address at its edge and passes only a two-letter country code (the `CF-IPCountry` header) to the telemetry server, which adds one to a per-day, per-country counter (`pings`, and `installs` the first time an install pings that day). The country is never stored with the `install_id` or any other per-install field, and it is not written to the server's log. The telemetry server does not read the IP address for this and keeps only the counters, which are kept indefinitely like the other daily aggregates. An install is counted once per day, under the country of its first ping that day. Cloudflare's own processing of the request is described in Cloudflare's privacy policy.
 
 It exists in memory for the duration of the request and in the rate limiter's short-lived state. It is not associated with the `install_id` or with anything else.
 

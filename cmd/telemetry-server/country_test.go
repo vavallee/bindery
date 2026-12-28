@@ -136,9 +136,11 @@ func TestHandlePing_CountsCountries(t *testing.T) {
 	}
 }
 
-// TestHandlePing_LogsCountry pins that the ping log line carries country=XX
-// beside new_install, and that no client IP appears in it.
-func TestHandlePing_LogsCountry(t *testing.T) {
+// TestHandlePing_LogDoesNotCarryCountry pins that the ping log line, which sits
+// next to the first characters of the install_id and is kept by the operator's
+// log system, carries neither the country nor a client IP. The country lives
+// only in the daily_country counters, which have no install_id.
+func TestHandlePing_LogDoesNotCarryCountry(t *testing.T) {
 	s := newTestServer(t, "v1.15.3")
 	s.limiter = newRateLimiter(time.Hour, time.Minute)
 	_, edge, _ := net.ParseCIDR("203.0.113.0/24")
@@ -162,8 +164,11 @@ func TestHandlePing_LogsCountry(t *testing.T) {
 		t.Fatalf("ping status = %d", w.Code)
 	}
 	got := logs.String()
-	if !strings.Contains(got, "country=SG") {
-		t.Errorf("log = %q, want country=SG", got)
+	if !strings.Contains(got, "msg=ping") {
+		t.Fatalf("log = %q, want a ping line", got)
+	}
+	if strings.Contains(got, "country") || strings.Contains(got, "SG") {
+		t.Errorf("log = %q carries the country", got)
 	}
 	for _, ip := range []string{"198.51.100.77", "203.0.113.5"} {
 		if strings.Contains(got, ip) {
