@@ -223,12 +223,21 @@ describe('LibrarySearch', () => {
     expect(screen.getByTestId('location')).toHaveTextContent('/book/8')
   })
 
-  it('Enter with nothing highlighted takes the add row', async () => {
+  it('Enter with nothing highlighted opens the first library match (#4735)', async () => {
     vi.mocked(api.searchLibrary).mockResolvedValue(results)
     renderSearch()
     const input = await typeAndWait('earth')
     fireEvent.keyDown(input, { key: 'Enter' })
-    expect(screen.getByTestId('add-to-library-modal')).toHaveTextContent('earth')
+    expect(screen.getByTestId('location')).toHaveTextContent('/author/3')
+    expect(screen.queryByTestId('add-to-library-modal')).not.toBeInTheDocument()
+  })
+
+  it('Enter with nothing highlighted takes the add row when nothing matches', async () => {
+    vi.mocked(api.searchLibrary).mockResolvedValue({ authors: [], books: [], series: [] })
+    renderSearch()
+    const input = await typeAndWait('zzz')
+    fireEvent.keyDown(input, { key: 'Enter' })
+    expect(screen.getByTestId('add-to-library-modal')).toHaveTextContent('zzz')
   })
 
   it('ignores a stale response that lands after a newer query', async () => {

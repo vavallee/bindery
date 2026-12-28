@@ -670,9 +670,9 @@ export default function AuthorsPage() {
             <div
               key={author.id}
               data-testid="author-card"
-              className={`border rounded-lg bg-slate-100 dark:bg-zinc-900 overflow-hidden hover:border-accent-ring transition-colors ${selectedIds.has(author.id) ? 'border-accent-ring' : 'border-slate-200 dark:border-zinc-800'}`}
+              className={`flex flex-col border rounded-lg bg-slate-100 dark:bg-zinc-900 overflow-hidden hover:border-accent-ring transition-colors ${selectedIds.has(author.id) ? 'border-accent-ring' : 'border-slate-200 dark:border-zinc-800'}`}
             >
-              <div className="relative">
+              <div className="relative flex-1">
                 <label
                   className="absolute top-0 left-0 z-10 flex p-2 pointer-coarse:p-3.5 cursor-pointer"
                   onClick={e => e.stopPropagation()}

@@ -16,7 +16,8 @@ import CoverPlaceholder from './CoverPlaceholder'
 // The row model is one flat list so keyboard navigation does not care about
 // the section a row sits in: authors, then books, then series, then the
 // indexer row and the add row, both always present while there is a query.
-// Enter with nothing highlighted still takes the add row, the last one.
+// Enter with nothing highlighted opens the first library match, or takes the
+// add row, the last one, when there is no match.
 
 const DEBOUNCE_MS = 300
 
@@ -60,6 +61,9 @@ export default function LibrarySearch({ className = '', onNavigate, autoFocus }:
   // Monotonic request counter: a slow response for "du" must not overwrite
   // the results for "dune" that arrived before it.
   const seq = useRef(0)
+  // The trimmed query the current results answer, so Enter can tell fresh rows
+  // from the previous query's rows still on screen during the debounce.
+  const resultsFor = useRef('')
 
   const trimmed = query.trim()
 
@@ -80,6 +84,7 @@ export default function LibrarySearch({ className = '', onNavigate, autoFocus }:
         .then(res => {
           if (mine !== seq.current) return
           setResults(res)
+          resultsFor.current = trimmed
           setError(null)
           setOpen(true)
           setActive(-1)
@@ -167,9 +172,13 @@ export default function LibrarySearch({ className = '', onNavigate, autoFocus }:
       case 'Enter': {
         if (!rows.length) return
         e.preventDefault()
-        // Enter with nothing highlighted takes the escape hatch: the user
-        // typed a name and asked for it, so offer to add it.
-        const row = open && active >= 0 ? rows[active] : rows[rows.length - 1]
+        // Enter with nothing highlighted opens the first library match (#4735).
+        // Only when the library has no match does it take the escape hatch,
+        // the add row, so the user can still add what they typed.
+        // Rows left over from the previous query are not a match for what is
+        // in the box now, so only fresh ones count.
+        const firstMatch = resultsFor.current !== trimmed ? undefined : rows.find(r => r.kind === 'author' || r.kind === 'book' || r.kind === 'series')
+        const row = open && active >= 0 ? rows[active] : (firstMatch ?? rows[rows.length - 1])
         choose(row)
         break
       }
