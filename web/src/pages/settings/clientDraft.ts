@@ -79,14 +79,15 @@ export function isPristine(d: ClientDraft): boolean {
 export const MAX_FIELD_LENGTH = 300
 
 // A plain address: optional http:// or https://, a host name (ASCII letters,
-// digits, dots, hyphens) or a bracketed IPv6 literal, an optional :port of 1 to
-// 5 digits, an optional path of unreserved characters. No "@", "?", "#",
+// digits, dots, hyphens, underscores) or a bracketed IPv6 literal with an
+// optional %zone, an optional :port of 1 to 5 digits, an optional path of
+// unreserved characters. No "@", "?", "#",
 // backslash, whitespace or second scheme can match, and "http://admin:S3cr3t"
 // does not either, because what follows the colon must be digits. Every
 // character has exactly one place it can match, so the test is linear. The
 // classes are spelled out rather than using the i flag so that no non ASCII
 // letter can fold into them.
-export const PLAIN_ADDRESS = /^(?:[Hh][Tt][Tt][Pp][Ss]?:\/\/)?(?:[A-Za-z0-9.-]+|\[[0-9A-Fa-f:.]+\])(?::[0-9]{1,5})?(?:\/[A-Za-z0-9._~%/-]*)?$/
+export const PLAIN_ADDRESS = /^(?:[Hh][Tt][Tt][Pp][Ss]?:\/\/)?(?:[A-Za-z0-9._-]+|\[[0-9A-Fa-f:.]+(?:%[A-Za-z0-9._-]+)?\])(?::[0-9]{1,5})?(?:\/[A-Za-z0-9._~%/-]*)?$/
 
 // URL base may also be only a path: "/sabnzbd", "sab/api", "my_sab".
 export const PLAIN_PATH = /^[A-Za-z0-9._~%/-]+$/
@@ -121,9 +122,14 @@ export function storableField(key: StringKey, value: string): string {
 
 export function loadClientDraft(): ClientDraft | null {
   try {
+    // Nobody to give a draft to yet. It is not removed for that: the status
+    // check that names the owner may simply not have answered, and that
+    // answer removes whatever belongs to someone else.
+    const owner = draftOwner()
+    if (owner === null) return null
     const raw = sessionStorage.getItem(STORAGE_KEY)
     if (!raw) return null
-    const out = parseDraft(raw)
+    const out = parseDraft(raw, owner)
     // A draft from an older build, for another user, or unreadable is of no
     // use to anyone: remove it instead of leaving it in the tab.
     if (!out) sessionStorage.removeItem(STORAGE_KEY)
@@ -134,7 +140,7 @@ export function loadClientDraft(): ClientDraft | null {
   }
 }
 
-function parseDraft(raw: string): ClientDraft | null {
+function parseDraft(raw: string, owner: string): ClientDraft | null {
   let parsed: unknown
   try {
     parsed = JSON.parse(raw)
@@ -144,10 +150,8 @@ function parseDraft(raw: string): ClientDraft | null {
   if (!parsed || typeof parsed !== 'object') return null
   const o = parsed as Record<string, unknown>
   if (o.v !== VERSION) return null
-  // The draft belongs to whoever typed it. With no known user on either side
-  // there is no draft.
-  const owner = draftOwner()
-  if (owner === null || typeof o.owner !== 'string' || o.owner !== owner) return null
+  // The draft belongs to whoever typed it.
+  if (o.owner !== owner) return null
   const out: ClientDraft = { ...DEFAULT_DRAFT }
   if (!CLIENT_TYPES.includes(o.type as ClientType)) return null
   out.type = o.type as ClientType
@@ -165,11 +169,13 @@ function parseDraft(raw: string): ClientDraft | null {
   return out
 }
 
-export function saveClientDraft(d: ClientDraft): void {
+// `formOwner` is the draft owner the form saw when it mounted. The values in
+// `d` were typed for that owner, so nothing is written once the owner is
+// someone else, or while there is none.
+export function saveClientDraft(d: ClientDraft, formOwner: string | null): void {
   try {
     if (draftsLocked()) return
-    const owner = draftOwner()
-    if (owner === null) return
+    if (formOwner === null || draftOwner() !== formOwner) return
     const kept: ClientDraft = { ...d }
     for (const k of STRING_KEYS) kept[k] = storableField(k, d[k])
     // Pristine before or after the allowlist: nothing worth keeping.
@@ -177,7 +183,7 @@ export function saveClientDraft(d: ClientDraft): void {
       sessionStorage.removeItem(STORAGE_KEY)
       return
     }
-    const stored: Record<string, unknown> = { v: VERSION, owner, type: d.type }
+    const stored: Record<string, unknown> = { v: VERSION, owner: formOwner, type: d.type }
     for (const k of STRING_KEYS) stored[k] = kept[k]
     for (const k of BOOL_KEYS) stored[k] = d[k]
     sessionStorage.setItem(STORAGE_KEY, JSON.stringify(stored))

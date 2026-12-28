@@ -1,3 +1,5 @@
+import { useSyncExternalStore } from 'react'
+
 // Per-tab form drafts live in sessionStorage under this prefix (#4737). They
 // can hold internal hostnames and paths, and sessionStorage survives a
 // same-tab navigation to /login, so every sign-out path wipes them all.
@@ -44,28 +46,62 @@ export function draftEpoch(): number {
 // Returns false, and changes nothing, when a wipe happened after `since` was read.
 export function unlockDrafts(nextOwner: string, since: number = epoch): boolean {
   if (since !== epoch) return false
-  // A different user without a signed out status in between.
-  if (owner !== null && owner !== nextOwner) removeAll()
-  owner = nextOwner
+  // Every draft left by anyone else goes now, not when a form next reads it:
+  // the first owner known after a page load (a proxy sign in is a full
+  // navigation, so nothing in memory remembers the previous user) and a
+  // different user without a signed out status in between.
+  removeDrafts(nextOwner)
+  setOwner(nextOwner)
   locked = false
   return true
 }
 
 export function clearAllDrafts(): void {
   locked = true
-  owner = null
   epoch++
-  removeAll()
+  removeDrafts(null)
+  setOwner(null)
 }
 
-function removeAll(): void {
+// Forms follow the owner: one that was filled in by a previous owner must not
+// save, and must not stay on screen, for the next.
+const listeners = new Set<() => void>()
+
+function setOwner(next: string | null): void {
+  if (owner === next) return
+  owner = next
+  listeners.forEach(fn => fn())
+}
+
+function subscribe(fn: () => void): () => void {
+  listeners.add(fn)
+  return () => { listeners.delete(fn) }
+}
+
+export function useDraftOwner(): string | null {
+  return useSyncExternalStore(subscribe, draftOwner)
+}
+
+function storedOwner(raw: string | null): unknown {
+  try {
+    const o: unknown = JSON.parse(raw ?? '')
+    return o && typeof o === 'object' ? (o as Record<string, unknown>).owner : undefined
+  } catch {
+    return undefined
+  }
+}
+
+// Removes every draft, or with `keep` every draft that does not name that owner.
+function removeDrafts(keep: string | null): void {
   try {
     const keys: string[] = []
     for (let i = 0; i < sessionStorage.length; i++) {
       const k = sessionStorage.key(i)
       if (k && k.startsWith(DRAFT_PREFIX)) keys.push(k)
     }
-    keys.forEach(k => sessionStorage.removeItem(k))
+    keys.forEach(k => {
+      if (keep === null || storedOwner(sessionStorage.getItem(k)) !== keep) sessionStorage.removeItem(k)
+    })
   } catch {
     // Storage unavailable: nothing was written, so nothing to clear.
   }

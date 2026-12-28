@@ -12,6 +12,7 @@ import ClientDiagnosePanel from './ClientDiagnosePanel'
 import RemapAssistant from './RemapAssistant'
 import { literalInputAttrs, portInputAttrs, secretInputAttrs, urlInputAttrs } from '../../util/inputAttrs'
 import { errorText } from '../../util/errorText'
+import { draftOwner, useDraftOwner } from '../../util/draftStorage'
 import { DEFAULT_DRAFT, clearClientDraft, isPristine, loadClientDraft, saveClientDraft, type ClientDraft, type ClientType } from './clientDraft'
 
 // clients is owned by SettingsPage so it can be fetched eagerly on page mount
@@ -51,6 +52,19 @@ function scgiFieldLabel(t: TFunction, field: string) {
 export default function ClientsTab({ clients, setClients }: Props) {
   const { t } = useTranslation()
   const [showAddClient, setShowAddClient] = useState(() => { const d = loadClientDraft(); return d !== null && !isPristine(d) })
+  // The add form belongs to the draft owner it was opened under (#4737). When
+  // the owner changes (another user, a sign out, or the first status answer
+  // arriving after this tab rendered) the form is remounted through its key,
+  // so nothing the previous owner typed stays on screen or gets saved, and it
+  // is open only if the new owner has a draft of their own.
+  const owner = useDraftOwner()
+  const shownFor = useRef(owner)
+  useEffect(() => {
+    if (shownFor.current === owner) return
+    shownFor.current = owner
+    const d = loadClientDraft()
+    setShowAddClient(d !== null && !isPristine(d))
+  }, [owner])
   const [editingClient, setEditingClient] = useState<number | null>(null)
   const [clientTestResult, setClientTestResult] = useState<Record<number, { ok: boolean; msg: string; warn?: string; assist?: { remotePath: string; candidates: RemapCandidate[]; note?: 'samePath' | 'unsupportedChars' } }>>({})
   const [confirmDeleteClient, setConfirmDeleteClient] = useState<number | null>(null)
@@ -253,6 +267,7 @@ export default function ClientsTab({ clients, setClients }: Props) {
       )}
       {showAddClient && (
         <AddClientForm
+          key={owner ?? ''}
           onClose={() => setShowAddClient(false)}
           onAdded={(c) => { setClients([...clients, c]); setShowAddClient(false) }}
         />
@@ -628,6 +643,9 @@ const supportsRemoveOnImport = (t: string) => t === 'qbittorrent' || t === 'tran
 
 function AddClientForm({ onClose, onAdded }: { onClose: () => void; onAdded: (c: DownloadClient) => void }) {
   const fid = useId()
+  // Read once, before the draft: every save names this owner and is refused
+  // when the tab has moved on to another.
+  const [formOwner] = useState(draftOwner)
   const [draft0] = useState(loadClientDraft)
   const d0 = draft0 ?? DEFAULT_DRAFT
   const { t } = useTranslation()
@@ -662,10 +680,10 @@ function AddClientForm({ onClose, onAdded }: { onClose: () => void; onAdded: (c:
   const discarded = useRef(false)
   const draftKey = JSON.stringify(current)
   useEffect(() => {
-    const timer = setTimeout(() => { if (!discarded.current) saveClientDraft(latest.current) }, 300)
+    const timer = setTimeout(() => { if (!discarded.current) saveClientDraft(latest.current, formOwner) }, 300)
     return () => clearTimeout(timer)
-  }, [draftKey])
-  useEffect(() => () => { if (!discarded.current) saveClientDraft(latest.current) }, [])
+  }, [draftKey, formOwner])
+  useEffect(() => () => { if (!discarded.current) saveClientDraft(latest.current, formOwner) }, [formOwner])
   const discardDraft = () => { discarded.current = true; clearClientDraft() }
   const labelCls = 'block text-xs text-fg-muted mb-1'
 

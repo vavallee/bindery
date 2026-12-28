@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest'
 import { DEFAULT_DRAFT, loadClientDraft, saveClientDraft, type ClientDraft } from './clientDraft'
-import { unlockDrafts } from '../../util/draftStorage'
+import { draftOwner, unlockDrafts } from '../../util/draftStorage'
 
 // Negative cases from the v1.58.1 web security review (#4737). Everything goes
 // through saveClientDraft and the raw stored JSON, the way the form does.
@@ -16,7 +16,7 @@ beforeEach(() => { sessionStorage.clear(); unlockDrafts('user:alice') })
 // from the default too, so a draft is always written.
 function storedWith(field: (typeof FIELDS)[number], value: string): string {
   const d: ClientDraft = { ...DEFAULT_DRAFT, category: 'kept', categoryAudiobook: 'kept2', [field]: value }
-  saveClientDraft(d)
+  saveClientDraft(d, draftOwner())
   const raw = sessionStorage.getItem(KEY)
   expect(raw).not.toBeNull()
   return raw as string
@@ -79,6 +79,15 @@ const LEAKS = [
   'http://admin:S3cr3tPw@nas.local\n',
   'nas.local:8080@S3cr3tPw',
   'http://nas.local:8080/sab\u0000S3cr3tPw@x',
+  // Underscores and IPv6 zone ids are allowed in a host; a login is still not.
+  'my_admin:S3cr3tPw@media_sabnzbd_1',
+  'http://my_admin:S3cr3tPw@media_sabnzbd_1:8080',
+  'http://my_admin:S3cr3tPw',
+  '[fe80::1%admin:S3cr3tPw@nas]',
+  'http://[fe80::1%eth0]:8080/x?p=S3cr3tPw',
+  'http://admin:S3cr3tPw@[fe80::1%eth0]:8080',
+  '[fe80::1%eth0%admin:S3cr3tPw@x]',
+  'admin_S3cr3tPw@nas',
 ]
 
 describe('a login or API URL typed into any text field is not stored', () => {
@@ -95,8 +104,10 @@ describe('a login or API URL typed into any text field is not stored', () => {
 
   // Finding 3 without a scheme. In host and URL base what follows the colon
   // must be a port, so it is not stored.
-  it.each(['host', 'urlBase', 'port', 'priority'] as const)('admin:S3cr3tPw typed into %s is not stored', field => {
-    expect(storedWith(field, 'admin:S3cr3tPw')).not.toContain(PW)
+  it.each(['host', 'urlBase', 'port', 'priority'] as const)('a login with no @ yet typed into %s is not stored', field => {
+    for (const v of ['admin:S3cr3tPw', 'my_admin:S3cr3tPw', '[fe80::1%eth0]:S3cr3tPw', '[fe80::1%admin:S3cr3tPw]', '[fe80::1%eth0:S3cr3tPw]']) {
+      expect(storedWith(field, v)).not.toContain(PW)
+    }
   })
 
   // Known limit, stated so nobody reads the table above as covering it: free
@@ -109,7 +120,7 @@ describe('a login or API URL typed into any text field is not stored', () => {
 })
 
 describe('plain addresses are kept unchanged', () => {
-  it.each(['nas.local', 'nas.local:8080', 'http://nas.local:8080/sab', 'https://[::1]:8080/x', '192.168.1.4'])('%j', v => {
+  it.each(['nas.local', 'nas.local:8080', 'http://nas.local:8080/sab', 'https://[::1]:8080/x', '192.168.1.4', 'media_sabnzbd_1', 'http://media_sabnzbd_1:8080/sab', '[fe80::1%eth0]', 'http://[fe80::1%eth0]:8080'])('%j', v => {
     expect(JSON.parse(storedWith('host', v)).host).toBe(v)
     expect(JSON.parse(storedWith('urlBase', v)).urlBase).toBe(v)
     expect(loadClientDraft()?.urlBase).toBe(v)
@@ -134,7 +145,7 @@ describe('long input', () => {
     for (const v of [big, big + '://u:p@h', '1'.repeat(40000)]) {
       const d: ClientDraft = { ...DEFAULT_DRAFT, category: 'kept', categoryAudiobook: 'kept2', [field]: v }
       const t0 = performance.now()
-      saveClientDraft(d)
+      saveClientDraft(d, draftOwner())
       const ms = performance.now() - t0
       expect(ms).toBeLessThan(50)
       expect(JSON.parse(sessionStorage.getItem(KEY) as string)[field]).toBe('')
@@ -146,7 +157,7 @@ describe('long input', () => {
     const d: ClientDraft = { ...DEFAULT_DRAFT }
     for (const f of FIELDS) d[f] = big
     const t0 = performance.now()
-    saveClientDraft(d)
+    saveClientDraft(d, draftOwner())
     expect(performance.now() - t0).toBeLessThan(50)
     expect(sessionStorage.getItem(KEY) as string).not.toContain('aaaa')
   })
@@ -154,7 +165,7 @@ describe('long input', () => {
 
 describe('the draft belongs to one user', () => {
   it('is not loaded for another user and the key is removed', () => {
-    saveClientDraft({ ...DEFAULT_DRAFT, host: 'alice-nas.lan', pathRemap: '/alice:/mnt' })
+    saveClientDraft({ ...DEFAULT_DRAFT, host: 'alice-nas.lan', pathRemap: '/alice:/mnt' }, draftOwner())
     const raw = sessionStorage.getItem(KEY) as string
     expect(loadClientDraft()?.host).toBe('alice-nas.lan')
 
@@ -172,14 +183,14 @@ describe('the draft belongs to one user', () => {
   })
 
   it('is loaded again for the same user', () => {
-    saveClientDraft({ ...DEFAULT_DRAFT, host: 'alice-nas.lan' })
+    saveClientDraft({ ...DEFAULT_DRAFT, host: 'alice-nas.lan' }, draftOwner())
     unlockDrafts('user:alice')
     expect(loadClientDraft()?.host).toBe('alice-nas.lan')
   })
 
   it('keeps a user called anonymous apart from a tab with no user', () => {
     unlockDrafts('anonymous')
-    saveClientDraft({ ...DEFAULT_DRAFT, host: 'open.lan' })
+    saveClientDraft({ ...DEFAULT_DRAFT, host: 'open.lan' }, draftOwner())
     const raw = sessionStorage.getItem(KEY) as string
     expect(loadClientDraft()?.host).toBe('open.lan')
     unlockDrafts('user:anonymous')
@@ -188,7 +199,7 @@ describe('the draft belongs to one user', () => {
   })
 
   it('discards a draft with no owner', () => {
-    saveClientDraft({ ...DEFAULT_DRAFT, host: 'alice-nas.lan' })
+    saveClientDraft({ ...DEFAULT_DRAFT, host: 'alice-nas.lan' }, draftOwner())
     const o = JSON.parse(sessionStorage.getItem(KEY) as string)
     delete o.owner
     sessionStorage.setItem(KEY, JSON.stringify(o))

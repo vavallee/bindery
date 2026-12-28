@@ -5,7 +5,7 @@ import { AuthProvider, useAuth } from './AuthContext'
 import { api, type AuthStatus } from '../api/client'
 import { apiUrl, server } from '../test/msw'
 import { makeAuthStatus } from '../test-utils'
-import { clearAllDrafts, draftsLocked, unlockDrafts } from '../util/draftStorage'
+import { clearAllDrafts, draftsLocked, draftOwner, unlockDrafts } from '../util/draftStorage'
 import { DEFAULT_DRAFT, loadClientDraft, saveClientDraft } from '../pages/settings/clientDraft'
 
 // Who owns the form drafts, and which status answer may unlock them (#4737).
@@ -51,7 +51,7 @@ describe('draft lock and status answers that arrive late', () => {
     await answer(1, as('alice')) // the answer from before arrives after
 
     expect(draftsLocked()).toBe(true)
-    saveClientDraft({ ...DEFAULT_DRAFT, host: 'late.lan' })
+    saveClientDraft({ ...DEFAULT_DRAFT, host: 'late.lan' }, draftOwner())
     expect(sessionStorage.getItem(KEY)).toBeNull()
   })
 
@@ -72,7 +72,7 @@ describe('draft lock and status answers that arrive late', () => {
     recheck()
     await waitFor(() => expect(pending).toHaveLength(3))
     await answer(2, as('bob', { mode: 'proxy' }))
-    saveClientDraft({ ...DEFAULT_DRAFT, host: 'bob-nas.lan' })
+    saveClientDraft({ ...DEFAULT_DRAFT, host: 'bob-nas.lan' }, draftOwner())
     await answer(1, as('alice'))
     expect(JSON.parse(sessionStorage.getItem(KEY) as string).owner).toBe('user:bob')
     expect(loadClientDraft()?.host).toBe('bob-nas.lan')
@@ -91,7 +91,7 @@ describe('draft lock and status answers that arrive late', () => {
 describe('draft owner follows the auth status', () => {
   it('a new user with no signed out status in between does not get the draft', async () => {
     await mountAs(as('alice', { mode: 'proxy' }))
-    saveClientDraft({ ...DEFAULT_DRAFT, host: 'alice-nas.lan', pathRemap: '/alice:/mnt' })
+    saveClientDraft({ ...DEFAULT_DRAFT, host: 'alice-nas.lan', pathRemap: '/alice:/mnt' }, draftOwner())
     expect(loadClientDraft()?.host).toBe('alice-nas.lan')
 
     recheck()
@@ -105,7 +105,7 @@ describe('draft owner follows the auth status', () => {
 
   it('keeps the draft across checks that name the same user', async () => {
     await mountAs(as('alice'))
-    saveClientDraft({ ...DEFAULT_DRAFT, host: 'alice-nas.lan' })
+    saveClientDraft({ ...DEFAULT_DRAFT, host: 'alice-nas.lan' }, draftOwner())
     recheck()
     await waitFor(() => expect(pending).toHaveLength(2))
     await answer(1, as('alice'))
@@ -115,23 +115,51 @@ describe('draft owner follows the auth status', () => {
   it('drafts work with auth disabled, where no user is named', async () => {
     await mountAs(makeAuthStatus({ authenticated: false, mode: 'disabled' }))
     expect(draftsLocked()).toBe(false)
-    saveClientDraft({ ...DEFAULT_DRAFT, host: 'open.lan' })
+    saveClientDraft({ ...DEFAULT_DRAFT, host: 'open.lan' }, draftOwner())
     expect(JSON.parse(sessionStorage.getItem(KEY) as string).owner).toBe('anonymous')
     expect(loadClientDraft()?.host).toBe('open.lan')
   })
 
   it('a draft from a tab with no user is not given to a signed in user', async () => {
     await mountAs(as(undefined, { mode: 'local-only' }))
-    saveClientDraft({ ...DEFAULT_DRAFT, host: 'open.lan' })
+    saveClientDraft({ ...DEFAULT_DRAFT, host: 'open.lan' }, draftOwner())
     recheck()
     await waitFor(() => expect(pending).toHaveLength(2))
     await answer(1, as('alice'))
     expect(sessionStorage.getItem(KEY)).toBeNull()
   })
 
-  it('saves nothing before any status has loaded', () => {
-    render(<AuthProvider><Probe /></AuthProvider>)
-    saveClientDraft({ ...DEFAULT_DRAFT, host: 'early.lan' })
+  it('saves and loads nothing before any status has loaded', async () => {
+    // Fresh modules, as after a page load: not locked, and no owner yet. The
+    // lock cannot be what stops the save here.
+    vi.resetModules()
+    const ds = await import('../util/draftStorage')
+    const cd = await import('../pages/settings/clientDraft')
+    expect(ds.draftsLocked()).toBe(false)
+    expect(ds.draftOwner()).toBeNull()
+    cd.saveClientDraft({ ...cd.DEFAULT_DRAFT, host: 'early.lan' }, ds.draftOwner())
+    cd.saveClientDraft({ ...cd.DEFAULT_DRAFT, host: 'early.lan' }, 'user:alice')
     expect(sessionStorage.getItem(KEY)).toBeNull()
+
+    // A draft already there is not handed out, and not deleted either: its
+    // owner may be about to be named.
+    const mine = JSON.stringify({ v: 2, owner: 'user:alice', type: 'sabnzbd', name: 'Draft', host: 'alice-nas.lan', port: '8080', useSSL: false, urlBase: '', category: 'books', categoryAudiobook: '', enabledForBooks: true, enabledForAudiobooks: true, priority: '0', pathRemap: '', removeOnImport: false })
+    sessionStorage.setItem(KEY, mine)
+    expect(cd.loadClientDraft()).toBeNull()
+    expect(sessionStorage.getItem(KEY)).toBe(mine)
+    ds.unlockDrafts('user:alice')
+    expect(cd.loadClientDraft()?.host).toBe('alice-nas.lan')
+  })
+
+  it('removes every draft that names someone else as soon as the owner is known', async () => {
+    vi.resetModules()
+    const ds = await import('../util/draftStorage')
+    sessionStorage.setItem(KEY, JSON.stringify({ v: 2, owner: 'user:alice', host: 'alice-nas.lan' }))
+    sessionStorage.setItem('bindery.draft.other', 'not json')
+    sessionStorage.setItem('bindery.draft.noowner', '{"host":"x"}')
+    sessionStorage.setItem('bindery.draft.bobs', '{"owner":"user:bob"}')
+    sessionStorage.setItem('bindery.filter', 'kept')
+    ds.unlockDrafts('user:bob')
+    expect(Object.keys(sessionStorage).sort()).toEqual(['bindery.draft.bobs', 'bindery.filter'])
   })
 })
