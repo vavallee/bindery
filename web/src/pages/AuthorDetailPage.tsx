@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
 import { safeHref } from '../util/safeHref'
 import { useConfirmDialog } from '../components/useConfirmDialog'
-import { api, ApiError, Author, AuthorAlias, Book, BookBulkAction, MediaType, Series } from '../api/client'
+import { api, ApiError, isNotFoundError, Author, AuthorAlias, Book, BookBulkAction, MediaType, Series } from '../api/client'
 import { usePolling } from '../components/usePolling'
 import ViewToggle from '../components/ViewToggle'
 import BookStatusPill from '../components/BookStatusPill'
@@ -34,6 +34,7 @@ import CatalogueReconciliationModal from '../components/CatalogueReconciliationM
 import DuplicateCandidatesModal from '../components/DuplicateCandidatesModal'
 import CoverImage from '../components/CoverImage'
 import { errorText } from '../util/errorText'
+import DetailNotFound from '../components/DetailNotFound'
 import FilterBar from '../components/FilterBar'
 import { FilterGroup } from '../components/FilterPopover'
 import BookStatusLegend from '../components/BookStatusLegend'
@@ -352,8 +353,8 @@ export default function AuthorDetailPage() {
         setSyncGaveUp(false)
       })
       .catch(err => {
-        setError(errorText(err, t('authorDetail.loadFailed', 'Failed to load')))
-        if (!cancelled) noteSyncFailure(err)
+        if (cancelled) return
+        if (isNotFoundError(err)) setAuthor(null); else setError(errorText(err, t('authorDetail.loadFailed', 'Failed to load'))); noteSyncFailure(err)
       })
       .finally(() => { if (!cancelled) setLoading(false) })
     return () => { cancelled = true }
@@ -770,8 +771,7 @@ export default function AuthorDetailPage() {
 
   const selectAllVisible = () => setSelected(new Set(filteredBooks.map(b => b.id)))
 
-  if (loading) return <div className="text-fg-muted">{t('common.loading', 'Loading…')}</div>
-  if (!author) return <div className="text-fg-muted">{t('authorDetail.notFound', 'Author not found')}</div>
+  if (loading || !author) return <DetailNotFound kind="author" loading={loading} error={error} onRetry={() => setReloadKey(k => k + 1)} />
 
   const searchableWantedCount = books.filter(b => b.status === 'wanted' && b.monitored && !b.excluded).length
   // Relinking is valid for every author — the backend accepts any record and the

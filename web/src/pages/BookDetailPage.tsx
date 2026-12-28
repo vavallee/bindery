@@ -27,6 +27,7 @@ import { languageName } from '../util/language'
 import CoverImage from '../components/CoverImage'
 import { DeleteBookDialog, DeleteFilesDialog, DeregisterFileDialog, RemoveSeriesDialog } from './bookDetail/BookDialogs'
 import BookNavRow from './bookDetail/BookNavRow'
+import DetailNotFound from '../components/DetailNotFound'
 import FileSection from './bookDetail/FileSection'
 import { FileRow } from './bookDetail/fileRows'
 import HistorySection from './bookDetail/HistorySection'
@@ -97,7 +98,7 @@ function BookDetailPageInner() {
   // Separate from pathCopy so copying an id does not flip a file row's
   // button to "Copied" (#1707).
   const idCopy = useCopyField()
-  const { book, setBook, events, setEvents, loading, error, setError, asinDraft, setAsinDraft, refreshAfterReject } =
+  const { book, setBook, events, setEvents, loading, error, setError, asinDraft, setAsinDraft, refreshAfterReject, reload } =
     useBookRecord(bookId)
   const {
     series, seriesBusy, removeSeries, setRemoveSeries, keptOut, reloadSeries,
@@ -150,7 +151,7 @@ function BookDetailPageInner() {
     return (
       <div className="max-w-7xl">
         {navRow}
-        <div className="text-fg-muted">{t('bookDetail.notFound')}</div>
+        <DetailNotFound kind="book" error={error} onRetry={reload} />
       </div>
     )
   }

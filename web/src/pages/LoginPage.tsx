@@ -162,8 +162,9 @@ export default function LoginPage() {
           {t('login.rememberMe')}
         </label>
         {/* Always mounted so a screen reader announces the text when it
-            arrives, and tall enough for one line so the button stays put. */}
-        <div id={errorId} role="alert" className="min-h-7 py-1 text-sm text-danger">{error}</div>
+            arrives. Out of the flow (sr-only) while empty, so it leaves no
+            gap above the button; it takes a line only once there is an error. */}
+        <div id={errorId} role="alert" className={error ? 'py-1 text-sm text-danger' : 'sr-only'}>{error}</div>
         <button
           type="submit"
           disabled={submitting}
