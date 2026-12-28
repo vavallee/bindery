@@ -194,15 +194,18 @@ describe('AuthProvider', () => {
       expect(sessionStorage.getItem(KEY)).toBeNull()
     })
 
-    it('keeps drafts while signed in', async () => {
-      sessionStorage.setItem(KEY, '{"v":1}')
+    it('keeps the signed in user\'s drafts and removes any other', async () => {
+      const mine = '{"v":2,"owner":"user:admin"}'
+      sessionStorage.setItem(KEY, mine)
+      sessionStorage.setItem('bindery.draft.unowned', '{"v":1}')
       server.use(
         http.get(apiUrl('/auth/status'), () => HttpResponse.json(makeAuthStatus({ authenticated: true, username: 'admin', role: 'admin' }))),
         http.get(apiUrl('/auth/csrf'), () => HttpResponse.json({ csrfToken: 't' })),
       )
       renderAuthProvider()
       await screen.findByText('authenticated:enabled:admin')
-      expect(sessionStorage.getItem(KEY)).toBe('{"v":1}')
+      expect(sessionStorage.getItem(KEY)).toBe(mine)
+      expect(sessionStorage.getItem('bindery.draft.unowned')).toBeNull()
     })
   })
 })
