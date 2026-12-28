@@ -6,13 +6,16 @@ All notable changes to Bindery are documented here. Format loosely follows
 
 ## [v1.58.1] - 2026-12-27
 
-A patch release: two search filter fixes, Hardcover genres that follow Hardcover more closely, and a round of fixes to book page, Wanted, Import and phone layouts.
+A patch release: two search filter fixes, Hardcover genres that follow Hardcover more closely, and a round of fixes to the book page, Wanted, Import, the download client form, File Naming and phone layouts.
 
 ### Upgrade notes
 There is no database migration, no new or changed environment variable and no changed default in this release, and the chart is unchanged. Two changes can surprise someone.
 
 - **Hardcover genres can come out in a different order, and the first one can change** (#4708). Genres from Hardcover now stay in Hardcover's own order (it lists at most 10) instead of the 5 most used, sorted by count as in v1.58.0, so the next refresh of a book Hardcover matches can give it a longer list whose first genre differs from before. The `{Genre}` naming token uses the first genre. Nothing is renamed by the upgrade: the next import into that book uses the new folder name, and Reorganize moves files already in your library. A Hardcover record with an empty Genre list, or with other tags but no Genre key, now counts as genres unknown and no longer clears genres you have not edited. Genres you edited stay locked, as before.
 - **The author check on dash releases is stricter** (#4709). A release that puts a track number, a word such as "The" or a "Book 2" before the title and names another author after a dash, such as `086 Fail-Safe - Other Author`, used to pass and is now dropped. If a search finds one release fewer of that shape, this is why. A series tagline after the dash, such as `03 The Primal Hunter 16 - A LitRPG Adventure`, is still kept.
+
+### Changed
+- **Clearer wording around monitoring** (#4734, #4742). A wanted book's page now says that turning Monitored on can search your indexers once, even when automatic searches are off for its author. The Wanted banner for unmonitored authors says the same instead of claiming Bindery never searches. The Add author dialog explains that the author stays monitored whichever monitor mode you pick, and an author page shows "Monitored (no books selected)" when none of their books are monitored.
 
 ### Fixed
 - **Search drops another author's book when a number comes before the title** (#4631, #4709). A release such as `086 Fail-Safe - Eugene Burdick & Harvey Wheeler` matched a search for *Fail Safe* by Marc Cameron, because a track number, a word like "The" or a "Book 2" in front of the title stopped Bindery from reading the name after the dash. That name is now checked the same way as when the title comes first, and a series tagline after the dash, such as `03 The Primal Hunter 16 - A LitRPG Adventure`, is still kept. Thanks @mwallace72 for the fix and @dkids for the report.
@@ -30,6 +33,14 @@ There is no database migration, no new or changed environment variable and no ch
 - **The ASIN field on an audiobook page reads as an example** (#4667, #4723). The placeholder now says "for example, B08GB58KD5", so it is no longer mistaken for the book's own ASIN.
 - **Settings explains how the library path relates to Root Folders** (#4671, #4723). Under Storage, the library directory now says new ebook imports go there only when the author has no root folder and no default root folder is set, and that the library scan always reads it. The Root Folders description now says which folder ebooks and audiobooks use by default.
 - **Empty searches and the empty calendar now point you somewhere** (#4668, #4670, #4724). When a search on Authors or Books finds nothing, a Search metadata for button opens Add to library with your search already filled in. When a month on the Calendar has no releases, it says the calendar only shows monitored books and links to your unmonitored authors.
+- **Header search Enter key** (#4735). With nothing highlighted, Enter now opens the first library match. It only goes to Add to library when nothing in the library matches.
+- **Wanted page on narrow phones** (#4738). The Monitor authors button no longer runs past its card and scrolls the page sideways at 360 and 375 px.
+- **Authors grid footers** (#4744). A card without a biography keeps its footer level with the other cards in the row.
+- **Add download client form keeps what you typed** (#4737). Leaving Settings and coming back no longer throws away a part-filled add form. The name, host, port, category, path and similar text is kept for the browser tab session, and the form reopens when anything differs from a fresh form of the same client type. API keys and passwords are never stored. A user and password typed into the host or URL base are removed from the saved copy (and the whole field is dropped if it cannot be read safely), and a scheme://user:password@ pattern in the other text fields is removed too. Other text is stored as typed. The draft is cleared when you save, cancel, log out or your session ends, and nothing is saved while you are signed out.
+- **Download client form requires a name and host** (#4739). Saving the add or edit form with either one empty, or with only spaces, now marks the field, explains why, and sends nothing. The server already required both on create. Editing an existing client is stricter in the form than on the server.
+- **One missing client warning on Settings, Download Clients** (#4743). The page showed two banners about the missing client, each linking to the page you were on. The setup banner now steps aside there and the remaining warning no longer links to itself.
+- **File Naming no longer calls an unset template an error** (#4740). Leaving a naming template empty uses the built in default, and the field now says so and shows what that default produces, instead of showing a "Required" alert. Clearing a template to go back to the default now saves.
+- **Adding an author confirms it** (#4741). A toast names the new author and links straight to them, since the Authors list may not show them.
 
 ## [v1.58.0] - 2026-12-25
 

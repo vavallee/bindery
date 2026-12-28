@@ -1,2 +1,0 @@
-### Changed
-- **Clearer wording around monitoring** (#4734, #4742). A wanted book's page now says that turning Monitored on can search your indexers once, even when automatic searches are off for its author. The Wanted banner for unmonitored authors says the same instead of claiming Bindery never searches. The Add author dialog explains that the author stays monitored whichever monitor mode you pick, and an author page shows "Monitored (no books selected)" when none of their books are monitored.
