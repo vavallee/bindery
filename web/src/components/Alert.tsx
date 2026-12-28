@@ -117,7 +117,7 @@ export default function Alert({
             </div>
           )}
         </div>
-        {actions && <div className="flex flex-wrap items-center gap-2 shrink-0">{actions}</div>}
+        {actions && <div className="flex flex-wrap items-center gap-2 shrink-0 max-w-full">{actions}</div>}
         {canDismiss && (
           <button
             type="button"

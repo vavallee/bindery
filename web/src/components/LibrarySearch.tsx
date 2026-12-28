@@ -16,7 +16,8 @@ import CoverPlaceholder from './CoverPlaceholder'
 // The row model is one flat list so keyboard navigation does not care about
 // the section a row sits in: authors, then books, then series, then the
 // indexer row and the add row, both always present while there is a query.
-// Enter with nothing highlighted still takes the add row, the last one.
+// Enter with nothing highlighted opens the first library match, or takes the
+// add row, the last one, when there is no match.
 
 const DEBOUNCE_MS = 300
 
@@ -60,6 +61,9 @@ export default function LibrarySearch({ className = '', onNavigate, autoFocus }:
   // Monotonic request counter: a slow response for "du" must not overwrite
   // the results for "dune" that arrived before it.
   const seq = useRef(0)
+  // The trimmed query the current results answer, so Enter can tell fresh rows
+  // from the previous query's rows still on screen during the debounce.
+  const resultsFor = useRef('')
 
   const trimmed = query.trim()
 
@@ -71,6 +75,7 @@ export default function LibrarySearch({ className = '', onNavigate, autoFocus }:
       setError(null)
       setOpen(false)
       setActive(-1)
+      resultsFor.current = ''
       return
     }
     const mine = ++seq.current
@@ -80,6 +85,7 @@ export default function LibrarySearch({ className = '', onNavigate, autoFocus }:
         .then(res => {
           if (mine !== seq.current) return
           setResults(res)
+          resultsFor.current = trimmed
           setError(null)
           setOpen(true)
           setActive(-1)
@@ -87,6 +93,9 @@ export default function LibrarySearch({ className = '', onNavigate, autoFocus }:
         .catch(err => {
           if (mine !== seq.current) return
           setResults(null)
+          // A failed search is settled too: Enter then takes the add row
+          // rather than waiting for results that will never come.
+          resultsFor.current = trimmed
           setError(err instanceof Error ? err.message : t('librarySearch.failed'))
           setOpen(true)
         })
@@ -165,11 +174,20 @@ export default function LibrarySearch({ className = '', onNavigate, autoFocus }:
         setActive(i => (i <= 0 ? rows.length - 1 : i - 1))
         break
       case 'Enter': {
+        // Enter that commits an IME composition belongs to the IME (keyCode
+        // 229 is what Safari reports after compositionend).
+        if (e.nativeEvent.isComposing || e.keyCode === 229) return
         if (!rows.length) return
         e.preventDefault()
-        // Enter with nothing highlighted takes the escape hatch: the user
-        // typed a name and asked for it, so offer to add it.
-        const row = open && active >= 0 ? rows[active] : rows[rows.length - 1]
+        // Results for the current query have not landed yet (debounce or
+        // request in flight): the rows are only the placeholders, so choosing
+        // one would open Add for a query that may well have a match. Ignore.
+        if (resultsFor.current !== trimmed) return
+        // Enter with nothing highlighted opens the first library match (#4735).
+        // Only when the library has no match does it take the escape hatch,
+        // the add row, so the user can still add what they typed.
+        const firstMatch = rows.find(r => r.kind === 'author' || r.kind === 'book' || r.kind === 'series')
+        const row = open && active >= 0 ? rows[active] : (firstMatch ?? rows[rows.length - 1])
         choose(row)
         break
       }
