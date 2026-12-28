@@ -67,6 +67,21 @@ describe('bookStatusBadge with files on disk (#4759)', () => {
     }
   })
 
+  it('falls back to plain "Not monitored" when no wanted format is missing, so the description never has an empty Missing clause', () => {
+    const stale = [
+      { mediaType: 'ebook', ebookFilePath: '/lib/a.epub' },
+      { mediaType: 'both', ebookFilePath: '/lib/a.epub', audiobookFilePath: '/lib/a' },
+      { ebookFilePath: '/lib/a.epub' },
+    ]
+    for (const files of stale) {
+      const b = bookStatusBadge('wanted', false, t, files)
+      expect(b.label).toBe('bookStatus.notMonitored')
+      expect(b.description).toBe('bookStatus.notMonitoredDescription')
+      expect(b.colorClass).not.toContain('warning')
+      expect(b.unmonitoredTag).toBeUndefined()
+    }
+  })
+
   it('leaves a monitored wanted book reading Wanted, matching the Wanted page', () => {
     const b = bookStatusBadge('wanted', true, t, both)
     expect(b.label).toBe('bookStatus.wanted')

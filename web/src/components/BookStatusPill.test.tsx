@@ -27,6 +27,12 @@ describe('BookStatusPill (#4759)', () => {
     expect(screen.getByText('Partly in library')).not.toBe(screen.getByText('Not monitored'))
   })
 
+  it('spaces the tag off the pill, since table cells give the two no gap', () => {
+    render(<BookStatusPill status="wanted" monitored={false} files={partial} className="x" />)
+    expect(screen.getByText('Not monitored')).toHaveClass('ml-1')
+    expect(screen.getByText('Partly in library')).not.toHaveClass('ml-1')
+  })
+
   it('names the present and missing format in the description', () => {
     render(<BookStatusPill status="wanted" monitored={false} files={partial} className="x" />)
     expect(screen.getByText('Partly in library')).toHaveAttribute('title', expect.stringMatching(/On disk: Ebook\. Missing: Audiobook\./))

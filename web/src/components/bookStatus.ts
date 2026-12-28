@@ -72,7 +72,10 @@ export function bookStatusBadge(
       description: t('bookStatus.notMonitoredDescription', { defaultValue: 'A format is missing, but Bindery will not search for it. Turn monitoring on to fetch it.' }),
     }
     const onDisk = formatsOnDisk(files)
-    if (onDisk.present.length > 0) {
+    // With nothing missing there is no "Missing:" clause to write (stale data:
+    // status still wanted while every wanted format has a path), so the plain
+    // Not monitored result stands.
+    if (onDisk.present.length > 0 && onDisk.missing.length > 0) {
       return {
         label: t('bookStatus.partlyInLibrary', { defaultValue: 'Partly in library' }),
         colorClass: statusColors.wanted,
@@ -96,7 +99,8 @@ export function bookStatusBadge(
 
 // Which of the formats the book wants are on disk and which are not. `missing`
 // is empty only when every wanted format is present, which a wanted book never
-// is; it can still be empty for stale data, so callers do not rely on it.
+// is; it can still be empty for stale data, and bookStatusBadge then falls
+// back to the plain Not monitored result.
 function formatsOnDisk(files?: BookFilesOnDisk): { present: Array<'ebook' | 'audiobook'>; missing: Array<'ebook' | 'audiobook'> } {
   const present: Array<'ebook' | 'audiobook'> = []
   const missing: Array<'ebook' | 'audiobook'> = []
