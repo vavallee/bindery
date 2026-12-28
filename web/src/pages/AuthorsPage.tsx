@@ -32,6 +32,8 @@ import Switch from '../components/Switch'
 import { ModalPanel } from '../components/useModal'
 import CoverImage from '../components/CoverImage'
 import { errorText } from '../util/errorText'
+import { publish } from './settings/toastBus'
+import { SettingsToastHost } from './settings/autoSave'
 import { SORT_MODES, type SortMode } from './authorSortModes'
 
 type MonitoredFilter = '' | 'monitored' | 'unmonitored'
@@ -670,9 +672,9 @@ export default function AuthorsPage() {
             <div
               key={author.id}
               data-testid="author-card"
-              className={`border rounded-lg bg-slate-100 dark:bg-zinc-900 overflow-hidden hover:border-accent-ring transition-colors ${selectedIds.has(author.id) ? 'border-accent-ring' : 'border-slate-200 dark:border-zinc-800'}`}
+              className={`flex flex-col border rounded-lg bg-slate-100 dark:bg-zinc-900 overflow-hidden hover:border-accent-ring transition-colors ${selectedIds.has(author.id) ? 'border-accent-ring' : 'border-slate-200 dark:border-zinc-800'}`}
             >
-              <div className="relative">
+              <div className="relative flex-1">
                 <label
                   className="absolute top-0 left-0 z-10 flex p-2 pointer-coarse:p-3.5 cursor-pointer"
                   onClick={e => e.stopPropagation()}
@@ -926,9 +928,19 @@ export default function AuthorsPage() {
           mode={addMode}
           initialQuery={addQuery}
           onClose={() => { setAddMode(null); setAddQuery(undefined) }}
-          onAdded={() => load()}
+          onAdded={added => {
+            load()
+            // The dialog closes onto a list the new author may not be on, so
+            // say it worked and link to the author (#4741).
+            if (added.kind === 'author') {
+              publish('success',
+                t('authors.addedToast', '{{name}} added', { name: added.author.authorName }),
+                { text: t('authors.addedToastView', 'View'), to: `/author/${added.author.id}` })
+            }
+          }}
         />
       )}
+      <SettingsToastHost />
       {showAddSeries && (
         <SeriesNameModal
           title={t('series.addSeries')}

@@ -61,8 +61,12 @@ export default function NamingTemplateField({
 
   const validation = validateTemplate(value, kind)
   const preview = renderTemplate(value, kind)
+  // An unset template is valid: the backend falls back to the built in default
+  // (NewRenamerWithAudiobook, #4740), so only whitespace is a mistake.
+  const usesDefault = value === ''
+  const blank = validation.empty && !usesDefault
   const hasErrors =
-    validation.empty || validation.traversal || validation.extInAudiobook || validation.unknownTokens.length > 0
+    blank || validation.traversal || validation.extInAudiobook || validation.unknownTokens.length > 0
 
   // Saves on blur or Enter, never mid typing, and never while the template is
   // invalid (the same rule the Save button used to enforce) (#4074).
@@ -75,7 +79,7 @@ export default function NamingTemplateField({
     save,
     validate: v => {
       const r = validateTemplate(v, kind)
-      return !(r.empty || r.traversal || r.extInAudiobook || r.unknownTokens.length > 0)
+      return !((r.empty && v !== '') || r.traversal || r.extInAudiobook || r.unknownTokens.length > 0)
     },
   })
 
@@ -155,6 +159,14 @@ export default function NamingTemplateField({
       <CommitStatusText status={status} kept={kept} id={statusId} />
 
       {/* Live preview */}
+      {usesDefault && (
+        <p data-testid={`naming-default-${kind}`} className="text-xs text-fg-muted mt-1.5">
+          {t('settings.general.naming.usingDefault')}{' '}
+          <code className="font-mono text-[11px] bg-slate-200 dark:bg-zinc-800 text-slate-800 dark:text-zinc-200 px-1.5 py-0.5 rounded break-all">
+            {renderTemplate(placeholder, kind)}
+          </code>
+        </p>
+      )}
       {!validation.empty && (
         <p className="text-xs text-fg-muted mt-1.5">
           <span className="text-fg-muted">
@@ -169,15 +181,11 @@ export default function NamingTemplateField({
         </p>
       )}
 
-      {/* Validation feedback. The empty-template state still blocks the save, so it
-          carries role="alert" (announced to assistive tech) even though it is
-          styled as a muted hint rather than a hard error. */}
-      {validation.empty && (
-        // role="alert" so screen readers announce the still-blocking empty
-        // state (the template is not saved). Kept visually muted — it's a "required"
-        // prompt, not a hard error like traversal — but still announced.
+      {/* Validation feedback. A fully empty template is not an error (the
+          default applies, shown above); only a whitespace only one blocks the save. */}
+      {blank && (
         <p className="text-xs text-fg-muted mt-1.5" role="alert">
-          {t('settings.general.naming.hintEmpty', 'Required — enter at least one token or path segment.')}
+          {t('settings.general.naming.hintEmpty')}
         </p>
       )}
       {validation.traversal && (
