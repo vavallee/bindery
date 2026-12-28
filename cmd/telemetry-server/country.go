@@ -13,11 +13,13 @@ const unknownCountry = "XX"
 
 // clientCountry returns the country code for a ping. The IP address is never
 // looked up here and never stored: Cloudflare resolves the client's country at
-// its edge and passes it in CF-IPCountry, so the telemetry server only sees a
-// two-character code. The header is believed only when the TCP peer is inside
-// the trusted proxy list (TRUSTED_PROXIES, the Cloudflare ranges in
-// production), for the same reason realIP only believes X-Forwarded-For from
-// those peers: from anyone else a client could write any country it liked.
+// its edge and passes it in CF-IPCountry, and this code reads only that
+// header, a two-character code. The header is believed only when the TCP peer
+// is inside the trusted proxy list (TRUSTED_PROXIES; the default is the private
+// ranges, so a deployment that must not believe a request that skipped
+// Cloudflare sets it explicitly), for the same reason realIP only believes
+// X-Forwarded-For from those peers: from anyone else a client could write any
+// country it liked, which only skews the counters.
 func clientCountry(r *http.Request, trusted []*net.IPNet) string {
 	peer := r.RemoteAddr
 	if host, _, err := net.SplitHostPort(r.RemoteAddr); err == nil {
