@@ -366,7 +366,7 @@ export default function SettingsPage() {
       )
       case 'clients': return (
         <>
-          <ProtocolMismatchWarning indexers={indexers} clients={clients} onNavigate={navigateToTab} />
+          <ProtocolMismatchWarning indexers={indexers} clients={clients} />
           <ClientsTab clients={clients} setClients={setClients} />
         </>
       )
