@@ -6,14 +6,16 @@ export interface ToastMessage {
   id: number
   kind: 'success' | 'error'
   text: string
+  /** Optional in app link shown after the text (#4741). */
+  link?: { text: string; to: string }
 }
 
 export type Listener = (m: ToastMessage) => void
 export const listeners = new Set<Listener>()
 let nextId = 1
 
-export function publish(kind: ToastMessage['kind'], text: string) {
-  const m = { id: nextId++, kind, text }
+export function publish(kind: ToastMessage['kind'], text: string, link?: ToastMessage['link']) {
+  const m = { id: nextId++, kind, text, link }
   listeners.forEach(l => l(m))
 }
 

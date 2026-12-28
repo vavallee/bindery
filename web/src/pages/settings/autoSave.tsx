@@ -20,6 +20,7 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { Link } from 'react-router'
 import { listeners, TOAST_FILL, type Listener, type ToastMessage } from './toastBus'
 
 const SUCCESS_MS = 4000
@@ -47,6 +48,11 @@ function Toast({ msg, onDismiss }: { msg: ToastMessage; onDismiss: (id: number) 
       className={`pointer-events-auto flex items-center gap-3 px-4 py-2.5 rounded-lg shadow-lg text-sm font-medium ${TOAST_FILL[msg.kind]}`}
     >
       <span>{msg.text}</span>
+      {msg.link && (
+        <Link to={msg.link.to} className="shrink-0 underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-white">
+          {msg.link.text}
+        </Link>
+      )}
       <button
         type="button"
         onClick={() => onDismiss(msg.id)}

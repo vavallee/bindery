@@ -46,9 +46,9 @@ vi.mock('react-i18next', () => ({
 // traffic; this file is about the page around them.
 vi.mock('../components/SetupChecklist', () => ({ default: () => null }))
 vi.mock('../components/AddToLibraryModal', () => ({
-  default: ({ mode, onClose, onAdded }: { mode: string; onClose: () => void; onAdded: () => void }) => (
+  default: ({ mode, onClose, onAdded }: { mode: string; onClose: () => void; onAdded: (a: unknown) => void }) => (
     <div role="dialog" aria-label={`add-${mode}`}>
-      <button onClick={onAdded}>stub-added</button>
+      <button onClick={() => onAdded({ kind: 'author', author: { id: 99, authorName: 'New Person' } })}>stub-added</button>
       <button onClick={onClose}>stub-close</button>
     </div>
   ),
@@ -129,7 +129,7 @@ describe('AuthorsPage coverage', () => {
     it('shows loading, then the empty library prompt with refresh-all and merge disabled', async () => {
       seed([])
       renderPage()
-      expect(screen.getByRole('status')).toHaveTextContent('common.loading')
+      expect(screen.getAllByRole('status').some(el => el.textContent?.includes('common.loading'))).toBe(true)
       expect(await screen.findByText('authors.empty')).toBeInTheDocument()
       expect(pageAction('authors.refreshAll')).toBeDisabled()
       expect(screen.getByRole('menuitem', { name: 'authors.merge' })).toBeDisabled()
@@ -385,6 +385,15 @@ describe('AuthorsPage coverage', () => {
 
       fireEvent.click(pageAction('addToLibrary.addBook'))
       expect(screen.getByRole('dialog', { name: 'add-book' })).toBeInTheDocument()
+    })
+
+    it('confirms an added author with a toast that links to the author (#4741)', async () => {
+      await renderWithAuthors()
+      fireEvent.click(screen.getByRole('button', { name: 'authors.addAuthor' }))
+      fireEvent.click(screen.getByRole('button', { name: 'stub-added' }))
+      const toast = await screen.findByTestId('settings-toast')
+      expect(toast).toHaveTextContent('authors.addedToast')
+      expect(within(toast).getByRole('link', { name: 'authors.addedToastView' })).toHaveAttribute('href', '/author/99')
     })
   })
 

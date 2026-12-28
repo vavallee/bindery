@@ -689,6 +689,8 @@
     "errorLocalDisabled": "Local accounts are turned off on this server. Go to the sign in page and use your SSO provider."
   },
   "authors": {
+    "addedToast": "{{name}} added",
+    "addedToastView": "View",
     "title": "Authors",
     "addAuthor": "+ Add Author",
     "merge": "Merge",
@@ -2595,7 +2597,8 @@
         "warnExtNeedsDot": "There is no dot before {ext}. Files would be named without an extension, such as \"Titleepub\". Use .{ext}.",
         "errorTraversal": "Template must not contain \".\" or \"..\" path segments.",
         "errorUnknownTokens": "Unknown token(s): {{tokens}}. These are case-sensitive and will be written literally.",
-        "hintEmpty": "Required — enter at least one token or path segment."
+        "hintEmpty": "Enter at least one token or path segment, or clear the field to use the default.",
+        "usingDefault": "Empty, so the default pattern is used:"
       },
       "apiKeys": "External API Keys",
       "googleBooksKey": "Google Books API Key",
