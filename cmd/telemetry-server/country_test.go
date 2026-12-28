@@ -4,9 +4,11 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"log/slog"
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 )
@@ -130,6 +132,42 @@ func TestHandlePing_CountsCountries(t *testing.T) {
 		case "day", "country", "pings", "installs":
 		default:
 			t.Errorf("unexpected daily_country column %q: it must not hold an install_id or an IP", n)
+		}
+	}
+}
+
+// TestHandlePing_LogsCountry pins that the ping log line carries country=XX
+// beside new_install, and that no client IP appears in it.
+func TestHandlePing_LogsCountry(t *testing.T) {
+	s := newTestServer(t, "v1.15.3")
+	s.limiter = newRateLimiter(time.Hour, time.Minute)
+	_, edge, _ := net.ParseCIDR("203.0.113.0/24")
+	s.trustedProxies = []*net.IPNet{edge}
+
+	var logs bytes.Buffer
+	prev := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
+	t.Cleanup(func() { slog.SetDefault(prev) })
+
+	body, _ := json.Marshal(pingRequest{
+		InstallID: "11111111-1111-1111-1111-111111111111", Version: "1.15.3", OS: "linux", Arch: "amd64",
+	})
+	r := httptest.NewRequest(http.MethodPost, "/api/ping", bytes.NewReader(body))
+	r.RemoteAddr = "203.0.113.5:1234"
+	r.Header.Set("X-Real-Ip", "198.51.100.77")
+	r.Header.Set("CF-IPCountry", "SG")
+	w := httptest.NewRecorder()
+	s.handlePing(w, r)
+	if w.Code != http.StatusOK {
+		t.Fatalf("ping status = %d", w.Code)
+	}
+	got := logs.String()
+	if !strings.Contains(got, "country=SG") {
+		t.Errorf("log = %q, want country=SG", got)
+	}
+	for _, ip := range []string{"198.51.100.77", "203.0.113.5"} {
+		if strings.Contains(got, ip) {
+			t.Errorf("log = %q contains an IP address (%s)", got, ip)
 		}
 	}
 }
