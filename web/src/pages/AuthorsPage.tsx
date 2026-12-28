@@ -32,6 +32,8 @@ import Switch from '../components/Switch'
 import { ModalPanel } from '../components/useModal'
 import CoverImage from '../components/CoverImage'
 import { errorText } from '../util/errorText'
+import { publish } from './settings/toastBus'
+import { SettingsToastHost } from './settings/autoSave'
 import { SORT_MODES, type SortMode } from './authorSortModes'
 
 type MonitoredFilter = '' | 'monitored' | 'unmonitored'
@@ -926,9 +928,19 @@ export default function AuthorsPage() {
           mode={addMode}
           initialQuery={addQuery}
           onClose={() => { setAddMode(null); setAddQuery(undefined) }}
-          onAdded={() => load()}
+          onAdded={added => {
+            load()
+            // The dialog closes onto a list the new author may not be on, so
+            // say it worked and link to the author (#4741).
+            if (added.kind === 'author') {
+              publish('success',
+                t('authors.addedToast', '{{name}} added', { name: added.author.authorName }),
+                { text: t('authors.addedToastView', 'View'), to: `/author/${added.author.id}` })
+            }
+          }}
         />
       )}
+      <SettingsToastHost />
       {showAddSeries && (
         <SeriesNameModal
           title={t('series.addSeries')}
