@@ -56,10 +56,27 @@ func conflictingTitleAuthor(release, title string, authorSets [][]string) bool {
 	} else {
 		for _, separator := range []string{" - ", " – ", " — "} {
 			before, after, ok := strings.Cut(release, separator)
-			if ok && dashLeftMatchesTitle(foldTitleTokens(NormalizeRelease(before)), normalizedTitle) {
-				attribution = NormalizeRelease(after)
-				break
+			if !ok {
+				continue
 			}
+			left := foldTitleTokens(NormalizeRelease(before))
+			if !dashLeftMatchesTitle(left, normalizedTitle) {
+				continue
+			}
+			attribution = NormalizeRelease(after)
+			// "01 Title - Unabridged by Other Author MP3": behind a benign
+			// prefix, text after the dash that opens with release metadata
+			// is not an author, but a credit may still follow it. Before the
+			// dash reading accepted those prefixes (#4631) such a release
+			// went to the two "by" readings below, so send it there again
+			// instead of accepting it on the metadata word. Only the
+			// prefixed form: without a prefix the dash reading has always
+			// stopped at the metadata word, and plenty of honest names
+			// credit a narrator or publisher there with a bare "by".
+			if left != normalizedTitle && opensWithBenignToken(attribution) {
+				attribution = ""
+			}
+			break
 		}
 	}
 	if attribution == "" {
@@ -104,6 +121,14 @@ func conflictingTitleAuthor(release, title string, authorSets [][]string) bool {
 		}
 	}
 	return knownAuthor
+}
+
+// opensWithBenignToken reports whether attribution has no significant word, or
+// its first one is a benign trailing token (a format, "unabridged", "retail",
+// a year, a language): the text names no author at its start.
+func opensWithBenignToken(attribution string) bool {
+	words := newznab.SigWords(attribution)
+	return len(words) == 0 || benignTrailingToken(words[0], nil)
 }
 
 // namesWantedAuthor reports whether the release names one of the author token
