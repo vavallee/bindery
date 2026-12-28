@@ -277,6 +277,7 @@ function AddAuthorForm({ author, defaults, primaryProvider, onBack, onClose, onA
                 <option value="none">{t('monitorMode.none', 'None')}</option>
               </select>
               <span className="block text-xs text-fg-muted mt-1">{t('addToLibrary.author.monitorModeHint')}</span>
+              <span className="block text-xs text-fg-muted mt-1" data-testid="add-author-monitored-note">{t('addToLibrary.author.monitorModeAuthorNote')}</span>
             </div>
             {monitorMode === 'latest' && (
               <div>

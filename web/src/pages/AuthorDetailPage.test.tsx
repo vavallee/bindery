@@ -2541,3 +2541,28 @@ describe('AuthorDetailPage: Group by series switch name', () => {
     expect(toggle).toHaveAttribute('aria-checked', 'true')
   })
 })
+
+describe('AuthorDetailPage monitored label (#4742)', () => {
+  it('says no books are selected when the author is monitored and no book is', async () => {
+    renderAuthorDetailPage([
+      makeBook({ id: 1, title: 'One', status: 'wanted', monitored: false }),
+    ])
+    expect(await screen.findByRole('switch', { name: 'Monitored (no books selected)' })).toBeInTheDocument()
+  })
+
+  it('keeps the plain label when a book is monitored', async () => {
+    renderAuthorDetailPage([
+      makeBook({ id: 1, title: 'One', status: 'wanted', monitored: true }),
+      makeBook({ id: 2, title: 'Two', status: 'wanted', monitored: false }),
+    ])
+    expect(await screen.findByRole('switch', { name: 'Monitored' })).toBeInTheDocument()
+    expect(screen.queryByText(/no books selected/)).not.toBeInTheDocument()
+  })
+
+  it('keeps the plain label for an unmonitored author', async () => {
+    renderAuthorDetailPage([
+      makeBook({ id: 1, title: 'One', status: 'wanted', monitored: false }),
+    ], 'grid', { monitored: false })
+    expect(await screen.findByRole('switch', { name: 'Monitored' })).toBeInTheDocument()
+  })
+})

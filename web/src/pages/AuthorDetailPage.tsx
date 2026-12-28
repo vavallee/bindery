@@ -38,6 +38,7 @@ import { FilterGroup } from '../components/FilterPopover'
 import BookStatusLegend from '../components/BookStatusLegend'
 import { BELOW_SM, useMediaQuery } from '../components/useMediaQuery'
 import SourceCredit from '../components/SourceCredit'
+import { monitoredLabelFor } from './authorMonitoredLabel'
 
 type MediaFilter = '' | 'ebook' | 'audiobook'
 // 'excluded' folds in what used to be a separate "Show excluded" checkbox. It
@@ -1209,12 +1210,13 @@ export default function AuthorDetailPage() {
             />
           )}
           <div className="flex flex-wrap gap-2 mt-4">
-            {/* As on the book page: text and name are the fixed word Monitored
-                (WCAG 2.5.3), aria-checked carries on or off, the tooltip says
-                what a click does (#4659). */}
-            <Switch checked={author.monitored} onChange={handleToggleMonitored} label={t('authors.monitored')} className="px-1"
+            {/* As on the book page: text and name are the same words (WCAG
+                2.5.3), aria-checked carries on or off, the tooltip says what a
+                click does (#4659). The words are Monitored, or Monitored (no
+                books selected) when the author has books and none is monitored. */}
+            <Switch checked={author.monitored} onChange={handleToggleMonitored} label={monitoredLabelFor(t, author, books)} className="px-1"
               title={author.monitored ? t('authors.stopMonitoring', 'Stop monitoring') : t('authors.startMonitoring', 'Monitor')}>
-              {t('authors.monitored')}
+              {monitoredLabelFor(t, author, books)}
             </Switch>
             {/* One primary action, carrying its own count, so it doesn't need a
                 tooltip to say how much work it will do. */}

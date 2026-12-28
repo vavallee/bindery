@@ -51,6 +51,7 @@ vi.mock('../api/client', async importOriginal => {
     api: {
       ...actual.api,
       getBook: vi.fn(),
+      getAuthor: vi.fn(),
       listHistory: vi.fn(),
       searchBook: vi.fn(),
       searchBookAutomatic: vi.fn(),
@@ -243,6 +244,7 @@ beforeEach(() => {
   vi.clearAllMocks()
   document.title = 'Bindery'
   vi.mocked(api.getBook).mockResolvedValue(makeBook())
+  vi.mocked(api.getAuthor).mockResolvedValue({ ...author, monitored: true })
   vi.mocked(api.listHistory).mockResolvedValue({ items: [], total: 0, limit: 100, offset: 0 })
   vi.mocked(api.searchBook).mockResolvedValue({ results: [], debug: null })
   vi.mocked(api.searchBookAutomatic).mockResolvedValue({ results: { '42': { ok: true } } })
@@ -3385,5 +3387,35 @@ describe('SearchResultsSection: Soulseek results', () => {
       expect(await screen.findByText('Merged “The Final Empire” into “The Well of Ascension”.')).toBeInTheDocument()
       expect(screen.queryByRole('dialog')).toBeNull()
     })
+  })
+})
+
+describe('BookDetailPage unmonitored author note (#4734)', () => {
+  async function noteFor(book: Partial<Book>, authorMonitored: boolean) {
+    vi.mocked(api.getBook).mockResolvedValue(makeBook(book))
+    vi.mocked(api.getAuthor).mockResolvedValue({ ...author, monitored: authorMonitored })
+    renderBookDetailPage()
+    await screen.findByRole('heading', { name: /The Final Empire/ })
+    await waitFor(() => expect(api.getAuthor).toHaveBeenCalled())
+    // Let the author answer land before asserting an absence.
+    await act(async () => {})
+    return screen.queryByTestId('book-unmonitored-author-note')
+  }
+
+  it('says turning this on can search once for an unmonitored, wanted book of an unmonitored author', async () => {
+    const note = await noteFor({ monitored: false, status: 'wanted' }, false)
+    expect(note).toHaveTextContent('Turning this on can search your indexers once, even though automatic searches are off for this author.')
+  })
+
+  it('shows no note when the book is already monitored', async () => {
+    expect(await noteFor({ monitored: true, status: 'wanted' }, false)).toBeNull()
+  })
+
+  it('shows no note when the book is not wanted', async () => {
+    expect(await noteFor({ monitored: false, status: 'imported' }, false)).toBeNull()
+  })
+
+  it('shows no note when the author is monitored', async () => {
+    expect(await noteFor({ monitored: false, status: 'wanted' }, true)).toBeNull()
   })
 })

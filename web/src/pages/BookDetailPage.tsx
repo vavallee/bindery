@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import { api, HistoryEvent, MediaType } from '../api/client'
@@ -115,6 +115,23 @@ function BookDetailPageInner() {
     deletingFile, deregistering, deletingBook, deleteTarget, setDeleteTarget, deregisterTarget,
     setDeregisterTarget, deleteFile, deregisterFile, deleteBook,
   } = useBookFileActions({ book, setBook, events, setEvents, setError })
+
+  // Whether the author is monitored decides if the note under the Monitored
+  // switch shows. The joined author on a book carries no monitored flag, so it
+  // is read from the author record. A failed read shows no note.
+  // Keyed by author id, so another author's answer is never shown while the
+  // next one loads.
+  const [unmonitoredAuthorId, setUnmonitoredAuthorId] = useState<number | null>(null)
+  const bookAuthorId = book?.authorId
+  useEffect(() => {
+    if (!bookAuthorId) return
+    let cancelled = false
+    api.getAuthor(bookAuthorId)
+      .then(a => { if (!cancelled) setUnmonitoredAuthorId(a.monitored ? null : bookAuthorId) })
+      .catch(() => {})
+    return () => { cancelled = true }
+  }, [bookAuthorId])
+  const authorUnmonitored = bookAuthorId != null && unmonitoredAuthorId === bookAuthorId
 
   const navRow = <BookNavRow bookId={bookId} />
 
@@ -243,6 +260,11 @@ function BookDetailPageInner() {
             >
               {t('bookDetail.monitoredLabel', 'Monitored')}
             </Switch>
+            {authorUnmonitored && !book.monitored && book.status === 'wanted' && (
+              <span data-testid="book-unmonitored-author-note" className="basis-full text-fg-muted">
+                {t('bookDetail.unmonitoredAuthorNote', 'Turning this on can search your indexers once, even though automatic searches are off for this author.')}
+              </span>
+            )}
             {book.excluded && (
               <span className="inline-flex items-center px-2 py-0.5 rounded font-medium bg-warning-marker/20 text-warning-strong">
                 {t('bookDetail.excludedBadge')}

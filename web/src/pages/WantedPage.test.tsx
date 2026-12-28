@@ -92,7 +92,7 @@ vi.mock('react-i18next', () => ({
         'wanted.authorUnknown': 'Author unknown',
         'wanted.uploadEpub': 'Upload EPUB',
         'wanted.authorNotMonitored': 'Author not monitored',
-        'wanted.unmonitoredAuthorsBody': 'Bindery does not search for these automatically.',
+        'wanted.unmonitoredAuthorsBody': enLocale.wanted.unmonitoredAuthorsBody,
         'wanted.viewUnmonitoredAuthors': 'View unmonitored authors',
         'search.autoGrabDisabled': 'No search was run. Automatic grabbing is off.',
         'search.noDownloadClient': 'No search was run. No download client is enabled.',
@@ -1298,6 +1298,11 @@ describe('WantedPage author monitoring hint', () => {
     const banner = screen.getByTestId('wanted-unmonitored-banner')
     expect(banner).toHaveTextContent('2 books are for unmonitored authors')
     expect(within(banner).getByRole('link', { name: 'View unmonitored authors' })).toHaveAttribute('href', '/authors')
+    // The banner must not claim Bindery never searches: monitoring a book or
+    // pressing Search still runs one search (#4734).
+    expect(banner).toHaveTextContent('automatic searches skip these books')
+    expect(banner).toHaveTextContent('Turning Monitored on for a book, or pressing Search, can still search once.')
+    expect(banner).not.toHaveTextContent('never searches')
   })
 
   it('shows no banner when no row is for an unmonitored author', async () => {
