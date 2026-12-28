@@ -307,6 +307,7 @@ function EditClientForm({ client, onClose, onSaved }: { client: DownloadClient; 
   const [name, setName] = useState(client.name)
   const [type, setType] = useState(client.type || 'sabnzbd')
   const [host, setHost] = useState(client.host)
+  const [showErrors, setShowErrors] = useState(false)
   const [port, setPort] = useState(String(client.port))
   // Credentials are write-only (#2213): the API returns apiKey and password
   // blank and reports presence through apiKeyConfigured / passwordConfigured
@@ -363,6 +364,17 @@ function EditClientForm({ client, onClose, onSaved }: { client: DownloadClient; 
   // write-only contract an empty string means "keep", so it now sends the
   // explicit clear flag for the abandoned field, and omits the credential the
   // user left blank rather than blanking the stored one (#2213).
+  // The server answers 400 "name and host required" for either being empty
+  // (#4739), so the form says so first and does not send the request.
+  const nameInvalid = showErrors && !name.trim()
+  const hostInvalid = showErrors && !host.trim()
+  const requiredId = `${fid}-required`
+  const validate = (): boolean => {
+    if (name.trim() && host.trim()) return true
+    setShowErrors(true)
+    document.getElementById(`${fid}-${name.trim() ? 7 : '1'}`)?.focus()
+    return false
+  }
   const buildData = (): DownloadClientUpdate => {
     const data: DownloadClientUpdate = {
       id: client.id,
@@ -402,6 +414,7 @@ function EditClientForm({ client, onClose, onSaved }: { client: DownloadClient; 
   }
 
   const submit = async () => {
+    if (!validate()) return
     const data = buildData()
     setSaving(true)
     setSaveError(null)
@@ -438,7 +451,7 @@ function EditClientForm({ client, onClose, onSaved }: { client: DownloadClient; 
       <div className="flex gap-2">
         <div className="flex-1">
           <label htmlFor={`${fid}-1`} className={labelCls}>{t('settings.clients.name', 'Name')}</label>
-          <input id={`${fid}-1`} value={name} onChange={e => setName(e.target.value)} placeholder={t('settings.clients.name', 'Name')} className="w-full bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded px-3 py-2 text-sm" />
+          <input id={`${fid}-1`} value={name} onChange={e => setName(e.target.value)} required aria-required="true" aria-invalid={nameInvalid || undefined} aria-describedby={nameInvalid ? requiredId : undefined} placeholder={t('settings.clients.name', 'Name')} className="w-full bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded px-3 py-2 text-sm" />
         </div>
         <div className="w-40">
           <label htmlFor={`${fid}-2`} className={labelCls}>{t('settings.clients.clientType', 'Client Type')}</label>
@@ -456,7 +469,7 @@ function EditClientForm({ client, onClose, onSaved }: { client: DownloadClient; 
       <div>
         <label htmlFor={`${fid}-7`} className={labelCls}>{t('settings.clients.connection', 'Connection')}</label>
         <div className="flex gap-2">
-          <input id={`${fid}-7`} {...urlInputAttrs} value={host} onChange={e => setHost(e.target.value)} placeholder={t('settings.clients.host', 'Host')} className="flex-1 min-w-0 bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded px-3 py-2 text-sm" />
+          <input id={`${fid}-7`} {...urlInputAttrs} value={host} onChange={e => setHost(e.target.value)} required aria-required="true" aria-invalid={hostInvalid || undefined} aria-describedby={hostInvalid ? requiredId : undefined} placeholder={t('settings.clients.host', 'Host')} className="flex-1 min-w-0 bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded px-3 py-2 text-sm" />
           <input {...portInputAttrs} value={port} onChange={e => setPort(e.target.value)} placeholder={t('settings.clients.port', 'Port')} className="w-24 bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded px-3 py-2 text-sm" />
         </div>
         <p className="text-xs text-fg-muted mt-1"><RichText text={t('settings.clients.hostHint', 'Hostname or IP only — no <code>http://</code> prefix. In Docker, use the service/container name (e.g. <code>nzbget</code>) — not <code>localhost</code>.')} components={{ code: <code className="font-mono" /> }} /></p>
@@ -586,9 +599,18 @@ function EditClientForm({ client, onClose, onSaved }: { client: DownloadClient; 
           {testResult.warn}
         </div>
       )}
+      {(nameInvalid || hostInvalid) && (
+        <p id={requiredId} role="alert" className="text-xs text-danger-strong">
+          {nameInvalid && hostInvalid
+            ? t('settings.clients.nameAndHostRequired', 'Name and host are required.')
+            : nameInvalid
+              ? t('settings.clients.nameRequired', 'Name is required.')
+              : t('settings.clients.hostRequired', 'Host is required.')}
+        </p>
+      )}
       <div className="flex gap-2 justify-end">
         <button onClick={onClose} className="touch-target px-3 py-1.5 text-sm text-fg-muted">{t('common.cancel')}</button>
-        <button onClick={handleTest} disabled={testing || !host} className="touch-target px-3 py-1.5 text-sm text-fg-muted hover:text-slate-900 dark:hover:text-white disabled:opacity-50">{testing ? t('common.testing') : t('common.test')}</button>
+        <button onClick={handleTest} disabled={testing || !host.trim()} className="touch-target px-3 py-1.5 text-sm text-fg-muted hover:text-slate-900 dark:hover:text-white disabled:opacity-50">{testing ? t('common.testing') : t('common.test')}</button>
         <button onClick={submit} disabled={saving} className={`touch-target px-3 py-1.5 ${primaryFill} rounded text-sm font-medium disabled:opacity-50`}>{t('common.save')}</button>
       </div>
     </div>
@@ -609,6 +631,7 @@ function AddClientForm({ onClose, onAdded }: { onClose: () => void; onAdded: (c:
   const [name, setName] = useState('SABnzbd')
   const [type, setType] = useState<'sabnzbd' | 'nzbget' | 'qbittorrent' | 'transmission' | 'deluge' | 'rtorrent' | 'slskd'>('sabnzbd')
   const [host, setHost] = useState('')
+  const [showErrors, setShowErrors] = useState(false)
   const [port, setPort] = useState('8080')
   const [credential, setCredential] = useState('')
   const [username, setUsername] = useState('')
@@ -681,6 +704,17 @@ function AddClientForm({ onClose, onAdded }: { onClose: () => void; onAdded: (c:
   // removeOnImport is only sent for a torrent client: a usenet client has no
   // torrent to remove, and a new row defaults to off anyway, so sending it
   // there would be noise on the wire.
+  // The server answers 400 "name and host required" for either being empty
+  // (#4739), so the form says so first and does not send the request.
+  const nameInvalid = showErrors && !name.trim()
+  const hostInvalid = showErrors && !host.trim()
+  const requiredId = `${fid}-required`
+  const validate = (): boolean => {
+    if (name.trim() && host.trim()) return true
+    setShowErrors(true)
+    document.getElementById(`${fid}-${name.trim() ? 8 : '1'}`)?.focus()
+    return false
+  }
   const buildData = () => ({
     ...(isPasswordClient(type)
       ? { name, host, port: parseInt(port), username: hasUsername(type) ? username : '', password: credential, apiKey: '', category, categoryAudiobook: categoryAudiobook.trim(), pathRemap: pathRemap.trim(), type, enabled: true, useSsl: useSSL, urlBase: urlBase.trim() }
@@ -693,6 +727,7 @@ function AddClientForm({ onClose, onAdded }: { onClose: () => void; onAdded: (c:
   })
 
   const submit = async () => {
+    if (!validate()) return
     const data = buildData()
     setSaving(true)
     setSaveError(null)
@@ -729,7 +764,7 @@ function AddClientForm({ onClose, onAdded }: { onClose: () => void; onAdded: (c:
       <div className="flex gap-2">
         <div className="flex-1">
           <label htmlFor={`${fid}-1`} className={labelCls}>{t('settings.clients.name', 'Name')}</label>
-          <input id={`${fid}-1`} value={name} onChange={e => setName(e.target.value)} placeholder={t('settings.clients.name', 'Name')} className="w-full bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded px-3 py-2 text-sm" />
+          <input id={`${fid}-1`} value={name} onChange={e => setName(e.target.value)} required aria-required="true" aria-invalid={nameInvalid || undefined} aria-describedby={nameInvalid ? requiredId : undefined} placeholder={t('settings.clients.name', 'Name')} className="w-full bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded px-3 py-2 text-sm" />
         </div>
         <div className="w-40">
           <label htmlFor={`${fid}-2`} className={labelCls}>{t('settings.clients.clientType', 'Client Type')}</label>
@@ -747,7 +782,7 @@ function AddClientForm({ onClose, onAdded }: { onClose: () => void; onAdded: (c:
       <div>
         <label htmlFor={`${fid}-8`} className={labelCls}>{t('settings.clients.connection', 'Connection')}</label>
         <div className="flex gap-2">
-          <input id={`${fid}-8`} {...urlInputAttrs} value={host} onChange={e => setHost(e.target.value)} placeholder={t('settings.clients.host', 'Host')} className="flex-1 min-w-0 bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded px-3 py-2 text-sm" />
+          <input id={`${fid}-8`} {...urlInputAttrs} value={host} onChange={e => setHost(e.target.value)} required aria-required="true" aria-invalid={hostInvalid || undefined} aria-describedby={hostInvalid ? requiredId : undefined} placeholder={t('settings.clients.host', 'Host')} className="flex-1 min-w-0 bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded px-3 py-2 text-sm" />
           <input {...portInputAttrs} value={port} onChange={e => setPort(e.target.value)} placeholder={t('settings.clients.port', 'Port')} className="w-24 bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded px-3 py-2 text-sm" />
         </div>
         <p className="text-xs text-fg-muted mt-1"><RichText text={t('settings.clients.hostHint', 'Hostname or IP only — no <code>http://</code> prefix. In Docker, use the service/container name (e.g. <code>nzbget</code>) — not <code>localhost</code>.')} components={{ code: <code className="font-mono" /> }} /></p>
@@ -864,9 +899,18 @@ function AddClientForm({ onClose, onAdded }: { onClose: () => void; onAdded: (c:
           {testResult.warn}
         </div>
       )}
+      {(nameInvalid || hostInvalid) && (
+        <p id={requiredId} role="alert" className="text-xs text-danger-strong">
+          {nameInvalid && hostInvalid
+            ? t('settings.clients.nameAndHostRequired', 'Name and host are required.')
+            : nameInvalid
+              ? t('settings.clients.nameRequired', 'Name is required.')
+              : t('settings.clients.hostRequired', 'Host is required.')}
+        </p>
+      )}
       <div className="flex gap-2 justify-end">
         <button onClick={onClose} className="touch-target px-3 py-1.5 text-sm text-fg-muted">{t('common.cancel')}</button>
-        <button onClick={handleTest} disabled={testing || !host} className="touch-target px-3 py-1.5 text-sm text-fg-muted hover:text-slate-900 dark:hover:text-white disabled:opacity-50">{testing ? t('common.testing') : t('common.test')}</button>
+        <button onClick={handleTest} disabled={testing || !host.trim()} className="touch-target px-3 py-1.5 text-sm text-fg-muted hover:text-slate-900 dark:hover:text-white disabled:opacity-50">{testing ? t('common.testing') : t('common.test')}</button>
         <button onClick={submit} disabled={saving} className={`touch-target px-3 py-1.5 ${primaryFill} rounded text-sm font-medium disabled:opacity-50`}>{t('common.save')}</button>
       </div>
     </div>

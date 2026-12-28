@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Link } from 'react-router'
+import { Link, useLocation } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
 import Alert from './Alert'
@@ -50,6 +50,7 @@ function rootFolderMessage(t: TFunction, needsIndexer: boolean, needsClient: boo
 export default function SetupBanner() {
   const { t } = useTranslation()
   const { needsIndexer, needsClient, needsAny } = useNeedsSetup()
+  const location = useLocation()
   // Mounted for admins only (App.tsx), who are the ones who can add one.
   const libraryReady = useLibraryFolderReady()
   const needsRoot = libraryReady === false
@@ -80,6 +81,9 @@ export default function SetupBanner() {
   const target = needsRoot
     ? '/settings?tab=rootfolders'
     : needsIndexer ? '/settings?tab=indexers' : '/settings?tab=clients'
+  // The link would point at the page the admin is already on, and that tab
+  // carries its own warning and empty state (#4743), so say nothing here.
+  if (target === '/settings?tab=clients' && location.pathname.endsWith('/settings') && new URLSearchParams(location.search).get('tab') === 'clients') return null
   const action = needsRoot
     ? t('gettingStarted.rootFolders', 'Set up Root Folders')
     : needsIndexer
