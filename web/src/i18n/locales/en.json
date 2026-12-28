@@ -618,6 +618,8 @@
     "grabbed": "Grabbed",
     "autoGrabDisabled": "No search was run. Automatic grabbing is off, which also stops these Search buttons. Turn on Settings > Metadata Profiles > Enable automatic grabbing, or open a single book and use Search Indexers there to pick a release yourself.",
     "autoGrabDisabledSingleBook": "No search was run. Automatic grabbing is off, so Bindery will not pick a release for you. Turn on Settings > Metadata Profiles > Enable automatic grabbing, or use the Search button on this page to see the releases and grab one yourself.",
+    "addClientToDownload": "Add a download client to download results",
+    "noClientResults": "Nothing here can be grabbed until a download client is added.",
     "noDownloadClient": "No search was run. No download client is enabled, so nothing Bindery found could be grabbed. Add or enable one in Settings, Download Clients, or open a single book and use Search Indexers there to see the releases.",
     "noDownloadClientSingleBook": "No search was run. No download client is enabled, so Bindery has nowhere to send a release. Add or enable one in Settings, Download Clients. The Search button on this page still lists the releases from your indexers.",
     "noClient": {
@@ -3724,6 +3726,8 @@
     "imported": "In library",
     "skipped": "Skipped",
     "notMonitored": "Not monitored",
+    "partlyInLibrary": "Partly in library",
+    "partlyInLibraryDescription": "On disk: {{present}}. Missing: {{missing}}. Bindery will not search for it. Turn monitoring on to fetch it.",
     "wantedDescription": "A format is missing and Bindery will search for it on the next sweep.",
     "importedDescription": "Every format this book wants is on disk. A book with only some of its formats reads Wanted, and the In library filter still lists it.",
     "skippedDescription": "Blocklisted or excluded. Bindery will not search for it and it stays off the Wanted page.",
