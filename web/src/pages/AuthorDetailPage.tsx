@@ -1203,7 +1203,7 @@ export default function AuthorDetailPage() {
             <ClientAwareSearchButton
               onClick={handleSearchWanted}
               disabled={searchingWanted || searchableWantedCount === 0}
-              className={btnSize.sm}
+              size="sm"
               title={searchableWantedCount === 0 ? t('authorDetail.actions.searchWantedNone', 'No wanted books to search') : undefined}
             >
               {searchingWanted

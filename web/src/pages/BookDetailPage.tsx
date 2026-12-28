@@ -411,7 +411,7 @@ function BookDetailPageInner() {
                 disabled={autoSearching}
                 title={t('bookDetail.autoSearchHint')}
                 activeClassName={btn.secondary}
-                className={btnSize.md}
+                size="md"
               >
                 <span aria-hidden>⚡</span>{' '}
                 {autoSearching ? t('bookDetail.autoSearchStarting') : t('bookDetail.autoSearch')}

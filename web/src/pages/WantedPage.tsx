@@ -467,7 +467,8 @@ export default function WantedPage() {
           <ClientAwareSearchButton
             onClick={searchPage}
             disabled={bulkBusy}
-            className={`ml-auto ${btnSize.md}`}
+            size="md"
+            className="ml-auto"
             title={t('wanted.searchPageHint', 'Search indexers for every book on this page. Narrow the list with the filters first.')}
           >
             {/* The scope is in the label, not only the tooltip: this searches the

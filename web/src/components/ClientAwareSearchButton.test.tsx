@@ -23,7 +23,7 @@ const state = (hasClient: boolean) => ({
 function renderButton(onClick = vi.fn()) {
   render(
     <MemoryRouter>
-      <ClientAwareSearchButton onClick={onClick} className="sz" title="Search it">Search 3 wanted</ClientAwareSearchButton>
+      <ClientAwareSearchButton onClick={onClick} size="sm" title="Search it">Search 3 wanted</ClientAwareSearchButton>
     </MemoryRouter>,
   )
   return onClick

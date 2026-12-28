@@ -1,15 +1,17 @@
 import { useId, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { useTranslation } from 'react-i18next'
-import { btn } from './buttons'
+import { btn, btnSize } from './buttons'
 import { useNoDownloadClient } from './useNoDownloadClient'
 
 interface Props {
   onClick: () => void
   /** Native disabled, for busy and nothing-to-search states. */
   disabled?: boolean
-  /** Sizing and layout classes; the colour comes from this component. */
-  className: string
+  /** Button size; the colour comes from this component. */
+  size: 'sm' | 'md'
+  /** Layout classes only, for example ml-auto in a flex header. */
+  className?: string
   /** Colour classes while a client exists. Defaults to the primary button. */
   activeClassName?: string
   /** Tooltip while a client exists. */
@@ -24,7 +26,7 @@ interface Props {
 // (a title attribute reaches neither). It stays focusable so the reason can be
 // reached. With the answer loading or unknown it is the ordinary button.
 export default function ClientAwareSearchButton({
-  onClick, disabled, className, activeClassName = btn.primary, title, children,
+  onClick, disabled, size, className = '', activeClassName = btn.primary, title, children,
 }: Props) {
   const { t } = useTranslation()
   const noClient = useNoDownloadClient()
@@ -39,12 +41,12 @@ export default function ClientAwareSearchButton({
         aria-disabled={noClient || undefined}
         aria-describedby={noClient ? reasonId : undefined}
         title={noClient ? reason : title}
-        className={`${noClient ? `${btn.secondary} opacity-60 cursor-not-allowed` : activeClassName} ${className}`}
+        className={`${noClient ? `${btn.secondary} opacity-60 cursor-not-allowed` : activeClassName} ${size === 'sm' ? btnSize.sm : btnSize.md} ${className}`}
       >
         {children}
       </button>
       {noClient && (
-        <Link id={reasonId} to="/settings?tab=clients" className="text-xs text-accent-text underline self-center">
+        <Link id={reasonId} to="/settings?tab=clients" className="touch-target text-xs text-accent-text underline self-center">
           {reason}
         </Link>
       )}

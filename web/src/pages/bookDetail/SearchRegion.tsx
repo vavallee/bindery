@@ -64,7 +64,7 @@ export default function SearchRegion({ regionRef, results, filtered, filteredTot
           {noDownloadClient && (
             <p role="status" className="mb-2 text-sm text-fg-muted">
               {t('search.noClientResults', 'Nothing here can be grabbed until a download client is added.')}{' '}
-              <Link to="/settings?tab=clients" className="underline">{t('search.addClientToDownload', 'Add a download client to download results')}</Link>
+              <Link to="/settings?tab=clients" className="touch-target underline">{t('search.addClientToDownload', 'Add a download client to download results')}</Link>
             </p>
           )}
           <SearchResultsSection
