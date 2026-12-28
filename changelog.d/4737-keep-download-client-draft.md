@@ -1,2 +1,2 @@
 ### Fixed
-- **Add download client form keeps what you typed** (#4737). Leaving Settings and coming back no longer throws away a part-filled add form. The text fields are kept for the browser tab session and cleared when you save or cancel. API keys and passwords are never stored, so you re-enter those.
+- **Add download client form keeps what you typed** (#4737). Leaving Settings and coming back no longer throws away a part-filled add form. The host, path and category text is kept for the browser tab session and the form reopens when you typed a name or host. Credentials are never stored, so you re-enter API keys and passwords, and any user and password typed into a host or URL are stripped. The draft is cleared when you save, cancel, log out or your session ends.

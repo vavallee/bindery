@@ -1,3 +1,5 @@
+import { DRAFT_PREFIX } from '../../util/draftStorage'
+
 // Draft of the "add download client" form, kept in sessionStorage so that
 // navigating away and back does not throw away what was typed (#4737).
 //
@@ -6,7 +8,7 @@
 // deliberately absent from the shape, so it can never be written by mistake and
 // always comes back empty.
 
-const STORAGE_KEY = 'bindery.draft.downloadClient.add'
+const STORAGE_KEY = `${DRAFT_PREFIX}downloadClient.add`
 const VERSION = 1
 
 export const CLIENT_TYPES = ['sabnzbd', 'nzbget', 'qbittorrent', 'transmission', 'deluge', 'rtorrent', 'slskd'] as const
@@ -47,8 +49,20 @@ export const DEFAULT_DRAFT: ClientDraft = {
 const STRING_KEYS = ['name', 'host', 'port', 'urlBase', 'category', 'categoryAudiobook', 'priority', 'pathRemap'] as const
 const BOOL_KEYS = ['useSSL', 'enabledForBooks', 'enabledForAudiobooks', 'removeOnImport'] as const
 
+const DEFAULT_NAMES = ['SABnzbd', 'NZBGet', 'qBittorrent', 'Transmission', 'Deluge', 'rTorrent', 'slskd']
+
+// A draft only counts when the user typed a host or a name of their own.
+// Picking a client type alone rewrites the name and port, which is not work
+// worth keeping or reopening the form for.
 export function isPristine(d: ClientDraft): boolean {
-  return (Object.keys(DEFAULT_DRAFT) as (keyof ClientDraft)[]).every(k => d[k] === DEFAULT_DRAFT[k])
+  const name = d.name.trim()
+  return d.host.trim() === '' && (name === '' || DEFAULT_NAMES.includes(name))
+}
+
+// Drop "user:pass@" from a host or URL so a credential typed into the wrong
+// field is never written to storage ("http://u:p@h" becomes "http://h").
+export function stripUserinfo(v: string): string {
+  return v.replace(/^(\s*[a-z][a-z0-9+.-]*:\/\/)?(?!\/).*@/i, '$1')
 }
 
 export function loadClientDraft(): ClientDraft | null {
@@ -84,7 +98,7 @@ export function saveClientDraft(d: ClientDraft): void {
       return
     }
     const stored: Record<string, unknown> = { v: VERSION, type: d.type }
-    for (const k of STRING_KEYS) stored[k] = d[k]
+    for (const k of STRING_KEYS) stored[k] = k === 'host' || k === 'urlBase' ? stripUserinfo(d[k]) : d[k]
     for (const k of BOOL_KEYS) stored[k] = d[k]
     sessionStorage.setItem(STORAGE_KEY, JSON.stringify(stored))
   } catch {

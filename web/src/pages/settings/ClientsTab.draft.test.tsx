@@ -70,6 +70,10 @@ beforeEach(() => {
 })
 afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks() })
 
+const sab = { v: 1, type: 'sabnzbd', name: 'Draft', host: 'draft-host', port: '8080', useSSL: false, urlBase: '', category: 'books', categoryAudiobook: '', enabledForBooks: true, enabledForAudiobooks: true, priority: '0', pathRemap: '', removeOnImport: false }
+const seed = (o: object = {}) => sessionStorage.setItem(KEY, JSON.stringify({ ...sab, ...o }))
+const cancel = () => fireEvent.click(screen.getByRole('button', { name: 'common.cancel' }))
+
 describe('add download client draft (#4737)', () => {
   it('restores typed fields after unmount and remount, with credentials empty', () => {
     const first = render(<Harness initial={[]} />)
@@ -96,27 +100,55 @@ describe('add download client draft (#4737)', () => {
     expect(Object.keys(JSON.parse(raw)).join(',')).not.toMatch(/pass|key|token|secret|credential|user/i)
   })
 
-  it('clears the draft on cancel', () => {
+  it('strips userinfo typed into host or url base', () => {
+    render(<Harness initial={[]} />)
+    openAdd()
+    fireEvent.change(host(), { target: { value: 'http://zuser9:zpass9@h' } })
+    fireEvent.change(screen.getByPlaceholderText('/sabnzbd'), { target: { value: 'https://zuser8:zpass8@x/sab' } })
+    flush()
+    const raw = sessionStorage.getItem(KEY) as string
+    expect(raw).not.toMatch(/zuser|zpass/)
+    expect(JSON.parse(raw).host).toBe('http://h')
+  })
+
+  it('clears the draft on cancel and stays closed when you come back', () => {
     const view = render(<Harness initial={[]} />)
     openAdd()
     fireEvent.change(host(), { target: { value: 'x' } })
     flush()
     expect(sessionStorage.getItem(KEY)).not.toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: 'common.cancel' }))
+    cancel()
     view.unmount()
     expect(sessionStorage.getItem(KEY)).toBeNull()
+    render(<Harness initial={[]} />)
+    expect(screen.queryByPlaceholderText('Host')).not.toBeInTheDocument()
   })
 
-  it('clears the draft after a successful save', async () => {
-    vi.spyOn(api, 'addDownloadClient').mockImplementation(async data => makeClient({ ...data, id: 99 }))
+  it('clears a stored draft after a successful save, even with a timer pending', async () => {
+    const add = vi.spyOn(api, 'addDownloadClient').mockImplementation(async data => makeClient({ ...data, id: 99 }))
     const view = render(<Harness initial={[]} />)
     openAdd()
     fireEvent.change(host(), { target: { value: 'sab' } })
     flush()
+    expect(sessionStorage.getItem(KEY)).not.toBeNull()
+    fireEvent.change(host(), { target: { value: 'sab2' } }) // debounce timer now pending
     fireEvent.click(screen.getByRole('button', { name: 'common.save' }))
     await act(async () => { await Promise.resolve() })
+    expect(add).toHaveBeenCalled()
+    flush()
     view.unmount()
     expect(sessionStorage.getItem(KEY)).toBeNull()
+  })
+
+  it('keeps the draft when save fails', async () => {
+    vi.spyOn(api, 'addDownloadClient').mockRejectedValue(new Error('boom'))
+    render(<Harness initial={[]} />)
+    openAdd()
+    fireEvent.change(host(), { target: { value: 'sab' } })
+    fireEvent.click(screen.getByRole('button', { name: 'common.save' }))
+    await act(async () => { await Promise.resolve() })
+    flush()
+    expect(JSON.parse(sessionStorage.getItem(KEY) as string).host).toBe('sab')
   })
 
   it('ignores corrupt JSON and an older shape', () => {
@@ -138,17 +170,29 @@ describe('add download client draft (#4737)', () => {
     openAdd()
     fireEvent.change(host(), { target: { value: 'x' } })
     flush()
-    fireEvent.click(screen.getByRole('button', { name: 'common.cancel' }))
+    cancel()
     expect(() => view.unmount()).not.toThrow()
   })
 
-  it('does not touch the edit form', () => {
-    sessionStorage.setItem(KEY, JSON.stringify({ v: 1, type: 'sabnzbd', name: 'Draft', host: 'draft-host', port: '8080', useSSL: false, urlBase: '', category: 'books', categoryAudiobook: '', enabledForBooks: true, enabledForAudiobooks: true, priority: '0', pathRemap: '', removeOnImport: false }))
-    render(<Harness initial={[makeClient()]} />)
-    fireEvent.click(screen.getAllByRole('button', { name: 'common.edit' })[0])
-    const hosts = screen.getAllByDisplayValue('sabnzbd')
-    expect(hosts.length).toBeGreaterThan(0)
-    expect(screen.queryByDisplayValue('draft-host')).toBeInTheDocument()
-    expect(screen.getAllByPlaceholderText('Host')).toHaveLength(2)
+  it('does not count a type change alone as a draft', () => {
+    const view = render(<Harness initial={[]} />)
+    openAdd()
+    fireEvent.change(screen.getByLabelText('Client Type'), { target: { value: 'qbittorrent' } })
+    flush()
+    view.unmount()
+    expect(sessionStorage.getItem(KEY)).toBeNull()
+    render(<Harness initial={[]} />)
+    expect(screen.queryByPlaceholderText('Host')).not.toBeInTheDocument()
+  })
+
+  it('does not seed the edit form from the draft', () => {
+    const view = render(<Harness initial={[makeClient()]} />)
+    seed() // a draft exists, but the add form is closed and only the edit form opens
+    expect(screen.queryByPlaceholderText('Host')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'common.edit' }))
+    expect(screen.getAllByPlaceholderText('Host')).toHaveLength(1)
+    expect(host().value).toBe('sabnzbd')
+    expect(screen.queryByDisplayValue('draft-host')).not.toBeInTheDocument()
+    view.unmount()
   })
 })
