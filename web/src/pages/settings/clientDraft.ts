@@ -1,4 +1,4 @@
-import { DRAFT_PREFIX } from '../../util/draftStorage'
+import { DRAFT_PREFIX, draftsLocked } from '../../util/draftStorage'
 
 // Draft of the "add download client" form, kept in sessionStorage so that
 // navigating away and back does not throw away what was typed (#4737).
@@ -49,20 +49,54 @@ export const DEFAULT_DRAFT: ClientDraft = {
 const STRING_KEYS = ['name', 'host', 'port', 'urlBase', 'category', 'categoryAudiobook', 'priority', 'pathRemap'] as const
 const BOOL_KEYS = ['useSSL', 'enabledForBooks', 'enabledForAudiobooks', 'removeOnImport'] as const
 
-const DEFAULT_NAMES = ['SABnzbd', 'NZBGet', 'qBittorrent', 'Transmission', 'Deluge', 'rTorrent', 'slskd']
-
-// A draft only counts when the user typed a host or a name of their own.
-// Picking a client type alone rewrites the name and port, which is not work
-// worth keeping or reopening the form for.
-export function isPristine(d: ClientDraft): boolean {
-  const name = d.name.trim()
-  return d.host.trim() === '' && (name === '' || DEFAULT_NAMES.includes(name))
+const TYPE_DEFAULTS: Record<ClientType, { name: string; port: string }> = {
+  sabnzbd: { name: 'SABnzbd', port: '8080' },
+  nzbget: { name: 'NZBGet', port: '6789' },
+  qbittorrent: { name: 'qBittorrent', port: '8080' },
+  transmission: { name: 'Transmission', port: '9091' },
+  deluge: { name: 'Deluge', port: '8112' },
+  rtorrent: { name: 'rTorrent', port: '8080' },
+  slskd: { name: 'slskd', port: '5030' },
 }
 
-// Drop "user:pass@" from a host or URL so a credential typed into the wrong
-// field is never written to storage ("http://u:p@h" becomes "http://h").
-export function stripUserinfo(v: string): string {
-  return v.replace(/^(\s*[a-z][a-z0-9+.-]*:\/\/)?(?!\/).*@/i, '$1')
+// A draft only counts when something differs from a fresh form of the SAME
+// type. Picking a type rewrites the name and port, which is not work worth
+// keeping or reopening the form for, but any typed name, host, port, category
+// or other change is.
+export function isPristine(d: ClientDraft): boolean {
+  const base: ClientDraft = { ...DEFAULT_DRAFT, type: d.type, ...TYPE_DEFAULTS[d.type] }
+  return (Object.keys(base) as (keyof ClientDraft)[]).every(k => k === 'type' || d[k] === base[k])
+}
+
+const CONTROL_CHARS = /[\u0000-\u001f\u007f]/
+// host, host:port, [v6] or [v6]:port; the port, if any, must be digits.
+const HOST_PORT = /^(\[[^\]]*\]|[^:[\]]*)(:\d*)?$/
+
+// Make a host or URL base safe to store. Userinfo ("user:pass@") is removed
+// ("http://u:p@h" becomes "http://h", "u:p@h:8080" becomes "h:8080"). Only the
+// authority is touched: an "@" after the first "/", "?" or "#" is ordinary
+// text. When the value cannot be parsed with confidence and has an "@", or has
+// a control character, it returns "" so the field is not persisted at all.
+export function sanitizeUrlish(v: string): string {
+  if (CONTROL_CHARS.test(v)) return ''
+  if (!v.includes('@')) return v
+  const m = /^\s*(?:[a-z][a-z0-9+.-]*:)?\/\/|^\s*/i.exec(v) as RegExpExecArray
+  const prefix = m[0]
+  const rest = v.slice(prefix.length)
+  const end = rest.search(/[/?#\s]/)
+  const authority = end === -1 ? rest : rest.slice(0, end)
+  const tail = end === -1 ? '' : rest.slice(end)
+  if (/^\s/.test(tail) && tail.includes('@')) return ''
+  const at = authority.lastIndexOf('@')
+  const hostPort = at === -1 ? authority : authority.slice(at + 1)
+  if (!HOST_PORT.test(hostPort)) return ''
+  return prefix + hostPort + tail
+}
+
+// Free text fields only lose an "@" that sits inside a scheme://user:pass@
+// pattern. Ordinary text is left alone.
+export function stripSchemeUserinfo(v: string): string {
+  return v.replace(/([a-z][a-z0-9+.-]*:\/\/)[^/?#\s]*@/gi, '$1')
 }
 
 export function loadClientDraft(): ClientDraft | null {
@@ -93,12 +127,13 @@ export function loadClientDraft(): ClientDraft | null {
 
 export function saveClientDraft(d: ClientDraft): void {
   try {
+    if (draftsLocked()) return
     if (isPristine(d)) {
       sessionStorage.removeItem(STORAGE_KEY)
       return
     }
     const stored: Record<string, unknown> = { v: VERSION, type: d.type }
-    for (const k of STRING_KEYS) stored[k] = k === 'host' || k === 'urlBase' ? stripUserinfo(d[k]) : d[k]
+    for (const k of STRING_KEYS) stored[k] = k === 'host' || k === 'urlBase' ? sanitizeUrlish(d[k]) : stripSchemeUserinfo(d[k])
     for (const k of BOOL_KEYS) stored[k] = d[k]
     sessionStorage.setItem(STORAGE_KEY, JSON.stringify(stored))
   } catch {

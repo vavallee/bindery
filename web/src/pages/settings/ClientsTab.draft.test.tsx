@@ -151,6 +151,19 @@ describe('add download client draft (#4737)', () => {
     expect(JSON.parse(sessionStorage.getItem(KEY) as string).host).toBe('sab')
   })
 
+  it.each([
+    ['port', () => fireEvent.change(screen.getByPlaceholderText('Port'), { target: { value: '9999' } })],
+    ['category', () => fireEvent.change(screen.getByPlaceholderText('books'), { target: { value: 'audio' } })],
+  ])('keeps and reopens for a %s-only draft', (_n, edit) => {
+    const view = render(<Harness initial={[]} />)
+    openAdd()
+    edit()
+    view.unmount()
+    expect(sessionStorage.getItem(KEY)).not.toBeNull()
+    render(<Harness initial={[]} />)
+    expect(screen.getByPlaceholderText('Host')).toBeInTheDocument()
+  })
+
   it('ignores corrupt JSON and an older shape', () => {
     sessionStorage.setItem(KEY, '{not json')
     expect(loadClientDraft()).toBeNull()

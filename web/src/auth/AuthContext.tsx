@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useState, ReactNode, useCallback } from 'react'
-import { clearAllDrafts } from '../util/draftStorage'
+import { clearAllDrafts, unlockDrafts } from '../util/draftStorage'
 import { api, BINDERY_BASE, AuthStatus, initCSRF } from '../api/client'
 
 // The three user roles the backend knows (internal/auth/roles.go).
@@ -37,10 +37,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const refresh = useCallback(async () => {
     try {
       const s = await api.authStatus()
-      setStatus(s)
       // Signed out (or session expired): the next person on this tab must not
       // see the previous one's form drafts. Auth mode 'disabled' has no sign-out.
       if (!s.authenticated && s.mode !== 'disabled') clearAllDrafts()
+      else unlockDrafts()
+      setStatus(s)
       setStatusError(false)
       // Re-hydrate CSRF token after page reload: authLogin() calls initCSRF,
       // but a subsequent reload keeps the session cookie without the token

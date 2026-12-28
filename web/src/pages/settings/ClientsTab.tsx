@@ -12,7 +12,7 @@ import ClientDiagnosePanel from './ClientDiagnosePanel'
 import RemapAssistant from './RemapAssistant'
 import { literalInputAttrs, portInputAttrs, secretInputAttrs, urlInputAttrs } from '../../util/inputAttrs'
 import { errorText } from '../../util/errorText'
-import { DEFAULT_DRAFT, clearClientDraft, loadClientDraft, saveClientDraft, type ClientDraft, type ClientType } from './clientDraft'
+import { DEFAULT_DRAFT, clearClientDraft, isPristine, loadClientDraft, saveClientDraft, type ClientDraft, type ClientType } from './clientDraft'
 
 // clients is owned by SettingsPage so it can be fetched eagerly on page mount
 // (matching the pre-refactor monolith), not on tab open.
@@ -50,7 +50,7 @@ function scgiFieldLabel(t: TFunction, field: string) {
 
 export default function ClientsTab({ clients, setClients }: Props) {
   const { t } = useTranslation()
-  const [showAddClient, setShowAddClient] = useState(() => loadClientDraft() !== null)
+  const [showAddClient, setShowAddClient] = useState(() => { const d = loadClientDraft(); return d !== null && !isPristine(d) })
   const [editingClient, setEditingClient] = useState<number | null>(null)
   const [clientTestResult, setClientTestResult] = useState<Record<number, { ok: boolean; msg: string; warn?: string; assist?: { remotePath: string; candidates: RemapCandidate[]; note?: 'samePath' | 'unsupportedChars' } }>>({})
   const [confirmDeleteClient, setConfirmDeleteClient] = useState<number | null>(null)
