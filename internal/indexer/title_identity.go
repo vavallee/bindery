@@ -256,7 +256,7 @@ func byCredit(toks []string, leading bool) string {
 // NormalizeRelease output.
 //
 // It returns "" when there is no such "by", when any other word comes first
-// (a subtitle or tagline: its later "by" is left unread, as it always was),
+// (a subtitle or tagline: its later "by" is left unread, a known gap),
 // or when the "by" credits a narrator, translator or uploader
 // (creditRoleWords: "Unabridged read by John Lee"). The caller then accepts
 // the release on its title. The credit ends at the first attributionStopToken,

@@ -62,8 +62,11 @@ func TestDashBenignTokensThenByCredit(t *testing.T) {
 		row{"The Name of the Wind - Retail EPUB 2021", true},
 		row{"01 The Name of the Wind - Unabridged by", true},
 		row{"01 The Name of the Wind - Unabridged by 2021 MP3", true},
-		// Unchanged on purpose: once another word follows the metadata the
-		// rest is a subtitle or tagline and its "by" stays unread, as it was.
+		// Left alone on purpose: once another word follows the metadata the
+		// rest is a subtitle or tagline and its "by" stays unread. Without a
+		// prefix that was always so. With one, v1.58.0 dropped the first row
+		// through the located title reading; that is a known gap, not a
+		// verdict this test endorses.
 		row{"01 The Name of the Wind - Unabridged Kingkiller by Mallory Evil", true},
 		row{"The Name of the Wind - Unabridged translated by Mallory Evil", true},
 	)
