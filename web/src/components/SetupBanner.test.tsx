@@ -172,3 +172,27 @@ describe('SetupBanner root folder', () => {
     }
   })
 })
+
+// #4743: on the Download Clients tab the banner's link points at the page the
+// admin is already on, and the tab has its own warning, so the banner steps aside.
+describe('SetupBanner on the Download Clients tab', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    localStorage.clear()
+  })
+
+  it('says nothing there when the client is the gap', async () => {
+    setup({ indexer: true, client: false, library: true })
+    render(<MemoryRouter initialEntries={['/settings?tab=clients']}><SetupBanner /></MemoryRouter>)
+    await waitFor(() => expect(api.listDownloadClients).toHaveBeenCalled())
+    await new Promise(r => setTimeout(r, 20))
+    expect(screen.queryByRole('link', { name: 'Set up Download Clients' })).not.toBeInTheDocument()
+    expect(screen.queryByText(/no download client/)).not.toBeInTheDocument()
+  })
+
+  it('still links from other pages', async () => {
+    setup({ indexer: true, client: false, library: true })
+    render(<MemoryRouter initialEntries={['/settings?tab=indexers']}><SetupBanner /></MemoryRouter>)
+    expect(await screen.findByRole('link', { name: 'Set up Download Clients' })).toHaveAttribute('href', '/settings?tab=clients')
+  })
+})

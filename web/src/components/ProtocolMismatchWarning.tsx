@@ -21,7 +21,9 @@ export default function ProtocolMismatchWarning({
 }: {
   indexers: Indexer[]
   clients: DownloadClient[]
-  onNavigate: (tab: string) => void
+  // Omitted on the tab the link would open, where it points at the page the
+  // user is already on (#4743).
+  onNavigate?: (tab: string) => void
 }) {
   const { t } = useTranslation()
   const gaps = protocolGaps(indexers, clients)
@@ -31,11 +33,11 @@ export default function ProtocolMismatchWarning({
     <Alert
       tier="warning"
       className="mb-4"
-      actions={
+      actions={onNavigate ? (
         <button onClick={() => onNavigate('clients')} className="font-medium underline hover:no-underline">
           {t('gettingStarted.downloadClients', 'Set up Download Clients')}
         </button>
-      }
+      ) : undefined}
     >
       {gaps.map(p => (
         <p key={p} className="[&:not(:first-child)]:mt-1">
