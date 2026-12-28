@@ -124,7 +124,7 @@ func bookSearchDocumentToBook(doc hcBookSearchDocument) (hcBook, bool) {
 		RatingsCount:  searchIntValue(doc.RatingsCount),
 		Rating:        searchFloatValue(doc.Rating),
 		ISBNs:         searchISBNList(doc.ISBNs),
-		Genres:        searchStringList(doc.Genres, nil),
+		Genres:        genreList(doc.Genres),
 		HasAudiobook:  searchBool(doc.HasAudiobook),
 		HasEbook:      searchBool(doc.HasEbook),
 		SeriesRefs:    searchSeriesRefs(doc.FeaturedSeries, doc.FeaturedSeriesID, doc.FeaturedSeriesPosition),
