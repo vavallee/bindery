@@ -75,6 +75,7 @@ export default function LibrarySearch({ className = '', onNavigate, autoFocus }:
       setError(null)
       setOpen(false)
       setActive(-1)
+      resultsFor.current = ''
       return
     }
     const mine = ++seq.current
@@ -92,6 +93,9 @@ export default function LibrarySearch({ className = '', onNavigate, autoFocus }:
         .catch(err => {
           if (mine !== seq.current) return
           setResults(null)
+          // A failed search is settled too: Enter then takes the add row
+          // rather than waiting for results that will never come.
+          resultsFor.current = trimmed
           setError(err instanceof Error ? err.message : t('librarySearch.failed'))
           setOpen(true)
         })
@@ -170,14 +174,19 @@ export default function LibrarySearch({ className = '', onNavigate, autoFocus }:
         setActive(i => (i <= 0 ? rows.length - 1 : i - 1))
         break
       case 'Enter': {
+        // Enter that commits an IME composition belongs to the IME (keyCode
+        // 229 is what Safari reports after compositionend).
+        if (e.nativeEvent.isComposing || e.keyCode === 229) return
         if (!rows.length) return
         e.preventDefault()
+        // Results for the current query have not landed yet (debounce or
+        // request in flight): the rows are only the placeholders, so choosing
+        // one would open Add for a query that may well have a match. Ignore.
+        if (resultsFor.current !== trimmed) return
         // Enter with nothing highlighted opens the first library match (#4735).
         // Only when the library has no match does it take the escape hatch,
         // the add row, so the user can still add what they typed.
-        // Rows left over from the previous query are not a match for what is
-        // in the box now, so only fresh ones count.
-        const firstMatch = resultsFor.current !== trimmed ? undefined : rows.find(r => r.kind === 'author' || r.kind === 'book' || r.kind === 'series')
+        const firstMatch = rows.find(r => r.kind === 'author' || r.kind === 'book' || r.kind === 'series')
         const row = open && active >= 0 ? rows[active] : (firstMatch ?? rows[rows.length - 1])
         choose(row)
         break
