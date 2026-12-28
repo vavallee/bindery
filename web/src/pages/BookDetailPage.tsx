@@ -119,16 +119,19 @@ function BookDetailPageInner() {
   // Whether the author is monitored decides if the note under the Monitored
   // switch shows. The joined author on a book carries no monitored flag, so it
   // is read from the author record. A failed read shows no note.
-  const [authorUnmonitored, setAuthorUnmonitored] = useState(false)
+  // Keyed by author id, so another author's answer is never shown while the
+  // next one loads.
+  const [unmonitoredAuthorId, setUnmonitoredAuthorId] = useState<number | null>(null)
   const bookAuthorId = book?.authorId
   useEffect(() => {
     if (!bookAuthorId) return
     let cancelled = false
     api.getAuthor(bookAuthorId)
-      .then(a => { if (!cancelled) setAuthorUnmonitored(!a.monitored) })
+      .then(a => { if (!cancelled) setUnmonitoredAuthorId(a.monitored ? null : bookAuthorId) })
       .catch(() => {})
     return () => { cancelled = true }
   }, [bookAuthorId])
+  const authorUnmonitored = bookAuthorId != null && unmonitoredAuthorId === bookAuthorId
 
   const navRow = <BookNavRow bookId={bookId} />
 
@@ -257,9 +260,9 @@ function BookDetailPageInner() {
             >
               {t('bookDetail.monitoredLabel', 'Monitored')}
             </Switch>
-            {authorUnmonitored && (
+            {authorUnmonitored && !book.monitored && book.status === 'wanted' && (
               <span data-testid="book-unmonitored-author-note" className="basis-full text-fg-muted">
-                {t('bookDetail.unmonitoredAuthorNote', 'Turning Monitored on also searches your indexers once, even though this author is not monitored. Automatic searches stay off for this author.')}
+                {t('bookDetail.unmonitoredAuthorNote', 'Turning this on can search your indexers once, even though automatic searches are off for this author.')}
               </span>
             )}
             {book.excluded && (

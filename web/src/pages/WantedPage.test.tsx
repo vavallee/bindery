@@ -1301,7 +1301,7 @@ describe('WantedPage author monitoring hint', () => {
     // The banner must not claim Bindery never searches: monitoring a book or
     // pressing Search still runs one search (#4734).
     expect(banner).toHaveTextContent('automatic searches skip these books')
-    expect(banner).toHaveTextContent('Turning Monitored on for a book, or pressing Search, still searches once.')
+    expect(banner).toHaveTextContent('Turning Monitored on for a book, or pressing Search, can still search once.')
     expect(banner).not.toHaveTextContent('never searches')
   })
 

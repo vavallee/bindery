@@ -3391,18 +3391,31 @@ describe('SearchResultsSection: Soulseek results', () => {
 })
 
 describe('BookDetailPage unmonitored author note (#4734)', () => {
-  it('says turning Monitored on searches once when the author is not monitored', async () => {
-    vi.mocked(api.getAuthor).mockResolvedValue({ ...author, monitored: false })
-    renderBookDetailPage()
-    const note = await screen.findByTestId('book-unmonitored-author-note')
-    expect(note).toHaveTextContent('Turning Monitored on also searches your indexers once')
-    expect(note).toHaveTextContent('Automatic searches stay off for this author.')
-  })
-
-  it('shows no note when the author is monitored', async () => {
+  async function noteFor(book: Partial<Book>, authorMonitored: boolean) {
+    vi.mocked(api.getBook).mockResolvedValue(makeBook(book))
+    vi.mocked(api.getAuthor).mockResolvedValue({ ...author, monitored: authorMonitored })
     renderBookDetailPage()
     await screen.findByRole('heading', { name: /The Final Empire/ })
     await waitFor(() => expect(api.getAuthor).toHaveBeenCalled())
-    expect(screen.queryByTestId('book-unmonitored-author-note')).not.toBeInTheDocument()
+    // Let the author answer land before asserting an absence.
+    await act(async () => {})
+    return screen.queryByTestId('book-unmonitored-author-note')
+  }
+
+  it('says turning this on can search once for an unmonitored, wanted book of an unmonitored author', async () => {
+    const note = await noteFor({ monitored: false, status: 'wanted' }, false)
+    expect(note).toHaveTextContent('Turning this on can search your indexers once, even though automatic searches are off for this author.')
+  })
+
+  it('shows no note when the book is already monitored', async () => {
+    expect(await noteFor({ monitored: true, status: 'wanted' }, false)).toBeNull()
+  })
+
+  it('shows no note when the book is not wanted', async () => {
+    expect(await noteFor({ monitored: false, status: 'imported' }, false)).toBeNull()
+  })
+
+  it('shows no note when the author is monitored', async () => {
+    expect(await noteFor({ monitored: false, status: 'wanted' }, true)).toBeNull()
   })
 })

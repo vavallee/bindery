@@ -19,7 +19,7 @@ vi.mock('react-i18next', () => ({
         'addToLibrary.author.mediaType': 'Media type',
         'addToLibrary.author.monitorMode': 'Monitor mode',
         'addToLibrary.author.monitorModeHint': 'The whole catalogue is added either way. This only decides which of those books Bindery searches for and downloads.',
-        'addToLibrary.author.monitorModeAuthorNote': 'The author stays monitored whichever mode you pick, so Bindery refreshes their catalogue and finds new releases.',
+        'addToLibrary.author.monitorModeAuthorNote': 'The author stays monitored whichever mode you pick, so Bindery keeps refreshing their catalogue.',
         'addToLibrary.author.monitorLatestCount': 'Latest book count',
         'addToLibrary.author.monitorNewItems': 'Monitor newly discovered books',
         'addToLibrary.author.outcome.all': 'Adds up to {{count}} books and searches for all of them.',

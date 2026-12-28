@@ -1210,9 +1210,10 @@ export default function AuthorDetailPage() {
             />
           )}
           <div className="flex flex-wrap gap-2 mt-4">
-            {/* As on the book page: text and name are the fixed word Monitored
-                (WCAG 2.5.3), aria-checked carries on or off, the tooltip says
-                what a click does (#4659). */}
+            {/* As on the book page: text and name are the same words (WCAG
+                2.5.3), aria-checked carries on or off, the tooltip says what a
+                click does (#4659). The words are Monitored, or Monitored (no
+                books selected) when the author has books and none is monitored. */}
             <Switch checked={author.monitored} onChange={handleToggleMonitored} label={monitoredLabelFor(t, author, books)} className="px-1"
               title={author.monitored ? t('authors.stopMonitoring', 'Stop monitoring') : t('authors.startMonitoring', 'Monitor')}>
               {monitoredLabelFor(t, author, books)}

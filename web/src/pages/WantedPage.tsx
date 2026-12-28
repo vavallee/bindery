@@ -579,7 +579,7 @@ export default function WantedPage() {
           }
         >
           <div className="text-xs">
-            {t('wanted.unmonitoredAuthorsBody', 'Bindery’s automatic searches skip these books while their author is not monitored. Turning Monitored on for a book, or pressing Search, still searches once.')}
+            {t('wanted.unmonitoredAuthorsBody', 'Bindery’s automatic searches skip these books while their author is not monitored. Turning Monitored on for a book, or pressing Search, can still search once.')}
           </div>
         </Alert>
       )}
