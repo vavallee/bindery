@@ -56,9 +56,9 @@ const requesterRoutes: Array<[name: string, path: Path]> = [
 // its issue is fixed. Each reason ends with the issue that tracks it.
 const known: Record<string, string> = {
   'wanted: passes the accessibility scan':
-    'Author links (14px tall) and the "Upload EPUB" buttons (16px tall) sit 4px apart, failing WCAG 2.5.8 target size, #TBD',
+    'Author links (14px tall) and the "Upload EPUB" buttons (16px tall) sit 4px apart, failing WCAG 2.5.8 target size, #4782',
   'wanted: controls are big enough to touch':
-    'Author links (14px tall) and the "Upload EPUB" buttons (16px tall) sit 4px apart, failing WCAG 2.5.8 target size, #TBD',
+    'Author links (14px tall) and the "Upload EPUB" buttons (16px tall) sit 4px apart, failing WCAG 2.5.8 target size, #4782',
 }
 type Body = (fixtures: { appPage: Page; instance: Instance }) => Promise<void>
 
