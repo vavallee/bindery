@@ -63,6 +63,29 @@ test.describe('the guard', () => {
   })
 })
 
+test('a dropped request is a violation unless the test allows it', async ({ appPage, guard }) => {
+  await open(appPage)
+  await appPage.route('**/api/v1/health', route => route.abort('connectionreset'))
+  await appPage.evaluate(() => fetch('/api/v1/health').catch(() => undefined))
+  await expect.poll(() => guard.violations.length).toBe(1)
+  expect(guard.violations[0]).toMatch(/request failed: GET .*\/api\/v1\/health/)
+  guard.violations.length = 0
+
+  guard.allowRequestFailed({ reason: 'the test drops the connection', url: '/api/v1/health', error: 'CONNECTION_RESET' })
+  await appPage.evaluate(() => fetch('/api/v1/health').catch(() => undefined))
+  await appPage.evaluate(() => fetch('/api/v1/health').catch(() => undefined))
+  expect(guard.violations).toEqual([])
+  expect(() => guard.allowRequestFailed({ reason: '' })).toThrow('needs a reason')
+})
+
+test('a theme chosen in the page survives a reload; the option only sets the first one', async ({ appPage }) => {
+  await open(appPage)
+  expect(await appPage.evaluate(() => localStorage.getItem('bindery.theme'))).toBe('light')
+  await appPage.evaluate(() => localStorage.setItem('bindery.theme', 'dark'))
+  await appPage.reload()
+  expect(await appPage.evaluate(() => localStorage.getItem('bindery.theme'))).toBe('dark')
+})
+
 test('assertNoHorizontalScroll fails on a page wider than the window and names the culprit', async ({ appPage }) => {
   await open(appPage)
   await assertNoHorizontalScroll(appPage)

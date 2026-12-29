@@ -28,10 +28,32 @@ export interface AllowConsole {
 }
 
 /** Records what went wrong in the browser. Reached as the `guard` fixture. */
+export interface AllowRequestFailed {
+  reason: string
+  url?: string | RegExp
+  method?: string
+  /** The browser's error text, such as "net::ERR_FAILED" or "net::ERR_INTERNET_DISCONNECTED". A substring. */
+  error?: string
+}
+
 export class Guard {
   readonly violations: string[] = []
   private readonly responses: AllowResponse[] = []
   private readonly consoles: AllowConsole[] = []
+  private readonly failures: AllowRequestFailed[] = []
+
+  /** Expect a dropped connection: a route.abort(), or context.setOffline(true). */
+  allowRequestFailed(rule: AllowRequestFailed): void {
+    if (!rule.reason) throw new Error('allowRequestFailed needs a reason')
+    this.failures.push(rule)
+  }
+
+  /** @internal */
+  failureAllowed(url: string, method: string, error: string): boolean {
+    return this.failures.some(r =>
+      (r.url === undefined || (typeof r.url === 'string' ? url.includes(r.url) : r.url.test(url))) &&
+      (!r.method || r.method.toUpperCase() === method) && (!r.error || error.includes(r.error)))
+  }
 
   /** Expect a failing response, such as the 403 a requester gets from an admin API. */
   allowResponse(rule: AllowResponse): void {
@@ -116,8 +138,9 @@ export const test = base.extend<Options & Fixtures>({
     const guard = new Guard()
     const external = new Set<string>()
 
+    // Only when nothing is stored, so a theme the test picks in the UI survives a reload.
     // The script also runs in frames with an opaque origin, where storage throws.
-    await context.addInitScript(t => { try { localStorage.setItem('bindery.theme', t) } catch { /* no storage here */ } }, theme)
+    await context.addInitScript(t => { try { if (localStorage.getItem('bindery.theme') === null) localStorage.setItem('bindery.theme', t) } catch { /* no storage here */ } }, theme)
 
     // Nothing but the instance is reachable. Abort the request, remember it.
     await context.route(url => /^https?:$/.test(url.protocol) && url.origin !== instance.origin, route => {
@@ -149,6 +172,7 @@ export const test = base.extend<Options & Fixtures>({
       // A navigation or a route change cancels what was in flight; that is the
       // browser tidying up, not a broken request.
       if (reason.includes('ERR_ABORTED') || external.has(request.url())) return
+      if (guard.failureAllowed(request.url(), request.method(), reason)) return
       guard.violations.push(`request failed: ${request.method()} ${request.url()} (${reason})`)
     })
     context.on('response', response => {
