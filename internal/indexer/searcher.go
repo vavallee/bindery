@@ -128,8 +128,13 @@ type MatchCriteria struct {
 // isbn_10 is converted rather than dropped, so those books still match.
 //
 // A book can have many editions and MatchCriteria carries one ISBN, so the
-// book's selected edition wins when it has one; otherwise the first edition
-// with a usable ISBN does, in the order the caller supplied.
+// book's selected edition wins when it has one. Otherwise the first edition
+// with a usable ISBN in the book's own language does, then the first with no
+// language recorded, in the order the caller supplied. An edition known to be
+// in another language is never used: its ISBN would rank a translation above
+// the book itself, and earn it the language bonus too (see languageScore), so
+// no ISBN is better. A book whose own language is unknown takes the first
+// edition with a usable ISBN.
 //
 // Book.ProviderISBNs is deliberately not consulted: it is transport-only
 // metadata filled in by providers during ingestion and is never read back out
@@ -139,7 +144,8 @@ func CriteriaISBN(book *models.Book, editions []models.Edition) string {
 	if book == nil {
 		return ""
 	}
-	first := ""
+	want := knownLanguage(book.Language)
+	own, unknown := "", ""
 	for _, e := range editions {
 		isbn := editionISBN13(e)
 		if isbn == "" {
@@ -148,11 +154,32 @@ func CriteriaISBN(book *models.Book, editions []models.Edition) string {
 		if book.SelectedEditionID != nil && e.ID == *book.SelectedEditionID {
 			return isbn
 		}
-		if first == "" {
-			first = isbn
+		lang := knownLanguage(e.Language)
+		switch {
+		case want == "" || lang == want:
+			if own == "" {
+				own = isbn
+			}
+		case lang == "":
+			if unknown == "" {
+				unknown = isbn
+			}
 		}
 	}
-	return first
+	if own != "" {
+		return own
+	}
+	return unknown
+}
+
+// knownLanguage normalises a language code, and returns "" for one that names
+// no single language, such as "und" (undetermined) or "mul" (several).
+func knownLanguage(code string) string {
+	code = models.NormalizeLanguageCode(code)
+	if code == "mul" || models.IsUndeterminedLanguage(code) {
+		return ""
+	}
+	return code
 }
 
 // editionISBN13 returns the edition's ISBN in ISBN-13 form, preferring the
