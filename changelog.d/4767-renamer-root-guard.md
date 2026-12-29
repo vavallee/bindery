@@ -1,2 +1,0 @@
-### Fixed
-- **A naming template that comes out empty for a book no longer places it beside the library** (#4767). A template such as `{Series}` renders nothing for a book in no series, and the audiobook was then moved to a new folder next to the library root, like `audiobooks (2)`, outside every root folder. An ebook could resolve to the root folder itself when the root's name had a dot in it. Such a book is now named with the default template, with a warning in the log, and Reorganize proposes the same path.
