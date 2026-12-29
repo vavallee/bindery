@@ -63,7 +63,7 @@ test.describe('signed out', () => {
     await expect(appPage.getByRole('heading', { name: 'Queue' })).toHaveCount(0)
   })
 
-  test.fixme('after signing in from a deep link the app returns to the page that was asked for, #TBD', async ({ appPage, instance }) => {
+  test.fixme('after signing in from a deep link the app returns to the page that was asked for, #4790', async ({ appPage, instance }) => {
     // AuthGuard sends a signed out visit to /login without remembering where it
     // was going, and LoginPage navigates to / on success, so /queue is lost.
     await appPage.goto('/queue')
