@@ -16,7 +16,7 @@ make ux-test SPEC=specs/search-grab.spec.ts    # one file
 make ux-test SPEC='-g "keyboard"'              # titles that match
 ```
 
-`make ux-test` builds the web app and two binaries into `.out/bin` (`bindery` and `seed`), builds the image from `Dockerfile` (the Playwright image `tools/screenshots` uses, pinned by digest), and runs `run.sh` in it with the repository mounted. The container is `docker run --rm` with no restart policy. About 160 tests take around five minutes on a laptop.
+`make ux-test` builds the web app and two binaries into `.out/bin` (`bindery` and `seed`), builds the image from `Dockerfile` (the Playwright image `tools/screenshots` uses, pinned by digest), and runs `run.sh` in it with the repository mounted. The container is `docker run --rm` with no restart policy. About 180 tests (3 skipped as known defects) take around five and a half minutes on a laptop.
 
 Keep three version numbers together: the tag in `Dockerfile`, `@playwright/test` in `package.json`, and `playwright` in `tools/screenshots/package.json`. A browser from one version does not run under the library from another.
 
@@ -85,7 +85,7 @@ All are exported from `lib/index.ts`.
 |--------|--------------|
 | `test`, `expect` | Playwright's, extended. Options: `scenario` (default `populated`), `user` (`admin` default, `requester`, `anonymous`), `theme` (`light` default, `dark`). Fixtures: `appPage`, `instance`, `guard`. |
 | `appPage` | The page to drive: signed in as `user`, themed, and guarded. |
-| `guard` | Fails the test at its end on: any `console.error`, uncaught exception, failed request, 4xx or 5xx response, or request to a host that is not the instance. External requests are also blocked. Expect an error on purpose with `guard.allowResponse({ reason, status?, url?, method? })` or `guard.allowConsole({ reason, message })`. A reason is required. |
+| `guard` | Fails the test at its end on: any `console.error`, uncaught exception, failed request, 4xx or 5xx response, or request to a host that is not the instance. External requests are also blocked. Expect an error on purpose with `guard.allowResponse({ reason, status?, url?, method? })` `guard.allowConsole({ reason, message })`, or `guard.allowRequestFailed({ reason, url?, method?, error? })` for a dropped connection (`route.abort()`, `setOffline`). A reason is required. |
 | `instance` | `baseURL`, `now`, `manifest`, `admin`, `requester`, `torznab`, `qbittorrent`, `dir`, `log()`. |
 | `gotoApp(page, path)` | Open a route and wait until the shell, the network and the fonts have settled. |
 | `signOut(page)` | Sign out through the account menu (wide) or the hamburger menu (narrow). |
@@ -119,5 +119,9 @@ The app picks its theme from `localStorage` key `bindery.theme`, falling back to
 6. Name what you assert after what a person would see, not how it is built.
 
 ## What this cannot show
+
+The touch target check runs on phone viewports only (the routes spec uses 390 pixels), not on tablet or desktop. It follows WCAG 2.5.8 literally, so a control smaller than 24 by 24 CSS pixels passes in two cases: its tap area is bigger than it looks (the app's `touch-target` class grows it to 44 pixels on a coarse pointer, and a label around a checkbox counts), or no other control is within 12 pixels of its centre (the spacing exception). A lone 10 pixel button with space around it therefore passes; two small controls close together fail, which is how it found #4782.
+
+It does not cover an upgrade from an older release: every scenario starts from a fresh database. The `Database upgrade` workflow does that.
 
 It cannot say a screen reader reads a page well: axe finds missing names and roles, not a confusing order. It runs in Chromium only, with emulated touch, not on a phone. It does not see a design that looks wrong, or text that reads badly. Look at those yourself.
