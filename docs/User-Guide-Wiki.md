@@ -1182,6 +1182,11 @@ writes a Calibre style `metadata.opf` next to each imported ebook and
 audiobook with its own title, author, series and identifiers. The book file
 itself is never modified.
 
+The ISBN, publisher, publish date and language come from one of the book's
+editions: the first one listed in the book's own language, or, when there is
+none, the first with no language recorded. A translation is used only when the
+book has nothing else, or when the book's own language is not known.
+
 Reorganize also refreshes the sidecar, for every book it touches: one it moves
 and one that is already in the right place (#4008, #4034), so a library gets
 consistent sidecars without renaming anything. It only

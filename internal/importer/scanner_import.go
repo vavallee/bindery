@@ -1350,7 +1350,12 @@ func (s *Scanner) tryImportInternal(ctx context.Context, dl *models.Download, do
 	// #1933). Gated on at least one imported file: a failed import must not
 	// rewrite the catalogue from a file that is not in the library.
 	if readLanguage && imported > 0 && detectedLang != "" {
+		before := book.Language
 		s.applyEmbeddedLanguage(ctx, book, detectedLang, dl.Title)
+		if book.Language != before {
+			// The edition was picked by the language the book had then.
+			edition = s.resolveCalibreEdition(ctx, dl, book)
+		}
 	}
 
 	// Written once here, after applyEmbeddedLanguage above, rather than once

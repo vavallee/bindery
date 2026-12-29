@@ -1086,12 +1086,51 @@ func (s *Scanner) resolveCalibreEdition(ctx context.Context, dl *models.Download
 			return ed
 		}
 	}
-	for i := range editions {
-		if editionHasCalibreMetadata(editions[i]) {
-			return &editions[i]
-		}
+	if ed := defaultEditionForBook(book, editions); ed != nil {
+		return ed
 	}
 	return &editions[0]
+}
+
+// defaultEditionForBook picks the edition that describes a book when neither
+// the download nor the user chose one: the first with metadata in the book's
+// own language, then the first whose language is unknown, then the first of
+// all. Editions come in the order the provider listed them, so without the
+// language a translation listed first gave the book its ISBN, publisher and
+// language. A book whose own language is unknown takes the first of all. nil
+// when no edition carries metadata.
+func defaultEditionForBook(book *models.Book, editions []models.Edition) *models.Edition {
+	want := knownLanguage(book.Language)
+	var first, unknown *models.Edition
+	for i := range editions {
+		if !editionHasCalibreMetadata(editions[i]) {
+			continue
+		}
+		lang := knownLanguage(editions[i].Language)
+		if want == "" || lang == want {
+			return &editions[i]
+		}
+		if first == nil {
+			first = &editions[i]
+		}
+		if unknown == nil && lang == "" {
+			unknown = &editions[i]
+		}
+	}
+	if unknown != nil {
+		return unknown
+	}
+	return first
+}
+
+// knownLanguage normalises a language code, and returns "" for one that names
+// no single language: "und" (undetermined) and "mul" (several).
+func knownLanguage(code string) string {
+	code = models.NormalizeLanguageCode(code)
+	if code == "und" || code == "mul" {
+		return ""
+	}
+	return code
 }
 
 func findEditionByID(editions []models.Edition, id int64) *models.Edition {

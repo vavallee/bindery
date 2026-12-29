@@ -1,0 +1,2 @@
+### Fixed
+- **metadata.opf no longer describes a translation of the book.** Bindery took the ISBN, publisher, publish date and language from the first edition the metadata provider listed, so an English book whose Czech edition came first was written as Czech. An edition in the book's own language is used now, then one with no language recorded, and a translation only when there is nothing else. Run Reorganize to correct files Bindery already wrote.
