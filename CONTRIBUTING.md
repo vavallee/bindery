@@ -293,6 +293,7 @@ Fixes are batched into a weekly release. Security and data loss fixes can ship a
 A `v*` tag publishes the release and deploys production in one run, so the code has to pass the automated UX tests before it is tagged. The rule:
 
 - The `ux-tests` workflow (`.github/workflows/ux-tests.yml`) must have a green run on the exact commit being tagged, on `main`. A red or missing run blocks the tag.
+- The `Database upgrade` workflow (`.github/workflows/db-upgrade.yml`, `make upgrade-test`) must also be green on that commit. It runs on every push to `main`. The UX tests start from a fresh database, so they do not cover an upgrade from an older release.
 - A single failing test can be waived only by naming the test and the reason in the release notes.
 - Fixes are still batched weekly. Security and data loss fixes can still ship at once, and they need the green run too.
 - The `development` branch still deploys a preview you can look around in. There is no waiting period on it.
@@ -302,7 +303,7 @@ Nothing in CI stops the tag push itself, and `ux-tests` is not a required check 
 
 ## UX tests
 
-`tests/ux` holds browser tests (Playwright) that boot the real binary on a throwaway database and click through it, with a mock indexer and a mock download client so nothing touches the network. They check that every page renders, fits the screen, passes an accessibility scan, can be used by keyboard and on a phone, and that the main flows work.
+`tests/ux` holds browser tests (Playwright) that boot the real binary on a throwaway database and click through it, with a mock indexer and a mock download client so nothing touches the network. Today they visit every route of the app in its default view, as an administrator and as a requester, at two setups (a 390 pixel phone in the light theme and a 1440 pixel desktop in the dark theme). On each route they check that the page renders and fits the screen, passes an accessibility scan, has controls big enough to touch (phone), and can be walked by keyboard (desktop). Two flows are covered end to end: first run setup, and searching then grabbing a release. Dialogs, the other Settings tabs and most other flows are not covered yet.
 
 ```bash
 make ux-test                                   # build, then run everything in the Playwright container (needs Docker)
