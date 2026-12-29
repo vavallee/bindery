@@ -24,13 +24,15 @@ permissions:
   contents: read
 
 concurrency:
-  group: ux-tests-${{ github.ref }}
+  # A push to main gets its own group, so a newer push never cancels or replaces
+  # the run for an older commit: the tag rule needs a run for the exact commit.
+  group: ux-tests-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   ux-tests:
     name: ux-tests
-    timeout-minutes: 25
+    timeout-minutes: 60
     runs-on: ubuntu-latest
     steps:
       - name: Harden the runner (Audit all outbound calls)
@@ -62,6 +64,25 @@ jobs:
       # Builds the web app and the binary, then runs the suite in the container.
       # CI is set by Actions, which gives the suite its retry and its forbidOnly.
       - run: make ux-test
+
+      # A test that failed and then passed on retry leaves the job green. Say so,
+      # where the person tagging will see it.
+      - name: Report flaky tests
+        if: ${{ !cancelled() }}
+        run: |
+          f=tests/ux/.out/results.json
+          [ -f "$f" ] || exit 0
+          flaky=$(jq -r '[.. | objects | select(has("specs")) | .specs[] | select(any(.tests[]; .status == "flaky")) | "\(.file): \(.title)"] | unique | .[]' "$f")
+          count=$(printf '%s' "$flaky" | grep -c . || true)
+          {
+            echo "### UX tests"
+            echo
+            echo "Flaky tests (failed, then passed on retry): $count"
+            [ "$count" = 0 ] || printf '%s\n' "$flaky" | sed 's/^/- /'
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ "$count" != 0 ]; then
+            echo "::warning title=Flaky UX tests::$count test(s) passed only on retry. See the job summary."
+          fi
 
       - name: Upload the report, traces and failure videos
         if: ${{ !cancelled() }}

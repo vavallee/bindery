@@ -12,9 +12,14 @@ export default defineConfig({
   workers: 2,
   retries: ci ? 1 : 0,
   forbidOnly: ci,
-  timeout: 60_000,
+  // The keyboard walk of a long page takes 45 seconds on a laptop; leave room for a slower runner.
+  timeout: 120_000,
   expect: { timeout: 10_000 },
-  reporter: [['list'], ['html', { outputFolder: './.out/report', open: 'never' }]],
+  reporter: [
+    ['list'],
+    ['html', { outputFolder: './.out/report', open: 'never' }],
+    ['json', { outputFile: './.out/results.json' }],
+  ],
   use: {
     trace: 'on-first-retry',
     screenshot: 'only-on-failure',
