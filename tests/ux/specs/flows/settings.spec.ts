@@ -5,22 +5,42 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { test, expect, gotoApp } from '../../lib/index.ts'
 
-const TABS: Array<[string, string]> = [
-  ['General', 'general'], ['About', 'about'], ['Indexers', 'indexers'], ['Download Clients', 'clients'],
-  ['Quality Profiles', 'quality'], ['Metadata Profiles', 'metadata'], ['File Naming', 'naming'],
-  ['Root Folders', 'rootfolders'], ['Storage', 'storage'], ['Notifications', 'notifications'],
-  ['Calibre', 'calibre'], ['Audiobookshelf', 'abs'], ['BookOrbit', 'bookorbit'], ['Grimmory Preview', 'grimmory'],
-  ['Media Servers', 'mediaservers'], ['API Keys', 'api-keys'], ['Schedules', 'schedules'],
-  ['Import / Migrate', 'import'], ['Blocklist', 'blocklist'], ['Logs', 'logs'], ['Advanced', 'advanced'],
+/** Tab label, its address and a heading only that tab has. */
+const TABS: Array<[string, string, string]> = [
+  ['General', 'general', 'Appearance'],
+  ['About', 'about', 'About'],
+  ['Indexers', 'indexers', 'Indexers'],
+  ['Download Clients', 'clients', 'Download Clients'],
+  ['Quality Profiles', 'quality', 'Quality Profiles'],
+  ['Metadata Profiles', 'metadata', 'Library Defaults'],
+  ['File Naming', 'naming', 'File Naming'],
+  ['Root Folders', 'rootfolders', 'Root Folders'],
+  ['Storage', 'storage', 'Database check'],
+  ['Notifications', 'notifications', 'Webhook Notifications'],
+  ['Calibre', 'calibre', 'Calibre-Web-Automated (CWA)'],
+  ['Audiobookshelf', 'abs', 'Libraries'],
+  ['BookOrbit', 'bookorbit', 'Libraries to import'],
+  ['Grimmory Preview', 'grimmory', 'Push library to Grimmory'],
+  ['Media Servers', 'mediaservers', 'Media servers'],
+  ['API Keys', 'api-keys', 'External API Keys'],
+  ['Schedules', 'schedules', 'New release discovery'],
+  ['Import / Migrate', 'import', 'Readarr database'],
+  ['Blocklist', 'blocklist', 'Blocklist'],
+  ['Logs', 'logs', 'Log Retention'],
+  ['Advanced', 'advanced', 'Advanced'],
 ]
 
 test.describe('every tab opens', () => {
-  for (const [label, id] of TABS) {
-    test(`the ${label} tab opens from the list and shows its own content`, async ({ appPage }) => {
+  for (const [label, id, heading] of TABS) {
+    test(`the ${label} tab opens from the list and shows its own content`, async ({ appPage, guard }) => {
+      // Some tabs ask for things that are not set up on a fresh install and the server answers with an error status.
+      guard.allowResponse({ reason: 'quality tab reads a default that is not set on a fresh install', status: 404, url: '/api/v1/setting/author.default_quality_profile_id' })
+      guard.allowResponse({ reason: 'storage tab asks for a library scan that has never run', status: 404, url: '/api/v1/library/scan/status' })
+      guard.allowResponse({ reason: 'import tab asks for Hardcover lists before a Hardcover key is set', status: 400, url: '/api/v1/importlist/hardcover/lists' })
       await gotoApp(appPage, '/settings')
       await appPage.getByRole('navigation', { name: 'Settings' }).getByRole('link', { name: label, exact: true }).click()
       await expect(appPage).toHaveURL(new RegExp(`/settings\\?tab=${id}$`))
-      await expect(appPage.getByRole('main').getByRole('heading', { level: 3 }).first()).toBeVisible()
+      await expect(appPage.getByRole('main').getByRole('heading', { name: heading, exact: true }).first()).toBeVisible()
       await expect(appPage.getByText(/Something went wrong|Unexpected error/)).toHaveCount(0)
     })
   }
@@ -221,7 +241,7 @@ test.describe('download clients', () => {
   })
 
   test('a test against a port nothing listens on fails with a visible reason', async ({ appPage, guard }) => {
-    guard.allowResponse({ reason: 'the connection test is expected to fail', url: '/api/v1/downloadclient/test' })
+    guard.allowResponse({ reason: 'the connection test is expected to fail', status: 502, url: '/api/v1/downloadclient/test' })
     await gotoApp(appPage, '/settings?tab=clients')
     await appPage.getByRole('button', { name: '+ Add Client' }).click()
     await appPage.getByRole('textbox', { name: 'Name', exact: true }).fill('Dead end')
@@ -229,7 +249,7 @@ test.describe('download clients', () => {
     await appPage.getByRole('textbox', { name: 'Connection' }).fill('127.0.0.1')
     await appPage.getByRole('textbox', { name: 'Port' }).fill('9')
     await appPage.getByRole('button', { name: 'Test' }).last().click()
-    await expect(appPage.getByText(/Test failed|Error|refused|could not/i).first()).toBeVisible()
+    await expect(appPage.getByText(/Test failed: could not reach qBittorrent at 127\.0\.0\.1:9 \(connection refused/).first()).toBeVisible()
   })
 })
 
@@ -289,7 +309,7 @@ test.describe('root folders', () => {
   })
 
   test('a folder that does not exist is refused with a message and not listed', async ({ appPage, instance, guard }) => {
-    guard.allowResponse({ reason: 'the server refuses a folder that is not there', url: '/api/v1/rootfolder' })
+    guard.allowResponse({ reason: 'the server refuses a folder that is not there', status: 400, url: '/api/v1/rootfolder' })
     const folder = path.join(instance.dir, 'not-there')
     await gotoApp(appPage, '/settings?tab=rootfolders')
     await appPage.getByRole('textbox', { name: '/data/books' }).fill(folder)

@@ -145,11 +145,12 @@ test.describe('add an author', () => {
     await dialog.getByRole('button', { name: `Select ${existing.authorName}` }).click()
     await dialog.getByRole('button', { name: 'Add author' }).click()
 
-    // Either the dialog says they are already there, or it closes onto the one
-    // author. What must not happen is a second author with the same name.
-    await expect.poll(async () => (await allAuthors(api)).filter(a => a.authorName === existing.authorName).length).toBe(1)
+    // The server refuses the second add, so the person sees an error and the
+    // dialog stays open on it. That answer arrives only after the click.
+    await expect(dialog.getByText(/author already exists/i).first()).toBeVisible()
+    await expect(dialog.getByRole('button', { name: 'Add author' })).toBeEnabled()
+    expect((await allAuthors(api)).filter(a => a.authorName === existing.authorName)).toHaveLength(1)
     await api.dispose()
-    await expect(appPage.getByRole('main')).toBeVisible()
   })
 
   test('a provider that cannot be reached shows an error in the dialog and the dialog stays usable', async ({ appPage, guard }) => {

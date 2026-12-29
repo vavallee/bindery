@@ -137,7 +137,12 @@ test.describe('grab, download, import', () => {
     }).toPass({ timeout: 90_000, intervals: [2000] })
     await expect(appPage.getByText('Wanted', { exact: true }).first()).toBeVisible()
     await gotoApp(appPage, '/history')
-    await expect(appPage.getByRole('row', { name: /Import Failed/ }).first()).toBeVisible()
+    // The newest event comes first: the failed import was after the grab.
+    // (Seeded events all carry the same timestamp, so only real events can show the order.)
+    const mine = appPage.getByRole('row', { name: /Spaceborn/ })
+    await expect(mine).toHaveCount(2)
+    await expect(mine.first()).toContainText('Import Failed')
+    await expect(mine.last()).toContainText('Grabbed')
   })
 
   test('a release grabbed through the page can be blocklisted from History and then shows on the blocklist', async ({ appPage, instance }) => {
@@ -178,11 +183,11 @@ test.describe('automatic search', () => {
     await expect.poll(() => [...instance.qbittorrent!.torrents.values()].map(t => t.name)).toEqual([expect.stringContaining(`${AUTHOR} - ${BOOK}`)])
   })
 
-  test('Search on a row of the Wanted page grabs for that book and the row says it was grabbed', async ({ appPage, instance }) => {
+  test('Search on a row of the Wanted page asks the indexer about that book', async ({ appPage, instance }) => {
     await gotoApp(appPage, '/wanted')
     const row = appPage.getByRole('row').filter({ has: appPage.getByRole('link', { name: BOOK, exact: true }) })
       .or(appPage.locator('div', { has: appPage.getByRole('link', { name: BOOK, exact: true }) }).filter({ has: appPage.getByRole('button', { name: 'Search', exact: true }) }).last())
     await row.first().getByRole('button', { name: 'Search', exact: true }).click()
-    await expect.poll(() => instance.torznab!.requests.some(r => r.includes('t=search') || r.includes('t=book'))).toBe(true)
+    await expect.poll(() => instance.torznab!.requests.some(r => (r.includes('t=search') || r.includes('t=book')) && r.toLowerCase().includes('spaceborn'))).toBe(true)
   })
 })

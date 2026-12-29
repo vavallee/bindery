@@ -7,11 +7,11 @@ const monthLabel = (d: Date) => d.toLocaleString('en-US', { month: 'long', year:
 const dayOffset = (now: Date, days: number) => new Date(now.getTime() + days * 86_400_000)
 
 /** Step the calendar forward or back until it shows the month of `target`. */
-async function showMonthOf(page: Page, target: Date) {
+async function showMonthOf(page: Page, now: Date, target: Date) {
   const want = monthLabel(target)
   for (let step = 0; step < 4; step++) {
     if (await page.getByText(want, { exact: true }).first().isVisible()) return
-    const direction = target.getTime() > Date.now() ? 'Next month' : 'Previous month'
+    const direction = target.getTime() > now.getTime() ? 'Next month' : 'Previous month'
     await page.getByRole('button', { name: direction }).click()
   }
   await expect(page.getByText(want, { exact: true }).first()).toBeVisible()
@@ -52,12 +52,17 @@ test.describe('wanted', () => {
 
   test('unmonitoring a wanted book takes it off the list and it stays off after a reload', async ({ appPage }) => {
     await gotoApp(appPage, '/wanted')
+    const rows = appPage.getByRole('checkbox', { name: /^Select (?!all)/ })
+    await expect(rows.first()).toBeVisible()
+    const before = await rows.count()
+    expect(before).toBeGreaterThan(1)
     await appPage.getByRole('button', { name: 'Unmonitor book' }).first().click()
     const confirm = appPage.getByRole('dialog')
     if (await confirm.count()) await confirm.getByRole('button', { name: /^(Unmonitor|Confirm)/ }).last().click()
-    const remaining = await appPage.getByRole('checkbox', { name: /^Select (?!all)/ }).count()
+    await expect(rows).toHaveCount(before - 1)
     await appPage.reload()
-    await expect(appPage.getByRole('checkbox', { name: /^Select (?!all)/ })).toHaveCount(remaining)
+    await expect(rows.first()).toBeVisible()
+    await expect(rows).toHaveCount(before - 1)
   })
 })
 
@@ -92,7 +97,7 @@ test.describe('calendar', () => {
 
   test('only monitored books appear, so an unmonitored release is not listed', async ({ appPage, instance }) => {
     await gotoApp(appPage, '/calendar')
-    await showMonthOf(appPage, dayOffset(instance.now, -3))
+    await showMonthOf(appPage, instance.now, dayOffset(instance.now, -3))
     await expect(appPage.getByText('The Dispossessed')).toHaveCount(0)
   })
 
@@ -107,15 +112,14 @@ test.describe('calendar', () => {
 
   test('a release a few weeks ahead shows when you step forward to its month', async ({ appPage, instance }) => {
     await gotoApp(appPage, '/calendar')
-    await showMonthOf(appPage, dayOffset(instance.now, 21))
+    await showMonthOf(appPage, instance.now, dayOffset(instance.now, 21))
     await expect(appPage.getByText('Kafka on the Shore').first()).toBeVisible()
   })
 
-  test('a month with no releases says so', async ({ appPage, instance }) => {
+  test('a month with no releases says so', async ({ appPage }) => {
     await gotoApp(appPage, '/calendar')
     for (let i = 0; i < 4; i++) await appPage.getByRole('button', { name: 'Next month' }).click()
     await expect(appPage.getByText('No monitored books releasing this month')).toBeVisible()
-    await expect(instance.now).toBeTruthy()
   })
 })
 

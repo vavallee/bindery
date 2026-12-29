@@ -112,7 +112,7 @@ test.describe('opening things', () => {
   })
 
   test('an address that matches no author shows a clear message, not a blank page', async ({ appPage, guard }) => {
-    guard.allowResponse({ reason: 'there is no author with this id', url: '/api/v1/author/999999' })
+    guard.allowResponse({ reason: 'there is no author with this id', status: 404, url: '/api/v1/author/999999' })
     await appPage.goto('/author/999999')
     await expect(appPage.getByRole('navigation').first()).toBeVisible()
     await expect(appPage.getByRole('main')).not.toBeEmpty()

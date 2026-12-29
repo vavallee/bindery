@@ -104,7 +104,7 @@ test.describe('signed in', () => {
   })
 
   test('when the session ends while a page is open, the next click lands on sign in with no blank screen', async ({ appPage, instance, guard }) => {
-    guard.allowResponse({ reason: 'the session was removed on purpose', status: 401 })
+    guard.allowResponse({ reason: 'the session was removed on purpose', status: 401, url: '/api/v1/' })
     guard.allowConsole({ reason: 'the app logs the unauthorized error it throws while it redirects to sign in', message: 'Error: unauthorized' })
     await gotoApp(appPage, '/')
     await expect(appPage.getByRole('heading', { name: 'Authors', level: 2 })).toBeVisible()

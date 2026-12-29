@@ -12,11 +12,17 @@ test.describe('managing users', () => {
     await expect(appPage.getByRole('button', { name: 'Create User' })).toBeDisabled()
     await appPage.getByRole('textbox', { name: 'Username' }).fill('new-reader')
     await appPage.getByRole('textbox', { name: 'Password' }).fill('a long enough password')
+    await appPage.getByRole('combobox', { name: 'Role', exact: true }).selectOption('requester')
     await appPage.getByRole('button', { name: 'Create User' }).click()
     await expect(appPage.getByRole('row', { name: /new-reader/ })).toBeVisible()
+    await expect(appPage.getByRole('combobox', { name: 'Role for new-reader' })).toHaveValue('requester')
+    await appPage.reload()
+    await expect(appPage.getByRole('combobox', { name: 'Role for new-reader' })).toHaveValue('requester')
 
     const person = await personAs(browser, instance, { username: 'new-reader', password: 'a long enough password' })
     await expect(person.getByRole('button', { name: 'Signed in as new-reader' })).toBeVisible()
+    // A requester has no administration pages.
+    await expect(person.getByRole('link', { name: 'Settings' })).toHaveCount(0)
     await person.context().close()
   })
 
@@ -44,13 +50,24 @@ test.describe('managing users', () => {
     await expect(appPage.getByRole('row', { name: /^admin/ }).getByRole('button', { name: 'Delete' })).toBeDisabled()
   })
 
-  test('deleting another user asks first and removes only that user', async ({ appPage }) => {
+  test('deleting another user asks first, Cancel keeps them', async ({ appPage }) => {
     await gotoApp(appPage, '/users')
     await appPage.getByRole('row', { name: /^requester/ }).getByRole('button', { name: 'Delete' }).click()
     const dialog = appPage.getByRole('dialog')
     await expect(dialog.getByText(/requester/)).toBeVisible()
     await dialog.getByRole('button', { name: 'Cancel' }).click()
     await expect(appPage.getByRole('row', { name: /^requester/ })).toBeVisible()
+  })
+
+  test('confirming the delete removes only that user and they stay gone after a reload', async ({ appPage }) => {
+    await gotoApp(appPage, '/users')
+    await appPage.getByRole('row', { name: /^requester/ }).getByRole('button', { name: 'Delete' }).click()
+    await appPage.getByRole('dialog').getByRole('button', { name: /^(Delete|Confirm)/ }).last().click()
+    await expect(appPage.getByRole('row', { name: /^requester/ })).toHaveCount(0)
+    await expect(appPage.getByRole('row', { name: /^admin/ })).toBeVisible()
+    await appPage.reload()
+    await expect(appPage.getByRole('row', { name: /^admin/ })).toBeVisible()
+    await expect(appPage.getByRole('row', { name: /^requester/ })).toHaveCount(0)
   })
 })
 
