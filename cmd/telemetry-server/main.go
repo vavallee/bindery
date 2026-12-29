@@ -77,6 +77,7 @@ type server struct {
 	// statsQuery overrides queryStats in tests; nil means queryStats.
 	statsQuery func(context.Context) (*statsData, error)
 	stats      statsCache
+	live       liveFeed
 }
 
 // latest returns the most recent published version the server advertises.
@@ -250,6 +251,11 @@ func main() {
 	// out — the cluster API isn't reachable from GitHub Actions).
 	go s.runLatestVersionLoop(context.Background(), releaseRepo)
 
+	// Today's counts for /api/live. Without them it counts from this start.
+	if err := s.startLive(context.Background(), time.Now()); err != nil {
+		slog.Warn("live counts failed", "error", err)
+	}
+
 	mux := s.routes()
 
 	srv := &http.Server{
@@ -276,6 +282,7 @@ func (s *server) routes() *http.ServeMux {
 	mux.HandleFunc("GET /telemetry-fields", s.handleTelemetryFields)
 	mux.HandleFunc("POST /api/ping", s.handlePing)
 	mux.HandleFunc("GET /api/stats", s.handleStats)
+	mux.HandleFunc("GET /api/live", s.handleLive)
 	mux.HandleFunc("GET /api/backup", s.handleBackup)
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusOK)
