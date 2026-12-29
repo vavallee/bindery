@@ -187,6 +187,7 @@ func (s *server) handlePing(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	s.live.add(now, newInstall)
 	slog.Info("ping", "id", req.InstallID[:min(8, len(req.InstallID))], "version", req.Version, "os", req.OS, "arch", req.Arch, "features", featuresJSON.Valid, "new_install", newInstall)
 
 	w.Header().Set("Content-Type", "application/json")
