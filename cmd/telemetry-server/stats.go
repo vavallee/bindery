@@ -20,6 +20,40 @@ type statsResponse struct {
 	Cumulative int            `json:"cumulative"`
 	Versions   map[string]int `json:"versions"`
 	BuildSHA   string         `json:"build_sha"`
+	// CountriesDaily is the last 30 days of daily_country, oldest first.
+	// installs is distinct installs per day per country, each install counted
+	// once per day in the country of its first ping that day (no install_id is
+	// stored with a country, so a later ping from another country adds to
+	// pings only); do not sum it across days to get a user count.
+	CountriesDaily []countryDay `json:"countries_daily"`
+}
+
+type countryDay struct {
+	Day      string `json:"day"`
+	Country  string `json:"country"`
+	Pings    int    `json:"pings"`
+	Installs int    `json:"installs"`
+}
+
+// queryCountriesDaily returns the last 30 days of per-country counts.
+func (s *server) queryCountriesDaily(ctx context.Context) ([]countryDay, error) {
+	since := time.Now().UTC().AddDate(0, 0, -30).Format("2006-01-02")
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT day, country, pings, installs FROM daily_country
+		WHERE day >= ? ORDER BY day, country`, since)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	out := []countryDay{}
+	for rows.Next() {
+		var c countryDay
+		if err := rows.Scan(&c.Day, &c.Country, &c.Pings, &c.Installs); err != nil {
+			return nil, err
+		}
+		out = append(out, c)
+	}
+	return out, rows.Err()
 }
 
 // statsJSON is the response shape for the public /stats.json endpoint. It
@@ -463,13 +497,23 @@ func (s *server) handleStats(w http.ResponseWriter, r *http.Request) {
 	for _, b := range d.Versions {
 		versions[b.Label] = b.Count
 	}
+	countries, err := s.queryCountriesDaily(r.Context())
+	if err != nil {
+		if statsClientGone(r, err) {
+			return
+		}
+		slog.Error("api stats: countries", "error", err)
+		http.Error(w, "internal error", http.StatusInternalServerError)
+		return
+	}
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(statsResponse{
-		Active30d:  d.Active30d,
-		Total:      d.Total,
-		Cumulative: d.Cumulative,
-		Versions:   versions,
-		BuildSHA:   buildSHA,
+		Active30d:      d.Active30d,
+		Total:          d.Total,
+		Cumulative:     d.Cumulative,
+		Versions:       versions,
+		BuildSHA:       buildSHA,
+		CountriesDaily: countries,
 	})
 }
 
