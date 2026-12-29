@@ -4,7 +4,7 @@
 // way to try again is a defect a user reports as "my books are gone".
 import type { Page } from '@playwright/test'
 import { test, expect, type Instance } from '../../lib/index.ts'
-import { fail, forgiveDroppedRequests, mainText, STACK_TRACE } from '../../lib/errors.ts'
+import { fail, mainText, STACK_TRACE } from '../../lib/errors.ts'
 
 test.use({ scenario: 'populated' })
 
@@ -97,8 +97,6 @@ async function expectShellStillWorks(page: Page) {
   await link.click()
   await expect.soft(page, 'the navigation still moves between pages').toHaveURL(target === 'Calendar' ? /\/calendar$/ : /\/dashboard$/)
 }
-
-test.afterEach(({ guard }) => forgiveDroppedRequests(guard, 'the test drops connections on purpose'))
 
 for (const c of pages) {
   check(`${c.name}: a 500 on the data says the page did not load and keeps the navigation`, async ({ appPage, guard, instance }) => {

@@ -2,7 +2,7 @@
 // session that ends in the middle of a form, a requester knocking on admin
 // pages, and someone signed out opening API addresses in the browser.
 import { test, expect, gotoApp } from '../../lib/index.ts'
-import { fail, forgiveDroppedRequests, mainText } from '../../lib/errors.ts'
+import { fail, mainText } from '../../lib/errors.ts'
 
 const known: Record<string, string> = {
   'saving a download client after the session ended sends the person to sign in and says why':
@@ -13,8 +13,6 @@ function check(title: string, body: Parameters<typeof test>[2]) {
   if (reason) test.fixme(title, { annotation: { type: 'defect', description: reason } }, body)
   else test(title, body)
 }
-
-test.afterEach(({ guard }) => forgiveDroppedRequests(guard, 'the test drops connections on purpose'))
 
 test.describe('the server is not answering when the app starts', () => {
   test.use({ scenario: 'populated' })

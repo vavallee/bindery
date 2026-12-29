@@ -58,22 +58,12 @@ export async function fail(
   if (/^\d+$/.test(mode)) guard.allowResponse({ reason, status: Number(mode), method })
   // A page that logs the failure it caught is doing its job; what it shows is asserted.
   guard.allowConsole({ reason, message: /./ })
+  if (mode === 'network') guard.allowRequestFailed({ reason, method })
 
   return {
     hits,
     clear: () => page.unroute(predicate, wrapped),
   }
-}
-
-/**
- * Drop the "request failed" entries the guard recorded for connections the test
- * dropped on purpose. Call it at the end of a test that used `network` or
- * `setOffline`; it leaves every other violation in place.
- */
-export function forgiveDroppedRequests(guard: Guard, reason: string, also?: RegExp): void {
-  if (!reason) throw new Error('forgiveDroppedRequests needs a reason')
-  const keep = guard.violations.filter(v => !(v.startsWith('request failed:') && (!also || also.test(v))))
-  guard.violations.splice(0, guard.violations.length, ...keep)
 }
 
 /** Text that a person reads on the page's main area, collapsed. */

@@ -2,7 +2,7 @@
 // plain, must not be left looking at stale data presented as current, and the
 // app must work again when the connection returns, without a reload.
 import { test, expect, gotoApp } from '../../lib/index.ts'
-import { forgiveDroppedRequests, mainText } from '../../lib/errors.ts'
+import { mainText } from '../../lib/errors.ts'
 
 test.use({ scenario: 'populated' })
 
@@ -21,7 +21,7 @@ function check(title: string, body: Parameters<typeof test>[2]) {
 /** What a browser prints for a dropped connection. A person should not have to read it. */
 const RAW_NETWORK_TEXT = /Failed to fetch|NetworkError|TypeError|ERR_INTERNET_DISCONNECTED|Load failed/
 
-test.afterEach(({ guard }) => forgiveDroppedRequests(guard, 'the test takes the browser offline on purpose'))
+test.beforeEach(({ guard }) => guard.allowRequestFailed({ reason: 'the test takes the browser offline on purpose' }))
 
 check('saving a book change while offline says the connection is down in plain words and keeps the switch as it was', async ({ appPage, context, instance }) => {
   await gotoApp(appPage, `/book/${instance.manifest!.books['Oathbringer']}`)
