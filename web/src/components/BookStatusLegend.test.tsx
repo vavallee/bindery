@@ -13,10 +13,10 @@ function openLegend() {
 }
 
 describe('BookStatusLegend', () => {
-  it('is a named "?" control that explains all four badges, and closes on Escape', () => {
+  it('is a named "?" control that explains all five badges, and closes on Escape', () => {
     const { summary, details } = openLegend()
     expect(summary).toHaveTextContent('?')
-    expect(details.querySelectorAll('li')).toHaveLength(4)
+    expect(details.querySelectorAll('li')).toHaveLength(5)
     fireEvent.keyDown(document, { key: 'Escape' })
     expect(details.open).toBe(false)
     expect(summary).toHaveFocus()

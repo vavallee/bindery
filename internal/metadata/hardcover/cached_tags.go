@@ -3,7 +3,60 @@ package hardcover
 import (
 	"bytes"
 	"encoding/json"
+	"strings"
 )
+
+// Hardcover lists at most 10 genres per book and a genre is a short label, so
+// these bounds never bite for a real response. They exist because nothing on
+// the wire enforces either: a buggy or hostile response could otherwise hand
+// over hundreds of thousands of genres (or one of several megabytes) that
+// would be stored, returned by the API, written to the OPF sidecar and joined
+// into a single Calibre argument.
+const (
+	// maxGenres is how many genres are kept per book, in Hardcover's order.
+	maxGenres = 25
+	// maxGenreBytes is the longest single genre kept, counted in bytes (not
+	// runes): what it protects is storage and argument size, both measured
+	// in bytes. A longer genre is skipped, not truncated, since a cut label
+	// would be a genre Hardcover never listed.
+	maxGenreBytes = 100
+)
+
+// genreList reads a genre list in any shape searchStringList accepts (trimmed,
+// blanks dropped, deduplicated case insensitively) and applies boundGenres.
+// Every genre list read from Hardcover, GraphQL or search, goes through it.
+func genreList(value any) []string {
+	return boundGenres(searchStringList(value, nil))
+}
+
+// boundGenres keeps the first maxGenres usable genres in their given order. A
+// genre that is blank or longer than maxGenreBytes is skipped and does not
+// count towards the limit. The input is returned as is when nothing is
+// dropped, which is always the case for real Hardcover data.
+func boundGenres(genres []string) []string {
+	within := len(genres) <= maxGenres
+	for i := 0; within && i < len(genres); i++ {
+		within = genreUsable(genres[i])
+	}
+	if within {
+		return genres
+	}
+	kept := make([]string, 0, maxGenres)
+	for _, genre := range genres {
+		if !genreUsable(genre) {
+			continue
+		}
+		kept = append(kept, genre)
+		if len(kept) == maxGenres {
+			break
+		}
+	}
+	return kept
+}
+
+func genreUsable(genre string) bool {
+	return len(genre) <= maxGenreBytes && strings.TrimSpace(genre) != ""
+}
 
 // parseCachedTagGenres reads the genres out of books.cached_tags. ok is true
 // only when at least one readable, non-blank genre was extracted; ok is false
@@ -20,11 +73,12 @@ import (
 // a lowercase genre key only when Genre is absent. Either may arrive JSON
 // encoded inside a string.
 //
-// Genres stay in Hardcover's raw array order without re-sorting by count or
-// applying an extra cap (Hardcover caps cached_tags["Genre"] at 10 itself),
+// Genres stay in Hardcover's raw array order without re-sorting by count,
 // deduplicated case insensitively with the first spelling winning. That
 // matches Typesense's doc.genres list, which mirrors Hardcover's raw Genre
-// array verbatim (#4692).
+// array verbatim (#4692). Hardcover caps cached_tags["Genre"] at 10 itself;
+// boundGenres is only a sanity limit well above that. A bucket whose every
+// genre is skipped by that limit counts as unreadable, like a blank one.
 func parseCachedTagGenres(raw json.RawMessage) ([]string, bool) {
 	raw = json.RawMessage(bytes.TrimSpace(normalizeRawSearchResults(raw)))
 	if len(raw) == 0 || string(raw) == "null" {
@@ -62,7 +116,7 @@ func parseCachedTagGenreBucket(raw json.RawMessage) ([]string, bool) {
 	raw = bytes.TrimSpace(raw)
 	var single string
 	if isJSONString(raw) && json.Unmarshal(raw, &single) == nil {
-		genres := searchStringList(single, nil)
+		genres := genreList(single)
 		return genres, len(genres) > 0
 	}
 	var items []json.RawMessage
@@ -83,7 +137,7 @@ func parseCachedTagGenreBucket(raw json.RawMessage) ([]string, bool) {
 			names = append(names, plain)
 		}
 	}
-	genres := searchStringList(names, nil)
+	genres := genreList(names)
 	return genres, len(genres) > 0
 }
 

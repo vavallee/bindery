@@ -7,7 +7,8 @@ import { useConfirmDialog } from '../components/useConfirmDialog'
 import { api, ApiError, isNotFoundError, Author, AuthorAlias, Book, BookBulkAction, MediaType, Series } from '../api/client'
 import { usePolling } from '../components/usePolling'
 import ViewToggle from '../components/ViewToggle'
-import { bookStatusBadge } from '../components/bookStatus'
+import BookStatusPill from '../components/BookStatusPill'
+import ClientAwareSearchButton from '../components/ClientAwareSearchButton'
 import MergeAuthorsModal from '../components/MergeAuthorsModal'
 import EditAuthorModal from '../components/EditAuthorModal'
 import AuthorMetadataLinkModal from '../components/AuthorMetadataLinkModal'
@@ -871,14 +872,7 @@ export default function AuthorDetailPage() {
             <span className="min-w-0 flex-1">
               <span className="block text-slate-800 dark:text-zinc-200 truncate">{book.title}</span>
               <span className="mt-1 flex flex-wrap items-center gap-1 sm:hidden">
-                {(() => {
-                  const badge = bookStatusBadge(book.status, book.monitored, t)
-                  return (
-                    <span className={`inline-block px-1.5 py-0.5 rounded text-[10px] font-medium ${badge.colorClass}`}>
-                      {badge.label}
-                    </span>
-                  )
-                })()}
+                <BookStatusPill status={book.status} monitored={book.monitored} files={book} className="inline-block px-1.5 py-0.5 rounded text-[10px] font-medium" />
                 <span className="inline-block px-1.5 py-0.5 rounded text-[10px] font-medium bg-slate-200 dark:bg-zinc-800 text-fg-muted">
                   {mediaLabel(t, book.mediaType)}
                 </span>
@@ -902,14 +896,7 @@ export default function AuthorDetailPage() {
           {mediaLabel(t, book.mediaType)}
         </td>
         <td className="hidden sm:table-cell px-3 py-2 whitespace-nowrap align-middle">
-          {(() => {
-            const badge = bookStatusBadge(book.status, book.monitored, t)
-            return (
-              <span className={`inline-block px-2 py-0.5 rounded text-[10px] font-medium ${badge.colorClass}`}>
-                {badge.label}
-              </span>
-            )
-          })()}
+          <BookStatusPill status={book.status} monitored={book.monitored} files={book} className="inline-block px-2 py-0.5 rounded text-[10px] font-medium" />
           {book.excluded && (
             <span className="inline-block ml-1 px-2 py-0.5 rounded text-[10px] font-medium bg-warning-marker/20 text-warning-strong">
               {t('books.excluded', 'Excluded')}
@@ -1007,14 +994,7 @@ export default function AuthorDetailPage() {
                   reads as "there is more here". Three badges plus a long
                   translated status label is the case that overflows. */}
               <div className="flex items-center gap-1 mt-1 flex-nowrap overflow-hidden">
-                {(() => {
-                  const badge = bookStatusBadge(book.status, book.monitored, t)
-                  return (
-                    <span className={`shrink-0 px-1.5 py-0.5 rounded text-[10px] font-medium ${badge.colorClass}`}>
-                      {badge.label}
-                    </span>
-                  )
-                })()}
+                <BookStatusPill status={book.status} monitored={book.monitored} files={book} className="shrink-0 px-1.5 py-0.5 rounded text-[10px] font-medium" />
                 {book.mediaType === 'audiobook' && (
                   <span className="shrink-0 px-1.5 py-0.5 rounded text-[10px] font-medium bg-indigo-100 text-indigo-800 dark:bg-indigo-950 dark:text-indigo-300">🎧 {t('authorDetail.audioBadge', 'Audio')}</span>
                 )}
@@ -1220,16 +1200,16 @@ export default function AuthorDetailPage() {
             </Switch>
             {/* One primary action, carrying its own count, so it doesn't need a
                 tooltip to say how much work it will do. */}
-            <button
+            <ClientAwareSearchButton
               onClick={handleSearchWanted}
               disabled={searchingWanted || searchableWantedCount === 0}
-              className={`${btn.primary} ${btnSize.sm}`}
+              size="sm"
               title={searchableWantedCount === 0 ? t('authorDetail.actions.searchWantedNone', 'No wanted books to search') : undefined}
             >
               {searchingWanted
                 ? t('authorDetail.actions.searching', 'Searching…')
                 : t('authorDetail.actions.searchWanted', { count: searchableWantedCount, defaultValue: 'Search {{count}} wanted' })}
-            </button>
+            </ClientAwareSearchButton>
             {/* On a phone the row keeps the switch, the primary action and
                 More; Refresh and Edit fold into More rather than wrapping the
                 row onto a second line. */}

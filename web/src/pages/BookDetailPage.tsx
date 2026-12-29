@@ -10,7 +10,9 @@ import Switch from '../components/Switch'
 import { btn, btnSize } from '../components/buttons'
 import { useIsAdmin } from '../auth/AuthContext'
 import CalibreDeliveryChip from '../components/CalibreDeliveryChip'
-import { bookStatusBadge } from '../components/bookStatus'
+import { useNoDownloadClient } from '../components/useNoDownloadClient'
+import BookStatusPill from '../components/BookStatusPill'
+import ClientAwareSearchButton from '../components/ClientAwareSearchButton'
 import MergeBookModal from '../components/MergeBookModal'
 import RebindModal from '../components/RebindModal'
 import RenameFilesModal from '../components/RenameFilesModal'
@@ -105,6 +107,7 @@ function BookDetailPageInner() {
   // Series changes are admin only (#468): other users see the book's series
   // without the controls, and nothing to restore.
   const isAdmin = useIsAdmin()
+  const noDownloadClient = useNoDownloadClient()
   const restorable = isAdmin ? keptOut.filter(e => e.seriesId > 0) : []
   const { saving, enriching, togglingExclude, uploadingCover, uploadCover, saveField, enrich, toggleExclude } =
     useBookEdits({ book, setBook, setAsinDraft, setError })
@@ -236,14 +239,7 @@ function BookDetailPageInner() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2 mt-3 text-xs">
-            {(() => {
-              const badge = bookStatusBadge(book.status, book.monitored, t)
-              return (
-                <span className={`inline-flex items-center px-2 py-0.5 rounded font-medium ${badge.colorClass}`} title={badge.description}>
-                  {badge.label}
-                </span>
-              )
-            })()}
+            <BookStatusPill status={book.status} monitored={book.monitored} files={book} showMonitoringTag={false} className="inline-flex items-center px-2 py-0.5 rounded font-medium" />
             {/* The badge only reports monitoring; changing it meant going back
                 to the Books list and using the bulk action (#2417). The switch
                 is labelled: unlabelled, it was "Monitored" only by inference
@@ -411,15 +407,16 @@ function BookDetailPageInner() {
               {searchLabel}
             </button>
             {canAutoSearch && (
-              <button
+              <ClientAwareSearchButton
                 onClick={runAutoSearch}
                 disabled={autoSearching}
                 title={t('bookDetail.autoSearchHint')}
-                className={`${btn.secondary} ${btnSize.md}`}
+                activeClassName={btn.secondary}
+                size="md"
               >
                 <span aria-hidden>⚡</span>{' '}
                 {autoSearching ? t('bookDetail.autoSearchStarting') : t('bookDetail.autoSearch')}
-              </button>
+              </ClientAwareSearchButton>
             )}
             {canAutoSearch && (
               <p
@@ -558,6 +555,7 @@ function BookDetailPageInner() {
         grabbing={grabbing}
         grabError={grabError}
         bookMediaType={book.mediaType}
+        noDownloadClient={noDownloadClient}
         onGrab={grab}
       />
 

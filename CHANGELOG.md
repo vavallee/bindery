@@ -4,9 +4,9 @@ All notable changes to Bindery are documented here. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com) and versions follow
 [Semantic Versioning](https://semver.org).
 
-## [v1.58.1] - 2026-12-27
+## [v1.58.1] - 2026-12-28
 
-A patch release: two search filter fixes, Hardcover genres that follow Hardcover more closely, and a round of fixes to the book page, Wanted, Import, the download client form, File Naming and phone layouts.
+A patch release: two search filter fixes, Hardcover genres that follow Hardcover more closely, and a round of fixes to the book page, Wanted, Import, the download client form, File Naming and phone layouts, plus a guard that keeps a book from being placed beside the library.
 
 ### Upgrade notes
 There is no database migration, no new or changed environment variable and no changed default in this release, and the chart is unchanged. Two changes can surprise someone.
@@ -41,6 +41,11 @@ There is no database migration, no new or changed environment variable and no ch
 - **One missing client warning on Settings, Download Clients** (#4743). The page showed two banners about the missing client, each linking to the page you were on. The setup banner now steps aside there and the remaining warning no longer links to itself.
 - **File Naming no longer calls an unset template an error** (#4740). Leaving a naming template empty uses the built in default, and the field now says so and shows what that default produces, instead of showing a "Required" alert. Clearing a template to go back to the default now saves.
 - **Adding an author confirms it** (#4741). A toast names the new author and links straight to them, since the Authors list may not show them.
+- **Books with only some formats on disk no longer read "Not monitored"** (#4759). An unmonitored book that already has its ebook or audiobook now shows "Partly in library", and its description names the format that is on disk and the one that is missing. "Not monitored" moves to a small separate tag. On the book page, a book with a file on disk leaves the tag out, since the Monitored switch beside it already says so.
+- **Search buttons say so when no download client is enabled** (#4760). "Search this page" on Wanted, "Search N wanted" on the author page and "Automatic search" on the book page turn secondary and show "Add a download client to download results" with a link to Settings, Download Clients. Manual search on a book still works and its results list now says nothing can be grabbed until a client is added.
+- **Missing author and book pages, login gap** (#4762, #4763). A missing author or book, or a link with a malformed id, now shows a heading, a short explanation and a link back to Authors or Books instead of one bare line. A server or network error while loading says the page could not be loaded, shows the reason and offers Retry, instead of claiming the record does not exist. The login page no longer leaves an empty gap above the Sign in button.
+- **A naming template that comes out empty for a book no longer places it beside the library** (#4767). A template such as `{Series}` renders nothing for a book in no series, and the audiobook was then moved to a new folder next to the library root, like `audiobooks (2)`, outside every root folder. An ebook could resolve to the root folder itself when the root's name had a dot in it. Such a book is now named with the default template, with a warning in the log, and Reorganize proposes the same path.
+- **Hardcover genres are limited to a sane size.** Hardcover lists at most 10 genres per book, but Bindery took whatever arrived, so a broken response could store thousands of genres on a book and make the Calibre push for it fail. Bindery now keeps at most 25 genres per book, in Hardcover's order, and skips any single genre longer than 100 bytes. Normal Hardcover data is not affected.
 
 ## [v1.58.0] - 2026-12-25
 
