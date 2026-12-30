@@ -3,6 +3,7 @@ package importer
 import (
 	"bytes"
 	"encoding/binary"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -524,5 +525,35 @@ func TestKindleTruncatedFiles(t *testing.T) {
 	walkEXTH(make([]byte, 20), func(uint32, []byte) { called = true })
 	if called {
 		t.Error("walkEXTH read records from a record 0 too short for a MOBI header")
+	}
+}
+
+func TestReadKindleMetadata_AuthorDedupAndCap(t *testing.T) {
+	recs := []exthRecord{
+		{typ: exthTitle, val: []byte("Anthology")},
+		{typ: exthAuthor, val: []byte("Frank Herbert")},
+		{typ: exthAuthor, val: []byte("  frank   herbert  ")},
+		{typ: exthAuthor, val: []byte("FRANK HERBERT")},
+	}
+	for i := 1; i < 500; i++ {
+		recs = append(recs, exthRecord{typ: exthAuthor, val: []byte(fmt.Sprintf("Coauthor %d", i))})
+	}
+	b := buildMobi(mobiFile{encoding: 65001, exth: recs})
+	p := filepath.Join(t.TempDir(), "many.azw3")
+	if err := os.WriteFile(p, b, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	meta, err := ReadKindleMetadata(p)
+	if err != nil {
+		t.Fatalf("ReadKindleMetadata: %v", err)
+	}
+	if len(meta.Authors) != maxEbookMetadataCreators {
+		t.Fatalf("len(Authors) = %d, want cap %d", len(meta.Authors), maxEbookMetadataCreators)
+	}
+	if meta.Author != "Frank Herbert" || meta.Authors[0] != "Frank Herbert" {
+		t.Errorf("Author/Authors[0] = %q/%q, want Frank Herbert", meta.Author, meta.Authors[0])
+	}
+	if meta.Authors[1] != "Coauthor 1" {
+		t.Errorf("Authors[1] = %q, want Coauthor 1 (case/whitespace duplicates collapsed)", meta.Authors[1])
 	}
 }

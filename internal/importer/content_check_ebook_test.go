@@ -824,6 +824,32 @@ func TestEbookContentCheck_SameTitleDifferentAuthorBlocksAndWarns(t *testing.T) 
 		}
 	})
 
+	t.Run("spacing and apostrophe surname variants import silently in block and Soulseek mode", func(t *testing.T) {
+		cases := []struct {
+			bookTitle, wantedAuthor, fileAuthor string
+		}{
+			{"A Wizard of Earthsea", "Ursula K. Le Guin", "Ursula LeGuin"},
+			{"A Wizard of Earthsea", "Ursula K. Le Guin", "Ursula K. LeGuin"},
+			{"A Wizard of Earthsea", "Ursula K. Le Guin", "LeGuin, Ursula K."},
+			{"Wise Blood", "Flannery O'Connor", "Flannery OConnor"},
+			{"White Noise", "Don DeLillo", "Don De Lillo"},
+			{"A Wrinkle in Time", "Madeleine L'Engle", "Madeleine LEngle"},
+		}
+		for _, c := range cases {
+			t.Run(c.fileAuthor, func(t *testing.T) {
+				f := newContentFixture(t, c.bookTitle, c.wantedAuthor)
+				f.dl.Protocol = "soulseek"
+				f.dl.GUID = "slskd:compound-" + c.fileAuthor
+				f.writeEpubTitled(t, "book.epub", c.bookTitle, c.fileAuthor)
+				f.importDownload(t)
+				f.assertImportedSilently(t)
+				if f.blocklisted(t) {
+					t.Error("spacing/apostrophe author variant was blocklisted")
+				}
+			})
+		}
+	})
+
 	t.Run("hostile markup in multi-creator mismatch is sanitised", func(t *testing.T) {
 		f := newContentFixture(t, "Fail Safe", "Marc Cameron")
 		f.setMode(t, ebookCheckKey, "block")

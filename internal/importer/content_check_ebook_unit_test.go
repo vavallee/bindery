@@ -129,13 +129,31 @@ func TestEbookSameTitleAuthorOutcome(t *testing.T) {
 		{"publisher alongside unrelated real creator", "Fail Safe", []string{"Marc Cameron"}, "Fail-Safe", []string{"Standard Ebooks", "Eugene Burdick"}, sameTitleAuthorDefinite},
 		{"combined publisher and unrelated real creator", "Fail Safe", []string{"Marc Cameron"}, "Fail-Safe", []string{"Standard Ebooks; Eugene Burdick"}, sameTitleAuthorDefinite},
 		{"distinct author with close short surname", "The Book", []string{"Christopher Ross"}, "The Book", []string{"Christopher Rose"}, sameTitleAuthorDefinite},
+		{"distinct author with short surname Alice Ross vs Alice Rose", "The Book", []string{"Alice Ross"}, "The Book", []string{"Alice Rose"}, sameTitleAuthorDefinite},
+		{"distinct author with middle initial and short surname", "The Book", []string{"John D. Ross"}, "The Book", []string{"John D. Rose"}, sameTitleAuthorDefinite},
 		{"distinct author with diverging short surname", "The Book", []string{"Alice Jones"}, "The Book", []string{"Alice James"}, sameTitleAuthorDefinite},
 		{"distinct mononyms", "Iliad", []string{"Homer"}, "Iliad", []string{"Virgil"}, sameTitleAuthorDefinite},
 		{"non-Latin against non-Latin different author", "Преступление и наказание", []string{"Фёдор Достоевский"}, "Преступление и наказание", []string{"Лев Толстой"}, sameTitleAuthorDefinite},
 
-		// Allowed (silent): matching author, co-authors, aliases, local spellings, patronymics.
+		// Allowed (silent): matching author, co-authors, aliases, local spellings, patronymics, spacing/apostrophe variants.
 		{"co-author listed second in separate dc:creator", "The President Is Missing", []string{"James Patterson"}, "The President Is Missing", []string{"Bill Clinton", "James Patterson"}, sameTitleAuthorAgrees},
 		{"pen name matched through alias", "The Tower Treasure", []string{"Leslie McFarlane", "Franklin W. Dixon"}, "The Tower Treasure", []string{"Franklin W. Dixon"}, sameTitleAuthorAgrees},
+		{"particle spacing Le Guin vs LeGuin without middle initial", "A Wizard of Earthsea", []string{"Ursula K. Le Guin"}, "A Wizard of Earthsea", []string{"Ursula LeGuin"}, sameTitleAuthorAgrees},
+		{"particle spacing Le Guin vs LeGuin with middle initial", "A Wizard of Earthsea", []string{"Ursula K. Le Guin"}, "A Wizard of Earthsea", []string{"Ursula K. LeGuin"}, sameTitleAuthorAgrees},
+		{"particle spacing comma form LeGuin, Ursula K.", "A Wizard of Earthsea", []string{"Ursula K. Le Guin"}, "A Wizard of Earthsea", []string{"LeGuin, Ursula K."}, sameTitleAuthorAgrees},
+		{"particle spacing comma form Le Guin, Ursula K. vs Ursula LeGuin", "A Wizard of Earthsea", []string{"Le Guin, Ursula K."}, "A Wizard of Earthsea", []string{"Ursula LeGuin"}, sameTitleAuthorAgrees},
+		{"particle spacing Don DeLillo vs Don De Lillo", "White Noise", []string{"Don DeLillo"}, "White Noise", []string{"Don De Lillo"}, sameTitleAuthorAgrees},
+		{"particle spacing Kate DiCamillo vs Kate Di Camillo", "Because of Winn-Dixie", []string{"Kate DiCamillo"}, "Because of Winn-Dixie", []string{"Kate Di Camillo"}, sameTitleAuthorAgrees},
+		{"apostrophe variant Madeleine L'Engle vs Madeleine LEngle", "A Wrinkle in Time", []string{"Madeleine L'Engle"}, "A Wrinkle in Time", []string{"Madeleine LEngle"}, sameTitleAuthorAgrees},
+		{"apostrophe variant Flannery O'Connor vs Flannery OConnor", "Wise Blood", []string{"Flannery O'Connor"}, "Wise Blood", []string{"Flannery OConnor"}, sameTitleAuthorAgrees},
+		{"apostrophe variant comma form OConnor, Flannery", "Wise Blood", []string{"Flannery O'Connor"}, "Wise Blood", []string{"OConnor, Flannery"}, sameTitleAuthorAgrees},
+		{"particle and diacritic John le Carré vs John LeCarre", "Tinker Tailor Soldier Spy", []string{"John le Carré"}, "Tinker Tailor Soldier Spy", []string{"John LeCarre"}, sameTitleAuthorAgrees},
+		{"Scottish prefix Anne McCaffrey vs Anne Mc Caffrey", "Dragonflight", []string{"Anne McCaffrey"}, "Dragonflight", []string{"Anne Mc Caffrey"}, sameTitleAuthorAgrees},
+		{"Scottish prefix Ian McEwan vs Ian Mc Ewan", "Atonement", []string{"Ian McEwan"}, "Atonement", []string{"Ian Mc Ewan"}, sameTitleAuthorAgrees},
+		{"Dutch particle A. E. van Vogt vs A. E. VanVogt", "Slan", []string{"A. E. van Vogt"}, "Slan", []string{"A. E. VanVogt"}, sameTitleAuthorAgrees},
+		{"multi-particle Bessel van der Kolk vs Bessel vanderKolk", "The Body Keeps the Score", []string{"Bessel van der Kolk"}, "The Body Keeps the Score", []string{"Bessel vanderKolk"}, sameTitleAuthorAgrees},
+		{"partial-join particle Bessel van der Kolk vs Bessel Vander Kolk", "The Body Keeps the Score", []string{"Bessel van der Kolk"}, "The Body Keeps the Score", []string{"Bessel Vander Kolk"}, sameTitleAuthorAgrees},
+		{"particle-like given name Ben Franklin stays given name", "Autobiography", []string{"Ben Franklin"}, "Autobiography", []string{"Benj. Franklin"}, sameTitleAuthorAgrees},
 		{"transliterated Russian surname spelling", "Crime and Punishment", []string{"Fyodor Dostoevsky"}, "Crime and Punishment", []string{"Fyodor Dostoyevsky"}, sameTitleAuthorAgrees},
 		{"German transliteration comma form Dostojewski, Fjodor", "Crime and Punishment", []string{"Fyodor Dostoevsky"}, "Crime and Punishment", []string{"Dostojewski, Fjodor"}, sameTitleAuthorAgrees},
 		{"Russian patronymic comma form Dostoyevsky, Fyodor Mikhailovich", "Crime and Punishment", []string{"Fyodor Dostoevsky"}, "Crime and Punishment", []string{"Dostoyevsky, Fyodor Mikhailovich"}, sameTitleAuthorAgrees},
@@ -163,6 +181,9 @@ func TestEbookSameTitleAuthorOutcome(t *testing.T) {
 		{"close mononym local spelling", "The Republic", []string{"Plato"}, "The Republic", []string{"Platon"}, sameTitleAuthorUncertain},
 		{"un-signposted last-first transliteration swap", "War and Peace", []string{"Leo Tolstoy"}, "War and Peace", []string{"Tolstoj Lev"}, sameTitleAuthorUncertain},
 		{"bare transliterated surname without given name", "War and Peace", []string{"Leo Tolstoy"}, "War and Peace", []string{"Tolstoj"}, sameTitleAuthorUncertain},
+		{"bare joined compound surname LeGuin", "A Wizard of Earthsea", []string{"Ursula K. Le Guin"}, "A Wizard of Earthsea", []string{"LeGuin"}, sameTitleAuthorUncertain},
+		{"bare spaced compound surname Le Guin", "A Wizard of Earthsea", []string{"Ursula LeGuin"}, "A Wizard of Earthsea", []string{"Le Guin"}, sameTitleAuthorUncertain},
+		{"compound surname with different given name", "Wise Blood", []string{"Flannery O'Connor"}, "Wise Blood", []string{"Brian OConnor"}, sameTitleAuthorUncertain},
 		{"combined creator with uncertain spelling", "Hamlet", []string{"William Shakespeare"}, "Hamlet", []string{"Some Editor; Guillaume Shakespeare"}, sameTitleAuthorUncertain},
 		{"imprint Ace Books", "Dune", []string{"Frank Herbert"}, "Dune", []string{"Ace Books"}, sameTitleAuthorUncertain},
 		{"imprint Gollancz", "Dune", []string{"Frank Herbert"}, "Dune", []string{"Gollancz"}, sameTitleAuthorUncertain},
@@ -210,14 +231,69 @@ func TestSameTitleAuthorHelpers(t *testing.T) {
 	if looksLikePublisherOrImprint("") || looksLikePublisherOrImprint("   ") {
 		t.Error("blank string must not look like a publisher")
 	}
-	if given, surname := authorNameParts("   "); given != nil || surname != "" {
-		t.Errorf("authorNameParts(blank) = (%v, %q), want (nil, \"\")", given, surname)
+	if p := authorNameParts("   "); p.given != nil || p.surname != "" || p.compound != "" || p.fullFold != "" {
+		t.Errorf("authorNameParts(blank) = %+v, want zero value", p)
 	}
-	if given, surname := authorNameParts("Walter M. Miller Jr."); len(given) != 2 || surname != "miller" {
-		t.Errorf("authorNameParts(Jr) = (%v, %q), want ([walter m], \"miller\")", given, surname)
+	if p := authorNameParts("Walter M. Miller Jr."); len(p.given) != 2 || p.surname != "miller" || p.compound != "miller" {
+		t.Errorf("authorNameParts(Jr) = %+v, want given=[walter m] surname=miller", p)
+	}
+	if p := authorNameParts("Ursula K. Le Guin"); p.surname != "guin" || p.compound != "leguin" || p.fullFold != "ursulakleguin" {
+		t.Errorf("authorNameParts(Le Guin) = %+v, want surname=guin compound=leguin", p)
 	}
 	if got := sameTitlePairOutcome("Jane Smith", "Jane Smyth"); got != sameTitleAuthorAgrees {
 		t.Errorf("sameTitlePairOutcome(Smith/Smyth) = %v, want agrees", got)
+	}
+}
+
+func TestEbookDefiniteMismatchCreators(t *testing.T) {
+	cases := []struct {
+		name      string
+		bookTitle string
+		names     []string
+		fileTitle string
+		creators  []string
+		want      bool
+	}{
+		{
+			name:      "co-author listed second rescues mismatched title",
+			bookTitle: "Voyna i mir",
+			names:     []string{"Leo Tolstoy"},
+			fileTitle: "War and Peace",
+			creators:  []string{"Constance Garnett", "Leo Tolstoy"},
+			want:      false,
+		},
+		{
+			name:      "multiple unrelated real authors on mismatched title",
+			bookTitle: "The Racketeer",
+			names:     []string{"John Grisham"},
+			fileTitle: "Recursion",
+			creators:  []string{"Eugene Burdick", "Harvey Wheeler"},
+			want:      true,
+		},
+		{
+			name:      "publisher alongside unrelated author on mismatched title",
+			bookTitle: "The Racketeer",
+			names:     []string{"John Grisham"},
+			fileTitle: "Recursion",
+			creators:  []string{"Penguin Random House", "Blake Crouch"},
+			want:      true,
+		},
+		{
+			name:      "placeholder-only multi-creators never count as definite mismatch",
+			bookTitle: "The Racketeer",
+			names:     []string{"John Grisham"},
+			fileTitle: "Recursion",
+			creators:  []string{"Unknown", "Various"},
+			want:      false,
+		},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if got := ebookDefiniteMismatchCreators(c.bookTitle, c.names, c.fileTitle, c.creators); got != c.want {
+				t.Errorf("ebookDefiniteMismatchCreators(%q, %v, %q, %v) = %v, want %v",
+					c.bookTitle, c.names, c.fileTitle, c.creators, got, c.want)
+			}
+		})
 	}
 }
 

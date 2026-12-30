@@ -252,6 +252,9 @@ func splitCreators(creator string) []string {
 	out := []string{creator}
 	repl := strings.NewReplacer(";", "\n", " and ", "\n", " & ", "\n", " | ", "\n", " / ", "\n")
 	for _, part := range strings.Split(repl.Replace(creator), "\n") {
+		if len(out) > maxEbookMetadataCreators {
+			break
+		}
 		if p := strings.TrimSpace(part); p != "" && p != creator {
 			out = append(out, p)
 		}
@@ -534,27 +537,72 @@ func stripCreatorSuffixes(tokens []string) []string {
 	return tokens
 }
 
-// authorNameParts splits a creator string into normalised given-name tokens and
-// surname token, handling "Last, First Middle" comma forms without breaking
-// trailing generational suffixes like "Walter M. Miller, Jr.".
-func authorNameParts(raw string) (given []string, surname string) {
+// surnameParticles are nobility, patronymic, and apostrophe-split surname
+// particles that editions freely join or separate ("Le Guin"/"LeGuin",
+// "De Lillo"/"DeLillo", "O'Connor"/"OConnor", "L'Engle"/"LEngle",
+// "McCaffrey"/"Mc Caffrey", "van der Kolk"/"vanderKolk").
+var surnameParticles = map[string]bool{
+	"al": true, "ap": true, "ben": true, "bin": true,
+	"d": true, "da": true, "dal": true, "de": true, "del": true,
+	"della": true, "den": true, "der": true, "des": true, "di": true,
+	"dos": true, "du": true, "el": true, "ibn": true,
+	"l": true, "la": true, "le": true, "lo": true,
+	"mac": true, "mc": true, "o": true,
+	"saint": true, "st": true, "ter": true,
+	"van": true, "vander": true, "von": true,
+}
+
+type parsedAuthorName struct {
+	given    []string // normalised given-name tokens (first token always preserved)
+	surname  string   // bare final surname token
+	compound string   // surname with leading particle tokens joined, or full before-comma tokens
+	fullFold string   // transliteration-folded separator-insensitive full name (given + surname)
+}
+
+func joinSurnameParticles(tokens []string) string {
+	start := len(tokens) - 1
+	for start > 0 && surnameParticles[tokens[start-1]] {
+		start--
+	}
+	return strings.Join(tokens[start:], "")
+}
+
+// authorNameParts splits a creator string into normalised given-name tokens,
+// bare surname token, particle-joined compound surname, and a separator-
+// insensitive folded full name, handling "Last, First Middle" comma forms
+// without breaking trailing generational suffixes like "Walter M. Miller, Jr.".
+func authorNameParts(raw string) parsedAuthorName {
 	if before, after, ok := strings.Cut(strings.TrimSpace(raw), ","); ok {
 		bToks := strings.Fields(textutil.FoldNonDecomposableLatin(textutil.NormalizeAuthorName(before)))
 		aToks := strings.Fields(textutil.FoldNonDecomposableLatin(textutil.NormalizeAuthorName(after)))
 		if len(bToks) > 0 && len(aToks) > 0 && (len(aToks) != 1 || !creatorGenSuffixes[aToks[0]]) {
 			bToks = stripCreatorSuffixes(bToks)
-			return aToks, bToks[len(bToks)-1]
+			return parsedAuthorName{
+				given:    aToks,
+				surname:  bToks[len(bToks)-1],
+				compound: strings.Join(bToks, ""),
+				fullFold: foldAuthorTranslit(strings.Join(aToks, "") + strings.Join(bToks, "")),
+			}
 		}
 	}
 	toks := strings.Fields(textutil.FoldNonDecomposableLatin(textutil.NormalizeAuthorName(raw)))
 	toks = stripCreatorSuffixes(toks)
 	if len(toks) == 0 {
-		return nil, ""
+		return parsedAuthorName{}
 	}
 	if len(toks) == 1 {
-		return nil, toks[0]
+		return parsedAuthorName{
+			surname:  toks[0],
+			compound: toks[0],
+			fullFold: foldAuthorTranslit(toks[0]),
+		}
 	}
-	return toks[:len(toks)-1], toks[len(toks)-1]
+	return parsedAuthorName{
+		given:    toks[:len(toks)-1],
+		surname:  toks[len(toks)-1],
+		compound: joinSurnameParticles(toks),
+		fullFold: foldAuthorTranslit(strings.Join(toks, "")),
+	}
 }
 
 // sameTitleGivenAgrees reports whether two given-name token slices are
@@ -593,29 +641,33 @@ func sameTitlePairOutcome(wanted, creator string) sameTitleAuthorOutcome {
 	if res.ConfirmedByTitle() {
 		return sameTitleAuthorAgrees
 	}
-	wGiven, wSurname := authorNameParts(wanted)
-	cGiven, cSurname := authorNameParts(creator)
-	if wSurname != "" && cSurname != "" {
-		twS, tcS := foldAuthorTranslit(wSurname), foldAuthorTranslit(cSurname)
-		surnameExact := twS == tcS
+	w := authorNameParts(wanted)
+	c := authorNameParts(creator)
+	if w.surname != "" && c.surname != "" {
+		if w.fullFold == c.fullFold {
+			return sameTitleAuthorAgrees
+		}
+		twS, tcS := foldAuthorTranslit(w.surname), foldAuthorTranslit(c.surname)
+		twC, tcC := foldAuthorTranslit(w.compound), foldAuthorTranslit(c.compound)
+		surnameExact := twS == tcS || twC == tcC
 		minLen := min(len([]rune(twS)), len([]rune(tcS)))
 		surnameJW := 0.0
-		if !surnameExact && (minLen >= 6 || (minLen >= 5 && len(wGiven) == 0 && len(cGiven) == 0)) {
+		if !surnameExact && (minLen >= 6 || (minLen >= 5 && len(w.given) == 0 && len(c.given) == 0)) {
 			surnameJW = textutil.JaroWinkler(twS, tcS)
 		}
 		surnameStrong := surnameExact || (minLen >= 6 && surnameJW >= 0.90)
-		if surnameStrong && sameTitleGivenAgrees(wGiven, cGiven) {
+		if surnameStrong && sameTitleGivenAgrees(w.given, c.given) {
 			return sameTitleAuthorAgrees
 		}
 		if surnameStrong || (minLen >= 6 && surnameJW >= 0.85) ||
-			(len(wGiven) == 0 && len(cGiven) == 0 && minLen >= 5 && surnameJW >= 0.85) {
+			(len(w.given) == 0 && len(c.given) == 0 && minLen >= 5 && surnameJW >= 0.85) {
 			return sameTitleAuthorUncertain
 		}
 		// Un-signposted last-first swap ("Tolstoj Lev" for "Leo Tolstoy"):
 		// keep uncertain rather than blocking.
-		if len(wGiven) == 1 && len(cGiven) == 1 &&
-			foldAuthorTranslit(cGiven[0]) == twS &&
-			sameTitleGivenAgrees(wGiven, []string{cSurname}) {
+		if len(w.given) == 1 && len(c.given) == 1 &&
+			foldAuthorTranslit(c.given[0]) == twS &&
+			sameTitleGivenAgrees(w.given, []string{c.surname}) {
 			return sameTitleAuthorUncertain
 		}
 	}

@@ -40,6 +40,18 @@ type EpubMetadata struct {
 	Languages []string
 }
 
+// maxEbookMetadataCreators caps the number of unique creators retained from an
+// EPUB OPF or Kindle EXTH block (and the number of split parts from a single
+// delimited creator string) so a malformed or hostile file with thousands of
+// creator entries stays bounded in linear time.
+const maxEbookMetadataCreators = 64
+
+// creatorDedupKey normalises case and internal whitespace for creator
+// deduplication while preserving the first-seen spelling in EpubMetadata.Authors.
+func creatorDedupKey(raw string) string {
+	return strings.ToLower(strings.Join(strings.Fields(raw), " "))
+}
+
 // IsEpubFile reports whether path is an EPUB we can read embedded metadata from.
 func IsEpubFile(path string) bool {
 	return strings.ToLower(filepath.Ext(path)) == ".epub"
@@ -176,11 +188,12 @@ func parseOPFMetadata(r io.Reader) (EpubMetadata, error) {
 	dec := xml.NewDecoder(r)
 	var (
 		meta        EpubMetadata
-		cur         string     // local name of the element we're inside
-		curAttrs    []xml.Attr // its attributes
-		allCreators []string   // every unique dc:creator in document order
-		autCreators []string   // every unique dc:creator explicitly marked role="aut"
-		isbn10      string     // fallback if no ISBN-13 found
+		cur         string              // local name of the element we're inside
+		curAttrs    []xml.Attr          // its attributes
+		allCreators []string            // unique dc:creator values in document order, capped
+		seenAll     map[string]struct{} // O(1) dedupe for allCreators
+		firstAut    string              // first dc:creator explicitly marked role="aut"
+		isbn10      string              // fallback if no ISBN-13 found
 	)
 	for {
 		tok, err := dec.Token()
@@ -205,11 +218,18 @@ func parseOPFMetadata(r io.Reader) (EpubMetadata, error) {
 					meta.Title = val
 				}
 			case "creator":
-				if !slices.Contains(allCreators, val) {
-					allCreators = append(allCreators, val)
+				if firstAut == "" && attrRole(curAttrs) == "aut" {
+					firstAut = val
 				}
-				if attrRole(curAttrs) == "aut" && !slices.Contains(autCreators, val) {
-					autCreators = append(autCreators, val)
+				if len(allCreators) < maxEbookMetadataCreators {
+					if seenAll == nil {
+						seenAll = make(map[string]struct{})
+					}
+					key := creatorDedupKey(val)
+					if _, dup := seenAll[key]; !dup {
+						seenAll[key] = struct{}{}
+						allCreators = append(allCreators, val)
+					}
 				}
 			case "identifier":
 				if i13, i10 := extractISBN(val); i13 != "" {
@@ -235,12 +255,12 @@ func parseOPFMetadata(r io.Reader) (EpubMetadata, error) {
 			curAttrs = nil
 		}
 	}
-	// Keep every unique dc:creator in Authors regardless of role (so editors
+	// Keep unique dc:creator values in Authors regardless of role (so editors
 	// and illustrators are checked alongside authors), while Author continues
 	// to prefer an explicit role="aut" creator for single-author callers.
 	meta.Authors = allCreators
-	if len(autCreators) > 0 {
-		meta.Author = autCreators[0]
+	if firstAut != "" {
+		meta.Author = firstAut
 	} else if len(allCreators) > 0 {
 		meta.Author = allCreators[0]
 	}

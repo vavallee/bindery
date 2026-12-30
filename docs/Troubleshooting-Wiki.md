@@ -568,8 +568,10 @@ inherits whatever that data gets wrong. Known limits:
   fix author spelling variants and pen names. When the title matches, local and
   transliterated author spellings (`Lev Tolstoj`, `Lew Tolstoi`, `Dostojewski,
   Fjodor`, `Dostoyevsky, Fyodor Mikhailovich`, `Joerg Mueller` against `Jörg
-  Müller`) are accepted and unsure surname matches stay uncertain (warn only,
-  never blocking). A variant title with a matching author is never flagged
+  Müller`) and spacing or apostrophe variants (`Ursula LeGuin`, `Flannery
+  OConnor`, `Don De Lillo`) are accepted, and unsure surname matches stay
+  uncertain (warn only on ordinary imports; upgrades still refuse any finding).
+  A variant title with a matching author is never flagged
   unless the title is another book in that author's catalogue. Where it
   matters, leave the check on `warn`.
 - **A download that is wholly one other book**: an audiobook folder whose every
@@ -609,7 +611,7 @@ inherits whatever that data gets wrong. Known limits:
   creator there, so a wrong title with such a creator can flag. On a matching
   title, a creator that looks like a publisher or imprint (`Ace Books`,
   `Gollancz`, `Standard Ebooks`, and similar imprint credits) stays uncertain
-  and only warns, never blocking.
+  and only warns on ordinary imports (upgrades still refuse any finding).
 - **Release group stamps in an audiobook album** such as `Downloaded from
   rutracker.org` or `[example.com] Dune` can count as another title, because only
   `www.`, a scheme, a word with two or more dots or a lone domain is read as a web

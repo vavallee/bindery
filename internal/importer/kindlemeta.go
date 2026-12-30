@@ -239,7 +239,10 @@ func parseMobiRecord0(rec []byte) (EpubMetadata, error) {
 		}
 	}
 
-	var isbn10 string
+	var (
+		isbn10      string
+		seenAuthors map[string]struct{}
+	)
 	walkEXTH(rec, func(typ uint32, raw []byte) {
 		val := text(raw)
 		if val == "" {
@@ -249,8 +252,15 @@ func parseMobiRecord0(rec []byte) (EpubMetadata, error) {
 		case exthTitle:
 			meta.Title = val
 		case exthAuthor:
-			if !slices.Contains(meta.Authors, val) {
-				meta.Authors = append(meta.Authors, val)
+			if len(meta.Authors) < maxEbookMetadataCreators {
+				if seenAuthors == nil {
+					seenAuthors = make(map[string]struct{})
+				}
+				key := creatorDedupKey(val)
+				if _, dup := seenAuthors[key]; !dup {
+					seenAuthors[key] = struct{}{}
+					meta.Authors = append(meta.Authors, val)
+				}
 			}
 		case exthISBN:
 			i13, i10 := extractISBN(val)

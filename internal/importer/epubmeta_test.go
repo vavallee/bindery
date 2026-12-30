@@ -3,9 +3,11 @@ package importer
 import (
 	"archive/zip"
 	"bytes"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/vavallee/bindery/internal/isbnutil"
@@ -274,5 +276,47 @@ func TestIsEpubFile(t *testing.T) {
 	}
 	if IsEpubFile("/x/Book.mobi") {
 		t.Error("mobi is not an epub")
+	}
+}
+
+func TestParseOPFMetadata_ManyCreatorsBoundedAndDeduped(t *testing.T) {
+	var b strings.Builder
+	b.WriteString(`<?xml version="1.0"?><package xmlns="http://www.idpf.org/2007/opf"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:opf="http://www.idpf.org/2007/opf"><dc:title>Anthology</dc:title>`)
+	// Case and whitespace variants of the first entry must collapse into one slot.
+	b.WriteString(`<dc:creator opf:role="ill">Alice   Smith</dc:creator>`)
+	b.WriteString(`<dc:creator opf:role="ill">alice smith</dc:creator>`)
+	b.WriteString(`<dc:creator opf:role="ill">  ALICE  SMITH  </dc:creator>`)
+	for i := 1; i < 5000; i++ {
+		fmt.Fprintf(&b, `<dc:creator opf:role="ill">Contributor %d</dc:creator>`, i)
+	}
+	// An explicit role="aut" past the Authors cap must still win Author.
+	b.WriteString(`<dc:creator opf:role="aut">Primary Author</dc:creator>`)
+	b.WriteString(`</metadata></package>`)
+
+	meta, err := parseOPFMetadata(strings.NewReader(b.String()))
+	if err != nil {
+		t.Fatalf("parseOPFMetadata: %v", err)
+	}
+	if len(meta.Authors) != maxEbookMetadataCreators {
+		t.Fatalf("len(Authors) = %d, want cap %d", len(meta.Authors), maxEbookMetadataCreators)
+	}
+	if meta.Authors[0] != "Alice   Smith" {
+		t.Errorf("Authors[0] = %q, want first-seen spelling", meta.Authors[0])
+	}
+	if meta.Authors[1] != "Contributor 1" {
+		t.Errorf("Authors[1] = %q, want Contributor 1 (case/whitespace duplicates collapsed)", meta.Authors[1])
+	}
+	if meta.Author != "Primary Author" {
+		t.Errorf("Author = %q, want Primary Author (explicit role=aut)", meta.Author)
+	}
+
+	// splitCreators must also cap a single giant delimited creator string.
+	parts := make([]string, 500)
+	for i := range parts {
+		parts[i] = fmt.Sprintf("Author %d", i)
+	}
+	split := splitCreators(strings.Join(parts, "; "))
+	if len(split) != maxEbookMetadataCreators+1 {
+		t.Errorf("len(splitCreators(500)) = %d, want %d (whole + cap)", len(split), maxEbookMetadataCreators+1)
 	}
 }

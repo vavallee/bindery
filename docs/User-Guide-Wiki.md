@@ -981,12 +981,15 @@ pass. A pen name or house name works through the alias list, so "Franklin W.
 Dixon" counts as Leslie McFarlane once that alias is on the author. When the
 file's title agrees with the wanted book, local or transliterated author
 spellings (`Lev Tolstoj`, `Lew Tolstoi`, `Dostojewski, Fjodor`, `Dostoyevsky,
-Fyodor Mikhailovich`, `Joerg Mueller` for `Jörg Müller`) and dropped middle
-initials also match. When Bindery is unsure on a matching title (a translated
-given name with a matching surname, a looser long-surname transliteration, or a
-creator that looks like a publisher or imprint such as `Ace Books`, `Gollancz`,
-or `Standard Ebooks`), it marks the finding `uncertain` and only warns, even in
-`block` mode or on Soulseek. A file whose title matches while naming only
+Fyodor Mikhailovich`, `Joerg Mueller` for `Jörg Müller`), spacing and
+apostrophe variants (`Ursula LeGuin` for `Ursula K. Le Guin`, `Flannery
+OConnor` for `Flannery O'Connor`, `Don De Lillo` for `Don DeLillo`), and
+dropped middle initials also match. When Bindery is unsure on a matching title
+(a translated given name with a matching surname, a looser long-surname
+transliteration, or a creator that looks like a publisher or imprint such as
+`Ace Books`, `Gollancz`, or `Standard Ebooks`), it marks the finding
+`uncertain` and only warns, even in `block` mode or on Soulseek (except on an upgrade, where any finding refuses
+the download). A file whose title matches while naming only
 unrelated real authors (such as Eugene Burdick's *Fail-Safe* grabbed for Marc
 Cameron's *Fail Safe*) is flagged as a definite mismatch.
 A creator that names nobody is read as no creator at all, so it can never
