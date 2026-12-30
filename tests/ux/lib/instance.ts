@@ -143,6 +143,11 @@ export async function startInstance(scenario: Scenario, opts: StartOptions = {})
       server.stderr?.on('data', d => { output += d })
       try {
         await waitForHealth(base, server)
+        // A healthy answer can come from another worker's bindery that holds
+        // the port, with our child failing to bind a moment later. Let a failed
+        // bind exit before trusting the answer.
+        await new Promise(r => setTimeout(r, 300))
+        if (server.exitCode !== null) throw new Error(`bindery exited with ${server.exitCode} during startup`)
         break
       } catch (err) {
         server.kill()
