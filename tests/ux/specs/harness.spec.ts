@@ -188,6 +188,10 @@ test.describe('tabThroughPage', () => {
 test('startInstance retries on a new port when the first one is taken', async () => {
   // Hold a port, and offer it as the first choice: the binary cannot bind it.
   const held = net.createServer()
+  // The health poll connects to the held port and is never answered. close()
+  // waits for those sockets, so destroy them.
+  const sockets = new Set<net.Socket>()
+  held.on('connection', s => { sockets.add(s); s.once('close', () => sockets.delete(s)) })
   await new Promise<void>(resolve => held.listen(0, '127.0.0.1', resolve))
   const taken = (held.address() as net.AddressInfo).port
   let asked = 0
@@ -207,6 +211,7 @@ test('startInstance retries on a new port when the first one is taken', async ()
     expect((await fetch(`${instance.baseURL}/api/v1/health`)).ok).toBe(true)
   } finally {
     await instance.stop()
+    for (const s of sockets) s.destroy()
     await new Promise(resolve => held.close(resolve))
   }
 })

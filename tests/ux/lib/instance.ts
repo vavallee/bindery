@@ -65,7 +65,7 @@ async function waitForHealth(base: string, server: ChildProcess): Promise<void> 
   const deadline = Date.now() + 30_000
   while (Date.now() < deadline) {
     if (server.exitCode !== null) throw new Error(`bindery exited with ${server.exitCode}`)
-    const ok = await fetch(`${base}/api/v1/health`).then(r => r.ok, () => false)
+    const ok = await fetch(`${base}/api/v1/health`, { signal: AbortSignal.timeout(1_000) }).then(r => r.ok, () => false)
     if (ok) return
     await new Promise(r => setTimeout(r, 50))
   }
