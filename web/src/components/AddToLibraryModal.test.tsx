@@ -8,6 +8,8 @@ vi.mock('react-i18next', () => ({
       const strings: Record<string, string> = {
         'addToLibrary.title': 'Add to library',
         'addToLibrary.description': 'Search by author, title, ISBN, or ASIN.',
+        'addToLibrary.descriptionNoHardcover': 'Search by author, title, ISBN, or ASIN. No Hardcover.',
+        'addToLibrary.descriptionAuthor': 'Search for an author by name.',
         'addToLibrary.searchPlaceholder': 'Author, title, ISBN, or ASIN',
         'addToLibrary.searchPlaceholderAuthor': 'Search by author name...',
         'addToLibrary.searchPlaceholderBook': 'Title, ISBN, or ASIN',
@@ -236,6 +238,8 @@ describe('AddToLibraryModal - dialog contract', () => {
   it('the mode hint sets the placeholder', () => {
     const { unmount } = render(<AddToLibraryModal onClose={onClose} onAdded={onAdded} mode="author" />)
     expect(screen.getByPlaceholderText('Search by author name...')).toBeInTheDocument()
+    // The author dialog describes author search, not titles or ISBNs (#4666).
+    expect(screen.getByText('Search for an author by name.')).toBeInTheDocument()
     unmount()
     render(<AddToLibraryModal onClose={onClose} onAdded={onAdded} mode="book" />)
     expect(screen.getByPlaceholderText('Title, ISBN, or ASIN')).toBeInTheDocument()
@@ -1059,6 +1063,33 @@ describe('AddToLibraryModal - providers not used by the search (#4212)', () => {
     await run(outcome({ skipped: ['hardcover'] }))
     expect(await screen.findByText('No results found')).toBeInTheDocument()
     expect(screen.getByTestId('provider-note')).toHaveTextContent('Hardcover was not searched: no API token is set (Settings, API Keys).')
+  })
+
+  it('stops offering the Hardcover link once a search shows Hardcover was skipped (#4666)', async () => {
+    render(<AddToLibraryModal onClose={vi.fn()} onAdded={vi.fn()} />)
+    expect(screen.getByText('Search by author, title, ISBN, or ASIN.')).toBeInTheDocument()
+    vi.mocked(api.searchAuthors).mockResolvedValue([])
+    vi.mocked(api.searchBooksWithOutcome).mockResolvedValue({ results: [], providers: outcome({ skipped: ['hardcover'] }) })
+    typeAndSearch('Howl of the Hearthworld')
+    expect(await screen.findByText('Search by author, title, ISBN, or ASIN. No Hardcover.')).toBeInTheDocument()
+  })
+
+  it('still shows results and the Hardcover link offer when the outcome has no skipped list (#4666)', async () => {
+    vi.mocked(api.searchAuthors).mockResolvedValue([])
+    vi.mocked(api.searchBooksWithOutcome).mockResolvedValue({
+      results: [book({ foreignBookId: 'OL1W', title: 'Howl 1' })],
+      providers: { answered: ['openlibrary'], failed: [], failedReasons: {} } as unknown as Outcome,
+    })
+    render(<AddToLibraryModal onClose={vi.fn()} onAdded={vi.fn()} />)
+    typeAndSearch('Howl')
+    expect(await screen.findByText('Howl 1')).toBeInTheDocument()
+    expect(screen.getByText('Search by author, title, ISBN, or ASIN.')).toBeInTheDocument()
+  })
+
+  it('keeps the Hardcover link offer when Hardcover answered (#4666)', async () => {
+    await run(outcome({ answered: ['openlibrary', 'hardcover'] }))
+    await screen.findByText('No results found')
+    expect(screen.getByText('Search by author, title, ISBN, or ASIN.')).toBeInTheDocument()
   })
 
   it('leaves the Settings hint out for someone who cannot open Settings', async () => {

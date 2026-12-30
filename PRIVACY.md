@@ -1,6 +1,6 @@
 # Privacy Policy
 
-Last updated: 2026-12-05.
+Last updated: 2026-12-28.
 
 This covers the **telemetry ping** Bindery sends to `api.getbindery.dev`. It is the only data Bindery sends anywhere that you did not configure yourself.
 
@@ -34,6 +34,8 @@ Receiving an HTTP request necessarily reveals the sender's IP address, and under
 - **never stores it** — no database table has an IP column;
 - **never logs it**.
 
+The server hosting `api.getbindery.dev` sits behind Cloudflare. Cloudflare resolves the sender's country from the IP address at its edge and adds a two-letter country code (the `CF-IPCountry` header) to the request; the telemetry server reads only that code and adds one to a per-day, per-country counter (`pings`, and `installs` the first time an install pings that day). The country is never stored with the `install_id` or any other per-install field, and it is not written to the server's log. The telemetry server does not read the IP address for this and keeps only the counters, which are kept indefinitely like the other daily aggregates. An install is counted once per day, under the country of its first ping that day. Cloudflare's own processing of the request is described in Cloudflare's privacy policy.
+
 It exists in memory for the duration of the request and in the rate limiter's short-lived state. It is not associated with the `install_id` or with anything else.
 
 ## Legal basis (GDPR)
@@ -48,7 +50,7 @@ If you would rather not participate, opting out is unconditional and takes one s
 |---|---|
 | Install rows (`install_id`, version, os, arch, deploy, `features`, first seen, last seen) | **60 days** after the last ping, then deleted |
 | Daily activity ledger | **400 days** |
-| Daily aggregates (totals per day, per version, per feature) | Kept indefinitely — these contain no per-install rows, only counts |
+| Daily aggregates (totals per day, per version, per feature, per country) | Kept indefinitely — these contain no per-install rows, only counts |
 | IP addresses | Not retained |
 | Backups of the database | Server volume backups for 7 days; an encrypted off-site copy, stored on GitHub, for 14 days |
 

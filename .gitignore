@@ -30,6 +30,8 @@ coverage.html
 # Frontend
 tools/screenshots/node_modules/
 tools/screenshots/.out/
+tests/ux/node_modules/
+tests/ux/.out/
 web/node_modules/
 web/coverage/
 web/dist/

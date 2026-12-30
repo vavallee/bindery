@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import { api, HistoryEvent, MediaType } from '../api/client'
@@ -10,7 +10,9 @@ import Switch from '../components/Switch'
 import { btn, btnSize } from '../components/buttons'
 import { useIsAdmin } from '../auth/AuthContext'
 import CalibreDeliveryChip from '../components/CalibreDeliveryChip'
-import { bookStatusBadge } from '../components/bookStatus'
+import { useNoDownloadClient } from '../components/useNoDownloadClient'
+import BookStatusPill from '../components/BookStatusPill'
+import ClientAwareSearchButton from '../components/ClientAwareSearchButton'
 import MergeBookModal from '../components/MergeBookModal'
 import RebindModal from '../components/RebindModal'
 import RenameFilesModal from '../components/RenameFilesModal'
@@ -25,6 +27,7 @@ import { languageName } from '../util/language'
 import CoverImage from '../components/CoverImage'
 import { DeleteBookDialog, DeleteFilesDialog, DeregisterFileDialog, RemoveSeriesDialog } from './bookDetail/BookDialogs'
 import BookNavRow from './bookDetail/BookNavRow'
+import DetailNotFound from '../components/DetailNotFound'
 import FileSection from './bookDetail/FileSection'
 import { FileRow } from './bookDetail/fileRows'
 import HistorySection from './bookDetail/HistorySection'
@@ -95,7 +98,7 @@ function BookDetailPageInner() {
   // Separate from pathCopy so copying an id does not flip a file row's
   // button to "Copied" (#1707).
   const idCopy = useCopyField()
-  const { book, setBook, events, setEvents, loading, error, setError, asinDraft, setAsinDraft, refreshAfterReject } =
+  const { book, setBook, events, setEvents, loading, error, setError, asinDraft, setAsinDraft, refreshAfterReject, reload } =
     useBookRecord(bookId)
   const {
     series, seriesBusy, removeSeries, setRemoveSeries, keptOut, reloadSeries,
@@ -104,6 +107,7 @@ function BookDetailPageInner() {
   // Series changes are admin only (#468): other users see the book's series
   // without the controls, and nothing to restore.
   const isAdmin = useIsAdmin()
+  const noDownloadClient = useNoDownloadClient()
   const restorable = isAdmin ? keptOut.filter(e => e.seriesId > 0) : []
   const { saving, enriching, togglingExclude, uploadingCover, uploadCover, saveField, enrich, toggleExclude } =
     useBookEdits({ book, setBook, setAsinDraft, setError })
@@ -115,6 +119,23 @@ function BookDetailPageInner() {
     deletingFile, deregistering, deletingBook, deleteTarget, setDeleteTarget, deregisterTarget,
     setDeregisterTarget, deleteFile, deregisterFile, deleteBook,
   } = useBookFileActions({ book, setBook, events, setEvents, setError })
+
+  // Whether the author is monitored decides if the note under the Monitored
+  // switch shows. The joined author on a book carries no monitored flag, so it
+  // is read from the author record. A failed read shows no note.
+  // Keyed by author id, so another author's answer is never shown while the
+  // next one loads.
+  const [unmonitoredAuthorId, setUnmonitoredAuthorId] = useState<number | null>(null)
+  const bookAuthorId = book?.authorId
+  useEffect(() => {
+    if (!bookAuthorId) return
+    let cancelled = false
+    api.getAuthor(bookAuthorId)
+      .then(a => { if (!cancelled) setUnmonitoredAuthorId(a.monitored ? null : bookAuthorId) })
+      .catch(() => {})
+    return () => { cancelled = true }
+  }, [bookAuthorId])
+  const authorUnmonitored = bookAuthorId != null && unmonitoredAuthorId === bookAuthorId
 
   const navRow = <BookNavRow bookId={bookId} />
 
@@ -130,7 +151,7 @@ function BookDetailPageInner() {
     return (
       <div className="max-w-7xl">
         {navRow}
-        <div className="text-fg-muted">{t('bookDetail.notFound')}</div>
+        <DetailNotFound kind="book" error={error} onRetry={reload} />
       </div>
     )
   }
@@ -218,14 +239,7 @@ function BookDetailPageInner() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2 mt-3 text-xs">
-            {(() => {
-              const badge = bookStatusBadge(book.status, book.monitored, t)
-              return (
-                <span className={`inline-flex items-center px-2 py-0.5 rounded font-medium ${badge.colorClass}`} title={badge.description}>
-                  {badge.label}
-                </span>
-              )
-            })()}
+            <BookStatusPill status={book.status} monitored={book.monitored} files={book} showMonitoringTag={false} className="inline-flex items-center px-2 py-0.5 rounded font-medium" />
             {/* The badge only reports monitoring; changing it meant going back
                 to the Books list and using the bulk action (#2417). The switch
                 is labelled: unlabelled, it was "Monitored" only by inference
@@ -243,6 +257,11 @@ function BookDetailPageInner() {
             >
               {t('bookDetail.monitoredLabel', 'Monitored')}
             </Switch>
+            {authorUnmonitored && !book.monitored && book.status === 'wanted' && (
+              <span data-testid="book-unmonitored-author-note" className="basis-full text-fg-muted">
+                {t('bookDetail.unmonitoredAuthorNote', 'Turning this on can search your indexers once, even though automatic searches are off for this author.')}
+              </span>
+            )}
             {book.excluded && (
               <span className="inline-flex items-center px-2 py-0.5 rounded font-medium bg-warning-marker/20 text-warning-strong">
                 {t('bookDetail.excludedBadge')}
@@ -388,15 +407,16 @@ function BookDetailPageInner() {
               {searchLabel}
             </button>
             {canAutoSearch && (
-              <button
+              <ClientAwareSearchButton
                 onClick={runAutoSearch}
                 disabled={autoSearching}
                 title={t('bookDetail.autoSearchHint')}
-                className={`${btn.secondary} ${btnSize.md}`}
+                activeClassName={btn.secondary}
+                size="md"
               >
                 <span aria-hidden>⚡</span>{' '}
                 {autoSearching ? t('bookDetail.autoSearchStarting') : t('bookDetail.autoSearch')}
-              </button>
+              </ClientAwareSearchButton>
             )}
             {canAutoSearch && (
               <p
@@ -488,7 +508,7 @@ function BookDetailPageInner() {
                   spellCheck={false}
                   value={asinDraft}
                   onChange={e => setAsinDraft(e.target.value.toUpperCase())}
-                  placeholder="B08GB58KD5"
+                  placeholder={t('bookDetail.asinPlaceholder')}
                   className="w-full bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded px-3 py-2 text-sm"
                 />
               </div>
@@ -535,6 +555,7 @@ function BookDetailPageInner() {
         grabbing={grabbing}
         grabError={grabError}
         bookMediaType={book.mediaType}
+        noDownloadClient={noDownloadClient}
         onGrab={grab}
       />
 

@@ -32,21 +32,62 @@ const statusDescriptions: Record<string, [string, string]> = {
   skipped: ['bookStatus.skippedDescription', 'Blocklisted or excluded. Bindery will not search for it and it stays off the Wanted page.'],
 }
 
+// What a book has on disk, as the list and detail responses carry it. Only
+// the per-format paths matter here.
+export interface BookFilesOnDisk {
+  mediaType?: string
+  ebookFilePath?: string
+  audiobookFilePath?: string
+}
+
+export interface BookStatusBadge {
+  label: string
+  colorClass: string
+  description: string
+  /** Set when the book is unmonitored but the main label is about files: a
+   *  small separate tag says so, so monitoring is never the main status. */
+  unmonitoredTag?: { label: string; description: string }
+}
+
 // bookStatusBadge returns the label, colour classes and a one-line
 // description for a book's status pill, made monitored-aware. Pass i18next's
 // `t`. Callers supply their own sizing/layout classes and append `colorClass`;
 // `description` goes on the pill's title and in the legend.
+//
+// Pass `files` where the data is at hand. A wanted, unmonitored book that
+// already has one of its formats on disk reads "Partly in library" instead of
+// "Not monitored" (#4759): what is on disk comes first, and the monitoring
+// fact moves to `unmonitoredTag`. A monitored book keeps reading Wanted, which
+// is what the Wanted page lists, and "In library" still means every wanted
+// format is on disk.
 export function bookStatusBadge(
   status: string,
   monitored: boolean,
   t: TFunction,
-): { label: string; colorClass: string; description: string } {
+  files?: BookFilesOnDisk,
+): BookStatusBadge {
   if (status === 'wanted' && !monitored) {
-    return {
+    const notMonitored = {
       label: t('bookStatus.notMonitored', { defaultValue: 'Not monitored' }),
-      colorClass: mutedColor,
       description: t('bookStatus.notMonitoredDescription', { defaultValue: 'A format is missing, but Bindery will not search for it. Turn monitoring on to fetch it.' }),
     }
+    const onDisk = formatsOnDisk(files)
+    // With nothing missing there is no "Missing:" clause to write (stale data:
+    // status still wanted while every wanted format has a path), so the plain
+    // Not monitored result stands.
+    if (onDisk.present.length > 0 && onDisk.missing.length > 0) {
+      return {
+        label: t('bookStatus.partlyInLibrary', { defaultValue: 'Partly in library' }),
+        colorClass: statusColors.wanted,
+        description: t('bookStatus.partlyInLibraryDescription', {
+          present: onDisk.present.map(f => t(`common.${f}`)).join(', '),
+          missing: onDisk.missing.map(f => t(`common.${f}`)).join(', '),
+          defaultValue: 'On disk: {{present}}. Missing: {{missing}}. Bindery will not search for it. Turn monitoring on to fetch it.',
+        }),
+        unmonitoredTag: notMonitored,
+      }
+    }
+    return { ...notMonitored, colorClass: mutedColor }
   }
   const [key, fallback] = statusDescriptions[status] ?? ['', '']
   return {
@@ -54,4 +95,21 @@ export function bookStatusBadge(
     colorClass: statusColors[status] ?? mutedColor,
     description: key ? t(key, { defaultValue: fallback }) : '',
   }
+}
+
+// Which of the formats the book wants are on disk and which are not. `missing`
+// is empty only when every wanted format is present, which a wanted book never
+// is; it can still be empty for stale data, and bookStatusBadge then falls
+// back to the plain Not monitored result.
+function formatsOnDisk(files?: BookFilesOnDisk): { present: Array<'ebook' | 'audiobook'>; missing: Array<'ebook' | 'audiobook'> } {
+  const present: Array<'ebook' | 'audiobook'> = []
+  const missing: Array<'ebook' | 'audiobook'> = []
+  if (!files) return { present, missing }
+  const wantsEbook = files.mediaType !== 'audiobook'
+  const wantsAudio = files.mediaType === 'audiobook' || files.mediaType === 'both'
+  if (files.ebookFilePath) present.push('ebook')
+  else if (wantsEbook) missing.push('ebook')
+  if (files.audiobookFilePath) present.push('audiobook')
+  else if (wantsAudio) missing.push('audiobook')
+  return { present, missing }
 }

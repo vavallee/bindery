@@ -1,6 +1,6 @@
 import '@testing-library/jest-dom'
 import { configure } from '@testing-library/react'
-import { afterAll, afterEach, beforeAll } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach } from 'vitest'
 import { server } from './test/msw'
 
 // findBy* and waitFor give up after 1 s by default, which a loaded CI runner
@@ -47,6 +47,12 @@ beforeAll(() => {
 
   globalThis.fetch = fetchWithRelativeApiURLs
   Object.defineProperty(window, 'fetch', { value: fetchWithRelativeApiURLs, configurable: true })
+})
+
+// Per-tab drafts (#4737) are written when a component unmounts, which can be
+// after afterEach hooks run, so clear before each test instead.
+beforeEach(() => {
+  sessionStorage.clear()
 })
 
 afterEach(() => {

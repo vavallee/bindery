@@ -462,6 +462,38 @@ describe('AdoptionView', () => {
     expect(await within(table).findByRole('button', { name: 'Unignore' })).toBeInTheDocument()
   })
 
+  it('words and colours a lone missing author row like the group row (#4665)', async () => {
+    serve(listResponse([item({
+      id: 31, parsedTitle: 'Solo Book', parsedAuthor: 'Becky Chambers', authorFolder: 'Becky Chambers',
+      relPath: 'Becky Chambers/Solo Book.epub', reason: 'author_not_in_library',
+    })]))
+    const table = await renderView()
+
+    const row = within(table).getByRole('row', { name: 'Solo Book' })
+    const hint = within(row).getByRole('button', { name: 'Author not in your library yet' })
+    expect(hint).toHaveClass('text-warning')
+  })
+
+  it('keeps conflict and unreadable author rows in the muted tone (#4665)', async () => {
+    serve(listResponse([
+      item({
+        id: 32, parsedTitle: 'Conflicted', parsedAuthor: 'Katy Evans', authorFolder: 'James Patterson',
+        relPath: 'James Patterson/Conflicted.epub', reason: 'author_not_in_library',
+        authorConflict: { files: 'Katy Evans', folder: 'James Patterson' },
+      }),
+      item({
+        id: 33, parsedTitle: 'Nameless', parsedAuthor: '', authorFolder: '',
+        relPath: 'Nameless.epub', reason: 'author_not_in_library',
+      }),
+    ]))
+    const table = await renderView()
+
+    const conflict = within(within(table).getByRole('row', { name: 'Conflicted' })).getByRole('button', { name: /Katy Evans/ })
+    expect(conflict).not.toHaveClass('text-warning')
+    const nameless = within(within(table).getByRole('row', { name: 'Nameless' })).getByRole('button', { name: 'No author could be read' })
+    expect(nameless).not.toHaveClass('text-warning')
+  })
+
   it('shows books whose author is missing as one group with a single Add author', async () => {
     const becky = (id: number, title: string) => item({
       id, parsedTitle: title, parsedAuthor: 'Becky Chambers', authorFolder: 'Becky Chambers',

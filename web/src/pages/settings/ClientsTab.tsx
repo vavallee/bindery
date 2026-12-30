@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
 import { api, DiagnoseResult, DownloadClient, DownloadClientUpdate, RemapCandidate } from '../../api/client'
@@ -12,6 +12,8 @@ import ClientDiagnosePanel from './ClientDiagnosePanel'
 import RemapAssistant from './RemapAssistant'
 import { literalInputAttrs, portInputAttrs, secretInputAttrs, urlInputAttrs } from '../../util/inputAttrs'
 import { errorText } from '../../util/errorText'
+import { draftOwner, useDraftOwner } from '../../util/draftStorage'
+import { DEFAULT_DRAFT, clearClientDraft, isPristine, loadClientDraft, saveClientDraft, type ClientDraft, type ClientType } from './clientDraft'
 
 // clients is owned by SettingsPage so it can be fetched eagerly on page mount
 // (matching the pre-refactor monolith), not on tab open.
@@ -49,7 +51,20 @@ function scgiFieldLabel(t: TFunction, field: string) {
 
 export default function ClientsTab({ clients, setClients }: Props) {
   const { t } = useTranslation()
-  const [showAddClient, setShowAddClient] = useState(false)
+  const [showAddClient, setShowAddClient] = useState(() => { const d = loadClientDraft(); return d !== null && !isPristine(d) })
+  // The add form belongs to the draft owner it was opened under (#4737). When
+  // the owner changes (another user, a sign out, or the first status answer
+  // arriving after this tab rendered) the form is remounted through its key,
+  // so nothing the previous owner typed stays on screen or gets saved, and it
+  // is open only if the new owner has a draft of their own.
+  const owner = useDraftOwner()
+  const shownFor = useRef(owner)
+  useEffect(() => {
+    if (shownFor.current === owner) return
+    shownFor.current = owner
+    const d = loadClientDraft()
+    setShowAddClient(d !== null && !isPristine(d))
+  }, [owner])
   const [editingClient, setEditingClient] = useState<number | null>(null)
   const [clientTestResult, setClientTestResult] = useState<Record<number, { ok: boolean; msg: string; warn?: string; assist?: { remotePath: string; candidates: RemapCandidate[]; note?: 'samePath' | 'unsupportedChars' } }>>({})
   const [confirmDeleteClient, setConfirmDeleteClient] = useState<number | null>(null)
@@ -252,6 +267,7 @@ export default function ClientsTab({ clients, setClients }: Props) {
       )}
       {showAddClient && (
         <AddClientForm
+          key={owner ?? ''}
           onClose={() => setShowAddClient(false)}
           onAdded={(c) => { setClients([...clients, c]); setShowAddClient(false) }}
         />
@@ -307,6 +323,7 @@ function EditClientForm({ client, onClose, onSaved }: { client: DownloadClient; 
   const [name, setName] = useState(client.name)
   const [type, setType] = useState(client.type || 'sabnzbd')
   const [host, setHost] = useState(client.host)
+  const [showErrors, setShowErrors] = useState(false)
   const [port, setPort] = useState(String(client.port))
   // Credentials are write-only (#2213): the API returns apiKey and password
   // blank and reports presence through apiKeyConfigured / passwordConfigured
@@ -363,6 +380,17 @@ function EditClientForm({ client, onClose, onSaved }: { client: DownloadClient; 
   // write-only contract an empty string means "keep", so it now sends the
   // explicit clear flag for the abandoned field, and omits the credential the
   // user left blank rather than blanking the stored one (#2213).
+  // The server answers 400 "name and host required" for either being empty
+  // (#4739), so the form says so first and does not send the request.
+  const nameInvalid = showErrors && !name.trim()
+  const hostInvalid = showErrors && !host.trim()
+  const requiredId = `${fid}-required`
+  const validate = (): boolean => {
+    if (name.trim() && host.trim()) return true
+    setShowErrors(true)
+    document.getElementById(`${fid}-${name.trim() ? 7 : '1'}`)?.focus()
+    return false
+  }
   const buildData = (): DownloadClientUpdate => {
     const data: DownloadClientUpdate = {
       id: client.id,
@@ -402,6 +430,7 @@ function EditClientForm({ client, onClose, onSaved }: { client: DownloadClient; 
   }
 
   const submit = async () => {
+    if (!validate()) return
     const data = buildData()
     setSaving(true)
     setSaveError(null)
@@ -438,7 +467,7 @@ function EditClientForm({ client, onClose, onSaved }: { client: DownloadClient; 
       <div className="flex gap-2">
         <div className="flex-1">
           <label htmlFor={`${fid}-1`} className={labelCls}>{t('settings.clients.name', 'Name')}</label>
-          <input id={`${fid}-1`} value={name} onChange={e => setName(e.target.value)} placeholder={t('settings.clients.name', 'Name')} className="w-full bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded px-3 py-2 text-sm" />
+          <input id={`${fid}-1`} value={name} onChange={e => setName(e.target.value)} required aria-required="true" aria-invalid={nameInvalid || undefined} aria-describedby={nameInvalid ? requiredId : undefined} placeholder={t('settings.clients.name', 'Name')} className="w-full bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded px-3 py-2 text-sm" />
         </div>
         <div className="w-40">
           <label htmlFor={`${fid}-2`} className={labelCls}>{t('settings.clients.clientType', 'Client Type')}</label>
@@ -456,7 +485,7 @@ function EditClientForm({ client, onClose, onSaved }: { client: DownloadClient; 
       <div>
         <label htmlFor={`${fid}-7`} className={labelCls}>{t('settings.clients.connection', 'Connection')}</label>
         <div className="flex gap-2">
-          <input id={`${fid}-7`} {...urlInputAttrs} value={host} onChange={e => setHost(e.target.value)} placeholder={t('settings.clients.host', 'Host')} className="flex-1 min-w-0 bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded px-3 py-2 text-sm" />
+          <input id={`${fid}-7`} {...urlInputAttrs} value={host} onChange={e => setHost(e.target.value)} required aria-required="true" aria-invalid={hostInvalid || undefined} aria-describedby={hostInvalid ? requiredId : undefined} placeholder={t('settings.clients.host', 'Host')} className="flex-1 min-w-0 bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded px-3 py-2 text-sm" />
           <input {...portInputAttrs} value={port} onChange={e => setPort(e.target.value)} placeholder={t('settings.clients.port', 'Port')} className="w-24 bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded px-3 py-2 text-sm" />
         </div>
         <p className="text-xs text-fg-muted mt-1"><RichText text={t('settings.clients.hostHint', 'Hostname or IP only — no <code>http://</code> prefix. In Docker, use the service/container name (e.g. <code>nzbget</code>) — not <code>localhost</code>.')} components={{ code: <code className="font-mono" /> }} /></p>
@@ -586,9 +615,18 @@ function EditClientForm({ client, onClose, onSaved }: { client: DownloadClient; 
           {testResult.warn}
         </div>
       )}
+      {(nameInvalid || hostInvalid) && (
+        <p id={requiredId} role="alert" className="text-xs text-danger-strong">
+          {nameInvalid && hostInvalid
+            ? t('settings.clients.nameAndHostRequired', 'Name and host are required.')
+            : nameInvalid
+              ? t('settings.clients.nameRequired', 'Name is required.')
+              : t('settings.clients.hostRequired', 'Host is required.')}
+        </p>
+      )}
       <div className="flex gap-2 justify-end">
         <button onClick={onClose} className="touch-target px-3 py-1.5 text-sm text-fg-muted">{t('common.cancel')}</button>
-        <button onClick={handleTest} disabled={testing || !host} className="touch-target px-3 py-1.5 text-sm text-fg-muted hover:text-slate-900 dark:hover:text-white disabled:opacity-50">{testing ? t('common.testing') : t('common.test')}</button>
+        <button onClick={handleTest} disabled={testing || !host.trim()} className="touch-target px-3 py-1.5 text-sm text-fg-muted hover:text-slate-900 dark:hover:text-white disabled:opacity-50">{testing ? t('common.testing') : t('common.test')}</button>
         <button onClick={submit} disabled={saving} className={`touch-target px-3 py-1.5 ${primaryFill} rounded text-sm font-medium disabled:opacity-50`}>{t('common.save')}</button>
       </div>
     </div>
@@ -605,28 +643,48 @@ const supportsRemoveOnImport = (t: string) => t === 'qbittorrent' || t === 'tran
 
 function AddClientForm({ onClose, onAdded }: { onClose: () => void; onAdded: (c: DownloadClient) => void }) {
   const fid = useId()
+  // Read once, before the draft: every save names this owner and is refused
+  // when the tab has moved on to another.
+  const [formOwner] = useState(draftOwner)
+  const [draft0] = useState(loadClientDraft)
+  const d0 = draft0 ?? DEFAULT_DRAFT
   const { t } = useTranslation()
-  const [name, setName] = useState('SABnzbd')
-  const [type, setType] = useState<'sabnzbd' | 'nzbget' | 'qbittorrent' | 'transmission' | 'deluge' | 'rtorrent' | 'slskd'>('sabnzbd')
-  const [host, setHost] = useState('')
-  const [port, setPort] = useState('8080')
+  const [name, setName] = useState(d0.name)
+  const [type, setType] = useState<ClientType>(d0.type)
+  const [host, setHost] = useState(d0.host)
+  const [showErrors, setShowErrors] = useState(false)
+  const [port, setPort] = useState(d0.port)
   const [credential, setCredential] = useState('')
   const [username, setUsername] = useState('')
   const [proxyUsername, setProxyUsername] = useState('')
   const [proxyPassword, setProxyPassword] = useState('')
-  const [useSSL, setUseSSL] = useState(false)
-  const [urlBase, setUrlBase] = useState('')
-  const [category, setCategory] = useState('books')
-  const [categoryAudiobook, setCategoryAudiobook] = useState('')
-  const [enabledForBooks, setEnabledForBooks] = useState(true)
-  const [enabledForAudiobooks, setEnabledForAudiobooks] = useState(true)
-  const [priority, setPriority] = useState('0')
+  const [useSSL, setUseSSL] = useState(d0.useSSL)
+  const [urlBase, setUrlBase] = useState(d0.urlBase)
+  const [category, setCategory] = useState(d0.category)
+  const [categoryAudiobook, setCategoryAudiobook] = useState(d0.categoryAudiobook)
+  const [enabledForBooks, setEnabledForBooks] = useState(d0.enabledForBooks)
+  const [enabledForAudiobooks, setEnabledForAudiobooks] = useState(d0.enabledForAudiobooks)
+  const [priority, setPriority] = useState(d0.priority)
   const [saving, setSaving] = useState(false)
   const [saveError, setSaveError] = useState<string | null>(null)
-  const [pathRemap, setPathRemap] = useState('')
-  const [removeOnImport, setRemoveOnImport] = useState(false)
+  const [pathRemap, setPathRemap] = useState(d0.pathRemap)
+  const [removeOnImport, setRemoveOnImport] = useState(d0.removeOnImport)
   const [testing, setTesting] = useState(false)
   const [testResult, setTestResult] = useState<{ ok: boolean; msg: string; warn?: string } | null>(null)
+  // Keep the text fields as a draft (#4737). Debounced while typing; the latest
+  // values are also flushed on unmount so a quick navigation loses nothing,
+  // unless the form was saved or cancelled, which discards the draft.
+  const current: ClientDraft = { name, type, host, port, useSSL, urlBase, category, categoryAudiobook, enabledForBooks, enabledForAudiobooks, priority, pathRemap, removeOnImport }
+  const latest = useRef(current)
+  latest.current = current
+  const discarded = useRef(false)
+  const draftKey = JSON.stringify(current)
+  useEffect(() => {
+    const timer = setTimeout(() => { if (!discarded.current) saveClientDraft(latest.current, formOwner) }, 300)
+    return () => clearTimeout(timer)
+  }, [draftKey, formOwner])
+  useEffect(() => () => { if (!discarded.current) saveClientDraft(latest.current, formOwner) }, [formOwner])
+  const discardDraft = () => { discarded.current = true; clearClientDraft() }
   const labelCls = 'block text-xs text-fg-muted mb-1'
 
   const isPasswordClient = (t: string) => t === 'qbittorrent' || t === 'transmission' || t === 'nzbget' || t === 'deluge' || t === 'rtorrent'
@@ -681,6 +739,17 @@ function AddClientForm({ onClose, onAdded }: { onClose: () => void; onAdded: (c:
   // removeOnImport is only sent for a torrent client: a usenet client has no
   // torrent to remove, and a new row defaults to off anyway, so sending it
   // there would be noise on the wire.
+  // The server answers 400 "name and host required" for either being empty
+  // (#4739), so the form says so first and does not send the request.
+  const nameInvalid = showErrors && !name.trim()
+  const hostInvalid = showErrors && !host.trim()
+  const requiredId = `${fid}-required`
+  const validate = (): boolean => {
+    if (name.trim() && host.trim()) return true
+    setShowErrors(true)
+    document.getElementById(`${fid}-${name.trim() ? 8 : '1'}`)?.focus()
+    return false
+  }
   const buildData = () => ({
     ...(isPasswordClient(type)
       ? { name, host, port: parseInt(port), username: hasUsername(type) ? username : '', password: credential, apiKey: '', category, categoryAudiobook: categoryAudiobook.trim(), pathRemap: pathRemap.trim(), type, enabled: true, useSsl: useSSL, urlBase: urlBase.trim() }
@@ -693,11 +762,13 @@ function AddClientForm({ onClose, onAdded }: { onClose: () => void; onAdded: (c:
   })
 
   const submit = async () => {
+    if (!validate()) return
     const data = buildData()
     setSaving(true)
     setSaveError(null)
     try {
       const c = await api.addDownloadClient(data)
+      discardDraft()
       onAdded(c)
     } catch (err) {
       setSaveError(errorText(err, t('settings.clients.saveFailed', 'Failed to save')))
@@ -729,7 +800,7 @@ function AddClientForm({ onClose, onAdded }: { onClose: () => void; onAdded: (c:
       <div className="flex gap-2">
         <div className="flex-1">
           <label htmlFor={`${fid}-1`} className={labelCls}>{t('settings.clients.name', 'Name')}</label>
-          <input id={`${fid}-1`} value={name} onChange={e => setName(e.target.value)} placeholder={t('settings.clients.name', 'Name')} className="w-full bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded px-3 py-2 text-sm" />
+          <input id={`${fid}-1`} value={name} onChange={e => setName(e.target.value)} required aria-required="true" aria-invalid={nameInvalid || undefined} aria-describedby={nameInvalid ? requiredId : undefined} placeholder={t('settings.clients.name', 'Name')} className="w-full bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded px-3 py-2 text-sm" />
         </div>
         <div className="w-40">
           <label htmlFor={`${fid}-2`} className={labelCls}>{t('settings.clients.clientType', 'Client Type')}</label>
@@ -747,7 +818,7 @@ function AddClientForm({ onClose, onAdded }: { onClose: () => void; onAdded: (c:
       <div>
         <label htmlFor={`${fid}-8`} className={labelCls}>{t('settings.clients.connection', 'Connection')}</label>
         <div className="flex gap-2">
-          <input id={`${fid}-8`} {...urlInputAttrs} value={host} onChange={e => setHost(e.target.value)} placeholder={t('settings.clients.host', 'Host')} className="flex-1 min-w-0 bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded px-3 py-2 text-sm" />
+          <input id={`${fid}-8`} {...urlInputAttrs} value={host} onChange={e => setHost(e.target.value)} required aria-required="true" aria-invalid={hostInvalid || undefined} aria-describedby={hostInvalid ? requiredId : undefined} placeholder={t('settings.clients.host', 'Host')} className="flex-1 min-w-0 bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded px-3 py-2 text-sm" />
           <input {...portInputAttrs} value={port} onChange={e => setPort(e.target.value)} placeholder={t('settings.clients.port', 'Port')} className="w-24 bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded px-3 py-2 text-sm" />
         </div>
         <p className="text-xs text-fg-muted mt-1"><RichText text={t('settings.clients.hostHint', 'Hostname or IP only — no <code>http://</code> prefix. In Docker, use the service/container name (e.g. <code>nzbget</code>) — not <code>localhost</code>.')} components={{ code: <code className="font-mono" /> }} /></p>
@@ -864,9 +935,18 @@ function AddClientForm({ onClose, onAdded }: { onClose: () => void; onAdded: (c:
           {testResult.warn}
         </div>
       )}
+      {(nameInvalid || hostInvalid) && (
+        <p id={requiredId} role="alert" className="text-xs text-danger-strong">
+          {nameInvalid && hostInvalid
+            ? t('settings.clients.nameAndHostRequired', 'Name and host are required.')
+            : nameInvalid
+              ? t('settings.clients.nameRequired', 'Name is required.')
+              : t('settings.clients.hostRequired', 'Host is required.')}
+        </p>
+      )}
       <div className="flex gap-2 justify-end">
-        <button onClick={onClose} className="touch-target px-3 py-1.5 text-sm text-fg-muted">{t('common.cancel')}</button>
-        <button onClick={handleTest} disabled={testing || !host} className="touch-target px-3 py-1.5 text-sm text-fg-muted hover:text-slate-900 dark:hover:text-white disabled:opacity-50">{testing ? t('common.testing') : t('common.test')}</button>
+        <button onClick={() => { discardDraft(); onClose() }} className="touch-target px-3 py-1.5 text-sm text-fg-muted">{t('common.cancel')}</button>
+        <button onClick={handleTest} disabled={testing || !host.trim()} className="touch-target px-3 py-1.5 text-sm text-fg-muted hover:text-slate-900 dark:hover:text-white disabled:opacity-50">{testing ? t('common.testing') : t('common.test')}</button>
         <button onClick={submit} disabled={saving} className={`touch-target px-3 py-1.5 ${primaryFill} rounded text-sm font-medium disabled:opacity-50`}>{t('common.save')}</button>
       </div>
     </div>

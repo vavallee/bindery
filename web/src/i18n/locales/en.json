@@ -56,6 +56,7 @@
     "filters": "Filters",
     "sort": "Sort",
     "clearFilter": "Clear filter",
+    "searchMetadataFor": "Search metadata for \"{{query}}\"",
     "dismiss": "Dismiss",
     "showDetails": "Show details",
     "hideDetails": "Hide details",
@@ -311,6 +312,14 @@
     "title": "Page not found",
     "body": "There is nothing at {{path}}.",
     "home": "Go to Authors"
+  },
+  "detailNotFound": {
+    "authorHint": "It may have been deleted, or the link may be wrong.",
+    "bookHint": "It may have been deleted, or the link may be wrong.",
+    "backToAuthors": "Back to Authors",
+    "backToBooks": "Back to Books",
+    "authorLoadFailed": "Could not load this author",
+    "bookLoadFailed": "Could not load this book"
   },
   "manualImport": {
     "title": "Manual Import",
@@ -609,6 +618,8 @@
     "grabbed": "Grabbed",
     "autoGrabDisabled": "No search was run. Automatic grabbing is off, which also stops these Search buttons. Turn on Settings > Metadata Profiles > Enable automatic grabbing, or open a single book and use Search Indexers there to pick a release yourself.",
     "autoGrabDisabledSingleBook": "No search was run. Automatic grabbing is off, so Bindery will not pick a release for you. Turn on Settings > Metadata Profiles > Enable automatic grabbing, or use the Search button on this page to see the releases and grab one yourself.",
+    "addClientToDownload": "Add a download client to download results",
+    "noClientResults": "Nothing here can be grabbed until a download client is added.",
     "noDownloadClient": "No search was run. No download client is enabled, so nothing Bindery found could be grabbed. Add or enable one in Settings, Download Clients, or open a single book and use Search Indexers there to see the releases.",
     "noDownloadClientSingleBook": "No search was run. No download client is enabled, so Bindery has nowhere to send a release. Add or enable one in Settings, Download Clients. The Search button on this page still lists the releases from your indexers.",
     "noClient": {
@@ -688,6 +699,8 @@
     "errorLocalDisabled": "Local accounts are turned off on this server. Go to the sign in page and use your SSO provider."
   },
   "authors": {
+    "addedToast": "{{name}} added",
+    "addedToastView": "View",
     "title": "Authors",
     "addAuthor": "+ Add Author",
     "merge": "Merge",
@@ -757,6 +770,7 @@
     "sortUnmonitoredFirst": "Not monitored first"
   },
   "authorDetail": {
+    "monitoredNoBooks": "Monitored (no books selected)",
     "metadataProfileFallback": "This author points at a metadata profile that no longer exists, so \"{{name}}\" is filtering its languages. Pick a profile in Edit to fix it.",
     "nav": {
       "previous": "‹ Previous",
@@ -1085,6 +1099,7 @@
     "ebookDone": "📖 ✓",
     "audiobookDone": "🎧 ✓",
     "selectBook": "Select {{title}}",
+    "unmonitorBook": "Unmonitor book",
     "unmonitorHint": "Stop monitoring this book",
     "showExcluded": "Show excluded",
     "excluded": "Excluded",
@@ -1105,7 +1120,7 @@
     "authorNotMonitored": "Author not monitored",
     "unmonitoredAuthorsTitle_one": "{{count}} book on this page is for an unmonitored author",
     "unmonitoredAuthorsTitle_other": "{{count}} books on this page are for unmonitored authors",
-    "unmonitoredAuthorsBody": "Bindery never searches for a book on its own while its author is not monitored. You can still search each one by hand.",
+    "unmonitoredAuthorsBody": "Bindery’s automatic searches skip these books while their author is not monitored. Turning Monitored on for a book, or pressing Search, can still search once.",
     "viewUnmonitoredAuthors": "View unmonitored authors",
     "monitorAuthors_one": "Monitor {{count}} author on this page",
     "monitorAuthors_other": "Monitor {{count}} authors on this page",
@@ -1587,6 +1602,7 @@
     "title": "Calendar",
     "today": "Today",
     "noReleases": "No monitored books releasing this month",
+    "onlyMonitored": "The calendar only shows monitored books.",
     "releasingIn": "Releasing in {{month}} {{year}}",
     "prevMonth": "Previous month",
     "nextMonth": "Next month",
@@ -2137,6 +2153,9 @@
       "heading": "Download Clients",
       "addButton": "+ Add Client",
       "empty": "No download clients configured. Add SABnzbd to enable downloads.",
+      "nameAndHostRequired": "Name and host are required.",
+      "nameRequired": "Name is required.",
+      "hostRequired": "Host is required.",
       "audiobookCategoryLabel": "Audiobook Category / Label",
       "audiobookCategoryPlaceholder": "audiobooks",
       "audiobookCategoryHelp": "Optional. When set, audiobook grabs use this category instead of the one above. Leave blank to use the same category as ebooks.",
@@ -2438,7 +2457,7 @@
     "rootfolders": {
       "notAbsolute": "Enter an absolute path, such as /books. On Windows use a drive letter or UNC path, such as C:\\books or \\\\server\\books.",
       "heading": "Root Folders",
-      "description": "Root folders are the top-level library directories where Bindery moves finished downloads. Each author can be assigned to a specific root folder; authors without one use the default path configured at startup.",
+      "description": "Root folders are the top-level library directories where Bindery moves finished downloads. Each author can be assigned to a specific root folder. Audiobooks have their own default root folder. Ebooks for authors without a root folder go to the default root folder, or to the library directory set at startup when no default is set",
       "free": "{{size}} free",
       "addPlaceholder": "/data/books",
       "addButton": "Add Folder",
@@ -2588,7 +2607,8 @@
         "warnExtNeedsDot": "There is no dot before {ext}. Files would be named without an extension, such as \"Titleepub\". Use .{ext}.",
         "errorTraversal": "Template must not contain \".\" or \"..\" path segments.",
         "errorUnknownTokens": "Unknown token(s): {{tokens}}. These are case-sensitive and will be written literally.",
-        "hintEmpty": "Required — enter at least one token or path segment."
+        "hintEmpty": "Enter at least one token or path segment, or clear the field to use the default.",
+        "usingDefault": "Empty, so the default pattern is used:"
       },
       "apiKeys": "External API Keys",
       "googleBooksKey": "Google Books API Key",
@@ -2605,6 +2625,8 @@
       "libraryDir": "Library (ebooks) directory",
       "audiobookDir": "Audiobook directory",
       "audiobookDirFallback": "Unset — audiobooks are imported into the library directory.",
+      "libraryDirRootFolderNote": "New ebook imports go here only when the author has no root folder and no default root folder is set. The library scan always reads this directory.",
+      "libraryDirRootFolderLink": "Open Root Folders",
       "storageHealthOk": "OK",
       "storageHealthMissing": "Missing",
       "storageHealthReadOnly": "Not writable",
@@ -3265,6 +3287,8 @@
   "addToLibrary": {
     "title": "Add to library",
     "description": "Search by author, title, ISBN, or ASIN, or paste a Hardcover book link. Pick an author to monitor their catalogue, or a single book to add just that one.",
+    "descriptionNoHardcover": "Search by author, title, ISBN, or ASIN. Pick an author to monitor their catalogue, or a single book to add just that one.",
+    "descriptionAuthor": "Search for an author by name, then pick one to monitor their catalogue.",
     "searchPlaceholder": "Author, title, ISBN, or ASIN (for example, Le Guin, Dune, 9780441478125, B0DBJBFHGT)",
     "addBook": "Add Book",
     "booksDivider": "Books",
@@ -3314,6 +3338,7 @@
       "mediaType": "Media type",
       "monitorMode": "Monitor mode",
       "monitorModeHint": "The whole catalogue is added either way. This only decides which of those books Bindery searches for and downloads.",
+      "monitorModeAuthorNote": "The author stays monitored whichever mode you pick, so Bindery keeps refreshing their catalogue.",
       "monitorLatestCount": "Latest book count",
       "monitorNewItems": "Monitor newly discovered books",
       "monitorNewItemsHint": "For books a later refresh finds. “Don’t add them” keeps this author to the catalogue you add today.",
@@ -3701,6 +3726,8 @@
     "imported": "In library",
     "skipped": "Skipped",
     "notMonitored": "Not monitored",
+    "partlyInLibrary": "Partly in library",
+    "partlyInLibraryDescription": "On disk: {{present}}. Missing: {{missing}}. Bindery will not search for it. Turn monitoring on to fetch it.",
     "wantedDescription": "A format is missing and Bindery will search for it on the next sweep.",
     "importedDescription": "Every format this book wants is on disk. A book with only some of its formats reads Wanted, and the In library filter still lists it.",
     "skippedDescription": "Blocklisted or excluded. Bindery will not search for it and it stays off the Wanted page.",
@@ -3964,6 +3991,7 @@
     },
     "audiobookHeading": "Audiobook metadata",
     "asinLabel": "ASIN (Audible identifier)",
+    "asinPlaceholder": "for example, B08GB58KD5",
     "saveAsin": "Save ASIN",
     "enrich": "Enrich from audnex",
     "enriching": "Fetching…",
@@ -4046,6 +4074,7 @@
       "showFewerSoulseek": "Show fewer Soulseek results"
     },
     "monitoredLabel": "Monitored",
+    "unmonitoredAuthorNote": "Turning this on can search your indexers once, even though automatic searches are off for this author.",
     "genresLabel": "Genres",
     "deleteFormatFiles": "Delete {{format}} files"
   },

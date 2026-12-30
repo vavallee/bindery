@@ -82,6 +82,25 @@ describe('DataTable', () => {
   })
 })
 
+// #4669: the Actions header's sr-only label is absolutely positioned. With
+// no positioned ancestor inside the scroll box it was laid out against the
+// page, at the table's full width, so a phone could scroll the whole page
+// sideways (headless Chromium at 390px: document 505px wide). The scroll box
+// is now its containing block.
+describe('DataTable scroll box', () => {
+  it('contains absolutely positioned content such as the sr-only Actions label', () => {
+    render(
+      <DataTable ariaLabel="Books" rows={rows} rowKey={r => r.id} rowLabel={r => r.title} columns={columns}
+        rowActions={() => <button type="button">Edit</button>} />,
+    )
+    const label = screen.getByText('Actions')
+    expect(label).toHaveClass('sr-only')
+    const scroller = screen.getByRole('table', { name: 'Books' }).parentElement!
+    expect(scroller).toHaveClass('overflow-x-auto')
+    expect(scroller).toHaveClass('relative')
+  })
+})
+
 describe('DataTable selection and sort edges', () => {
   const sel = (selected: number[]) => ({ selected: new Set(selected), onToggle: vi.fn(), onToggleAll: vi.fn() })
 

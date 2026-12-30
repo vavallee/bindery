@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { Link } from 'react-router'
 import { api, Book } from '../api/client'
 import { bucketBooksByDay } from './calendarBuckets'
 import CoverImage from '../components/CoverImage'
@@ -292,9 +293,22 @@ export default function CalendarPage() {
               </div>
             </div>
           ) : (
-            <p className="mt-4 text-center text-sm text-fg-muted">
-              {t('calendar.noReleases')}
-            </p>
+            <div className="mt-4 text-center text-sm text-fg-muted" data-testid="calendar-empty">
+              <p>{t('calendar.noReleases')}</p>
+              <p className="mt-1">
+                {t('calendar.onlyMonitored', 'The calendar only shows monitored books.')}{' '}
+                <Link
+                  to="/authors"
+                  data-testid="calendar-view-unmonitored-authors"
+                  onClick={() => {
+                    try { localStorage.setItem('bindery.filter.authors.monitored', 'unmonitored') } catch { /* ignore */ }
+                  }}
+                  className="touch-target underline hover:no-underline"
+                >
+                  {t('wanted.viewUnmonitoredAuthors', 'View unmonitored authors')}
+                </Link>
+              </p>
+            </div>
           )}
         </>
       )}

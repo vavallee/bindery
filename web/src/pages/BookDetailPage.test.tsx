@@ -51,6 +51,7 @@ vi.mock('../api/client', async importOriginal => {
     api: {
       ...actual.api,
       getBook: vi.fn(),
+      getAuthor: vi.fn(),
       listHistory: vi.fn(),
       searchBook: vi.fn(),
       searchBookAutomatic: vi.fn(),
@@ -243,6 +244,7 @@ beforeEach(() => {
   vi.clearAllMocks()
   document.title = 'Bindery'
   vi.mocked(api.getBook).mockResolvedValue(makeBook())
+  vi.mocked(api.getAuthor).mockResolvedValue({ ...author, monitored: true })
   vi.mocked(api.listHistory).mockResolvedValue({ items: [], total: 0, limit: 100, offset: 0 })
   vi.mocked(api.searchBook).mockResolvedValue({ results: [], debug: null })
   vi.mocked(api.searchBookAutomatic).mockResolvedValue({ results: { '42': { ok: true } } })
@@ -2642,6 +2644,8 @@ describe('BookDetailPage — Previous/Next navigation (#2548, book side)', () =>
     await screen.findByRole('heading', { name: 'The Final Empire' })
 
     const asinInput = screen.getByLabelText('ASIN (Audible identifier)') as HTMLInputElement
+    // The placeholder reads as an example, not as this book's ASIN (#4667).
+    expect(asinInput).toHaveAttribute('placeholder', 'for example, B08GB58KD5')
     // An ASIN is an uppercase code, not a word to correct.
     expect(asinInput).toHaveAttribute('autocapitalize', 'characters')
     expect(asinInput).toHaveAttribute('autocorrect', 'off')
@@ -2684,7 +2688,7 @@ describe('BookDetailPage — Previous/Next navigation (#2548, book side)', () =>
   // found" with no way out except a manual URL edit.
   it('keeps Back and Previous/Next available when the current book in the chain is not found', async () => {
     vi.mocked(api.getBook).mockImplementation((id: number) =>
-      id === 43 ? Promise.reject(new Error('not found')) : Promise.resolve(makeBook({ id })))
+      id === 43 ? Promise.reject(new ApiError(404, { error: 'not found' }, 'Not Found')) : Promise.resolve(makeBook({ id })))
 
     renderBookDetailPage({ pathname: '/book/43', state: { ids: [42, 43, 44], index: 1, hopDepth: 1 } })
 
@@ -2692,6 +2696,48 @@ describe('BookDetailPage — Previous/Next navigation (#2548, book side)', () =>
     expect(screen.getByRole('button', { name: '← Back' })).toBeInTheDocument()
     expect(screen.getByLabelText('Previous book')).toBeInTheDocument()
     expect(screen.getByLabelText('Next book')).toBeInTheDocument()
+  })
+
+  it('shows a hint and a link back to Books for a missing book (#4762)', async () => {
+    vi.mocked(api.getBook).mockRejectedValue(new ApiError(404, { error: 'not found' }, 'Not Found'))
+    renderBookDetailPage({ pathname: '/book/43' })
+    expect(await screen.findByText('Book not found')).toBeInTheDocument()
+    expect(screen.getByText(/deleted, or the link may be wrong/)).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Back to Books' })).toHaveAttribute('href', '/books')
+  })
+
+  it('treats a 400 for the id as not found (#4762)', async () => {
+    vi.mocked(api.getBook).mockRejectedValue(new ApiError(400, { error: 'invalid id' }, 'Bad Request'))
+    renderBookDetailPage({ pathname: '/book/43' })
+    expect(await screen.findByText('Book not found')).toBeInTheDocument()
+  })
+
+  it('keeps the loading line while a 401 sends the browser to login (#4762)', async () => {
+    vi.mocked(api.getBook).mockRejectedValue(new Error('unauthorized'))
+    renderBookDetailPage({ pathname: '/book/43' })
+    await waitFor(() => expect(api.getBook).toHaveBeenCalled())
+    await act(async () => { await Promise.resolve() })
+    expect(screen.getByText('Loading…')).toBeInTheDocument()
+    expect(screen.queryByText('Could not load this book')).toBeNull()
+    expect(screen.queryByText('Book not found')).toBeNull()
+  })
+
+  it('offers Retry on a load failure and refetches (#4762)', async () => {
+    vi.mocked(api.getBook)
+      .mockRejectedValueOnce(new ApiError(502, { error: 'bad gateway' }, 'Bad Gateway'))
+      .mockResolvedValue(makeBook({ id: 43, title: 'Recovered Book' }))
+    renderBookDetailPage({ pathname: '/book/43' })
+    fireEvent.click(await screen.findByRole('button', { name: 'Retry' }))
+    expect(await screen.findByRole('heading', { name: 'Recovered Book' })).toBeInTheDocument()
+    expect(api.getBook).toHaveBeenCalledTimes(2)
+  })
+
+  it('does not call a server failure "not found" (#4762)', async () => {
+    vi.mocked(api.getBook).mockRejectedValue(new ApiError(500, { error: 'database is locked' }, 'Internal Server Error'))
+    renderBookDetailPage({ pathname: '/book/43' })
+    expect(await screen.findByText('Could not load this book')).toBeInTheDocument()
+    expect(screen.getByText('database is locked')).toBeInTheDocument()
+    expect(screen.queryByText('Book not found')).toBeNull()
   })
 
   // The loading branch is the one every single hop passes through (briefly),
@@ -3383,5 +3429,35 @@ describe('SearchResultsSection: Soulseek results', () => {
       expect(await screen.findByText('Merged “The Final Empire” into “The Well of Ascension”.')).toBeInTheDocument()
       expect(screen.queryByRole('dialog')).toBeNull()
     })
+  })
+})
+
+describe('BookDetailPage unmonitored author note (#4734)', () => {
+  async function noteFor(book: Partial<Book>, authorMonitored: boolean) {
+    vi.mocked(api.getBook).mockResolvedValue(makeBook(book))
+    vi.mocked(api.getAuthor).mockResolvedValue({ ...author, monitored: authorMonitored })
+    renderBookDetailPage()
+    await screen.findByRole('heading', { name: /The Final Empire/ })
+    await waitFor(() => expect(api.getAuthor).toHaveBeenCalled())
+    // Let the author answer land before asserting an absence.
+    await act(async () => {})
+    return screen.queryByTestId('book-unmonitored-author-note')
+  }
+
+  it('says turning this on can search once for an unmonitored, wanted book of an unmonitored author', async () => {
+    const note = await noteFor({ monitored: false, status: 'wanted' }, false)
+    expect(note).toHaveTextContent('Turning this on can search your indexers once, even though automatic searches are off for this author.')
+  })
+
+  it('shows no note when the book is already monitored', async () => {
+    expect(await noteFor({ monitored: true, status: 'wanted' }, false)).toBeNull()
+  })
+
+  it('shows no note when the book is not wanted', async () => {
+    expect(await noteFor({ monitored: false, status: 'imported' }, false)).toBeNull()
+  })
+
+  it('shows no note when the author is monitored', async () => {
+    expect(await noteFor({ monitored: false, status: 'wanted' }, true)).toBeNull()
   })
 })

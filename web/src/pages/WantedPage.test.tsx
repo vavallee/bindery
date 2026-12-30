@@ -30,6 +30,7 @@ vi.mock('../api/client', async importOriginal => {
       updateBook: vi.fn(),
       bulkActionWanted: vi.fn(),
       updateAuthor: vi.fn(),
+      setupState: vi.fn(),
     },
   }
 })
@@ -79,6 +80,7 @@ vi.mock('react-i18next', () => ({
         'common.loading': 'Loading...',
         'common.search': 'Search',
         'common.unmonitor': 'Unmonitor',
+        'wanted.unmonitorBook': 'Unmonitor book',
         'common.blocklist': 'Blocklist',
         'common.selectAllPage': 'Select all on this page',
         'books.mediaEbook': '📖 Ebook',
@@ -91,7 +93,7 @@ vi.mock('react-i18next', () => ({
         'wanted.authorUnknown': 'Author unknown',
         'wanted.uploadEpub': 'Upload EPUB',
         'wanted.authorNotMonitored': 'Author not monitored',
-        'wanted.unmonitoredAuthorsBody': 'Bindery does not search for these automatically.',
+        'wanted.unmonitoredAuthorsBody': enLocale.wanted.unmonitoredAuthorsBody,
         'wanted.viewUnmonitoredAuthors': 'View unmonitored authors',
         'search.autoGrabDisabled': 'No search was run. Automatic grabbing is off.',
         'search.noDownloadClient': 'No search was run. No download client is enabled.',
@@ -209,6 +211,7 @@ function renderWantedPage(onLocation?: (location: Located) => void) {
 beforeEach(() => {
   authState.isAdmin = true
   vi.clearAllMocks()
+  vi.mocked(api.setupState).mockReset()
   document.title = 'Bindery'
   vi.mocked(api.listWantedPage).mockResolvedValue(pageOf([]))
   vi.mocked(api.searchBook).mockResolvedValue({ results: [], debug: null })
@@ -473,7 +476,7 @@ describe('WantedPage', () => {
 
     await screen.findByRole('link', { name: 'Dune' })
     expect(screen.getByText('2 books')).toBeInTheDocument()
-    fireEvent.click(screen.getAllByRole('button', { name: 'Unmonitor' })[0])
+    fireEvent.click(screen.getAllByRole('button', { name: 'Unmonitor book' })[0])
     expect(await screen.findByText('1 books')).toBeInTheDocument()
   })
 
@@ -1059,7 +1062,7 @@ describe('WantedPage', () => {
     renderWantedPage()
 
     await screen.findByRole('link', { name: 'Dune' })
-    fireEvent.click(screen.getByRole('button', { name: 'Unmonitor' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Unmonitor book' }))
 
     expect(api.updateBook).toHaveBeenCalledWith(1, { monitored: false })
     expect(screen.queryByRole('link', { name: 'Dune' })).not.toBeInTheDocument()
@@ -1198,6 +1201,38 @@ describe('WantedPage with no download client (#4656)', () => {
     expect(api.listWantedPage).toHaveBeenCalledTimes(1)
   })
 
+  // #4760: with no client enabled the bulk search is not the main action.
+  it('marks Search this page aria-disabled with a linked reason when no download client is enabled', async () => {
+    vi.mocked(api.setupState).mockResolvedValue({ hasIndexer: true, hasClient: false, hasAuthor: true, hasGrab: false, hasImport: false, complete: false })
+    vi.mocked(api.listWantedPage).mockResolvedValue(pageOf([makeBook({ id: 1, title: 'Dune' })]))
+
+    renderWantedPage()
+    await screen.findByRole('link', { name: 'Dune' })
+    const link = await screen.findByRole('link', { name: 'search.addClientToDownload' })
+    expect(link).toHaveAttribute('href', '/settings?tab=clients')
+    const button = screen.getByRole('button', { name: 'wanted.searchPage' })
+    expect(button).toHaveAttribute('aria-disabled', 'true')
+    fireEvent.click(button)
+    expect(vi.mocked(api.bulkActionWanted)).not.toHaveBeenCalled()
+  })
+
+  it('leaves Search this page alone when a client is enabled or the answer is unknown', async () => {
+    vi.mocked(api.listWantedPage).mockResolvedValue(pageOf([makeBook({ id: 1, title: 'Dune' })]))
+    for (const answer of [
+      () => Promise.resolve({ hasIndexer: true, hasClient: true, hasAuthor: true, hasGrab: true, hasImport: true, complete: true }),
+      () => Promise.reject(new Error('boom')),
+      () => new Promise<never>(() => {}),
+    ]) {
+      vi.mocked(api.setupState).mockImplementation(answer)
+      const { unmount } = renderWantedPage()
+      await screen.findByRole('link', { name: 'Dune' })
+      await act(async () => { await Promise.resolve() })
+      expect(screen.getByRole('button', { name: 'wanted.searchPage' })).not.toHaveAttribute('aria-disabled')
+      expect(screen.queryByRole('link', { name: 'search.addClientToDownload' })).not.toBeInTheDocument()
+      unmount()
+    }
+  })
+
   it('names the download client setting in the English message', () => {
     expect(enLocale.search.noDownloadClient).toContain('Settings, Download Clients')
   })
@@ -1267,6 +1302,20 @@ describe('WantedPage — book link nav state (#2548, book side)', () => {
 // A book whose author is unmonitored is never searched by the sweep (#2742),
 // so on this page it is indistinguishable from one whose grab is slow. The row
 // says which it is, and only for the rows it applies to.
+describe('WantedPage row unmonitor button', () => {
+  it('names the book, not the author, in the shipped English wording (#4664)', () => {
+    expect(enLocale.wanted.unmonitorBook).toBe('Unmonitor book')
+  })
+
+  it('labels the row button Unmonitor book next to the author warning', async () => {
+    vi.mocked(api.listWantedPage).mockResolvedValue(pageOf([makeBook({ id: 1, title: 'Dune', authorUnmonitored: true })]))
+    render(<MemoryRouter><WantedPage /></MemoryRouter>)
+    await screen.findByText('Dune')
+    expect(screen.getByTestId('wanted-author-unmonitored')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Unmonitor book' })).toBeInTheDocument()
+  })
+})
+
 describe('WantedPage author monitoring hint', () => {
   const renderPage = () => render(<MemoryRouter><WantedPage /></MemoryRouter>)
 
@@ -1283,6 +1332,11 @@ describe('WantedPage author monitoring hint', () => {
     const banner = screen.getByTestId('wanted-unmonitored-banner')
     expect(banner).toHaveTextContent('2 books are for unmonitored authors')
     expect(within(banner).getByRole('link', { name: 'View unmonitored authors' })).toHaveAttribute('href', '/authors')
+    // The banner must not claim Bindery never searches: monitoring a book or
+    // pressing Search still runs one search (#4734).
+    expect(banner).toHaveTextContent('automatic searches skip these books')
+    expect(banner).toHaveTextContent('Turning Monitored on for a book, or pressing Search, can still search once.')
+    expect(banner).not.toHaveTextContent('never searches')
   })
 
   it('shows no banner when no row is for an unmonitored author', async () => {
