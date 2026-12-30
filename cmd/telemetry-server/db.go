@@ -72,6 +72,18 @@ func createAggregateTables(ctx context.Context, db *sql.DB) error {
 			version    TEXT NOT NULL,
 			PRIMARY KEY (day, install_id)
 		) WITHOUT ROWID`,
+		// Per-day, per-country counts. One row per (day, country). pings counts
+		// accepted requests; installs counts an install once per day, under the
+		// country of its first ping that day. The country comes from
+		// Cloudflare's CF-IPCountry header (see country.go); the client IP is
+		// not used and nothing here links a country to an install_id.
+		`CREATE TABLE IF NOT EXISTS daily_country (
+			day      TEXT NOT NULL,
+			country  TEXT NOT NULL,
+			pings    INTEGER NOT NULL DEFAULT 0,
+			installs INTEGER NOT NULL DEFAULT 0,
+			PRIMARY KEY (day, country)
+		) WITHOUT ROWID`,
 		`CREATE TABLE IF NOT EXISTS meta (
 			key   TEXT PRIMARY KEY,
 			value TEXT NOT NULL
