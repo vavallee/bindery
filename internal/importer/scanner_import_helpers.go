@@ -203,6 +203,9 @@ func detectDownloadFormat(files []string) string {
 	return models.MediaTypeEbook
 }
 
+// Keep this set in step with supplementClassExts in internal/abs/types.go,
+// which applies the same rule to Audiobookshelf imports (keys there have no
+// leading dot).
 // supplementClassExts lists the ebook extensions a release ships as SUPPLEMENTS
 // at least as often as it ships them as the book itself: a chapter/companion
 // PDF, a liner-notes or info .txt/.rtf, occasionally a comic archive. None of

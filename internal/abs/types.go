@@ -1,6 +1,7 @@
 package abs
 
 import (
+	"path/filepath"
 	"strings"
 
 	"github.com/vavallee/bindery/internal/textutil"
@@ -217,11 +218,22 @@ type NormalizedLibraryItem struct {
 // .epub over other formats, mirroring ABS's own primary-ebook selection
 // (BookScanner picks the first epub, else the first ebook file). Returns nil
 // when the item has no ebook-typed library files.
+//
+// When the item has audio, a supplement-class file (a companion PDF, a .txt or
+// .rtf, a comic archive) is never returned: beside an audiobook it is the
+// audiobook's material, not an ebook edition, the same rule the library scanner
+// applies (#4794). Promoting it widened audiobook-only books to both on every
+// import and put them back on the Wanted list for an ebook nobody asked for.
+// A real ebook container such as an epub beside the audio still is the ebook.
 func (i LibraryItem) SupplementaryEbookFile() *LibraryFile {
+	hasAudio := len(i.Media.AudioFiles) > 0
 	var first *LibraryFile
 	for idx := range i.LibraryFiles {
 		lf := &i.LibraryFiles[idx]
 		if lf.FileType != "ebook" || lf.Metadata.Path == "" {
+			continue
+		}
+		if hasAudio && isSupplementClassFile(lf) {
 			continue
 		}
 		if strings.EqualFold(strings.TrimPrefix(lf.Metadata.Ext, "."), "epub") {
@@ -232,6 +244,21 @@ func (i LibraryItem) SupplementaryEbookFile() *LibraryFile {
 		}
 	}
 	return first
+}
+
+// supplementClassExts lists the ebook extensions a release ships as companion
+// material at least as often as it ships them as the book itself. It matches
+// the library scanner's set in internal/importer.
+var supplementClassExts = map[string]bool{
+	"pdf": true, "txt": true, "rtf": true, "cbz": true, "cbr": true,
+}
+
+func isSupplementClassFile(lf *LibraryFile) bool {
+	ext := lf.Metadata.Ext
+	if ext == "" {
+		ext = filepath.Ext(lf.Metadata.Path)
+	}
+	return supplementClassExts[strings.ToLower(strings.TrimPrefix(ext, "."))]
 }
 
 func (i LibraryItem) DetailFetchReasons() []string {
