@@ -177,6 +177,61 @@ func TestNormalizeLibraryItem_NoEbookFilesNoFallback(t *testing.T) {
 	}
 }
 
+// A companion PDF shipped beside an audiobook in an "Audiobooks only" library
+// is the audiobook's material, not an ebook edition (#4794). Promoting it made
+// the item read as both formats, which widened the book to both on every import
+// and put it on the Wanted list for an ebook that was never requested.
+func TestNormalizeLibraryItem_SupplementClassFileBesideAudioIsNotTheEbook(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		file LibraryFile
+	}{
+		{"pdf", LibraryFile{INO: "ino_pdf", FileType: "ebook", IsSupplementary: supplementaryTrue(), Metadata: LibraryFileMetadata{Ext: ".pdf", Path: "/audiobooks/Julie Smith/Open When/Open When.pdf"}}},
+		{"upper-case pdf", LibraryFile{INO: "ino_pdf", FileType: "ebook", IsSupplementary: supplementaryTrue(), Metadata: LibraryFileMetadata{Ext: ".PDF", Path: "/audiobooks/A/T/Booklet.PDF"}}},
+		{"txt without ext metadata", LibraryFile{INO: "ino_txt", FileType: "ebook", IsSupplementary: supplementaryTrue(), Metadata: LibraryFileMetadata{Path: "/audiobooks/A/T/notes.txt"}}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			item := LibraryItem{
+				ID:        "li_pdf",
+				MediaType: "book",
+				Media: BookMedia{
+					AudioFiles: []AudioFile{{INO: "ino_a1", Index: 1, Path: "/audiobooks/A/T/Open When.m4b"}},
+				},
+				LibraryFiles: []LibraryFile{
+					{INO: "ino_m4b", FileType: "audio", Metadata: LibraryFileMetadata{Ext: ".m4b", Path: "/audiobooks/A/T/Open When.m4b"}},
+					tc.file,
+				},
+			}
+			out := NormalizeLibraryItem(item, true)
+			if out.EbookPath != "" || out.EbookINO != "" {
+				t.Fatalf("EbookPath/INO = %q/%q, want empty: a supplement beside audio is not an ebook edition", out.EbookPath, out.EbookINO)
+			}
+			if got := deriveMediaType(out); got != models.MediaTypeAudiobook {
+				t.Errorf("deriveMediaType = %q, want %q", got, models.MediaTypeAudiobook)
+			}
+			if got := observedMediaType(out); got != models.MediaTypeAudiobook {
+				t.Errorf("observedMediaType = %q, want %q", got, models.MediaTypeAudiobook)
+			}
+		})
+	}
+}
+
+// Without audio there is nothing for the PDF to be a supplement to: a PDF-only
+// item is a legitimate ebook and must still be surfaced.
+func TestNormalizeLibraryItem_SupplementClassFileWithoutAudioIsTheEbook(t *testing.T) {
+	item := LibraryItem{
+		ID:        "li_pdf_only",
+		MediaType: "book",
+		LibraryFiles: []LibraryFile{
+			{INO: "ino_pdf", FileType: "ebook", Metadata: LibraryFileMetadata{Ext: ".pdf", Path: "/books/A/T/Title.pdf"}},
+		},
+	}
+	out := NormalizeLibraryItem(item, true)
+	if out.EbookPath != "/books/A/T/Title.pdf" || out.EbookINO != "ino_pdf" {
+		t.Fatalf("EbookPath/INO = %q/%q, want the PDF", out.EbookPath, out.EbookINO)
+	}
+}
+
 // The detail fetch is what carries libraryFiles; the merge must not drop the
 // list item's copy when the detail response omits it (defensive symmetry with
 // every other MergeLibraryItem field).

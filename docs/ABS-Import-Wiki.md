@@ -26,7 +26,7 @@ Bindery does not just create a shell entry with a title. It imports the ABS meta
 - authors
 - books
 - series and sequence numbers when ABS provides them
-- ebook and audiobook editions (a combined item — epub stored alongside the audio files — imports both, even when the ABS library has "Audiobooks only" set and the epub is only listed as a supplementary file)
+- ebook and audiobook editions (a combined item — epub stored alongside the audio files — imports both, even when the ABS library has "Audiobooks only" set and the epub is only listed as a supplementary file. A companion PDF, .txt, .rtf or comic archive beside the audio is treated as the audiobook's material, not an ebook edition, so it does not add an ebook to the book)
 - description
 - release date
 - genres
