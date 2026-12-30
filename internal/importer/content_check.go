@@ -1264,6 +1264,12 @@ func (s *Scanner) checkEbookContent(ctx context.Context, book *models.Book, auth
 				mismatch, fileUncertain = true, true
 			}
 		}
+		if mismatch && meta.AuthorsTruncated {
+			// The file credits more creators than were read, and the wanted
+			// author may be one of the creators that were left out, so this is
+			// not enough to call it another book outright.
+			fileUncertain = true
+		}
 		if !mismatch && ebookPositivelyMatches(book.Title, names, meta.Title, meta.Author) {
 			verifiedFiles = append(verifiedFiles, f)
 		}

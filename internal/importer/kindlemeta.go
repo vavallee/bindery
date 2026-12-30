@@ -261,6 +261,9 @@ func parseMobiRecord0(rec []byte) (EpubMetadata, error) {
 					seenAuthors[key] = struct{}{}
 					meta.Authors = append(meta.Authors, val)
 				}
+			} else if _, dup := seenAuthors[creatorDedupKey(val)]; !dup {
+				// A new author past the cap: remember it was left out.
+				meta.AuthorsTruncated = true
 			}
 		case exthISBN:
 			i13, i10 := extractISBN(val)

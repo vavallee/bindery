@@ -556,4 +556,7 @@ func TestReadKindleMetadata_AuthorDedupAndCap(t *testing.T) {
 	if meta.Authors[1] != "Coauthor 1" {
 		t.Errorf("Authors[1] = %q, want Coauthor 1 (case/whitespace duplicates collapsed)", meta.Authors[1])
 	}
+	if !meta.AuthorsTruncated {
+		t.Error("AuthorsTruncated = false, want true: unique authors were left out past the cap")
+	}
 }

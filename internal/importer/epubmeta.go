@@ -30,9 +30,14 @@ type EpubMetadata struct {
 	// Author still prefers an explicit role="aut" creator for single-author
 	// callers, while the import content check (#4631) compares against every
 	// creator so co-authors, editors, and illustrators are all seen.
-	Authors  []string
-	ISBN     string // normalised (digits only); ISBN-13 preferred over ISBN-10
-	Language string // ISO 639-2/B code from dc:language, normalised ("en" → "eng")
+	Authors []string
+	// AuthorsTruncated is true when the file declared more unique creators than
+	// maxEbookMetadataCreators, so Authors is not the whole list and the wanted
+	// author may be among the ones that were not kept. The import content check
+	// reads it to call a mismatch uncertain instead of definite.
+	AuthorsTruncated bool
+	ISBN             string // normalised (digits only); ISBN-13 preferred over ISBN-10
+	Language         string // ISO 639-2/B code from dc:language, normalised ("en" → "eng")
 	// Languages is every dc:language the OPF declares, normalised, in document
 	// order with duplicates dropped. Language is its first entry. A bilingual
 	// edition declares both, and the import language check (#2998) must see
@@ -192,8 +197,10 @@ func parseOPFMetadata(r io.Reader) (EpubMetadata, error) {
 		curAttrs    []xml.Attr          // its attributes
 		allCreators []string            // unique dc:creator values in document order, capped
 		seenAll     map[string]struct{} // O(1) dedupe for allCreators
-		firstAut    string              // first dc:creator explicitly marked role="aut"
-		isbn10      string              // fallback if no ISBN-13 found
+		// creatorsTruncated is set when a unique creator arrived after the cap.
+		creatorsTruncated bool
+		firstAut          string // first dc:creator explicitly marked role="aut"
+		isbn10            string // fallback if no ISBN-13 found
 	)
 	for {
 		tok, err := dec.Token()
@@ -230,6 +237,9 @@ func parseOPFMetadata(r io.Reader) (EpubMetadata, error) {
 						seenAll[key] = struct{}{}
 						allCreators = append(allCreators, val)
 					}
+				} else if _, dup := seenAll[creatorDedupKey(val)]; !dup {
+					// A new creator past the cap: remember it was left out.
+					creatorsTruncated = true
 				}
 			case "identifier":
 				if i13, i10 := extractISBN(val); i13 != "" {
@@ -259,6 +269,7 @@ func parseOPFMetadata(r io.Reader) (EpubMetadata, error) {
 	// and illustrators are checked alongside authors), while Author continues
 	// to prefer an explicit role="aut" creator for single-author callers.
 	meta.Authors = allCreators
+	meta.AuthorsTruncated = creatorsTruncated
 	if firstAut != "" {
 		meta.Author = firstAut
 	} else if len(allCreators) > 0 {

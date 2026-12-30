@@ -279,6 +279,43 @@ func TestIsEpubFile(t *testing.T) {
 	}
 }
 
+// A file whose unique creators fit under the cap, or whose extra entries are
+// only repeats of ones already kept, has lost nothing, so it is not truncated.
+func TestParseOPFMetadata_AuthorsTruncatedOnlyWhenACreatorWasLeftOut(t *testing.T) {
+	build := func(unique, repeats int) string {
+		var b strings.Builder
+		b.WriteString(`<?xml version="1.0"?><package xmlns="http://www.idpf.org/2007/opf"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>Anthology</dc:title>`)
+		for i := 0; i < unique; i++ {
+			fmt.Fprintf(&b, `<dc:creator>Contributor %d</dc:creator>`, i)
+		}
+		for i := 0; i < repeats; i++ {
+			b.WriteString(`<dc:creator>  CONTRIBUTOR 0 </dc:creator>`)
+		}
+		b.WriteString(`</metadata></package>`)
+		return b.String()
+	}
+	for _, tc := range []struct {
+		name            string
+		unique, repeats int
+		want            bool
+	}{
+		{"exactly at the cap", maxEbookMetadataCreators, 0, false},
+		{"repeats past the cap", maxEbookMetadataCreators, 20, false},
+		{"one unique creator past the cap", maxEbookMetadataCreators + 1, 0, true},
+		{"far past the cap", 500, 0, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			meta, err := parseOPFMetadata(strings.NewReader(build(tc.unique, tc.repeats)))
+			if err != nil {
+				t.Fatalf("parseOPFMetadata: %v", err)
+			}
+			if meta.AuthorsTruncated != tc.want {
+				t.Errorf("AuthorsTruncated = %v, want %v (len(Authors) = %d)", meta.AuthorsTruncated, tc.want, len(meta.Authors))
+			}
+		})
+	}
+}
+
 func TestParseOPFMetadata_ManyCreatorsBoundedAndDeduped(t *testing.T) {
 	var b strings.Builder
 	b.WriteString(`<?xml version="1.0"?><package xmlns="http://www.idpf.org/2007/opf"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:opf="http://www.idpf.org/2007/opf"><dc:title>Anthology</dc:title>`)
@@ -308,6 +345,9 @@ func TestParseOPFMetadata_ManyCreatorsBoundedAndDeduped(t *testing.T) {
 	}
 	if meta.Author != "Primary Author" {
 		t.Errorf("Author = %q, want Primary Author (explicit role=aut)", meta.Author)
+	}
+	if !meta.AuthorsTruncated {
+		t.Error("AuthorsTruncated = false, want true: unique creators were left out past the cap")
 	}
 
 	// splitCreators must also cap a single giant delimited creator string.

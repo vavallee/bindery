@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -675,6 +676,25 @@ func TestEbookContentCheck_SameTitleDifferentAuthorBlocksAndWarns(t *testing.T) 
 		dl, _ := f.reload(t)
 		if dl.Status != models.StateImportBlocked {
 			t.Fatalf("status = %q, want import_blocked", dl.Status)
+		}
+	})
+
+	t.Run("block mode does not refuse a file whose wanted author is past the creator cap", func(t *testing.T) {
+		f := newContentFixture(t, "Fail Safe", "Marc Cameron")
+		f.setMode(t, ebookCheckKey, "block")
+		creators := make([]string, 0, maxEbookMetadataCreators+2)
+		for i := 0; i < maxEbookMetadataCreators+1; i++ {
+			creators = append(creators, fmt.Sprintf("Contributor %d", i))
+		}
+		creators = append(creators, "Marc Cameron") // read as the 66th, so it was not kept
+		f.writeEpubCreators(t, "book.epub", "Fail-Safe", creators...)
+		f.importDownload(t)
+		dl, _ := f.reload(t)
+		if dl.Status != models.StateImported {
+			t.Fatalf("status = %q (%s), want imported: the wanted author is among the creators that were not read, so this is uncertain, not another book", dl.Status, dl.ErrorMessage)
+		}
+		if f.bookFileCount(t) == 0 {
+			t.Error("the file was not placed in the library")
 		}
 	})
 
