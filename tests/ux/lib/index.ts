@@ -1,5 +1,5 @@
 export { test, expect, Guard } from './fixtures.ts'
-export type { UserKind, AllowResponse, AllowConsole } from './fixtures.ts'
+export type { UserKind, AllowResponse, AllowConsole, AllowRequestFailed } from './fixtures.ts'
 export { startInstance } from './instance.ts'
 export type { Instance, Manifest, Scenario, Credentials } from './instance.ts'
 export { gotoApp, signOut } from './app.ts'
