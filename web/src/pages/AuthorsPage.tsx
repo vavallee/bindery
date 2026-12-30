@@ -32,6 +32,8 @@ import Switch from '../components/Switch'
 import { ModalPanel } from '../components/useModal'
 import CoverImage from '../components/CoverImage'
 import { errorText } from '../util/errorText'
+import { publish } from './settings/toastBus'
+import { SettingsToastHost } from './settings/autoSave'
 import { SORT_MODES, type SortMode } from './authorSortModes'
 
 type MonitoredFilter = '' | 'monitored' | 'unmonitored'
@@ -73,6 +75,9 @@ export default function AuthorsPage() {
   // Both Add buttons open the same search-first dialog (#1227); the mode
   // only seeds the placeholder.
   const [addMode, setAddMode] = useState<'author' | 'book' | null>(null)
+  // Set when the add dialog was opened from an empty search, so it starts on
+  // that query (#4668).
+  const [addQuery, setAddQuery] = useState<string | undefined>(undefined)
   const [showAddSeries, setShowAddSeries] = useState(false)
   const [showMerge, setShowMerge] = useState(false)
   const [showMonitorModeBulk, setShowMonitorModeBulk] = useState(false)
@@ -616,10 +621,24 @@ export default function AuthorsPage() {
         <EmptyState
           variant="no-match"
           title={t('authors.noMatch', { query: search })}
-          action={monitoredFilter ? (
-            <button type="button" onClick={() => setMonitoredFilter('')} className={`${btn.secondary} ${btnSize.md}`}>
-              {t('common.clearFilter', 'Clear filter')}
-            </button>
+          action={(monitoredFilter || debouncedSearch) ? (
+            <div className="flex flex-wrap justify-center gap-2">
+              {debouncedSearch && (
+                <button
+                  type="button"
+                  data-testid="authors-search-metadata"
+                  onClick={() => { setAddQuery(debouncedSearch); setAddMode('author') }}
+                  className={`${btn.primary} ${btnSize.md}`}
+                >
+                  {t('common.searchMetadataFor', 'Search metadata for "{{query}}"', { query: debouncedSearch })}
+                </button>
+              )}
+              {monitoredFilter && (
+                <button type="button" onClick={() => setMonitoredFilter('')} className={`${btn.secondary} ${btnSize.md}`}>
+                  {t('common.clearFilter', 'Clear filter')}
+                </button>
+              )}
+            </div>
           ) : undefined}
         />
       ) : view === 'table' ? (
@@ -653,9 +672,9 @@ export default function AuthorsPage() {
             <div
               key={author.id}
               data-testid="author-card"
-              className={`border rounded-lg bg-slate-100 dark:bg-zinc-900 overflow-hidden hover:border-accent-ring transition-colors ${selectedIds.has(author.id) ? 'border-accent-ring' : 'border-slate-200 dark:border-zinc-800'}`}
+              className={`flex flex-col border rounded-lg bg-slate-100 dark:bg-zinc-900 overflow-hidden hover:border-accent-ring transition-colors ${selectedIds.has(author.id) ? 'border-accent-ring' : 'border-slate-200 dark:border-zinc-800'}`}
             >
-              <div className="relative">
+              <div className="relative flex-1">
                 <label
                   className="absolute top-0 left-0 z-10 flex p-2 pointer-coarse:p-3.5 cursor-pointer"
                   onClick={e => e.stopPropagation()}
@@ -907,10 +926,21 @@ export default function AuthorsPage() {
       {addMode && (
         <AddToLibraryModal
           mode={addMode}
-          onClose={() => setAddMode(null)}
-          onAdded={() => load()}
+          initialQuery={addQuery}
+          onClose={() => { setAddMode(null); setAddQuery(undefined) }}
+          onAdded={added => {
+            load()
+            // The dialog closes onto a list the new author may not be on, so
+            // say it worked and link to the author (#4741).
+            if (added.kind === 'author') {
+              publish('success',
+                t('authors.addedToast', '{{name}} added', { name: added.author.authorName }),
+                { text: t('authors.addedToastView', 'View'), to: `/author/${added.author.id}` })
+            }
+          }}
         />
       )}
+      <SettingsToastHost />
       {showAddSeries && (
         <SeriesNameModal
           title={t('series.addSeries')}

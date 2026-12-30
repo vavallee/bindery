@@ -1,0 +1,96 @@
+# Browser tests that gate a release (see CONTRIBUTING.md, "Release cadence").
+# They boot the real binary and drive it in Chromium, inside the same Playwright
+# image `make screenshots` uses, so a run here and a run on a laptop see the
+# same fonts and the same browser. The job is named ux-tests: the tag-release
+# skill looks for a green run of this workflow on the exact commit it tags.
+#
+# Not a required check. A maintainer decides that separately.
+name: UX tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    paths:
+      - "web/**"
+      - "internal/webui/**"
+      - "internal/api/**"
+      - "tests/ux/**"
+      - "tools/screenshots/**"
+      - ".github/workflows/ux-tests.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  # A push to main gets its own group, so a newer push never cancels or replaces
+  # the run for an older commit: the tag rule needs a run for the exact commit.
+  group: ux-tests-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  ux-tests:
+    name: ux-tests
+    timeout-minutes: 60
+    runs-on: ubuntu-latest
+    steps:
+      - name: Harden the runner (Audit all outbound calls)
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        with:
+          # audit, not block: the Playwright image comes from mcr.microsoft.com
+          # and its layers from a CDN whose hosts change. Tighten to block once
+          # a run has listed them.
+          egress-policy: audit
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: "1.26.12"
+          cache: true
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "26"
+          cache: npm
+          cache-dependency-path: |
+            web/package-lock.json
+            tests/ux/package-lock.json
+
+      # The seeder has its own Go test; run it first, it takes seconds.
+      - run: go test -count=1 -p 2 ./tests/ux/seed/
+
+      # Builds the web app and the binary, then runs the suite in the container.
+      # CI is set by Actions, which gives the suite its retry and its forbidOnly.
+      - run: make ux-test
+
+      # A test that failed and then passed on retry leaves the job green. Say so,
+      # where the person tagging will see it.
+      - name: Report flaky tests
+        if: ${{ !cancelled() }}
+        run: |
+          f=tests/ux/.out/results.json
+          [ -f "$f" ] || exit 0
+          flaky=$(jq -r '[.. | objects | select(has("specs")) | .specs[] | select(any(.tests[]; .status == "flaky")) | "\(.file): \(.title)"] | unique | .[]' "$f")
+          count=$(printf '%s' "$flaky" | grep -c . || true)
+          {
+            echo "### UX tests"
+            echo
+            echo "Flaky tests (failed, then passed on retry): $count"
+            [ "$count" = 0 ] || printf '%s\n' "$flaky" | sed 's/^/- /'
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ "$count" != 0 ]; then
+            echo "::warning title=Flaky UX tests::$count test(s) passed only on retry. See the job summary."
+          fi
+
+      - name: Upload the report, traces and failure videos
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: ux-tests-report
+          path: |
+            tests/ux/.out/report
+            tests/ux/.out/results
+          if-no-files-found: ignore
+          retention-days: 14

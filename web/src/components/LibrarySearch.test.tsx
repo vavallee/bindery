@@ -176,7 +176,7 @@ describe('LibrarySearch', () => {
     fireEvent.keyDown(input, { key: 'Enter' })
     expect(screen.getByTestId('location')).toHaveTextContent('/')
     expect(screen.getByTestId('location')).not.toHaveTextContent('/book/11')
-    expect(screen.getByTestId('add-to-library-modal')).toHaveTextContent('zebra')
+    expect(screen.queryByTestId('add-to-library-modal')).not.toBeInTheDocument()
   })
 
   it('Escape closes the dropdown and does not clear the query', async () => {
@@ -223,12 +223,62 @@ describe('LibrarySearch', () => {
     expect(screen.getByTestId('location')).toHaveTextContent('/book/8')
   })
 
-  it('Enter with nothing highlighted takes the add row', async () => {
+  it('Enter with nothing highlighted opens the first library match (#4735)', async () => {
     vi.mocked(api.searchLibrary).mockResolvedValue(results)
     renderSearch()
     const input = await typeAndWait('earth')
     fireEvent.keyDown(input, { key: 'Enter' })
-    expect(screen.getByTestId('add-to-library-modal')).toHaveTextContent('earth')
+    expect(screen.getByTestId('location')).toHaveTextContent('/author/3')
+    expect(screen.queryByTestId('add-to-library-modal')).not.toBeInTheDocument()
+  })
+
+  it('Enter with nothing highlighted takes the add row when nothing matches', async () => {
+    vi.mocked(api.searchLibrary).mockResolvedValue({ authors: [], books: [], series: [] })
+    renderSearch()
+    const input = await typeAndWait('zzz')
+    fireEvent.keyDown(input, { key: 'Enter' })
+    expect(screen.getByTestId('add-to-library-modal')).toHaveTextContent('zzz')
+  })
+
+  it('ignores Enter while results for the current query have not loaded', async () => {
+    vi.mocked(api.searchLibrary).mockResolvedValue(results)
+    renderSearch()
+    const input = screen.getByRole('combobox', { name: 'Search library' })
+    fireEvent.change(input, { target: { value: 'earth' } })
+    // Inside the debounce window: nothing has been requested yet.
+    expect(fireEvent.keyDown(input, { key: 'Enter' })).toBe(false)
+    expect(screen.queryByTestId('add-to-library-modal')).not.toBeInTheDocument()
+    expect(screen.getByTestId('location')).toHaveTextContent(/^\/$/)
+    // Once results land, Enter works again.
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(350)
+    })
+    fireEvent.keyDown(input, { key: 'Enter' })
+    expect(screen.getByTestId('location')).toHaveTextContent('/author/3')
+  })
+
+  it('ignores Enter while the request is in flight', async () => {
+    let resolve: (value: typeof results) => void = () => {}
+    vi.mocked(api.searchLibrary).mockReturnValue(new Promise(r => { resolve = r }))
+    renderSearch()
+    const input = await typeAndWait('earth')
+    fireEvent.keyDown(input, { key: 'Enter' })
+    expect(screen.queryByTestId('add-to-library-modal')).not.toBeInTheDocument()
+    await act(async () => { resolve(results) })
+    fireEvent.keyDown(input, { key: 'Enter' })
+    expect(screen.getByTestId('location')).toHaveTextContent('/author/3')
+  })
+
+  it('Enter that commits an IME composition does not navigate or open Add', async () => {
+    vi.mocked(api.searchLibrary).mockResolvedValue(results)
+    renderSearch()
+    const input = await typeAndWait('earth')
+    fireEvent.keyDown(input, { key: 'Enter', isComposing: true })
+    fireEvent.keyDown(input, { key: 'Enter', keyCode: 229 })
+    expect(screen.getByTestId('location')).toHaveTextContent(/^\/$/)
+    expect(screen.queryByTestId('add-to-library-modal')).not.toBeInTheDocument()
+    fireEvent.keyDown(input, { key: 'Enter' })
+    expect(screen.getByTestId('location')).toHaveTextContent('/author/3')
   })
 
   it('ignores a stale response that lands after a newer query', async () => {

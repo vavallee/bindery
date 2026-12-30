@@ -42,6 +42,7 @@ const LoginPage = lazyWithReload(() => import('./pages/LoginPage'), './pages/Log
 const SetupPage = lazyWithReload(() => import('./pages/SetupPage'), './pages/SetupPage')
 const DashboardPage = lazyWithReload(() => import('./pages/DashboardPage'), './pages/DashboardPage')
 const AuthorsPage = lazyWithReload(() => import('./pages/AuthorsPage'), './pages/AuthorsPage')
+import RequireRecordId from './components/RequireRecordId'
 const AuthorDetailPage = lazyWithReload(() => import('./pages/AuthorDetailPage'), './pages/AuthorDetailPage')
 const BooksPage = lazyWithReload(() => import('./pages/BooksPage'), './pages/BooksPage')
 const BookDetailPage = lazyWithReload(() => import('./pages/BookDetailPage'), './pages/BookDetailPage')
@@ -429,11 +430,11 @@ function Shell() {
             {/* The Activity nav group's own address, so the group label and
                 the URL agree when someone types it. */}
             <Route path="/activity" element={<Navigate to="/wanted" replace />} />
-            <Route path="/author/:id" element={<AuthorDetailPage />} />
+            <Route path="/author/:id" element={<RequireRecordId kind="author"><AuthorDetailPage /></RequireRecordId>} />
             <Route path="/dashboard" element={<DashboardPage />} />
             <Route path="/books" element={<BooksPage />} />
             <Route path="/books/duplicates" element={<DuplicatesPage />} />
-            <Route path="/book/:id" element={<BookDetailPage />} />
+            <Route path="/book/:id" element={<RequireRecordId kind="book"><BookDetailPage /></RequireRecordId>} />
             <Route path="/wanted" element={<WantedPage />} />
             <Route path="/queue" element={<QueuePage />} />
             <Route path="/import" element={<ImportPage />} />

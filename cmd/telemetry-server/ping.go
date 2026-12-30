@@ -112,6 +112,8 @@ func (s *server) handlePing(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	country := clientCountry(r, s.trustedProxies)
+
 	now := time.Now().UTC()
 	// newInstall is true when the upsert inserted a row rather than
 	// updating one. RETURNING sees the row as stored after the statement,
@@ -145,11 +147,36 @@ func (s *server) handlePing(w http.ResponseWriter, r *http.Request) {
 		// stays queryable after later pings. version updates on conflict
 		// so the day reflects the install's latest version that day
 		// (an upgrade mid-day counts once, under the new version).
-		if _, err := tx.ExecContext(r.Context(), `
+		day := now.Format("2006-01-02")
+		res, err := tx.ExecContext(r.Context(), `
 			INSERT INTO daily_activity (day, install_id, version)
 			VALUES (?, ?, ?)
-			ON CONFLICT(day, install_id) DO UPDATE SET version = excluded.version
-		`, now.Format("2006-01-02"), req.InstallID, req.Version); err != nil {
+			ON CONFLICT(day, install_id) DO NOTHING
+		`, day, req.InstallID, req.Version)
+		if err != nil {
+			return err
+		}
+		firstToday, err := res.RowsAffected()
+		if err != nil {
+			return err
+		}
+		if firstToday == 0 {
+			if _, err := tx.ExecContext(r.Context(), `
+				UPDATE daily_activity SET version = ? WHERE day = ? AND install_id = ?
+			`, req.Version, day, req.InstallID); err != nil {
+				return err
+			}
+		}
+		// Country counters: every accepted ping adds to pings; an install adds
+		// to installs only on its first ping of the day. No install_id is
+		// stored with the country.
+		if _, err := tx.ExecContext(r.Context(), `
+			INSERT INTO daily_country (day, country, pings, installs)
+			VALUES (?, ?, 1, ?)
+			ON CONFLICT(day, country) DO UPDATE SET
+				pings    = pings + 1,
+				installs = installs + excluded.installs
+		`, day, country, firstToday); err != nil {
 			return err
 		}
 		return tx.Commit()
@@ -160,6 +187,7 @@ func (s *server) handlePing(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	s.live.add(now, newInstall)
 	slog.Info("ping", "id", req.InstallID[:min(8, len(req.InstallID))], "version", req.Version, "os", req.OS, "arch", req.Arch, "features", featuresJSON.Valid, "new_install", newInstall)
 
 	w.Header().Set("Content-Type", "application/json")

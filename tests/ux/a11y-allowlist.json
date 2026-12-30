@@ -1,0 +1,4 @@
+{
+  "comment": "Known accessibility findings the gate lets through. Each entry needs a reason and the issue that tracks the fix. An entry without both makes every a11y check fail. Remove the entry when the issue is fixed.",
+  "entries": []
+}

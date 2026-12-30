@@ -70,10 +70,12 @@ func (c *Client) toBook(b hcBook) models.Book {
 		Language:         hardcoverLanguageName(b.Language),
 		IsCompilation:    b.Compilation,
 	}
-	switch {
-	case len(b.Genres) > 0:
+	// The search path is already bounded where it is parsed; bounding again
+	// here covers a genres list decoded straight off a GraphQL response.
+	switch genres := boundGenres(b.Genres); {
+	case len(genres) > 0:
 		// Typesense search: mirrors Hardcover's raw cached_tags Genre array.
-		bk.Genres = b.Genres
+		bk.Genres = genres
 	case b.fromSearch:
 		// A search document without genres. Search never selects
 		// cached_tags, and Typesense's empty list is its answer.

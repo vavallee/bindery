@@ -252,14 +252,24 @@ describe('NamingTemplateField component', () => {
     expect(save).not.toHaveBeenCalled()
   })
 
-  it('does not save an empty template and announces the blocking hint', () => {
+  it('treats an empty template as using the default: saved, neutral, not invalid (#4740)', async () => {
     render(<Harness initial="{Title}" />)
-    fireEvent.change(screen.getByPlaceholderText('placeholder'), { target: { value: '' } })
-    // The empty-template message is announced (role="alert") while nothing is
-    // saved, so screen-reader users hear why.
-    const alert = screen.getByRole('alert')
-    expect(alert).toHaveTextContent('settings.general.naming.hintEmpty')
-    fireEvent.blur(screen.getByPlaceholderText('placeholder'))
+    const input = screen.getByPlaceholderText('placeholder')
+    fireEvent.change(input, { target: { value: '' } })
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(input).toHaveAttribute('aria-invalid', 'false')
+    expect(screen.getByTestId('naming-default-book')).toHaveTextContent('settings.general.naming.usingDefault')
+    fireEvent.blur(input)
+    await waitFor(() => expect(save).toHaveBeenCalledWith(''))
+  })
+
+  it('still blocks and announces a whitespace only template', () => {
+    render(<Harness initial="{Title}" />)
+    const input = screen.getByPlaceholderText('placeholder')
+    fireEvent.change(input, { target: { value: '   ' } })
+    expect(screen.getByRole('alert')).toHaveTextContent('settings.general.naming.hintEmpty')
+    expect(input).toHaveAttribute('aria-invalid', 'true')
+    fireEvent.blur(input)
     expect(save).not.toHaveBeenCalled()
   })
 

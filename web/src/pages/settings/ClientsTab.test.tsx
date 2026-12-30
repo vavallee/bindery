@@ -441,3 +441,45 @@ describe('download client proxy basic auth', () => {
     expect(vi.mocked(api.testDownloadClientConfig).mock.calls[0][0]).toMatchObject({ proxyUsername: 'proxyuser', proxyPassword: 'pp' })
   })
 })
+
+// #4739: the server answers 400 "name and host required", so the form says so first.
+describe('download client required fields', () => {
+  it('blocks an empty add, marks name and host, and names the problem', async () => {
+    const addDownloadClient = vi.spyOn(api, 'addDownloadClient').mockImplementation(async data => makeClient({ ...data, id: 99 }))
+    renderTab([])
+    fireEvent.click(screen.getByRole('button', { name: 'settings.clients.addButton' }))
+
+    const host = screen.getByPlaceholderText('Host')
+    expect(host).toHaveAttribute('aria-required', 'true')
+    expect(host).not.toHaveAttribute('aria-invalid')
+
+    save()
+
+    expect(addDownloadClient).not.toHaveBeenCalled()
+    expect(host).toHaveAttribute('aria-invalid', 'true')
+    expect(screen.getByRole('alert')).toHaveTextContent('Host is required.')
+    expect(host).toHaveAttribute('aria-describedby', screen.getByRole('alert').id)
+
+    fireEvent.change(host, { target: { value: '  ' } })
+    save()
+    expect(addDownloadClient).not.toHaveBeenCalled()
+
+    fireEvent.change(host, { target: { value: 'sabnzbd' } })
+    expect(host).not.toHaveAttribute('aria-invalid')
+    save()
+    await waitFor(() => expect(addDownloadClient).toHaveBeenCalled())
+    addDownloadClient.mockRestore()
+  })
+
+  it('blocks an edit with the name or host cleared', () => {
+    renderTab([makeClient()])
+    openEditForm()
+    fireEvent.change(screen.getByPlaceholderText('Name'), { target: { value: '' } })
+    fireEvent.change(screen.getByPlaceholderText('Host'), { target: { value: '' } })
+    save()
+
+    expect(api.updateDownloadClient).not.toHaveBeenCalled()
+    expect(screen.getByRole('alert')).toHaveTextContent('Name and host are required.')
+    expect(screen.getByPlaceholderText('Name')).toHaveAttribute('aria-invalid', 'true')
+  })
+})

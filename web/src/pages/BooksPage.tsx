@@ -5,7 +5,7 @@ import { useConfirmDialog } from '../components/useConfirmDialog'
 import ViewToggle from '../components/ViewToggle'
 import BulkNotice from '../components/BulkNotice'
 import { searchRefusalMessage } from '../util/autoGrabRefusal'
-import { bookStatusBadge } from '../components/bookStatus'
+import BookStatusPill from '../components/BookStatusPill'
 import { FilterGroup } from '../components/FilterPopover'
 import FilterBar from '../components/FilterBar'
 import DataTable, { type Column } from '../components/DataTable'
@@ -27,7 +27,7 @@ import { oneOf, useListParams, useUrlSearchInput } from '../components/useListPa
 import AddToLibraryModal from '../components/AddToLibraryModal'
 import BookRating from '../components/BookRating'
 import CoverImage from '../components/CoverImage'
-import { btn } from '../components/buttons'
+import { btn, btnSize } from '../components/buttons'
 import { errorText } from '../util/errorText'
 import { calendarYear } from '../util/calendarDate'
 import CoverPlaceholder from '../components/CoverPlaceholder'
@@ -144,6 +144,8 @@ export default function BooksPage() {
   // server refusing a search because automatic grabbing is off (#2669).
   const [bulkNotice, setBulkNotice] = useState<string | null>(null)
   const [showAddBook, setShowAddBook] = useState(false)
+  // Set when the add dialog was opened from an empty search (#4668).
+  const [addQuery, setAddQuery] = useState<string | undefined>(undefined)
   const addBookButtonRef = useRef<HTMLButtonElement>(null)
   const addBookWasOpenRef = useRef(false)
   const loadRequestRef = useRef(0)
@@ -366,14 +368,9 @@ export default function BooksPage() {
       header: t('books.colStatus'),
       sortKey: 'status',
       className: 'whitespace-nowrap',
-      cell: book => {
-        const badge = bookStatusBadge(book.status, book.monitored, t)
-        return (
-          <span title={badge.description} className={`inline-block px-2 py-0.5 rounded text-[10px] font-medium ${badge.colorClass}`}>
-            {badge.label}
-          </span>
-        )
-      },
+      cell: book => (
+        <BookStatusPill status={book.status} monitored={book.monitored} files={book} className="inline-block px-2 py-0.5 rounded text-[10px] font-medium" />
+      ),
     },
   ]
 
@@ -498,7 +495,20 @@ export default function BooksPage() {
             {needsAny && <GettingStartedGuidance reasonKey="gettingStarted.reasonBooks" needsIndexer={needsIndexer} needsClient={needsClient} />}
           </EmptyState>
         ) : (
-          <EmptyState variant="no-match" title={t('books.noMatch')} />
+          <EmptyState
+            variant="no-match"
+            title={t('books.noMatch')}
+            action={debouncedSearch ? (
+              <button
+                type="button"
+                data-testid="books-search-metadata"
+                onClick={() => { setAddQuery(debouncedSearch); setShowAddBook(true) }}
+                className={`${btn.primary} ${btnSize.md}`}
+              >
+                {t('common.searchMetadataFor', 'Search metadata for "{{query}}"', { query: debouncedSearch })}
+              </button>
+            ) : undefined}
+          />
         )
       ) : (
         view === 'table' ? (
@@ -553,14 +563,7 @@ export default function BooksPage() {
                   <p className="text-[10px] text-fg-muted truncate mt-0.5">{book.author.authorName}</p>
                 )}
                 <div className="flex items-center gap-1 mt-1 flex-wrap">
-                  {(() => {
-                    const badge = bookStatusBadge(book.status, book.monitored, t)
-                    return (
-                      <span title={badge.description} className={`px-1.5 py-0.5 rounded text-[10px] font-medium ${badge.colorClass}`}>
-                        {badge.label}
-                      </span>
-                    )
-                  })()}
+                  <BookStatusPill status={book.status} monitored={book.monitored} files={book} className="px-1.5 py-0.5 rounded text-[10px] font-medium" />
                   {(book.mediaType === 'audiobook' || book.mediaType === 'both') && (
                     <span className="px-1.5 py-0.5 rounded text-[10px] font-medium bg-indigo-100 text-indigo-800 dark:bg-indigo-950 dark:text-indigo-300">{t('books.audioLabel')}</span>
                   )}
@@ -626,7 +629,8 @@ export default function BooksPage() {
       {showAddBook && (
         <AddToLibraryModal
           mode="book"
-          onClose={() => setShowAddBook(false)}
+          initialQuery={addQuery}
+          onClose={() => { setShowAddBook(false); setAddQuery(undefined) }}
           onAdded={added => {
             // An author add has nothing on this list until its catalogue
             // syncs, so land on the author instead of refreshing an unchanged

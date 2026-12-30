@@ -117,6 +117,10 @@ export default function AddToLibraryModal({ onClose, onAdded, initialQuery, mode
   // when few or no results came back so "no results" is not mistaken for "no
   // such book anywhere" (#4212).
   const [providerNote, setProviderNote] = useState<SearchProviderOutcome | null>(null)
+  // True once a search found Hardcover skipped for want of a token, so the
+  // description stops offering the Hardcover link paste (#4666). It is kept
+  // across searches: providerNote is cleared at the start of each one.
+  const [hardcoverSkipped, setHardcoverSkipped] = useState(false)
   const [searchedISBN, setSearchedISBN] = useState<string | null>(null)
   const [selected, setSelected] = useState<Selected | null>(null)
   // The configured primary metadata provider, when one is explicitly set.
@@ -180,6 +184,7 @@ export default function AddToLibraryModal({ onClose, onAdded, initialQuery, mode
         ])
         const foundBooks = bookResult?.results ?? []
         setProviderNote(bookResult?.providers ?? null)
+        if (bookResult?.providers) setHardcoverSkipped((bookResult.providers.skipped ?? []).includes('hardcover'))
         const failure = authorError ?? bookError
         if (failure && foundAuthors.length === 0 && foundBooks.length === 0) {
           throw failure
@@ -226,6 +231,12 @@ export default function AddToLibraryModal({ onClose, onAdded, initialQuery, mode
   // As a page of its own (the requester's search) back already leaves the
   // page, which is what the user wants there.
   const { panelProps } = useModal({ onClose, labelledBy: 'add-to-library-title', history: !standalone })
+
+  const description = mode === 'author'
+    ? 'addToLibrary.descriptionAuthor'
+    : hardcoverSkipped
+      ? 'addToLibrary.descriptionNoHardcover'
+      : 'addToLibrary.description'
 
   const placeholder = mode === 'author'
     ? t('addToLibrary.searchPlaceholderAuthor')
@@ -354,7 +365,7 @@ export default function AddToLibraryModal({ onClose, onAdded, initialQuery, mode
       <div {...panelProps} className="bg-slate-100 dark:bg-zinc-900 border border-slate-300 dark:border-zinc-700 rounded-lg w-full max-w-lg shadow-2xl modal-max-h flex flex-col" onClick={e => e.stopPropagation()}>
         <div className="p-4 border-b border-slate-200 dark:border-zinc-800">
           <h3 id="add-to-library-title" className="text-lg font-semibold">{t('addToLibrary.title')}</h3>
-          <p className="text-xs text-fg-muted mt-0.5">{t('addToLibrary.description')}</p>
+          <p className="text-xs text-fg-muted mt-0.5">{t(description)}</p>
         </div>
 
         {selected?.kind === 'author' ? (

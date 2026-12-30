@@ -4,10 +4,11 @@ import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
 import { safeHref } from '../util/safeHref'
 import { useConfirmDialog } from '../components/useConfirmDialog'
-import { api, ApiError, Author, AuthorAlias, Book, BookBulkAction, MediaType, Series } from '../api/client'
+import { api, ApiError, isNotFoundError, Author, AuthorAlias, Book, BookBulkAction, MediaType, Series } from '../api/client'
 import { usePolling } from '../components/usePolling'
 import ViewToggle from '../components/ViewToggle'
-import { bookStatusBadge } from '../components/bookStatus'
+import BookStatusPill from '../components/BookStatusPill'
+import ClientAwareSearchButton from '../components/ClientAwareSearchButton'
 import MergeAuthorsModal from '../components/MergeAuthorsModal'
 import EditAuthorModal from '../components/EditAuthorModal'
 import AuthorMetadataLinkModal from '../components/AuthorMetadataLinkModal'
@@ -33,11 +34,13 @@ import CatalogueReconciliationModal from '../components/CatalogueReconciliationM
 import DuplicateCandidatesModal from '../components/DuplicateCandidatesModal'
 import CoverImage from '../components/CoverImage'
 import { errorText } from '../util/errorText'
+import DetailNotFound from '../components/DetailNotFound'
 import FilterBar from '../components/FilterBar'
 import { FilterGroup } from '../components/FilterPopover'
 import BookStatusLegend from '../components/BookStatusLegend'
 import { BELOW_SM, useMediaQuery } from '../components/useMediaQuery'
 import SourceCredit from '../components/SourceCredit'
+import { monitoredLabelFor } from './authorMonitoredLabel'
 
 type MediaFilter = '' | 'ebook' | 'audiobook'
 // 'excluded' folds in what used to be a separate "Show excluded" checkbox. It
@@ -350,8 +353,8 @@ export default function AuthorDetailPage() {
         setSyncGaveUp(false)
       })
       .catch(err => {
-        setError(errorText(err, t('authorDetail.loadFailed', 'Failed to load')))
-        if (!cancelled) noteSyncFailure(err)
+        if (cancelled) return
+        if (isNotFoundError(err)) setAuthor(null); else setError(errorText(err, t('authorDetail.loadFailed', 'Failed to load'))); noteSyncFailure(err)
       })
       .finally(() => { if (!cancelled) setLoading(false) })
     return () => { cancelled = true }
@@ -768,8 +771,7 @@ export default function AuthorDetailPage() {
 
   const selectAllVisible = () => setSelected(new Set(filteredBooks.map(b => b.id)))
 
-  if (loading) return <div className="text-fg-muted">{t('common.loading', 'Loading…')}</div>
-  if (!author) return <div className="text-fg-muted">{t('authorDetail.notFound', 'Author not found')}</div>
+  if (loading || !author) return <DetailNotFound kind="author" loading={loading} error={error} onRetry={() => setReloadKey(k => k + 1)} />
 
   const searchableWantedCount = books.filter(b => b.status === 'wanted' && b.monitored && !b.excluded).length
   // Relinking is valid for every author — the backend accepts any record and the
@@ -870,14 +872,7 @@ export default function AuthorDetailPage() {
             <span className="min-w-0 flex-1">
               <span className="block text-slate-800 dark:text-zinc-200 truncate">{book.title}</span>
               <span className="mt-1 flex flex-wrap items-center gap-1 sm:hidden">
-                {(() => {
-                  const badge = bookStatusBadge(book.status, book.monitored, t)
-                  return (
-                    <span className={`inline-block px-1.5 py-0.5 rounded text-[10px] font-medium ${badge.colorClass}`}>
-                      {badge.label}
-                    </span>
-                  )
-                })()}
+                <BookStatusPill status={book.status} monitored={book.monitored} files={book} className="inline-block px-1.5 py-0.5 rounded text-[10px] font-medium" />
                 <span className="inline-block px-1.5 py-0.5 rounded text-[10px] font-medium bg-slate-200 dark:bg-zinc-800 text-fg-muted">
                   {mediaLabel(t, book.mediaType)}
                 </span>
@@ -901,14 +896,7 @@ export default function AuthorDetailPage() {
           {mediaLabel(t, book.mediaType)}
         </td>
         <td className="hidden sm:table-cell px-3 py-2 whitespace-nowrap align-middle">
-          {(() => {
-            const badge = bookStatusBadge(book.status, book.monitored, t)
-            return (
-              <span className={`inline-block px-2 py-0.5 rounded text-[10px] font-medium ${badge.colorClass}`}>
-                {badge.label}
-              </span>
-            )
-          })()}
+          <BookStatusPill status={book.status} monitored={book.monitored} files={book} className="inline-block px-2 py-0.5 rounded text-[10px] font-medium" />
           {book.excluded && (
             <span className="inline-block ml-1 px-2 py-0.5 rounded text-[10px] font-medium bg-warning-marker/20 text-warning-strong">
               {t('books.excluded', 'Excluded')}
@@ -1006,14 +994,7 @@ export default function AuthorDetailPage() {
                   reads as "there is more here". Three badges plus a long
                   translated status label is the case that overflows. */}
               <div className="flex items-center gap-1 mt-1 flex-nowrap overflow-hidden">
-                {(() => {
-                  const badge = bookStatusBadge(book.status, book.monitored, t)
-                  return (
-                    <span className={`shrink-0 px-1.5 py-0.5 rounded text-[10px] font-medium ${badge.colorClass}`}>
-                      {badge.label}
-                    </span>
-                  )
-                })()}
+                <BookStatusPill status={book.status} monitored={book.monitored} files={book} className="shrink-0 px-1.5 py-0.5 rounded text-[10px] font-medium" />
                 {book.mediaType === 'audiobook' && (
                   <span className="shrink-0 px-1.5 py-0.5 rounded text-[10px] font-medium bg-indigo-100 text-indigo-800 dark:bg-indigo-950 dark:text-indigo-300">🎧 {t('authorDetail.audioBadge', 'Audio')}</span>
                 )}
@@ -1209,25 +1190,26 @@ export default function AuthorDetailPage() {
             />
           )}
           <div className="flex flex-wrap gap-2 mt-4">
-            {/* As on the book page: text and name are the fixed word Monitored
-                (WCAG 2.5.3), aria-checked carries on or off, the tooltip says
-                what a click does (#4659). */}
-            <Switch checked={author.monitored} onChange={handleToggleMonitored} label={t('authors.monitored')} className="px-1"
+            {/* As on the book page: text and name are the same words (WCAG
+                2.5.3), aria-checked carries on or off, the tooltip says what a
+                click does (#4659). The words are Monitored, or Monitored (no
+                books selected) when the author has books and none is monitored. */}
+            <Switch checked={author.monitored} onChange={handleToggleMonitored} label={monitoredLabelFor(t, author, books)} className="px-1"
               title={author.monitored ? t('authors.stopMonitoring', 'Stop monitoring') : t('authors.startMonitoring', 'Monitor')}>
-              {t('authors.monitored')}
+              {monitoredLabelFor(t, author, books)}
             </Switch>
             {/* One primary action, carrying its own count, so it doesn't need a
                 tooltip to say how much work it will do. */}
-            <button
+            <ClientAwareSearchButton
               onClick={handleSearchWanted}
               disabled={searchingWanted || searchableWantedCount === 0}
-              className={`${btn.primary} ${btnSize.sm}`}
+              size="sm"
               title={searchableWantedCount === 0 ? t('authorDetail.actions.searchWantedNone', 'No wanted books to search') : undefined}
             >
               {searchingWanted
                 ? t('authorDetail.actions.searching', 'Searching…')
                 : t('authorDetail.actions.searchWanted', { count: searchableWantedCount, defaultValue: 'Search {{count}} wanted' })}
-            </button>
+            </ClientAwareSearchButton>
             {/* On a phone the row keeps the switch, the primary action and
                 More; Refresh and Edit fold into More rather than wrapping the
                 row onto a second line. */}

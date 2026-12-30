@@ -1,4 +1,4 @@
-.PHONY: build dev test test-race test-web lint lint-go lint-web docker-push clean docker-build web-build web-dev help security helm-lint sbom smoke upgrade-test predeploy-smoke abs-contract check changelog licenses licenses-check go-version-check filesize-check filesize-update screenshots
+.PHONY: build dev test test-race test-web lint lint-go lint-web docker-push clean docker-build web-build web-dev help security helm-lint sbom smoke upgrade-test predeploy-smoke abs-contract check changelog licenses licenses-check go-version-check filesize-check filesize-update screenshots ux-test
 
 # Pinned so local regeneration and the CI drift check classify licenses
 # identically — a classifier bump would otherwise look like dependency drift.
@@ -134,6 +134,17 @@ screenshots: web-build ## Regenerate docs/screenshots from a throwaway demo inst
 	docker build -q -t bindery-screenshots tools/screenshots
 	docker run --rm --user "$$(id -u):$$(id -g)" -e HOME=/tmp -v "$$PWD:/work" -w /work/tools/screenshots \
 		bindery-screenshots sh -c 'npm ci --no-audit --no-fund && node capture.mjs'
+
+# The release gate (see CONTRIBUTING.md, "Release cadence"). Browser tests against
+# the real binary, in the same Playwright image as `make screenshots`. SPEC picks
+# files or a title filter: `make ux-test SPEC="specs/first-run.spec.ts"`.
+ux-test: web-build ## Run the browser tests that gate a release (needs Docker); SPEC=specs/x.spec.ts for one
+	cp -r web/dist/* internal/webui/dist/
+	CGO_ENABLED=0 GOOS=linux go build -o tests/ux/.out/bin/bindery ./cmd/bindery
+	CGO_ENABLED=0 GOOS=linux go build -o tests/ux/.out/bin/seed ./tests/ux/seed
+	docker build -q -t bindery-ux tests/ux
+	docker run --rm --user "$$(id -u):$$(id -g)" -e HOME=/tmp -e CI -v "$$PWD:/work" -w /work/tests/ux \
+		bindery-ux sh -c './run.sh $(SPEC)'
 
 licenses: ## Regenerate THIRD_PARTY_LICENSES.md (needs web/node_modules)
 	@command -v go-licenses >/dev/null || go install github.com/google/go-licenses@$(GO_LICENSES_VERSION)
