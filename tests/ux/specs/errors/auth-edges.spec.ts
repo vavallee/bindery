@@ -2,7 +2,7 @@
 // session that ends in the middle of a form, a requester knocking on admin
 // pages, and someone signed out opening API addresses in the browser.
 import { test, expect, gotoApp } from '../../lib/index.ts'
-import { fail, mainText } from '../../lib/errors.ts'
+import { fail, mainText, allowLoggedFailure } from '../../lib/errors.ts'
 
 const known: Record<string, string> = {
   'saving a download client after the session ended sends the person to sign in and says why':
@@ -62,7 +62,7 @@ test.describe('the session ends', () => {
   for (const [name, path] of [['authors', '/'], ['books', '/books'], ['the queue', '/queue'], ['the dashboard', '/dashboard']] as const) {
     check(`moving to another page from ${name} after the session ended shows the sign in page and none of the library`, async ({ appPage, context, guard }) => {
       guard.allowResponse({ reason: 'the session was ended on purpose', status: 401 })
-      guard.allowConsole({ reason: 'the refused request is logged', message: /./ })
+      allowLoggedFailure(guard, 'the refused request is logged')
       await gotoApp(appPage, path)
       await context.clearCookies()
       await appPage.getByRole('banner').getByRole('link', { name: path === '/dashboard' ? 'Calendar' : 'Dashboard', exact: true }).click()
@@ -130,9 +130,10 @@ test.describe('a requester', () => {
 
   check('a requester who types an admin address lands on their own page, with no admin links in the navigation', async ({ appPage, guard }) => {
     guard.allowResponse({ reason: 'admin data is refused to a requester', status: [401, 403, 404] })
-    guard.allowConsole({ reason: 'the refused lookup is logged', message: /./ })
+    allowLoggedFailure(guard, 'the refused lookup is logged')
     await appPage.goto('/users')
-    await expect(appPage.getByRole('main')).not.toBeEmpty()
+    await expect(appPage, 'the admin address sends a requester to the library').toHaveURL(/\/$/)
+    await expect(appPage.getByRole('main')).toContainText(/library/i)
     for (const name of ['Users', 'Settings', 'Queue', 'Wanted', 'Indexers']) {
       await expect(appPage.getByRole('link', { name, exact: true }), `${name} is not offered`).toHaveCount(0)
     }

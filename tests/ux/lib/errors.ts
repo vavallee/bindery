@@ -57,13 +57,26 @@ export async function fail(
   const reason = `the test makes ${method} ${String(match)} answer ${mode}`
   if (/^\d+$/.test(mode)) guard.allowResponse({ reason, status: Number(mode), method })
   // A page that logs the failure it caught is doing its job; what it shows is asserted.
-  guard.allowConsole({ reason, message: /./ })
+  // The page logs the error it caught: the server's message, or the browser's text for a dropped connection.
+  allowLoggedFailure(guard, reason, [opts.message ?? '', mode === '500' ? 'internal server error' : ''])
   if (mode === 'network') guard.allowRequestFailed({ reason, method })
 
   return {
     hits,
     clear: () => page.unroute(predicate, wrapped),
   }
+}
+
+const ESCAPE = /[.*+?^${}()|[\]\\]/g
+
+/**
+ * Allow the console.error a page writes for an error it caught: an ApiError (the server's
+ * message) or the browser's "Failed to fetch". Any other console error still fails the test.
+ * `extra` adds the exact server messages the test injected.
+ */
+export function allowLoggedFailure(guard: Guard, reason: string, extra: string[] = []): void {
+  const parts = ['ApiError', 'Failed to fetch', 'not found', 'Bad Request', 'Forbidden', 'Unauthorized', ...extra.filter(Boolean).map(e => e.replace(ESCAPE, '\\$&'))]
+  guard.allowConsole({ reason, message: new RegExp(parts.join('|'), 'i') })
 }
 
 /** Text that a person reads on the page's main area, collapsed. */

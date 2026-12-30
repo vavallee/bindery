@@ -3,7 +3,7 @@
 // routes that do not exist, and page numbers past the end. A person following a
 // stale or mistyped link must land on a page that says so and offers a way out.
 import { test, expect, gotoApp } from '../../lib/index.ts'
-import { apiCall } from '../../lib/errors.ts'
+import { apiCall, allowLoggedFailure } from '../../lib/errors.ts'
 
 const known: Record<string, string> = {}
 function check(title: string, body: Parameters<typeof test>[2]) {
@@ -31,7 +31,7 @@ test.describe('author and book ids', () => {
       check(`${kind}: ${label} shows ${kind} not found with a way back and keeps the navigation`, async ({ appPage, guard }) => {
         // A missing record is a 404 or 400 from the API. That is the right answer, not a defect.
         guard.allowResponse({ reason: 'the address names a record that does not exist', status: [400, 404] })
-        guard.allowConsole({ reason: 'the failed lookup is logged', message: /./ })
+        allowLoggedFailure(guard, 'the failed lookup is logged')
         const dialogs: string[] = []
         appPage.on('dialog', d => { dialogs.push(d.message()); void d.dismiss() })
 
@@ -50,7 +50,7 @@ test.describe('author and book ids', () => {
 
   check('book: a book whose author was deleted either opens or says it is gone, never a blank page', async ({ appPage, instance, guard }) => {
     guard.allowResponse({ reason: 'the book may be gone with its author', status: [404] })
-    guard.allowConsole({ reason: 'the failed lookup is logged', message: /./ })
+    allowLoggedFailure(guard, 'the failed lookup is logged')
     const emma = instance.manifest!.books['Emma']
     const author = instance.manifest!.authors['Jane Austen']
     await appPage.goto('/')
@@ -65,7 +65,7 @@ test.describe('author and book ids', () => {
 
   check('author: opening an author that was deleted in another tab says it is gone and offers Back to Authors', async ({ appPage, instance, guard }) => {
     guard.allowResponse({ reason: 'the author was deleted behind the page', status: [404] })
-    guard.allowConsole({ reason: 'the failed lookup is logged', message: /./ })
+    allowLoggedFailure(guard, 'the failed lookup is logged')
     const austen = instance.manifest!.authors['Jane Austen']
     await gotoApp(appPage, '/')
     await apiCall(appPage, instance, 'DELETE', `/author/${austen}`)
@@ -128,7 +128,7 @@ test.describe('as a requester', () => {
   for (const path of ['/users', '/requests', '/settings', '/queue', '/author/1', '/nothing-here']) {
     check(`a requester opening ${path} lands on their own library`, async ({ appPage, guard }) => {
       guard.allowResponse({ reason: 'a requester may not read admin data', status: [401, 403, 404] })
-      guard.allowConsole({ reason: 'the refused lookup is logged', message: /./ })
+      allowLoggedFailure(guard, 'the refused lookup is logged')
       await appPage.goto(path)
       await expect(appPage.getByRole('main')).not.toBeEmpty()
       await expect(appPage.getByRole('link', { name: /my requests/i }).first()).toBeVisible()
@@ -140,23 +140,23 @@ test.describe('as a requester', () => {
 test.describe('page numbers', () => {
   test.use({ scenario: 'populated' })
 
-  for (const [path, label] of [
-    ['/books?page=999', 'past the last page'],
-    ['/books?page=0', 'zero'],
-    ['/books?page=-3', 'negative'],
-    ['/books?page=abc', 'letters'],
-    ['/?page=999', 'past the last page of authors'],
-    ['/history?page=999', 'past the last page of history'],
-    ['/wanted?page=999', 'past the last page of wanted'],
+  for (const [path, label, item] of [
+    ['/books?page=999', 'past the last page', 'a[href*="/book/"]'],
+    ['/books?page=0', 'zero', 'a[href*="/book/"]'],
+    ['/books?page=-3', 'negative', 'a[href*="/book/"]'],
+    ['/books?page=abc', 'letters', 'a[href*="/book/"]'],
+    ['/?page=999', 'past the last page of authors', 'a[href*="/author/"]'],
+    ['/history?page=999', 'past the last page of history', 'tbody tr, [role="row"]'],
+    ['/wanted?page=999', 'past the last page of wanted', 'a[href*="/book/"], tbody tr'],
   ] as const) {
     check(`${path.split('?')[0]} with page ${label} shows items or a way back, not an empty page`, async ({ appPage, guard }) => {
       guard.allowResponse({ reason: 'a page number the API may refuse', status: [400, 404, 422] })
-      guard.allowConsole({ reason: 'the refused page is logged', message: /./ })
+      allowLoggedFailure(guard, 'the refused page is logged')
       await appPage.goto(path)
       const main = appPage.getByRole('main')
       await expect(main).not.toBeEmpty()
       // Either the page snaps to a real page and lists items, or it says the page is past the end.
-      await expect(main.getByRole('link').or(main.getByRole('row')).or(main.getByText(/page|no results|past/i)).first()).toBeVisible()
+      await expect(main.locator(item).first(), 'the page lists real items').toBeVisible()
       await expect(main).not.toContainText(/No (authors|books|wanted books)\b.*(yet|library)|undefined|NaN/i)
     })
   }

@@ -5,7 +5,7 @@ import type { Page } from '@playwright/test'
 import { test, expect, gotoApp } from '../../lib/index.ts'
 import { fail, type Failure } from '../../lib/errors.ts'
 
-const FAILED = /failed|could not|couldn.t|unable|error|went wrong|try again|not saved|injected/i
+const FAILED = /failed|could not|couldn.t|unable to|went wrong|not saved/i
 
 const known: Record<string, string> = {}
 for (const mode of ['500', '409', '422']) {
@@ -52,8 +52,9 @@ test.describe('monitored switches', () => {
       const fault = await fail(appPage, guard, new RegExp(`^/author/${id}$`), r.mode, { method: 'PUT', message: r.message })
       await monitored.click()
 
+      // authorSaveError shows its own text for a 409, in the person's language, not the server's.
       await expect.poll(() => fault.hits.length).toBe(1)
-      await expect(appPage.getByRole('main').getByText(r.message).or(appPage.getByRole('main').getByText(FAILED)).first(), 'the page says what failed').toBeVisible()
+      await expect(appPage.getByRole('main').getByText(r.mode === '409' ? /changed while you were saving/i : r.message).first(), 'the page says what failed').toBeVisible()
       await expect(monitored, 'the switch still shows what the server holds').toBeChecked()
     })
   }

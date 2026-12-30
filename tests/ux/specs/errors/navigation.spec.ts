@@ -55,7 +55,6 @@ async function clickLink(page: Page, name: string) {
 
 check('back and forward through five pages return to each page in order', async ({ appPage }) => {
   await gotoApp(appPage, '/')
-  const visited = ['/', '/books', '/series', '/wanted', '/queue']
   await clickLink(appPage, 'Books'); await expect(appPage).toHaveURL(/\/books$/)
   await clickLink(appPage, 'Series'); await expect(appPage).toHaveURL(/\/series$/)
   await appPage.getByRole('banner').getByRole('link', { name: /^Activity/ }).click(); await expect(appPage).toHaveURL(/\/wanted$/)
@@ -73,7 +72,6 @@ check('back and forward through five pages return to each page in order', async 
     await expect(appPage.getByRole('main')).not.toBeEmpty()
   }
   await expect(appPage.getByText(/The\.Extraordinarily/).first()).toBeVisible()
-  void visited
 })
 
 check('a search typed on the Books page is still there after going to a book and back', async ({ appPage, instance }) => {
@@ -136,9 +134,13 @@ for (const store of ['localStorage', 'sessionStorage'] as const) {
 
   check(`the app works when ${store} is full and every write throws`, async ({ appPage }) => {
     await appPage.addInitScript(name => {
-      const store = window[name as 'localStorage']
-      Storage.prototype.setItem = function () { throw new DOMException('quota', 'QuotaExceededError') }
-      void store
+      // Only the store under test is full; the other one keeps working.
+      const target = window[name as 'localStorage' | 'sessionStorage']
+      const original = Storage.prototype.setItem
+      Storage.prototype.setItem = function (this: Storage, ...args: [string, string]) {
+        if (this === target) throw new DOMException('quota', 'QuotaExceededError')
+        return original.apply(this, args)
+      }
     }, store)
     await gotoApp(appPage, '/books')
     await appPage.getByRole('button', { name: /filters/i }).first().click()

@@ -129,8 +129,6 @@ test.describe('a lot of data', () => {
     await expect(appPage.getByRole('main').getByRole('heading').first()).toHaveText('Prolific Pat')
     await expect(appPage.getByText('Volume 199').first(), 'the last book is reachable').toBeVisible()
     await appPage.getByText('Volume 199').first().scrollIntoViewIfNeeded()
-    // Typing still answers while 200 rows are on the page.
-    await appPage.keyboard.press('End')
     await assertNoHorizontalScroll(appPage)
 
     await appPage.setViewportSize(viewport('phone'))
@@ -180,7 +178,7 @@ test.describe('missing fields', () => {
       expect(text, `${path} prints a raw empty value`).not.toMatch(RAW)
     }
     await gotoApp(appPage, `/book/${made.id}`)
-    await expect(appPage.getByRole('img').or(appPage.getByText(/no cover|bare bones/i)).first(), 'something stands in for the missing cover').toBeVisible()
+    await expect(appPage.getByRole('main').getByText('Upload cover'), 'a missing cover offers an upload, not a broken image').toBeVisible()
   })
 })
 

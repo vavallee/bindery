@@ -10,7 +10,7 @@ test.use({ scenario: 'populated' })
 
 // Words a person reads as "this did not load".
 // "failed" alone is not enough: the Activity tabs say "2 failed downloads" on a healthy page.
-const EXPLAINS = /could not|couldn.t|can.t load|cannot load|failed to load|load failed|unable to|went wrong|error|try again|unavailable|not reachable|offline/i
+const EXPLAINS = /could not|couldn.t|can.t load|cannot load|failed to load|load failed|unable to|went wrong|internal server error|not reachable/i
 
 // What is left on a page that loaded after a retry must not say any of this.
 const LOAD_FAILED = /\b(could not|couldn.t|can.t) load|failed to load|\bload failed/i
@@ -138,7 +138,6 @@ for (const c of pages) {
     await fail(appPage, guard, c.data, 'hang')
     await open(appPage, c.path(instance))
     await expect.soft(appPage.getByRole('main'), 'the page is not blank while it waits').not.toBeEmpty()
-    expect.soft((await mainText(appPage)).length, 'something is on the page while it waits').toBeGreaterThan(0)
     await expectShellStillWorks(appPage)
   })
 }
