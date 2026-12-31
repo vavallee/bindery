@@ -46,6 +46,7 @@ export default function QueuePage() {
   const [deleteTarget, setDeleteTarget] = useState<QueueItem | null>(null)
   const [deleteFiles, setDeleteFiles] = useState(false)
   const [deleting, setDeleting] = useState(false)
+  const [deleteError, setDeleteError] = useState<string | null>(null)
   // Bulk selection over arbitrary queue items (#1250-flood recovery). Selection
   // is by id so it survives pagination — select-all covers the ENTIRE queue, not
   // just the visible page. unmonitor defaults on so undoing a mass import
@@ -158,18 +159,20 @@ export default function QueuePage() {
     if (deleting) return
     setDeleteTarget(null)
     setDeleteFiles(false)
+    setDeleteError(null)
   }
 
   const confirmDelete = async () => {
     if (!deleteTarget) return
     setDeleting(true)
+    setDeleteError(null)
     try {
       await api.deleteFromQueue(deleteTarget.id, deleteFiles)
       setDeleteTarget(null)
       setDeleteFiles(false)
       load()
     } catch (e) {
-      console.error(e)
+      setDeleteError(errorText(e, t('queue.removeFailed', 'Remove failed')))
     } finally {
       setDeleting(false)
     }
@@ -830,6 +833,11 @@ export default function QueuePage() {
                 </span>
               </span>
             </label>
+            {deleteError && (
+              <p role="alert" className="mt-3 px-3 py-2 bg-danger-subtle border border-danger-border rounded text-sm text-danger-strong break-words">
+                {deleteError}
+              </p>
+            )}
             <div className="mt-5 flex justify-end gap-2">
               <button
                 onClick={closeDeleteDialog}
