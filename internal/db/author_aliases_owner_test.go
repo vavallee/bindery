@@ -177,6 +177,9 @@ func TestAlias_UserDeleteReassignMovesAliasOwners(t *testing.T) {
 		}
 		got[name]++
 	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
 	if got["Alice Spelling"] != 1 || got["Shared Spelling"] != 1 {
 		t.Errorf("aliases after reassign = %v, want Alice Spelling once and Shared Spelling once", got)
 	}
