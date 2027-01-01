@@ -1,6 +1,8 @@
 package api
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -112,5 +114,50 @@ func TestCollectFiltered_DedupeKeepsDistinctReleases(t *testing.T) {
 	got, _ = collectFiltered([]newznab.SearchResult{{GUID: a}}, nil, "", []indexer.DroppedRelease{drop(a), drop(b)})
 	if len(got) != 1 || got[0].Result.GUID != b {
 		t.Fatalf("got %+v, want only b", got)
+	}
+}
+
+// The digest is keyed: stable within a process, and not the plain SHA-256 of
+// the raw GUID, which would let a reader of the response test guesses for the
+// credentials in it offline.
+func TestRegistryKey_DigestIsKeyedNotPlainSHA256(t *testing.T) {
+	raw := "http://idx.example/api?t=get&token=4711&apikey=hunter2"
+	k := registryKey(raw)
+	if registryKey(raw) != k {
+		t.Fatalf("key changed within a process")
+	}
+	sum := sha256.Sum256([]byte(raw))
+	plain := hex.EncodeToString(sum[:8])
+	if strings.HasSuffix(k, plain) {
+		t.Fatalf("digest is the plain SHA-256 of the raw GUID: %q", k)
+	}
+}
+
+// A GUID that carries the marker and a digest shape must not skip redaction.
+func TestRedactSearchResult_FakeMarkerDoesNotLeak(t *testing.T) {
+	hostile := "http://idx.example/dl?apikey=SECRETKEY#bindery-0123456789abcdef"
+	res := newznab.SearchResult{GUID: hostile, NZBURL: hostile, InfoURL: hostile}
+	redactSearchResult(&res)
+	b, _ := json.Marshal(res)
+	if strings.Contains(string(b), "SECRETKEY") {
+		t.Fatalf("redacted result leaks: %s", b)
+	}
+	// A feed that puts a marker after a clean URL shows it as it is, with no secret to leak.
+	clean := "http://idx.example/dl?id=5#bindery-0123456789abcdef"
+	if got := registryKey(clean); got != clean {
+		t.Errorf("clean marker GUID changed: %q", got)
+	}
+}
+
+// The same release under two apikeys shows as two GUIDs, and the searcher
+// still de-duplicates on the raw GUID, so the number of results is unchanged.
+func TestDedupeResults_TwoAPIKeysShowTwoGUIDsButDedupeOnRaw(t *testing.T) {
+	a := newznab.SearchResult{GUID: "http://prowlarr/1/download?link=abc&file=x&apikey=K1"}
+	b := newznab.SearchResult{GUID: "http://prowlarr/1/download?link=abc&file=x&apikey=K2"}
+	if registryKey(a.GUID) == registryKey(b.GUID) {
+		t.Fatal("two apikeys share a shown GUID")
+	}
+	if got := indexer.DedupeResults([]newznab.SearchResult{a, a, b}); len(got) != 2 {
+		t.Fatalf("DedupeResults returned %d, want 2 (a and b; the repeat of a merged)", len(got))
 	}
 }

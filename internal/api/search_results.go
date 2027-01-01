@@ -2,6 +2,8 @@ package api
 
 import (
 	"context"
+	"crypto/hmac"
+	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
 	"strings"
@@ -332,29 +334,53 @@ func (h *IndexerHandler) WithSearchResults(reg *SearchResultRegistry) *IndexerHa
 // URL, and it contains no character an indexer GUID is likely to end with.
 const releaseKeyMarker = "#bindery-"
 
+// releaseKeySecret keys the digest registryKey appends. The raw GUID holds
+// credentials, so an unkeyed hash of it would let anyone who sees the digest
+// test guesses for a weak secret offline. The key is random per process and
+// never leaves it. Restarting invalidates the shown digests, which costs
+// nothing: the registry and its Filtered marks are in memory with a TTL and
+// die with the process, so a digest from before a restart has no entry anyway.
+var releaseKeySecret = func() []byte {
+	k := make([]byte, 32)
+	if _, err := rand.Read(k); err != nil {
+		panic("search results: crypto/rand failed: " + err.Error())
+	}
+	return k
+}()
+
+// releaseDigest is the first 16 hex digits of HMAC-SHA256 of guid.
+func releaseDigest(guid string) string {
+	m := hmac.New(sha256.New, releaseKeySecret)
+	m.Write([]byte(guid))
+	return hex.EncodeToString(m.Sum(nil)[:8])
+}
+
 // registryKey is the GUID as a search response shows it. A GUID with no
 // credential in it is shown as it is. A GUID that redaction changes is shown
-// redacted plus a digest of the raw GUID, because redaction can leave two
+// redacted plus a keyed digest of the raw GUID, because redaction can leave two
 // releases with one string: a torznab feed whose GUIDs differ only by a
 // `token` parameter (#4827) collapses to one redacted URL, and a grab keyed on
-// that URL downloaded a different release than the one picked. The digest is
-// one way, so the shown value reveals nothing the redacted URL does not.
+// that URL downloaded a different release than the one picked.
 //
 // The function is idempotent on its own output: a grab posting the shown GUID
 // gets the key it was shown, and one posting the raw GUID (an API client that
-// read it from the indexer) gets the same key. The bare redacted URL of a
-// credential bearing GUID is no longer a key; a client that strips the digest
-// is told to search again.
+// read it from the indexer) gets the same key. Input already ending in the
+// marker and a digest is taken as shown output only when the part before the
+// marker has nothing left to redact; otherwise a feed could put the marker in
+// a GUID and have its credentials returned as they are. The bare redacted URL
+// of a credential bearing GUID is no longer a key; a client that strips the
+// digest is told to search again.
 func registryKey(guid string) string {
 	if i := strings.LastIndex(guid, releaseKeyMarker); i >= 0 && isReleaseDigest(guid[i+len(releaseKeyMarker):]) {
-		return guid
+		if prefix := guid[:i]; newznab.RedactDownloadURL(prefix) == prefix {
+			return guid
+		}
 	}
 	redacted := newznab.RedactDownloadURL(guid)
 	if redacted == guid {
 		return guid
 	}
-	sum := sha256.Sum256([]byte(guid))
-	return redacted + releaseKeyMarker + hex.EncodeToString(sum[:8])
+	return redacted + releaseKeyMarker + releaseDigest(guid)
 }
 
 // isReleaseDigest reports whether s is the 16 lower case hex digit digest
