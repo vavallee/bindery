@@ -1360,6 +1360,12 @@ Credentials in the URL itself (`https://user:pass@host/...`) are replaced,
 user name included. Magnets lose their `tr=` announce URLs and their `xs=` and
 `as=` source URLs.
 
+A search result whose `guid` had a credential removed gets `#bindery-` and 16
+hex digits appended, a one way digest of the original. Two releases whose
+GUIDs differ only by a stripped parameter (a Torznab feed that puts the
+release id in `token`) would otherwise show the same `guid` and could not be
+told apart on a grab. Post the `guid` back exactly as the search returned it.
+
 `nzbUrl` and `guid` also lose path segments shaped like a private tracker
 passkey, RSS key or download token. A path is cut into runs of `A-Z a-z 0-9 _ -`
 (compared after percent decoding), and a run is redacted when it is
