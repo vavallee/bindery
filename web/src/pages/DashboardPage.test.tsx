@@ -234,6 +234,28 @@ describe('DashboardPage', () => {
     expect(screen.getByTestId('health-load-failed')).toBeInTheDocument()
   })
 
+  it('draws the stats after a short wait when the health list never answers', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      server.use(
+        http.get(apiUrl('/stats/collection'), () => HttpResponse.json(populated)),
+        http.get(apiUrl('/system/health'), () => {
+          healthCalls++
+          return new Promise<Response>(() => {})
+        }),
+      )
+      renderPage()
+      expect(await screen.findByTestId('health-loading')).toBeInTheDocument()
+      expect(screen.queryByText('In library')).not.toBeInTheDocument()
+
+      await act(async () => { await vi.advanceTimersByTimeAsync(3100) })
+      expect(await screen.findByText('In library')).toBeInTheDocument()
+      expect(healthCalls).toBe(1)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('neither renders nor requests the health list for a non admin', async () => {
     role.admin = false
     server.use(http.get(apiUrl('/stats/collection'), () => HttpResponse.json(populated)))

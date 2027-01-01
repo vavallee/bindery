@@ -670,6 +670,7 @@ export default function WantedPage() {
                       {authorName ? (
                         <Link
                           to={`/author/${book.authorId}`}
+                          title={authorName}
                           className="inline-block max-w-full truncate align-top py-1 hover:text-accent-text transition-colors rounded-sm"
                         >
                           {authorName}

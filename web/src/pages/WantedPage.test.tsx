@@ -306,6 +306,7 @@ describe('WantedPage', () => {
     const upload = await screen.findByRole('button', { name: 'Upload EPUB for Ebook title' })
     expect(upload).toHaveClass('inline-flex', 'min-h-6', 'items-center')
     expect(screen.getByRole('link', { name: 'Frank Herbert' })).toHaveClass('inline-block', 'py-1')
+    expect(screen.getByRole('link', { name: 'Frank Herbert' })).toHaveAttribute('title', 'Frank Herbert')
   })
 
   it('says the file was handed to the drop folder when the server hands it off', async () => {
