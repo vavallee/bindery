@@ -1,0 +1,3 @@
+<!-- discord-preview -->
+### Fixed
+- **Add Author now lists two BnF or BNE people who share a name** (#4730). Searching "Pierre Bourdieu" with BnF as the primary provider returned one result, a physician with a single text, and the sociologist could not be picked, because records with the same name were merged into one. Two records from the same authority file with different ids and different life dates or occupation now both show, and BnF authors carry their life dates and occupation under the name so you can tell them apart. Records from OpenLibrary and other providers that hold duplicate entries for one person are still merged, and a record from another provider that could belong to either person is listed on its own row. Thanks @Bassintag for the report.

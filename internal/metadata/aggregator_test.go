@@ -887,3 +887,73 @@ func TestAggregator_SearchAuthors_BorrowedBookCountKeepsWinnersOtherStats(t *tes
 		t.Errorf("the borrowed count was written through the provider's pointer: %+v", hc.searchAuthors[0].Statistics)
 	}
 }
+
+// #4730: BnF holds one authority record per person, so two records with the
+// same heading are two people. Both must reach the add dialog.
+func TestAggregator_SearchAuthors_KeepsAuthorityFileNamesakes(t *testing.T) {
+	bnf := &mockProvider{name: "bnf", searchAuthors: []models.Author{
+		{Name: "Pierre Bourdieu", ForeignID: "bnf:author:11049028", MetadataProvider: "bnf", Disambiguation: "19..-...., médecin"},
+		{Name: "Pierre Bourdieu", ForeignID: "bnf:author:11893402", MetadataProvider: "bnf", Disambiguation: "1930-2002"},
+	}}
+	got, err := newTestAggregator(bnf).SearchAuthors(context.Background(), "Pierre Bourdieu")
+	if err != nil {
+		t.Fatalf("SearchAuthors: %v", err)
+	}
+	if len(got) != 2 {
+		t.Fatalf("got %d results, want both Bourdieu records: %+v", len(got), got)
+	}
+}
+
+func TestAggregator_SearchAuthors_NamesakesNeedSomethingToTellThemApart(t *testing.T) {
+	bnf := &mockProvider{name: "bnf", searchAuthors: []models.Author{
+		{Name: "Pierre Bourdieu", ForeignID: "bnf:author:1", MetadataProvider: "bnf"},
+		{Name: "Pierre Bourdieu", ForeignID: "bnf:author:2", MetadataProvider: "bnf"},
+	}}
+	got, err := newTestAggregator(bnf).SearchAuthors(context.Background(), "Pierre Bourdieu")
+	if err != nil {
+		t.Fatalf("SearchAuthors: %v", err)
+	}
+	if len(got) != 1 {
+		t.Fatalf("identical rows must still collapse, got %d: %+v", len(got), got)
+	}
+}
+
+// OpenLibrary keeps duplicate records for one person, each with its own top
+// work in Disambiguation. They must keep collapsing.
+func TestAggregator_SearchAuthors_OpenLibraryDuplicatesStillCollapse(t *testing.T) {
+	ol := &mockProvider{name: "ol", searchAuthors: []models.Author{
+		{Name: "Stephen King", ForeignID: "OL1A", MetadataProvider: "openlibrary", Disambiguation: "It", Statistics: &models.AuthorStats{BookCount: 300}},
+		{Name: "Stephen King", ForeignID: "OL2A", MetadataProvider: "openlibrary", Disambiguation: "The Stand", Statistics: &models.AuthorStats{BookCount: 4}},
+	}}
+	got, err := newTestAggregator(ol).SearchAuthors(context.Background(), "Stephen King")
+	if err != nil {
+		t.Fatalf("SearchAuthors: %v", err)
+	}
+	if len(got) != 1 || got[0].ForeignID != "OL1A" {
+		t.Fatalf("OpenLibrary duplicates must collapse to the larger record, got %+v", got)
+	}
+}
+
+// A record from another provider cannot be attributed to either namesake, so
+// it is not allowed to lend one of them its catalogue size.
+func TestAggregator_SearchAuthors_AmbiguousOtherProviderRecordStaysSeparate(t *testing.T) {
+	bnf := &mockProvider{name: "bnf", searchAuthors: []models.Author{
+		{Name: "Pierre Bourdieu", ForeignID: "bnf:author:11049028", MetadataProvider: "bnf", Disambiguation: "médecin"},
+		{Name: "Pierre Bourdieu", ForeignID: "bnf:author:11893402", MetadataProvider: "bnf", Disambiguation: "1930-2002"},
+	}}
+	ol := &mockProvider{name: "ol", searchAuthors: []models.Author{
+		{Name: "Pierre Bourdieu", ForeignID: "OL1A", MetadataProvider: "openlibrary", Statistics: &models.AuthorStats{BookCount: 200}},
+	}}
+	got, err := newTestAggregator(bnf, ol).SearchAuthors(context.Background(), "Pierre Bourdieu")
+	if err != nil {
+		t.Fatalf("SearchAuthors: %v", err)
+	}
+	if len(got) != 3 {
+		t.Fatalf("got %d results, want 2 BnF records and the OpenLibrary one: %+v", len(got), got)
+	}
+	for _, a := range got {
+		if a.MetadataProvider == "bnf" && authorBookCount(a) != 0 {
+			t.Errorf("%s was given BookCount %d from a record that is not known to be the same person", a.ForeignID, authorBookCount(a))
+		}
+	}
+}

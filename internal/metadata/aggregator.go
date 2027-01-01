@@ -352,39 +352,108 @@ func authorBookCount(a models.Author) int {
 // rarely answer the second, and dropping OpenLibrary's count with its record
 // left the add dialog with nothing to show beside the author.
 func dedupeAuthorsByName(authors []models.Author, primaryProvider string) []models.Author {
-	best := make(map[string]int)
-	maxCount := make(map[string]int)
+	// groups[key] holds the collapsed sets for one canonical name, each a list
+	// of indexes into authors. Almost every key has one group; it has more only
+	// when two authority file records are told apart by areNamesakes (#4730).
+	groups := make(map[string][][]int)
+	groupOf := make([]int, len(authors))
 	for i := range authors {
 		key := canonicalAuthorKey(authors[i].Name)
 		if key == "" {
+			groupOf[i] = -1
 			continue
 		}
-		if n := authorBookCount(authors[i]); n > maxCount[key] {
-			maxCount[key] = n
+		var fits []int
+		for g, members := range groups[key] {
+			if !conflictsWithGroup(authors, i, members) {
+				fits = append(fits, g)
+			}
 		}
-		if j, ok := best[key]; !ok || betterAuthorRecord(authors[i], authors[j], primaryProvider) {
-			best[key] = i
+		// A record that fits one group joins it. One that fits none starts a
+		// group. One that fits several (an OpenLibrary record for a name two
+		// BnF people share) cannot be attributed to either without lending
+		// it that person's catalogue size, so it stays on its own row.
+		if len(fits) == 1 {
+			groupOf[i] = fits[0]
+			groups[key][fits[0]] = append(groups[key][fits[0]], i)
+			continue
 		}
+		groupOf[i] = len(groups[key])
+		groups[key] = append(groups[key], []int{i})
 	}
+
 	out := make([]models.Author, 0, len(authors))
 	for i := range authors {
-		key := canonicalAuthorKey(authors[i].Name)
-		if key == "" || best[key] == i {
-			kept := authors[i]
-			if n := maxCount[key]; n > 0 && authorBookCount(kept) == 0 {
-				// A fresh struct, so the provider's own record is not written
-				// through a shared pointer.
-				stats := models.AuthorStats{}
-				if kept.Statistics != nil {
-					stats = *kept.Statistics
-				}
-				stats.BookCount = n
-				kept.Statistics = &stats
-			}
-			out = append(out, kept)
+		if groupOf[i] < 0 {
+			out = append(out, authors[i])
+			continue
 		}
+		members := groups[canonicalAuthorKey(authors[i].Name)][groupOf[i]]
+		best, maxCount := members[0], 0
+		for _, j := range members {
+			if n := authorBookCount(authors[j]); n > maxCount {
+				maxCount = n
+			}
+			if betterAuthorRecord(authors[j], authors[best], primaryProvider) {
+				best = j
+			}
+		}
+		if best != i {
+			continue
+		}
+		kept := authors[i]
+		if maxCount > 0 && authorBookCount(kept) == 0 {
+			// A fresh struct, so the provider's own record is not written
+			// through a shared pointer.
+			stats := models.AuthorStats{}
+			if kept.Statistics != nil {
+				stats = *kept.Statistics
+			}
+			stats.BookCount = maxCount
+			kept.Statistics = &stats
+		}
+		out = append(out, kept)
 	}
 	return out
+}
+
+// conflictsWithGroup reports whether authors[i] is a different person from any
+// record already in the group.
+func conflictsWithGroup(authors []models.Author, i int, members []int) bool {
+	for _, j := range members {
+		if areNamesakes(authors[i], authors[j]) {
+			return true
+		}
+	}
+	return false
+}
+
+// authorityFileProviders are the providers whose author ids name one authority
+// record per person and whose records carry life dates in Disambiguation. Two
+// records of the same name from one of them are two people (Pierre Bourdieu
+// the sociologist and a physician of the same name, #4730). OpenLibrary and
+// Hardcover are deliberately absent: they hold duplicate records for one
+// person, so the same name there usually means one author and collapsing is
+// the right answer.
+var authorityFileProviders = map[string]struct{}{"bnf": {}, "bne": {}}
+
+// areNamesakes reports whether a and b are two people who share a name. It is
+// true only for two records of one authority file provider with different ids
+// and different, non-empty Disambiguation. Without something that differs the
+// user could not tell the rows apart, so they stay collapsed as before.
+func areNamesakes(a, b models.Author) bool {
+	pa := normalizedProviderName(a.MetadataProvider)
+	if pa == "" || pa != normalizedProviderName(b.MetadataProvider) {
+		return false
+	}
+	if _, ok := authorityFileProviders[pa]; !ok {
+		return false
+	}
+	if a.ForeignID == "" || b.ForeignID == "" || a.ForeignID == b.ForeignID {
+		return false
+	}
+	da, db := strings.TrimSpace(a.Disambiguation), strings.TrimSpace(b.Disambiguation)
+	return da != "" && db != "" && !strings.EqualFold(da, db)
 }
 
 // betterAuthorRecord reports whether record a is a more complete representative
