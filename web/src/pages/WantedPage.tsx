@@ -18,6 +18,7 @@ import FilterBar from '../components/FilterBar'
 import { FilterGroup } from '../components/FilterPopover'
 import { SkeletonRows } from '../components/Skeleton'
 import EmptyState from '../components/EmptyState'
+import LoadError from '../components/LoadError'
 import Checkbox from '../components/Checkbox'
 import { usePolling } from '../components/usePolling'
 import { safeHref } from '../util/safeHref'
@@ -75,6 +76,7 @@ export default function WantedPage() {
   const [books, setBooks] = useState<Book[]>([])
   const [total, setTotal] = useState(0)
   const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState<string | null>(null)
   const [searchingId, setSearchingId] = useState<number | null>(null)
   const [results, setResults] = useState<SearchResult[]>([])
   // Releases the relevance and language filters dropped (#2334, #3364).
@@ -156,16 +158,24 @@ export default function WantedPage() {
       setBooks(items)
       setTotal(total)
       setTotalKey(queryKey)
+      setLoadError(null)
     })
   }, [page, pageSize, searchQuery, showExcluded, sort, mediaFilter, upcomingFilter, queryKey])
 
+  // A failed load is said as one. The background poll below stays silent: it
+  // keeps the list on screen and the next tick recovers on its own.
+  const reportLoadFailure = (err: unknown) => {
+    console.error(err)
+    if (mounted.current) setLoadError(err instanceof Error ? err.message : String(err))
+  }
+
   const load = () => {
-    fetchPage().catch(console.error).finally(() => { if (mounted.current) setLoading(false) })
+    fetchPage().catch(reportLoadFailure).finally(() => { if (mounted.current) setLoading(false) })
   }
 
   useEffect(() => {
     fetchPage()
-      .catch(console.error)
+      .catch(reportLoadFailure)
       .finally(() => { if (mounted.current) setLoading(false) })
   }, [fetchPage])
 
@@ -538,7 +548,7 @@ export default function WantedPage() {
           ...(upcomingFilter ? [{ key: 'upcoming', label: upcomingFilter === 'only' ? t('wanted.upcomingOnly') : t('wanted.upcomingHide'), onClear: () => updateList({ upcoming: null, page: null }) }] : []),
           ...(showExcluded ? [{ key: 'excluded', label: t('wanted.showExcluded'), onClear: () => setShowExcluded(false) }] : []),
         ]}
-        summary={loading ? '' : t('books.countLabel', { count: total, defaultValue: '{{count}} books' })}
+        summary={loading || loadError ? '' : t('books.countLabel', { count: total, defaultValue: '{{count}} books' })}
       />
 
       {!loading && unmonitoredRows.length > 0 && (
@@ -587,6 +597,8 @@ export default function WantedPage() {
 
       {loading ? (
         <SkeletonRows />
+      ) : loadError ? (
+        <LoadError title={t('loadError.wanted', 'Could not load wanted books')} error={loadError} onRetry={() => { setLoading(true); load() }} />
       ) : total === 0 && !searchQuery && !mediaFilter && !upcomingFilter ? (
         <EmptyState title={t('wanted.empty')}>
           <ImportHints />

@@ -135,10 +135,13 @@ describe('DiscoverPage rows and actions', () => {
     expect(screen.getByText('By Y')).toBeInTheDocument()
   })
 
-  it('treats a failed recommendations load as empty', async () => {
+  // A failed load is a failure with a Retry, not "no recommendations" (#4807).
+  it('says a failed recommendations load failed instead of showing the empty state', async () => {
     vi.mocked(api.listRecommendations).mockRejectedValue(new Error('500'))
     renderPage()
-    expect(await screen.findByText('discover.empty.noRecs')).toBeInTheDocument()
+    expect(await screen.findByRole('alert')).toHaveTextContent('500')
+    expect(screen.getByRole('button', { name: /retry/i })).toBeInTheDocument()
+    expect(screen.queryByText('discover.empty.noRecs')).toBeNull()
   })
 
   it('assumes the feature is on when settings cannot be read', async () => {

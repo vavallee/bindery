@@ -167,11 +167,14 @@ describe('AuthorsPage coverage', () => {
       expect(localStorage.getItem('bindery.filter.authors.monitored')).toBe('monitored')
     })
 
-    it('keeps rendering when the author list request fails', async () => {
+    // A failed load is a failure with a Retry, not the empty library (#4807).
+    it('says the author list failed to load instead of showing the empty state', async () => {
       const error = vi.spyOn(console, 'error').mockImplementation(() => {})
       vi.mocked(api.listAuthors).mockRejectedValue(new Error('offline'))
       renderPage()
-      expect(await screen.findByText('authors.empty')).toBeInTheDocument()
+      expect(await screen.findByRole('alert')).toHaveTextContent('offline')
+      expect(screen.getByRole('button', { name: /retry/i })).toBeInTheDocument()
+      expect(screen.queryByText('authors.empty')).toBeNull()
       expect(error).toHaveBeenCalled()
     })
   })

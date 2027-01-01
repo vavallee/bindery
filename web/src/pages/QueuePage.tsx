@@ -19,6 +19,7 @@ import { notifyFailedQueueChanged } from '../components/useFailedQueueCount'
 import BulkActionBar from '../components/BulkActionBar'
 import FilterBar from '../components/FilterBar'
 import EmptyState from '../components/EmptyState'
+import LoadError from '../components/LoadError'
 import Checkbox from '../components/Checkbox'
 import { SoulseekQueueLine } from '../components/SoulseekRelease'
 import { useIsAdmin } from '../auth/AuthContext'
@@ -38,6 +39,7 @@ export default function QueuePage() {
   const [staleClients, setStaleClients] = useState<string[]>([])
   const [pending, setPending] = useState<PendingRelease[]>([])
   const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState<string | null>(null)
   const [grabbingPending, setGrabbingPending] = useState<number | null>(null)
   const [retryingImportIds, setRetryingImportIds] = useState<Set<number>>(() => new Set())
   const [retryImportErrors, setRetryImportErrors] = useState<Record<number, string>>({})
@@ -92,7 +94,11 @@ export default function QueuePage() {
       setPartial(!!q.partial)
       setStaleClients((q.staleClients ?? []).map(c => c.name).filter((n): n is string => !!n))
       setPending(p)
-    }).catch(console.error).finally(() => { if (mounted.current) setLoading(false) })
+      setLoadError(null)
+    }).catch(err => {
+      console.error(err)
+      if (mounted.current) setLoadError(err instanceof Error ? err.message : String(err))
+    }).finally(() => { if (mounted.current) setLoading(false) })
   }, [])
 
   useEffect(() => { load() }, [load])
@@ -505,6 +511,8 @@ export default function QueuePage() {
 
       {loading ? (
         <div className="text-fg-muted">{t('common.loading')}</div>
+      ) : loadError && queue.length === 0 && pending.length === 0 ? (
+        <LoadError title={t('loadError.queue', 'Could not load the queue')} error={loadError} onRetry={() => { setLoading(true); load() }} />
       ) : queue.length === 0 && pending.length === 0 ? (
         <div className="text-center py-16 text-fg-muted">
           <p>{t('queue.empty')}</p>

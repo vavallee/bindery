@@ -37,6 +37,7 @@ vi.mock('react-i18next', () => ({
       }
       const strings: Record<string, string> = {
         'login.title': 'Sign in',
+        'login.sessionEnded': 'Your session ended, so you were signed out. Sign in again to continue.',
         'nav.skipToContent': 'Skip to content',
         'login.username': 'Username',
         'login.password': 'Password',
@@ -321,6 +322,18 @@ describe('LoginPage', () => {
     expect(screen.getByRole('status')).toHaveTextContent('Single sign on is temporarily unavailable.')
     expect(screen.getByLabelText('Username')).toBeInTheDocument()
     expect(screen.getByText('or')).toBeInTheDocument()
+  })
+
+  // #4811: a 401 sends the browser here with ?reason=session-ended.
+  it('says the session ended when a 401 sent the person here', async () => {
+    renderWithRouter(<LoginPage />, { initialEntries: ['/login?reason=session-ended'] })
+    expect(await screen.findByText(/Your session ended/)).toBeInTheDocument()
+  })
+
+  it('says nothing about a session on a plain visit to sign in', async () => {
+    renderWithRouter(<LoginPage />, { initialEntries: ['/login'] })
+    await screen.findByLabelText('Username')
+    expect(screen.queryByText(/Your session ended/)).toBeNull()
   })
 
   it('says the provider is still unreachable after the server sends the browser back', async () => {

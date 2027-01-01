@@ -5,6 +5,7 @@ import { api, LibraryDuplicateCandidates } from '../api/client'
 import { btn, btnSize } from '../components/buttons'
 import DuplicateGroupCard from '../components/DuplicateGroupCard'
 import Pagination from '../components/Pagination'
+import LoadError from '../components/LoadError'
 import { useDuplicateReviewActions } from '../components/useDuplicateReviewActions'
 
 // Library-wide duplicate review (#2999): every author's duplicate groups, the
@@ -74,6 +75,8 @@ export default function DuplicatesPage() {
 
       {loading && !result ? (
         <p className="text-sm text-fg-muted">{t('duplicateCandidates.loading', 'Scanning the catalogue…')}</p>
+      ) : loadError && !result ? (
+        <LoadError title={t('loadError.duplicates', 'Could not load duplicates')} error={loadError} onRetry={load} />
       ) : error && !result ? (
         <p className="text-sm text-danger">{error}</p>
       ) : result && result.total === 0 ? (
