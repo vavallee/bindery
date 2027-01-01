@@ -352,45 +352,36 @@ func authorBookCount(a models.Author) int {
 // rarely answer the second, and dropping OpenLibrary's count with its record
 // left the add dialog with nothing to show beside the author.
 func dedupeAuthorsByName(authors []models.Author, primaryProvider string) []models.Author {
-	// groups[key] holds the collapsed sets for one canonical name, each a list
-	// of indexes into authors. Almost every key has one group; it has more only
-	// when two authority file records are told apart by areNamesakes (#4730).
-	groups := make(map[string][][]int)
+	// groupOf[i] is the group authors[i] collapses into, -1 for a record with an
+	// empty name. Groups are numbered by the lowest index they contain, so the
+	// numbering never depends on anything but the input.
 	groupOf := make([]int, len(authors))
+	byKey := make(map[string][]int)
 	for i := range authors {
-		key := canonicalAuthorKey(authors[i].Name)
-		if key == "" {
-			groupOf[i] = -1
-			continue
+		groupOf[i] = -1
+		if key := canonicalAuthorKey(authors[i].Name); key != "" {
+			byKey[key] = append(byKey[key], i)
 		}
-		var fits []int
-		for g, members := range groups[key] {
-			if !conflictsWithGroup(authors, i, members) {
-				fits = append(fits, g)
-			}
-		}
-		// A record that fits one group joins it. One that fits none starts a
-		// group. One that fits several (an OpenLibrary record for a name two
-		// BnF people share) cannot be attributed to either without lending
-		// it that person's catalogue size, so it stays on its own row.
-		if len(fits) == 1 {
-			groupOf[i] = fits[0]
-			groups[key][fits[0]] = append(groups[key][fits[0]], i)
-			continue
-		}
-		groupOf[i] = len(groups[key])
-		groups[key] = append(groups[key], []int{i})
+	}
+	for _, idx := range byKey {
+		assignAuthorGroups(authors, idx, groupOf)
 	}
 
+	members := make(map[int][]int)
+	for i, g := range groupOf {
+		if g >= 0 {
+			members[g] = append(members[g], i)
+		}
+	}
 	out := make([]models.Author, 0, len(authors))
 	for i := range authors {
-		if groupOf[i] < 0 {
+		g := groupOf[i]
+		if g < 0 {
 			out = append(out, authors[i])
 			continue
 		}
-		members := groups[canonicalAuthorKey(authors[i].Name)][groupOf[i]]
-		best, maxCount := members[0], 0
-		for _, j := range members {
+		best, maxCount := members[g][0], 0
+		for _, j := range members[g] {
 			if n := authorBookCount(authors[j]); n > maxCount {
 				maxCount = n
 			}
@@ -417,43 +408,139 @@ func dedupeAuthorsByName(authors []models.Author, primaryProvider string) []mode
 	return out
 }
 
-// conflictsWithGroup reports whether authors[i] is a different person from any
-// record already in the group.
-func conflictsWithGroup(authors []models.Author, i int, members []int) bool {
-	for _, j := range members {
-		if areNamesakes(authors[i], authors[j]) {
-			return true
-		}
-	}
-	return false
-}
-
 // authorityFileProviders are the providers whose author ids name one authority
-// record per person and whose records carry life dates in Disambiguation. Two
-// records of the same name from one of them are two people (Pierre Bourdieu
-// the sociologist and a physician of the same name, #4730). OpenLibrary and
-// Hardcover are deliberately absent: they hold duplicate records for one
-// person, so the same name there usually means one author and collapsing is
-// the right answer.
+// record per person and whose records carry life dates or an occupation in
+// Disambiguation. Two records of the same name from one of them are two people
+// (Pierre Bourdieu the sociologist and a physician of the same name, #4730).
+// OpenLibrary and Hardcover are deliberately absent: they hold duplicate
+// records for one person, so the same name there usually means one author and
+// collapsing is the right answer.
 var authorityFileProviders = map[string]struct{}{"bnf": {}, "bne": {}}
 
-// areNamesakes reports whether a and b are two people who share a name. It is
-// true only for two records of one authority file provider with different ids
-// and different, non-empty Disambiguation. Without something that differs the
-// user could not tell the rows apart, so they stay collapsed as before.
-func areNamesakes(a, b models.Author) bool {
-	pa := normalizedProviderName(a.MetadataProvider)
-	if pa == "" || pa != normalizedProviderName(b.MetadataProvider) {
-		return false
+// assignAuthorGroups sets groupOf for the records in idx, which all share one
+// canonical name. The result does not depend on the order of idx.
+//
+//  1. Authority file records are split into people first. A person is one
+//     provider and one Disambiguation (life dates, occupation). A record with
+//     no Disambiguation cannot be told apart, so it joins that provider's
+//     person with the lowest foreign id; a provider with no described person
+//     keeps its records together, as before.
+//  2. Every other record (OpenLibrary, Hardcover, Google Books and so on) is
+//     placed by how many people step 1 found. With one it joins that person,
+//     as before; with none the records collapse among themselves, as before.
+//     With two or more there is nothing to say which person the record is, so
+//     the non authority records collapse into one row of their own, which
+//     lends no work count to either person.
+func assignAuthorGroups(authors []models.Author, idx []int, groupOf []int) {
+	type person struct {
+		provider, described string
+		min                 int // lowest index, names the group
+		members             []int
 	}
-	if _, ok := authorityFileProviders[pa]; !ok {
-		return false
+	// The described Disambiguation of each authority id, so one id is one
+	// person even if its records differ in spelling of the qualifier.
+	describedBy := map[string]string{}
+	isAuthority := func(a models.Author) bool {
+		_, ok := authorityFileProviders[normalizedProviderName(a.MetadataProvider)]
+		return ok && a.ForeignID != ""
 	}
-	if a.ForeignID == "" || b.ForeignID == "" || a.ForeignID == b.ForeignID {
-		return false
+	for _, i := range idx {
+		a := authors[i]
+		if !isAuthority(a) {
+			continue
+		}
+		id := normalizedProviderName(a.MetadataProvider) + "|" + a.ForeignID
+		d := strings.ToLower(strings.TrimSpace(a.Disambiguation))
+		if cur, ok := describedBy[id]; d != "" && (!ok || cur == "" || d < cur) {
+			describedBy[id] = d
+		} else if !ok {
+			describedBy[id] = ""
+		}
 	}
-	da, db := strings.TrimSpace(a.Disambiguation), strings.TrimSpace(b.Disambiguation)
-	return da != "" && db != "" && !strings.EqualFold(da, db)
+	people := map[string]*person{}
+	var empty []int
+	for _, i := range idx {
+		a := authors[i]
+		if !isAuthority(a) {
+			continue
+		}
+		prov := normalizedProviderName(a.MetadataProvider)
+		d := describedBy[prov+"|"+a.ForeignID]
+		if d == "" {
+			empty = append(empty, i)
+			continue
+		}
+		k := prov + "|" + d
+		p := people[k]
+		if p == nil {
+			p = &person{provider: prov, described: d, min: i}
+			people[k] = p
+		}
+		p.members = append(p.members, i)
+		if i < p.min {
+			p.min = i
+		}
+	}
+	// Records with no Disambiguation join the person of their provider whose
+	// lowest foreign id is smallest; with no such person they form one.
+	for _, i := range empty {
+		prov := normalizedProviderName(authors[i].MetadataProvider)
+		var target *person
+		for _, p := range people {
+			if p.provider != prov {
+				continue
+			}
+			if target == nil || lowestForeignID(authors, p.members) < lowestForeignID(authors, target.members) {
+				target = p
+			}
+		}
+		if target == nil {
+			k := prov + "|"
+			if people[k] == nil {
+				people[k] = &person{provider: prov, min: i}
+			}
+			target = people[k]
+		}
+		target.members = append(target.members, i)
+		if i < target.min {
+			target.min = i
+		}
+	}
+	for _, p := range people {
+		for _, i := range p.members {
+			groupOf[i] = p.min
+		}
+	}
+
+	var others []int
+	for _, i := range idx {
+		if !isAuthority(authors[i]) {
+			others = append(others, i)
+		}
+	}
+	if len(others) == 0 {
+		return
+	}
+	target := others[0] // lowest index: a group of their own
+	if len(people) == 1 {
+		for _, p := range people {
+			target = p.min
+		}
+	}
+	for _, i := range others {
+		groupOf[i] = target
+	}
+}
+
+// lowestForeignID is the smallest foreign id among the records at idx.
+func lowestForeignID(authors []models.Author, idx []int) string {
+	low := authors[idx[0]].ForeignID
+	for _, i := range idx[1:] {
+		if authors[i].ForeignID < low {
+			low = authors[i].ForeignID
+		}
+	}
+	return low
 }
 
 // betterAuthorRecord reports whether record a is a more complete representative

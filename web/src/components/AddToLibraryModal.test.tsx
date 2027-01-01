@@ -538,6 +538,20 @@ describe('AddToLibraryModal - mixed result list', () => {
     expect(screen.queryByRole('separator')).not.toBeInTheDocument()
   })
 
+  it('shows life dates from an authority file without the Top work label', async () => {
+    vi.mocked(api.searchAuthors).mockResolvedValue([
+      author({ foreignAuthorId: 'bnf:author:11893402', authorName: 'Pierre Bourdieu', metadataProvider: 'bnf', disambiguation: '1930-2002' }),
+      author({ foreignAuthorId: 'bnf:author:11049028', authorName: 'Pierre Bourdieu', metadataProvider: 'bnf', disambiguation: '19..-...., médecin' }),
+    ])
+    vi.mocked(api.searchBooks).mockResolvedValue([])
+    render(<AddToLibraryModal onClose={onClose} onAdded={onAdded} />)
+    typeAndSearch('bourdieu')
+    await waitFor(() => expect(screen.getAllByTestId('add-result-author')).toHaveLength(2))
+    expect(screen.getByText('1930-2002')).toBeInTheDocument()
+    expect(screen.getByText('19..-...., médecin')).toBeInTheDocument()
+    expect(screen.queryByText(/Top work/)).not.toBeInTheDocument()
+  })
+
   it('renders author rows with top work, work count and ratings, and book rows with the larger cover', async () => {
     vi.mocked(api.searchAuthors).mockResolvedValue([author({ ...leGuin, ratingsCount: 5000 })])
     vi.mocked(api.searchBooks).mockResolvedValue([book({ ...dispossessed, imageUrl: 'https://example.com/d.jpg', releaseDate: '1974-05-01T00:00:00Z' })])

@@ -1746,9 +1746,9 @@ like everything else on that tab that names server paths.
   author, so Bindery finds those by the author's name, only when no other
   person in BnF's authority file has the same name, and treats an author's
   BnF catalogue as possibly
-  incomplete: two people who share a name both appear in Add Author, each with
-  their life dates and occupation beside the name; catalogue reconciliation never offers to remove a book because
-  BnF did not list it. BnF publishes no rate limit, so Bindery sends it at most
+  incomplete: catalogue reconciliation never offers to remove a book because
+  BnF did not list it. Two BnF people who share a name both appear in Add
+  Author, each with their life dates and occupation beside the name. BnF publishes no rate limit, so Bindery sends it at most
   one request a second; refreshing an author with a long catalogue can take
   around fifteen seconds.
 - **BNE** suits a library of Spanish editions. Its catalogue records are CC0

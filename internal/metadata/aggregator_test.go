@@ -3,7 +3,10 @@ package metadata
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
+	"sort"
+	"strings"
 	"testing"
 	"time"
 
@@ -954,6 +957,73 @@ func TestAggregator_SearchAuthors_AmbiguousOtherProviderRecordStaysSeparate(t *t
 	for _, a := range got {
 		if a.MetadataProvider == "bnf" && authorBookCount(a) != 0 {
 			t.Errorf("%s was given BookCount %d from a record that is not known to be the same person", a.ForeignID, authorBookCount(a))
+		}
+	}
+}
+
+func permutations(n int) [][]int {
+	if n == 1 {
+		return [][]int{{0}}
+	}
+	var out [][]int
+	for _, p := range permutations(n - 1) {
+		for pos := 0; pos <= len(p); pos++ {
+			q := make([]int, 0, n)
+			q = append(q, p[:pos]...)
+			q = append(q, n-1)
+			q = append(q, p[pos:]...)
+			out = append(out, q)
+		}
+	}
+	return out
+}
+
+func dedupeOutcome(in []models.Author, order []int) string {
+	shuffled := make([]models.Author, len(in))
+	for i, j := range order {
+		shuffled[i] = in[j]
+	}
+	var rows []string
+	for _, a := range dedupeAuthorsByName(shuffled, "bnf") {
+		rows = append(rows, fmt.Sprintf("%s=%d", a.ForeignID, authorBookCount(a)))
+	}
+	sort.Strings(rows)
+	return strings.Join(rows, " ")
+}
+
+// The grouping must not depend on the order providers answered in (#4730
+// review): two authority file people, two OpenLibrary records and a Hardcover
+// record give one outcome in all 120 orders. The non authority records cannot
+// be attributed to either person, so they collapse into one row that lends its
+// count to neither.
+func TestDedupeAuthorsByName_NamesakesAreOrderIndependent(t *testing.T) {
+	in := []models.Author{
+		{Name: "Pierre Bourdieu", ForeignID: "bnf:author:A", MetadataProvider: "bnf", Disambiguation: "medecin"},
+		{Name: "Pierre Bourdieu", ForeignID: "bnf:author:B", MetadataProvider: "bnf", Disambiguation: "1930-2002"},
+		{Name: "Pierre Bourdieu", ForeignID: "OL1A", MetadataProvider: "openlibrary", Statistics: &models.AuthorStats{BookCount: 200}},
+		{Name: "Pierre Bourdieu", ForeignID: "OL2A", MetadataProvider: "openlibrary", Statistics: &models.AuthorStats{BookCount: 3}},
+		{Name: "Pierre Bourdieu", ForeignID: "hc:pb", MetadataProvider: "hardcover", Statistics: &models.AuthorStats{BookCount: 50}},
+	}
+	const want = "OL1A=200 bnf:author:A=0 bnf:author:B=0"
+	for _, order := range permutations(len(in)) {
+		if got := dedupeOutcome(in, order); got != want {
+			t.Fatalf("order %v gave %q, want %q", order, got, want)
+		}
+	}
+}
+
+// With a single person the non authority records still collapse into it and
+// lend their count, in every order.
+func TestDedupeAuthorsByName_SinglePersonStillAbsorbsOtherProviders(t *testing.T) {
+	in := []models.Author{
+		{Name: "Pierre Bourdieu", ForeignID: "bnf:author:B", MetadataProvider: "bnf", Disambiguation: "1930-2002"},
+		{Name: "Pierre Bourdieu", ForeignID: "OL1A", MetadataProvider: "openlibrary", Statistics: &models.AuthorStats{BookCount: 200}},
+		{Name: "Pierre Bourdieu", ForeignID: "OL2A", MetadataProvider: "openlibrary", Statistics: &models.AuthorStats{BookCount: 3}},
+	}
+	const want = "bnf:author:B=200"
+	for _, order := range permutations(len(in)) {
+		if got := dedupeOutcome(in, order); got != want {
+			t.Fatalf("order %v gave %q, want %q", order, got, want)
 		}
 	}
 }
