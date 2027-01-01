@@ -385,7 +385,7 @@ func dedupeAuthorsByName(authors []models.Author, primaryProvider string) []mode
 			if n := authorBookCount(authors[j]); n > maxCount {
 				maxCount = n
 			}
-			if betterAuthorRecord(authors[j], authors[best], primaryProvider) {
+			if betterGroupRecord(authors[j], authors[best], primaryProvider) {
 				best = j
 			}
 		}
@@ -421,10 +421,14 @@ var authorityFileProviders = map[string]struct{}{"bnf": {}, "bne": {}}
 // canonical name. The result does not depend on the order of idx.
 //
 //  1. Authority file records are split into people first. A person is one
-//     provider and one Disambiguation (life dates, occupation). A record with
-//     no Disambiguation cannot be told apart, so it joins that provider's
-//     person with the lowest foreign id; a provider with no described person
-//     keeps its records together, as before.
+//     authority record: one provider and one foreign id. Two ids are two
+//     people even when their Disambiguation is the same ("ecrivain" twice),
+//     since a distinct authority record is a distinct person; the
+//     Disambiguation is only what the add dialog shows. A record whose id has
+//     no Disambiguation anywhere cannot be told apart by what it says, so it
+//     folds into that provider's described person with the lowest foreign
+//     id; with no described person a provider's records stay together, as
+//     before.
 //  2. Every other record (OpenLibrary, Hardcover, Google Books and so on) is
 //     placed by how many people step 1 found. With one it joins that person,
 //     as before; with none the records collapse among themselves, as before.
@@ -433,64 +437,55 @@ var authorityFileProviders = map[string]struct{}{"bnf": {}, "bne": {}}
 //     lends no work count to either person.
 func assignAuthorGroups(authors []models.Author, idx []int, groupOf []int) {
 	type person struct {
-		provider, described string
-		min                 int // lowest index, names the group
-		members             []int
+		provider string
+		min      int // lowest index, names the group
+		members  []int
 	}
-	// The described Disambiguation of each authority id, so one id is one
-	// person even if its records differ in spelling of the qualifier.
-	describedBy := map[string]string{}
 	isAuthority := func(a models.Author) bool {
 		_, ok := authorityFileProviders[normalizedProviderName(a.MetadataProvider)]
 		return ok && a.ForeignID != ""
 	}
+	personKey := func(a models.Author) string {
+		return normalizedProviderName(a.MetadataProvider) + "|" + a.ForeignID
+	}
+	// An id is described when any of its records carries a Disambiguation.
+	described := map[string]bool{}
 	for _, i := range idx {
-		a := authors[i]
-		if !isAuthority(a) {
-			continue
-		}
-		id := normalizedProviderName(a.MetadataProvider) + "|" + a.ForeignID
-		d := strings.ToLower(strings.TrimSpace(a.Disambiguation))
-		if cur, ok := describedBy[id]; d != "" && (!ok || cur == "" || d < cur) {
-			describedBy[id] = d
-		} else if !ok {
-			describedBy[id] = ""
+		if a := authors[i]; isAuthority(a) && strings.TrimSpace(a.Disambiguation) != "" {
+			described[personKey(a)] = true
 		}
 	}
 	people := map[string]*person{}
-	var empty []int
-	for _, i := range idx {
-		a := authors[i]
-		if !isAuthority(a) {
-			continue
-		}
-		prov := normalizedProviderName(a.MetadataProvider)
-		d := describedBy[prov+"|"+a.ForeignID]
-		if d == "" {
-			empty = append(empty, i)
-			continue
-		}
-		k := prov + "|" + d
-		p := people[k]
-		if p == nil {
-			p = &person{provider: prov, described: d, min: i}
-			people[k] = p
-		}
+	add := func(p *person, i int) {
 		p.members = append(p.members, i)
 		if i < p.min {
 			p.min = i
 		}
 	}
-	// Records with no Disambiguation join the person of their provider whose
-	// lowest foreign id is smallest; with no such person they form one.
-	for _, i := range empty {
+	var undescribed []int
+	for _, i := range idx {
+		a := authors[i]
+		if !isAuthority(a) {
+			continue
+		}
+		k := personKey(a)
+		if !described[k] {
+			undescribed = append(undescribed, i)
+			continue
+		}
+		if people[k] == nil {
+			people[k] = &person{provider: normalizedProviderName(a.MetadataProvider), min: i}
+		}
+		add(people[k], i)
+	}
+	// Undescribed records join the described person of their provider whose
+	// foreign id is lowest (a string comparison, which only has to be the same
+	// on every run); with none they form one person of their own.
+	for _, i := range undescribed {
 		prov := normalizedProviderName(authors[i].MetadataProvider)
 		var target *person
 		for _, p := range people {
-			if p.provider != prov {
-				continue
-			}
-			if target == nil || lowestForeignID(authors, p.members) < lowestForeignID(authors, target.members) {
+			if p.provider == prov && (target == nil || lowestForeignID(authors, p.members) < lowestForeignID(authors, target.members)) {
 				target = p
 			}
 		}
@@ -501,10 +496,7 @@ func assignAuthorGroups(authors []models.Author, idx []int, groupOf []int) {
 			}
 			target = people[k]
 		}
-		target.members = append(target.members, i)
-		if i < target.min {
-			target.min = i
-		}
+		add(target, i)
 	}
 	for _, p := range people {
 		for _, i := range p.members {
@@ -530,6 +522,27 @@ func assignAuthorGroups(authors []models.Author, idx []int, groupOf []int) {
 	for _, i := range others {
 		groupOf[i] = target
 	}
+}
+
+// betterGroupRecord is betterAuthorRecord with a tie break that does not look
+// at input order: among records that rank equal, the one with a Disambiguation
+// shows, then the lowest foreign id (a string comparison, stable across runs,
+// not meaningful).
+func betterGroupRecord(a, b models.Author, primaryProvider string) bool {
+	if betterAuthorRecord(a, b, primaryProvider) {
+		return true
+	}
+	if betterAuthorRecord(b, a, primaryProvider) {
+		return false
+	}
+	ad, bd := strings.TrimSpace(a.Disambiguation) != "", strings.TrimSpace(b.Disambiguation) != ""
+	if ad != bd {
+		return ad
+	}
+	if a.ForeignID != b.ForeignID {
+		return a.ForeignID < b.ForeignID
+	}
+	return a.Name < b.Name
 }
 
 // lowestForeignID is the smallest foreign id among the records at idx.

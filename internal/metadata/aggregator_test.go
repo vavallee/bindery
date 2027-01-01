@@ -1027,3 +1027,43 @@ func TestDedupeAuthorsByName_SinglePersonStillAbsorbsOtherProviders(t *testing.T
 		}
 	}
 }
+
+func assertOneOutcome(t *testing.T, in []models.Author, want string) int {
+	t.Helper()
+	orders := permutations(len(in))
+	for _, order := range orders {
+		if got := dedupeOutcome(in, order); got != want {
+			t.Fatalf("order %v gave %q, want %q", order, got, want)
+		}
+	}
+	return len(orders)
+}
+
+// A BnF record with no Disambiguation folds into the lowest described person
+// and must not change which record is shown, whatever order records arrive in.
+func TestDedupeAuthorsByName_UndescribedRecordFoldsDeterministically(t *testing.T) {
+	bnf := func(id, disambiguation string) models.Author {
+		return models.Author{Name: "Pierre Bourdieu", ForeignID: id, MetadataProvider: "bnf", Disambiguation: disambiguation}
+	}
+	ol := models.Author{Name: "Pierre Bourdieu", ForeignID: "OL1A", MetadataProvider: "openlibrary", Statistics: &models.AuthorStats{BookCount: 200}}
+
+	n := assertOneOutcome(t, []models.Author{bnf("bnf:author:9", ""), bnf("bnf:author:A", "medecin"), bnf("bnf:author:B", "1930-2002"), ol},
+		"OL1A=200 bnf:author:A=0 bnf:author:B=0")
+	t.Logf("empty + two described + OL: %d orders, one outcome", n)
+
+	n = assertOneOutcome(t, []models.Author{bnf("bnf:author:8", ""), bnf("bnf:author:9", ""), bnf("bnf:author:A", "medecin")},
+		"bnf:author:A=0")
+	t.Logf("two empty + one described: %d orders, one outcome", n)
+}
+
+// Two authority records are two people even when they say the same thing
+// about themselves.
+func TestDedupeAuthorsByName_SameDisambiguationStaysTwoPeople(t *testing.T) {
+	in := []models.Author{
+		{Name: "Jean Martin", ForeignID: "bnf:author:1", MetadataProvider: "bnf", Disambiguation: "ecrivain"},
+		{Name: "Jean Martin", ForeignID: "bnf:author:2", MetadataProvider: "bnf", Disambiguation: "Ecrivain"},
+		{Name: "Jean Martin", ForeignID: "bne:author:3", MetadataProvider: "bne", Disambiguation: "ecrivain"},
+	}
+	n := assertOneOutcome(t, in, "bne:author:3=0 bnf:author:1=0 bnf:author:2=0")
+	t.Logf("three same-description authority records: %d orders, one outcome", n)
+}
