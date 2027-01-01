@@ -380,6 +380,7 @@ func dedupeAuthorsByName(authors []models.Author, primaryProvider string) []mode
 			out = append(out, authors[i])
 			continue
 		}
+		sort.Ints(members[g])
 		best, maxCount := members[g][0], 0
 		for _, j := range members[g] {
 			if n := authorBookCount(authors[j]); n > maxCount {
@@ -524,15 +525,23 @@ func assignAuthorGroups(authors []models.Author, idx []int, groupOf []int) {
 	}
 }
 
-// betterGroupRecord is betterAuthorRecord with a tie break that does not look
-// at input order: among records that rank equal, the one with a Disambiguation
-// shows, then the lowest foreign id (a string comparison, stable across runs,
-// not meaningful).
+// betterGroupRecord is betterAuthorRecord plus one tie break that does not look
+// at input order, for two records of the same authority file provider only:
+// the one with a Disambiguation shows, then the lowest foreign id (a string
+// comparison, stable across runs, not meaningful), then the name. Every other
+// tie keeps the record that came first, as dedupeAuthorsByName always did, so
+// the representative of a group of OpenLibrary or Hardcover duplicates is still
+// the provider's best ranked hit.
 func betterGroupRecord(a, b models.Author, primaryProvider string) bool {
 	if betterAuthorRecord(a, b, primaryProvider) {
 		return true
 	}
 	if betterAuthorRecord(b, a, primaryProvider) {
+		return false
+	}
+	pa := normalizedProviderName(a.MetadataProvider)
+	_, authority := authorityFileProviders[pa]
+	if !authority || pa != normalizedProviderName(b.MetadataProvider) || a.ForeignID == "" || b.ForeignID == "" {
 		return false
 	}
 	ad, bd := strings.TrimSpace(a.Disambiguation) != "", strings.TrimSpace(b.Disambiguation) != ""
