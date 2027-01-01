@@ -5,9 +5,10 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import net from 'node:net'
 import type { Page } from '@playwright/test'
 import {
-  test, expect, assertNoHorizontalScroll, assertA11y, assertTouchTargets, tabThroughPage, loadAllowlist, Guard,
+  test, expect, assertNoHorizontalScroll, assertA11y, startInstance, assertTouchTargets, tabThroughPage, loadAllowlist, Guard,
 } from '../lib/index.ts'
 
 test.use({ scenario: 'empty', user: 'anonymous' })
@@ -182,4 +183,35 @@ test.describe('tabThroughPage', () => {
     })
     await expect(tabThroughPage(appPage)).rejects.toThrow(/focus is trapped.*trap-/s)
   })
+})
+
+test('startInstance retries on a new port when the first one is taken', async () => {
+  // Hold a port, and offer it as the first choice: the binary cannot bind it.
+  const held = net.createServer()
+  // The health poll connects to the held port and is never answered. close()
+  // waits for those sockets, so destroy them.
+  const sockets = new Set<net.Socket>()
+  held.on('connection', s => { sockets.add(s); s.once('close', () => sockets.delete(s)) })
+  await new Promise<void>(resolve => held.listen(0, '127.0.0.1', resolve))
+  const taken = (held.address() as net.AddressInfo).port
+  let asked = 0
+  const instance = await startInstance('empty', { pickPort: async () => {
+    asked++
+    if (asked === 1) return taken
+    return new Promise<number>(resolve => {
+      const probe = net.createServer().listen(0, '127.0.0.1', () => {
+        const { port } = probe.address() as net.AddressInfo
+        probe.close(() => resolve(port))
+      })
+    })
+  } })
+  try {
+    expect(asked).toBe(2)
+    expect(instance.baseURL).not.toContain(`:${taken}`)
+    expect((await fetch(`${instance.baseURL}/api/v1/health`)).ok).toBe(true)
+  } finally {
+    await instance.stop()
+    for (const s of sockets) s.destroy()
+    await new Promise(resolve => held.close(resolve))
+  }
 })

@@ -5,6 +5,7 @@
 // initCSRF) so the historical import surface is unchanged.
 
 import { clearAllDrafts } from '../util/draftStorage'
+import { rememberCurrentPage } from '../util/returnPath'
 
 // Path prefix injected by the backend at serve time (empty for root-mounted
 // deploys). Read once at module load so all API calls and redirects use a
@@ -146,6 +147,7 @@ export async function request<T>(path: string, options?: RequestInit): Promise<T
     // Session expired or missing — punt to login. The router there will
     // bounce to /setup if no user exists yet.
     clearAllDrafts()
+    rememberCurrentPage(BINDERY_BASE)
     window.location.href = `${BINDERY_BASE}/login`
     throw new Error(UNAUTHORIZED_MESSAGE)
   }
@@ -174,6 +176,7 @@ export async function uploadFile<T>(path: string, body: FormData): Promise<T> {
   })
   if (res.status === 401 && !PUBLIC_PATHS.has(window.location.pathname)) {
     clearAllDrafts()
+    rememberCurrentPage(BINDERY_BASE)
     window.location.href = `${BINDERY_BASE}/login`
     return Promise.reject(new Error('unauthenticated'))
   }

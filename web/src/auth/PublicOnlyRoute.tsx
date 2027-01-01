@@ -1,7 +1,8 @@
 import { ReactNode } from 'react'
-import { Navigate } from 'react-router'
+import { Navigate, useLocation } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import { useAuth } from './AuthContext'
+import { returnPathFor } from '../util/returnPath'
 
 // PublicOnlyRoute is the inverse of AuthGuard: it wraps routes that should
 // only ever render for users who aren't yet signed in (e.g. /login, /setup).
@@ -10,11 +11,11 @@ import { useAuth } from './AuthContext'
 //   loading → render the same quiet placeholder (avoids a login-page flash on
 //             refresh while /api/v1/auth/status is in flight)
 //   setup required & route is not /setup → force /setup
-//   authenticated & setup not required → redirect home
+//   authenticated & setup not required → redirect to the page asked for, or home
 //   otherwise → render children
 //
 // `mode`:
-//   'login'  — redirect home if already authenticated
+//   'login'  — redirect to the remembered page, or home, if already authenticated
 //   'setup'  — redirect home once setup is no longer required (i.e. an admin
 //              account exists), or to /setup if we're on /login but setup is
 //              still pending. The latter is already handled by AuthGuard for
@@ -28,6 +29,7 @@ export default function PublicOnlyRoute({
 }) {
   const { t } = useTranslation()
   const { status, loading } = useAuth()
+  const { state } = useLocation()
 
   if (loading) {
     return (
@@ -42,7 +44,7 @@ export default function PublicOnlyRoute({
       return <Navigate to="/setup" replace />
     }
     if (status?.authenticated) {
-      return <Navigate to="/" replace />
+      return <Navigate to={returnPathFor(state)} replace />
     }
   }
 

@@ -54,15 +54,8 @@ func conflictingTitleAuthor(release, title string, authorSets [][]string) bool {
 	if after, ok := strings.CutPrefix(normalizedRelease, normalizedTitle+" by "); ok {
 		attribution = after
 	} else {
-		for _, separator := range []string{" - ", " – ", " — "} {
-			before, after, ok := strings.Cut(release, separator)
-			if !ok {
-				continue
-			}
+		if before, after, ok := titleDashSplit(release, normalizedTitle); ok {
 			left := foldTitleTokens(NormalizeRelease(before))
-			if !dashLeftMatchesTitle(left, normalizedTitle) {
-				continue
-			}
 			attribution = NormalizeRelease(after)
 			// "01 Title - Unabridged by Other Author MP3": behind a benign
 			// prefix, text after the dash that opens with release metadata
@@ -76,7 +69,6 @@ func conflictingTitleAuthor(release, title string, authorSets [][]string) bool {
 			if left != normalizedTitle && opensWithBenignToken(attribution) {
 				attribution = ""
 			}
-			break
 		}
 	}
 	if attribution == "" {
@@ -121,6 +113,42 @@ func conflictingTitleAuthor(release, title string, authorSets [][]string) bool {
 		}
 	}
 	return knownAuthor
+}
+
+// titleDashSplit finds the dash after the requested title. Existing
+// first-separator readings take precedence; later separators are considered
+// only when none matches, as in "Main - Subtitle - Author", where the first
+// dash separates the main title from its subtitle (#4775).
+func titleDashSplit(release, normalizedTitle string) (before, after string, found bool) {
+	separators := [...]string{" - ", " – ", " — "}
+	for _, separator := range separators {
+		left, right, ok := strings.Cut(release, separator)
+		if ok && dashLeftMatchesTitle(foldTitleTokens(NormalizeRelease(left)), normalizedTitle) {
+			return left, right, true
+		}
+	}
+	if normalizedTitle == "" {
+		return "", "", false
+	}
+	for _, separator := range separators {
+		first := strings.Index(release, separator)
+		if first < 0 {
+			continue
+		}
+		for offset := first + len(separator); offset < len(release); {
+			i := strings.Index(release[offset:], separator)
+			if i < 0 {
+				break
+			}
+			i += offset
+			left := release[:i]
+			if dashLeftMatchesTitle(foldTitleTokens(NormalizeRelease(left)), normalizedTitle) {
+				return left, release[i+len(separator):], true
+			}
+			offset = i + len(separator)
+		}
+	}
+	return "", "", false
 }
 
 // opensWithBenignToken reports whether attribution has no significant word, or
