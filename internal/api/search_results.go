@@ -2,6 +2,9 @@ package api
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"strings"
 	"sync"
 	"time"
 
@@ -34,10 +37,11 @@ import (
 // back to the posted URL; anyone else is told to search again. See
 // callerMayPostDownloadURL.
 //
-// Entries are keyed by the GUID as the search response shows it, which is the
-// raw GUID with every credential stripped (registryKey): a torznab GUID is
-// often the download URL itself, so the response redacts it, and the grab
-// posts that redacted form back. The entry keeps the raw GUID, and apply puts
+// Entries are keyed by the GUID as the search response shows it (registryKey):
+// the raw GUID with every credential stripped and, when that changed it, a
+// digest of the raw GUID so releases that differ only in a credential stay
+// apart (#4827). A torznab GUID is often the download URL itself, so the
+// response redacts it, and the grab posts that shown form back. The entry keeps the raw GUID, and apply puts
 // it back on the request so the download row, its de-duplication and the
 // blocklist see the same GUID a scheduler grab would store.
 //
@@ -323,11 +327,48 @@ func (h *IndexerHandler) WithSearchResults(reg *SearchResultRegistry) *IndexerHa
 	return h
 }
 
-// registryKey is the GUID as a search response shows it: credentials stripped.
-// Raw and redacted forms of one GUID map to the same key, so a grab posting
-// either finds the entry.
+// releaseKeyMarker separates a redacted GUID from the digest registryKey adds
+// to it. A fragment is never sent to a server, so the shown GUID stays a valid
+// URL, and it contains no character an indexer GUID is likely to end with.
+const releaseKeyMarker = "#bindery-"
+
+// registryKey is the GUID as a search response shows it. A GUID with no
+// credential in it is shown as it is. A GUID that redaction changes is shown
+// redacted plus a digest of the raw GUID, because redaction can leave two
+// releases with one string: a torznab feed whose GUIDs differ only by a
+// `token` parameter (#4827) collapses to one redacted URL, and a grab keyed on
+// that URL downloaded a different release than the one picked. The digest is
+// one way, so the shown value reveals nothing the redacted URL does not.
+//
+// The function is idempotent on its own output: a grab posting the shown GUID
+// gets the key it was shown, and one posting the raw GUID (an API client that
+// read it from the indexer) gets the same key. The bare redacted URL of a
+// credential bearing GUID is no longer a key; a client that strips the digest
+// is told to search again.
 func registryKey(guid string) string {
-	return newznab.RedactDownloadURL(guid)
+	if i := strings.LastIndex(guid, releaseKeyMarker); i >= 0 && isReleaseDigest(guid[i+len(releaseKeyMarker):]) {
+		return guid
+	}
+	redacted := newznab.RedactDownloadURL(guid)
+	if redacted == guid {
+		return guid
+	}
+	sum := sha256.Sum256([]byte(guid))
+	return redacted + releaseKeyMarker + hex.EncodeToString(sum[:8])
+}
+
+// isReleaseDigest reports whether s is the 16 lower case hex digit digest
+// registryKey appends.
+func isReleaseDigest(s string) bool {
+	if len(s) != 16 {
+		return false
+	}
+	for _, c := range s {
+		if (c < '0' || c > '9') && (c < 'a' || c > 'f') {
+			return false
+		}
+	}
+	return true
 }
 
 // redactSearchResult strips every credential from the URL-shaped fields of a
@@ -336,8 +377,11 @@ func registryKey(guid string) string {
 // The registry must record the result first; see SearchResultRegistry.
 func redactSearchResult(res *newznab.SearchResult) {
 	res.NZBURL = newznab.RedactDownloadURL(res.NZBURL)
-	res.GUID = newznab.RedactDownloadURL(res.GUID)
-	res.InfoURL = redactInfoURL(res.InfoURL, res.NZBURL, res.GUID)
+	redactedGUID := newznab.RedactDownloadURL(res.GUID)
+	res.InfoURL = redactInfoURL(res.InfoURL, res.NZBURL, redactedGUID)
+	// The GUID the client sees carries the digest that keeps it distinct from
+	// another release whose redacted form is the same. See registryKey.
+	res.GUID = registryKey(res.GUID)
 }
 
 // redactInfoURL strips credentials from a detail link for a response. The
