@@ -774,6 +774,14 @@ func (r *UserRepo) Delete(ctx context.Context, id int64, plan UserDeletePlan) er
 		}
 	}
 
+	// Aliases are unique per owner (#4691), so one whose author changed hands
+	// above has to take the new owner too.
+	for _, q := range resyncAliasOwnersSQL {
+		if _, err := tx.ExecContext(ctx, q); err != nil {
+			return fmt.Errorf("resync author alias owners: %w", err)
+		}
+	}
+
 	// History follows the library it describes: purged with it, or handed to
 	// the same account. It is not counted in UserOwnedRows because it is never
 	// a decision of its own, and its foreign key is ON DELETE SET NULL, so a
