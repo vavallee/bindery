@@ -1,11 +1,12 @@
 import { FormEvent, useEffect, useState } from 'react'
-import { Navigate, useNavigate, useSearchParams } from 'react-router'
+import { Navigate, useLocation, useNavigate, useSearchParams } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import { api, BINDERY_BASE, OidcProvider } from '../api/client'
 import { useAuth } from '../auth/AuthContext'
 import Logo from '../components/Logo'
 import SkipLink, { MAIN_CONTENT_ID } from '../components/SkipLink'
 import { literalInputAttrs } from '../util/inputAttrs'
+import { rememberForSso, returnPathFor } from '../util/returnPath'
 
 export default function LoginPage() {
   const { t } = useTranslation()
@@ -22,6 +23,7 @@ export default function LoginPage() {
   const ssoUnreachable = searchParams.get('sso') === 'unavailable'
   const { status, refresh } = useAuth()
   const navigate = useNavigate()
+  const returnTo = returnPathFor(useLocation().state)
 
   useEffect(() => {
     // Skip the state update once the page has unmounted, so a request that
@@ -55,7 +57,7 @@ export default function LoginPage() {
     try {
       await api.authLogin(username, password, rememberMe)
       await refresh()
-      navigate('/', { replace: true })
+      navigate(returnTo, { replace: true })
     } catch (e: unknown) {
       const msg = e instanceof Error ? e.message : t('login.errorFailed')
       setError(msg)
@@ -68,7 +70,7 @@ export default function LoginPage() {
     return <Navigate to="/setup" replace />
   }
   if (status?.authenticated) {
-    return <Navigate to="/" replace />
+    return <Navigate to={returnTo} replace />
   }
 
   const localAuthEnabled = status?.localAuthEnabled !== false
@@ -105,13 +107,13 @@ export default function LoginPage() {
       {providers.length > 0 && (
         <div className="space-y-2 mb-4">
           {ready.map(p => (
-            <a key={p.id} href={loginHref(p.id)} className={providerButtonClass}>
+            <a key={p.id} href={loginHref(p.id)} onClick={() => rememberForSso(returnTo)} className={providerButtonClass}>
               {t('login.signInWith', { name: p.name })}
             </a>
           ))}
           {unavailable.length > 0 && !ssoUnreachable && <SsoNotice>{t('login.ssoUnavailable')}</SsoNotice>}
           {unavailable.map(p => (
-            <a key={p.id} href={loginHref(p.id)} className={providerButtonClass}>
+            <a key={p.id} href={loginHref(p.id)} onClick={() => rememberForSso(returnTo)} className={providerButtonClass}>
               {t('login.ssoTryAgain', { name: p.name })}
             </a>
           ))}
