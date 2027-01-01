@@ -3,6 +3,7 @@ package importer
 import (
 	"bytes"
 	"encoding/binary"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -111,6 +112,7 @@ func TestReadKindleMetadata(t *testing.T) {
 		exth: []exthRecord{
 			{exthAuthor, []byte("Kari Nordmann")},
 			{exthAuthor, []byte("Ola Nordmann")},
+			{exthAuthor, []byte("Kari Nordmann")}, // duplicate is dropped
 			{exthISBN, []byte("978-82-05-12345-6")},
 			{exthTitle, []byte("Fjellvinden")},
 			{exthLanguage, []byte("nb-NO")},
@@ -129,6 +131,9 @@ func TestReadKindleMetadata(t *testing.T) {
 	}
 	if meta.Author != "Kari Nordmann" {
 		t.Errorf("author %q: the first EXTH 100 should win", meta.Author)
+	}
+	if want := []string{"Kari Nordmann", "Ola Nordmann"}; !slices.Equal(meta.Authors, want) {
+		t.Errorf("authors %v, want %v", meta.Authors, want)
 	}
 	if meta.ISBN != "9788205123456" {
 		t.Errorf("isbn %q, want the normalised ISBN-13", meta.ISBN)
@@ -520,5 +525,38 @@ func TestKindleTruncatedFiles(t *testing.T) {
 	walkEXTH(make([]byte, 20), func(uint32, []byte) { called = true })
 	if called {
 		t.Error("walkEXTH read records from a record 0 too short for a MOBI header")
+	}
+}
+
+func TestReadKindleMetadata_AuthorDedupAndCap(t *testing.T) {
+	recs := []exthRecord{
+		{typ: exthTitle, val: []byte("Anthology")},
+		{typ: exthAuthor, val: []byte("Frank Herbert")},
+		{typ: exthAuthor, val: []byte("  frank   herbert  ")},
+		{typ: exthAuthor, val: []byte("FRANK HERBERT")},
+	}
+	for i := 1; i < 500; i++ {
+		recs = append(recs, exthRecord{typ: exthAuthor, val: []byte(fmt.Sprintf("Coauthor %d", i))})
+	}
+	b := buildMobi(mobiFile{encoding: 65001, exth: recs})
+	p := filepath.Join(t.TempDir(), "many.azw3")
+	if err := os.WriteFile(p, b, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	meta, err := ReadKindleMetadata(p)
+	if err != nil {
+		t.Fatalf("ReadKindleMetadata: %v", err)
+	}
+	if len(meta.Authors) != maxEbookMetadataCreators {
+		t.Fatalf("len(Authors) = %d, want cap %d", len(meta.Authors), maxEbookMetadataCreators)
+	}
+	if meta.Author != "Frank Herbert" || meta.Authors[0] != "Frank Herbert" {
+		t.Errorf("Author/Authors[0] = %q/%q, want Frank Herbert", meta.Author, meta.Authors[0])
+	}
+	if meta.Authors[1] != "Coauthor 1" {
+		t.Errorf("Authors[1] = %q, want Coauthor 1 (case/whitespace duplicates collapsed)", meta.Authors[1])
+	}
+	if !meta.AuthorsTruncated {
+		t.Error("AuthorsTruncated = false, want true: unique authors were left out past the cap")
 	}
 }
