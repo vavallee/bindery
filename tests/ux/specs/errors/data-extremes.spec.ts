@@ -10,7 +10,7 @@ import type { Instance } from '../../lib/index.ts'
 
 const known: Record<string, string> = {
   'an author named with 300 characters with no spaces reads as that exact name, fits a phone, and nothing runs':
-    'a 300 character author name with no spaces runs off the right edge of the book page on a phone (document 2571px in 360px), #TBD',
+    'a 300 character author name with no spaces runs off the right edge of the book page on a phone (document 2571px in 360px), #4813',
 }
 function check(title: string, body: Parameters<typeof test>[2]) {
   const reason = known[title]

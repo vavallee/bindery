@@ -57,8 +57,10 @@ export async function fail(
   const reason = `the test makes ${method} ${String(match)} answer ${mode}`
   if (/^\d+$/.test(mode)) guard.allowResponse({ reason, status: Number(mode), method })
   // A page that logs the failure it caught is doing its job; what it shows is asserted.
-  // The page logs the error it caught: the server's message, or the browser's text for a dropped connection.
-  allowLoggedFailure(guard, reason, [opts.message ?? '', mode === '500' ? 'internal server error' : ''])
+  // Only the text this fault produces is allowed: the server message injected above, or the
+  // browser's text for a dropped connection. Any other console error still fails the test.
+  if (mode === 'network') allowLoggedFailure(guard, reason, ['Failed to fetch'])
+  else if (/^\d+$/.test(mode)) allowLoggedFailure(guard, reason, [opts.message ?? (mode === '500' ? 'internal server error' : `injected ${mode}`)])
   if (mode === 'network') guard.allowRequestFailed({ reason, method })
 
   return {
@@ -70,12 +72,13 @@ export async function fail(
 const ESCAPE = /[.*+?^${}()|[\]\\]/g
 
 /**
- * Allow the console.error a page writes for an error it caught: an ApiError (the server's
- * message) or the browser's "Failed to fetch". Any other console error still fails the test.
- * `extra` adds the exact server messages the test injected.
+ * Allow the console.error a page writes for one error it caught. `messages` are the exact texts
+ * that error carries (the server's message, or the browser's "Failed to fetch"); a console error
+ * with any other text still fails the test. At least one message is required.
  */
-export function allowLoggedFailure(guard: Guard, reason: string, extra: string[] = []): void {
-  const parts = ['ApiError', 'Failed to fetch', 'not found', 'Bad Request', 'Forbidden', 'Unauthorized', ...extra.filter(Boolean).map(e => e.replace(ESCAPE, '\\$&'))]
+export function allowLoggedFailure(guard: Guard, reason: string, messages: string[]): void {
+  const parts = messages.filter(Boolean).map(e => e.replace(ESCAPE, '\\$&'))
+  if (!parts.length) throw new Error('allowLoggedFailure needs the message the page logs')
   guard.allowConsole({ reason, message: new RegExp(parts.join('|'), 'i') })
 }
 

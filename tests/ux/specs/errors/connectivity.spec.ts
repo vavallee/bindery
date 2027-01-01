@@ -8,9 +8,9 @@ test.use({ scenario: 'populated' })
 
 const known: Record<string, string> = {
   'saving a book change while offline says the connection is down in plain words and keeps the switch as it was':
-    'a save while offline shows the browser text "Failed to fetch" in a red banner, #TBD',
+    'a save while offline shows the browser text "Failed to fetch" in a red banner, #4812',
   'a page opened while offline explains that it could not load and offers Retry that works after going back online':
-    'opening a page whose code is not loaded yet while offline leaves a blank white screen, #TBD',
+    'opening a page whose code is not loaded yet while offline leaves a blank white screen, #4812',
 }
 function check(title: string, body: Parameters<typeof test>[2]) {
   const reason = known[title]

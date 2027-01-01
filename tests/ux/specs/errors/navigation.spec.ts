@@ -44,7 +44,11 @@ for (const [name, path] of routes) {
     await expect(appPage.locator('main')).toBeVisible()
     const after = new URL(appPage.url())
     expect(after.pathname + after.search).toBe(before.pathname + before.search)
-    await expect(appPage.getByRole('main')).not.toContainText(/Page not found|404/)
+    // Wait for something the signed in page shows, then look for the not found page itself.
+    // Not the text "404": the History rows legitimately say "tracker returned 404".
+    await expect(appPage.getByRole('banner').getByRole('link', { name: 'Calendar', exact: true })).toBeVisible()
+    await appPage.waitForLoadState('networkidle')
+    await expect(appPage.getByRole('heading', { name: 'Page not found' })).toHaveCount(0)
     await expect(appPage).not.toHaveURL(/\/login/)
   })
 }

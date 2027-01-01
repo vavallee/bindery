@@ -50,7 +50,7 @@ const cases: Slow[] = [
 
 const known: Record<string, string> = {
   'dashboard: the page does not jump by more than a tenth of a screen when slow data arrives':
-    'the dashboard content moves by a cumulative layout shift of about 0.15 when its data lands, #TBD',
+    'the dashboard content moves by a cumulative layout shift of about 0.15 when its data lands, #4814',
 }
 function check(title: string, body: Parameters<typeof test>[2]) {
   const reason = known[title]

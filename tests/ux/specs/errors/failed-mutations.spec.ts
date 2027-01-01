@@ -10,7 +10,7 @@ const FAILED = /failed|could not|couldn.t|unable to|went wrong|not saved/i
 const known: Record<string, string> = {}
 for (const mode of ['500', '409', '422']) {
   known[`queue: removing a download when the server answers ${mode} says why and keeps the item`] =
-    'QueuePage confirmDelete only console.errors a failed delete: the dialog stays open and says nothing, #TBD'
+    'QueuePage confirmDelete only console.errors a failed delete: the dialog stays open and says nothing, #4808'
 }
 function check(title: string, body: Parameters<typeof test>[2]) {
   const reason = known[title]

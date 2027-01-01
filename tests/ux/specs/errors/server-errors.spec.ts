@@ -10,7 +10,11 @@ test.use({ scenario: 'populated' })
 
 // Words a person reads as "this did not load".
 // "failed" alone is not enough: the Activity tabs say "2 failed downloads" on a healthy page.
-const EXPLAINS = /could not|couldn.t|can.t load|cannot load|failed to load|load failed|unable to|went wrong|internal server error|not reachable/i
+const EXPLAINS = /could not|couldn.t|can.t load|cannot load|failed to load|\bload failed|unable to|went wrong|not reachable/i
+
+// The message the server sends with an injected 500. It is not in EXPLAINS, so a page that prints
+// only the raw server message does not pass as one that names the failure.
+const RAW = 'upstream exploded'
 
 // What is left on a page that loaded after a retry must not say any of this.
 const LOAD_FAILED = /\b(could not|couldn.t|can.t) load|failed to load|\bload failed/i
@@ -58,7 +62,7 @@ const silent: Record<string, string> = {
   discover: 'the page shows "Book recommendations are turned off"',
 }
 for (const [name, shows] of Object.entries(silent)) {
-  const why = `a failed load is swallowed (console.error only): ${shows}, with no error text and no Retry, #TBD`
+  const why = `a failed load is swallowed (console.error only): ${shows}, with no error text and no Retry, #4807`
   for (const title of [
     `${name}: a 500 on the data says the page did not load and keeps the navigation`,
     `${name}: a dropped connection says the page did not load`,
@@ -68,13 +72,14 @@ for (const [name, shows] of Object.entries(silent)) {
 }
 // Pages that print the bare server message or the browser's own "Failed to fetch", and give no Retry.
 for (const name of ['users', 'requests']) {
-  known[`${name}: Retry after a 500 loads the page once the server answers again`] = 'the failed load shows only the raw server message, with no heading and no Retry button, #TBD'
+  known[`${name}: Retry after a 500 loads the page once the server answers again`] = 'the failed load shows only the raw server message, with no heading and no Retry button, #4809'
 }
 for (const name of ['users', 'requests', 'duplicates']) {
-  known[`${name}: a dropped connection says the page did not load`] = 'a dropped connection prints the browser text "Failed to fetch" and nothing else, #TBD'
+  known[`${name}: a 500 on the data says the page did not load and keeps the navigation`] = 'the failed load shows only the raw server message, with no heading and no Retry button, #4809'
+  known[`${name}: a dropped connection says the page did not load`] = 'a dropped connection prints the browser text "Failed to fetch" and nothing else, #4809'
 }
 known['authors: a request that never answers eventually tells the person something is wrong'] =
-  'a request that never answers leaves the page waiting for ever: the app sets no timeout and shows no message, #TBD'
+  'a request that never answers leaves the page waiting for ever: the app sets no timeout and shows no message, #4810'
 
 function check(title: string, body: Parameters<typeof test>[2]) {
   const reason = known[title]
@@ -100,7 +105,7 @@ async function expectShellStillWorks(page: Page) {
 
 for (const c of pages) {
   check(`${c.name}: a 500 on the data says the page did not load and keeps the navigation`, async ({ appPage, guard, instance }) => {
-    await fail(appPage, guard, c.data, '500')
+    await fail(appPage, guard, c.data, '500', { message: RAW })
     await open(appPage, c.path(instance))
 
     const main = appPage.getByRole('main')
@@ -112,7 +117,7 @@ for (const c of pages) {
 
   if (c.loaded) {
     check(`${c.name}: Retry after a 500 loads the page once the server answers again`, async ({ appPage, guard, instance }) => {
-      const fault = await fail(appPage, guard, c.data, '500')
+      const fault = await fail(appPage, guard, c.data, '500', { message: RAW })
       await open(appPage, c.path(instance))
       const retry = appPage.getByRole('main').getByRole('button', { name: /^retry/i })
       await expect(retry, 'a failed load offers Retry').toBeVisible()

@@ -6,7 +6,7 @@ import { fail, mainText, allowLoggedFailure } from '../../lib/errors.ts'
 
 const known: Record<string, string> = {
   'saving a download client after the session ended sends the person to sign in and says why':
-    'a form saved after the session ended throws away what was typed and lands on a sign in page that does not say the session ended, #TBD',
+    'a form saved after the session ended throws away what was typed and lands on a sign in page that does not say the session ended, #4811',
 }
 function check(title: string, body: Parameters<typeof test>[2]) {
   const reason = known[title]
@@ -25,8 +25,15 @@ test.describe('the server is not answering when the app starts', () => {
       await expect(appPage).not.toHaveURL(/\/login/)
       expect(await appPage.locator('body').innerText()).not.toMatch(/TypeError|undefined|\[object Object\]/)
 
+      // The guard also retries by itself after 2 s. The click must send the next request at once,
+      // well before that timer could: a Retry button that does nothing leaves the count as it was.
+      const retry = appPage.getByRole('button', { name: /^retry/i })
+      const before = fault.hits.length
+      await retry.click()
+      await expect.poll(() => fault.hits.length, { message: 'Retry sends a new sign in check', timeout: 1500 }).toBeGreaterThan(before)
+
       await fault.clear()
-      await appPage.getByRole('button', { name: /^retry/i }).click()
+      await retry.click()
       await expect(appPage.getByText('11 authors')).toBeVisible()
     })
   }
@@ -62,7 +69,7 @@ test.describe('the session ends', () => {
   for (const [name, path] of [['authors', '/'], ['books', '/books'], ['the queue', '/queue'], ['the dashboard', '/dashboard']] as const) {
     check(`moving to another page from ${name} after the session ended shows the sign in page and none of the library`, async ({ appPage, context, guard }) => {
       guard.allowResponse({ reason: 'the session was ended on purpose', status: 401 })
-      allowLoggedFailure(guard, 'the refused request is logged')
+      allowLoggedFailure(guard, 'the refused request is logged', ['unauthorized'])
       await gotoApp(appPage, path)
       await context.clearCookies()
       await appPage.getByRole('banner').getByRole('link', { name: path === '/dashboard' ? 'Calendar' : 'Dashboard', exact: true }).click()
@@ -130,7 +137,7 @@ test.describe('a requester', () => {
 
   check('a requester who types an admin address lands on their own page, with no admin links in the navigation', async ({ appPage, guard }) => {
     guard.allowResponse({ reason: 'admin data is refused to a requester', status: [401, 403, 404] })
-    allowLoggedFailure(guard, 'the refused lookup is logged')
+    allowLoggedFailure(guard, 'the refused lookup is logged', ['forbidden', 'unauthorized', 'not found'])
     await appPage.goto('/users')
     await expect(appPage, 'the admin address sends a requester to the library').toHaveURL(/\/$/)
     await expect(appPage.getByRole('main')).toContainText(/library/i)
