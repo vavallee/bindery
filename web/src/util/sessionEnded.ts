@@ -3,7 +3,18 @@
 // than a query parameter: the address stays plain /login.
 const KEY = 'bindery:session-ended'
 
+let signingOut = false
+
+// A deliberate sign out is not a session that ended. Called before the logout
+// request, so a poll that meets the 401 afterwards does not leave the flag for
+// the sign in page.
+export function beginSignOut(): void {
+  signingOut = true
+  clearSessionEnded()
+}
+
 export function markSessionEnded(): void {
+  if (signingOut) return
   try { window.sessionStorage.setItem(KEY, '1') } catch { /* storage unavailable: no explanation, same as before */ }
 }
 

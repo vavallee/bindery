@@ -33,6 +33,27 @@ describe('request timeout (#4810)', () => {
     expect(err.message).toMatch(/did not answer in time/)
   })
 
+  it('says a timed out write may still have finished, and a read does not', async () => {
+    vi.useFakeTimers()
+    vi.stubGlobal('fetch', hangingFetch())
+    const w = failure(request('/indexer', { method: 'POST', body: '{}' }))
+    const r = failure(request('/author'))
+    await vi.advanceTimersByTimeAsync(121_000)
+    expect((await w).message).toMatch(/may still have finished/)
+    expect((await r).message).not.toMatch(/may still have finished/)
+  })
+
+  it.each(['/reorganize/preview?scope=library', '/series/4/fill'])('does not cut off %s at the ordinary budget', async path => {
+    vi.useFakeTimers()
+    vi.stubGlobal('fetch', hangingFetch())
+    let settled = false
+    const p = failure(request(path, { method: path.includes('fill') ? 'POST' : 'GET' })).finally(() => { settled = true })
+    await vi.advanceTimersByTimeAsync(300_000)
+    expect(settled).toBe(false)
+    await vi.advanceTimersByTimeAsync(301_000)
+    await p
+  })
+
   it('waits longer for a write than for a read', async () => {
     vi.useFakeTimers()
     vi.stubGlobal('fetch', hangingFetch())
@@ -72,6 +93,22 @@ describe('request timeout (#4810)', () => {
     expect(err).not.toBeInstanceOf(RequestTimeoutError)
     expect(err).not.toBeInstanceOf(NetworkError)
     expect((err as Error).name).toBe('AbortError')
+  })
+})
+
+describe('sign out and upload 401 (#4811)', () => {
+  it('marks an upload that met a 401 as a session that ended', async () => {
+    clearSessionEnded()
+    const original = window.location
+    Object.defineProperty(window, 'location', { configurable: true, value: { ...original, pathname: '/settings', href: '' } })
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(null, { status: 401 })))
+    try {
+      await uploadFile('/upload', new FormData()).catch(() => {})
+      expect(sessionEndedPending()).toBe(true)
+    } finally {
+      Object.defineProperty(window, 'location', { configurable: true, value: original })
+      clearSessionEnded()
+    }
   })
 })
 

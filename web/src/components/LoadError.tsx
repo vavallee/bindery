@@ -8,10 +8,12 @@ import { btn, btnSize } from './buttons'
 // the reason when there is one, and offers Retry. `error` is the message to
 // show (request() already words network failures and timeouts in plain
 // language); callers pass `err.message`.
-export default function LoadError({ title, error, onRetry, children }: {
+export default function LoadError({ title, error, onRetry, retryable = true, children }: {
   title: string
   error?: string | null
   onRetry?: () => void
+  /** False for an answer a retry cannot change (a 403): the reason is shown, Retry is not. */
+  retryable?: boolean
   children?: ReactNode
 }) {
   const { t } = useTranslation()
@@ -19,8 +21,9 @@ export default function LoadError({ title, error, onRetry, children }: {
     <div role="alert" data-load-error>
       <EmptyState
         title={title}
+        headingLevel={2}
         hint={error || t('loadError.hint', 'This is a problem loading the page, not an empty library. Nothing has been removed.')}
-        action={onRetry ? (
+        action={onRetry && retryable ? (
           <button type="button" onClick={onRetry} className={`${btn.primary} ${btnSize.md}`}>{t('common.retry', 'Retry')}</button>
         ) : undefined}
       >

@@ -3,6 +3,7 @@ import { Link } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import { api, Recommendation } from '../api/client'
 import RecommendationRow from '../components/RecommendationRow'
+import { loadFailure, type LoadFailure } from '../util/loadFailure'
 import LoadError from '../components/LoadError'
 import { primaryFill } from '../components/buttons'
 
@@ -19,7 +20,7 @@ export default function DiscoverPage() {
   const { t } = useTranslation()
   const [recs, setRecs] = useState<Recommendation[]>([])
   const [loading, setLoading] = useState(true)
-  const [loadError, setLoadError] = useState<string | null>(null)
+  const [loadError, setLoadError] = useState<LoadFailure | null>(null)
   const [refreshing, setRefreshing] = useState(false)
   const [enabled, setEnabled] = useState<boolean | null>(null)
   const [toast, setToast] = useState<string | null>(null)
@@ -31,7 +32,7 @@ export default function DiscoverPage() {
       setRecs(data)
     } catch (err) {
       setRecs([])
-      setLoadError(err instanceof Error ? err.message : String(err))
+      setLoadError(loadFailure(err, String(err)))
     } finally {
       setLoading(false)
     }
@@ -164,7 +165,7 @@ export default function DiscoverPage() {
       {loading ? (
         <div className="text-fg-muted">{t('common.loading')}</div>
       ) : loadError ? (
-        <LoadError title={t('loadError.discover', 'Could not load recommendations')} error={loadError} onRetry={() => { setLoading(true); void load() }} />
+        <LoadError title={t('loadError.discover', 'Could not load recommendations')} error={loadError.message} retryable={loadError.retryable} onRetry={() => { setLoading(true); void load() }} />
       ) : !hasAnyRecs && enabled === false ? (
         /* Disabled state */
         <div className="text-center py-20">

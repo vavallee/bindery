@@ -154,8 +154,10 @@ export class NetworkError extends TypeError {
 // request() gave up waiting: the server accepted the connection and never
 // answered within the budget.
 export class RequestTimeoutError extends Error {
-  constructor() {
-    super(say('errors.timeout', 'Bindery did not answer in time. The server may be busy or unreachable. Try again in a moment.'))
+  constructor(write = false) {
+    super(write
+      ? say('errors.timeoutWrite', 'The request did not answer in time. It may still have finished, check before trying again.')
+      : say('errors.timeout', 'Bindery did not answer in time. The server may be busy or unreachable. Try again in a moment.'))
     this.name = 'RequestTimeoutError'
   }
 }
@@ -174,7 +176,7 @@ export const SLOW_TIMEOUT_MS = 600_000
 // indexer or provider, folder scans and imports walk the disk, reorganise
 // moves files, backup and the integrity check read the whole database, and the
 // bulk endpoints run a search per id.
-const SLOW_PATHS = /^\/(indexer\/search|book\/\d+\/search|search\/|queue\/manual-import\/|reorganize\/apply|backup|system\/db-integrity|(author|book|wanted)\/bulk)/
+const SLOW_PATHS = /^\/(indexer\/search|book\/\d+\/search|search\/|queue\/manual-import\/|reorganize\/(apply|preview)|series\/\d+\/fill|backup|system\/db-integrity|(author|book|wanted)\/bulk)/
 
 export type RequestOptions = RequestInit & { timeoutMs?: number }
 
@@ -221,7 +223,7 @@ export async function request<T>(path: string, rawOptions?: RequestOptions): Pro
         signal: controller.signal,
       })
     } catch (err) {
-      if (timedOut) throw new RequestTimeoutError()
+      if (timedOut) throw new RequestTimeoutError(!SAFE_METHODS.has(method))
       throw toNetworkError(err)
     }
     if (res.status === 401 && !PUBLIC_PATHS.has(window.location.pathname)) {
@@ -242,7 +244,7 @@ export async function request<T>(path: string, rawOptions?: RequestOptions): Pro
     try {
       return await res.json()
     } catch (err) {
-      if (timedOut) throw new RequestTimeoutError()
+      if (timedOut) throw new RequestTimeoutError(!SAFE_METHODS.has(method))
       throw err
     }
   } finally {
@@ -274,6 +276,7 @@ export async function uploadFile<T>(path: string, body: FormData): Promise<T> {
   if (res.status === 401 && !PUBLIC_PATHS.has(window.location.pathname)) {
     clearAllDrafts()
     rememberCurrentPage(BINDERY_BASE)
+    markSessionEnded()
     window.location.href = `${BINDERY_BASE}/login`
     return Promise.reject(new Error('unauthenticated'))
   }

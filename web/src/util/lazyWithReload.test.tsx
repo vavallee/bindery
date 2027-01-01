@@ -68,6 +68,8 @@ describe('lazyWithReload', () => {
       expect(screen.getByRole('button', { name: 'Reload' })).toBeInTheDocument()
       expect(reload).not.toHaveBeenCalled()
       expect(sessionStorage.getItem(CHUNK_RELOAD_KEY)).toBeNull()
+      // The friendly text hides the message, so the detail goes to the console.
+      expect(console.error).toHaveBeenCalledWith('page chunk failed to load', expect.any(Error))
     } finally {
       Object.defineProperty(navigator, 'onLine', { configurable: true, get: () => true })
     }

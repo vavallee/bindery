@@ -6,6 +6,7 @@ import ApproveRequestForm from './ApproveRequestForm'
 import ApproveRemovalForm from './ApproveRemovalForm'
 import { mediaTypeLabel, REQUESTS_CHANGED_EVENT, requestStatusClass, requestStatusLabel, requestSubject } from './requestLabels'
 import { primaryFill } from '../../components/buttons'
+import { loadFailure, type LoadFailure } from '../../util/loadFailure'
 import LoadError from '../../components/LoadError'
 import { displayLanguageName } from '../../util/language'
 import { userLabel } from '../../util/userNames'
@@ -26,7 +27,7 @@ export default function RequestsPage() {
   const [error, setError] = useState<string | null>(null)
   // A failed load of the list, kept apart from `error` (a failed decision) so it
   // gets a heading and Retry instead of a bare line.
-  const [loadError, setLoadError] = useState<string | null>(null)
+  const [loadError, setLoadError] = useState<LoadFailure | null>(null)
   const [approving, setApproving] = useState<number | null>(null)
   const [declining, setDeclining] = useState<number | null>(null)
   const [reason, setReason] = useState('')
@@ -54,7 +55,7 @@ export default function RequestsPage() {
       setItems(prev => (offset === 0 ? page.items : [...prev, ...page.items]))
       setTotal(page.total)
     } catch (err: unknown) {
-      setLoadError(err instanceof Error ? err.message : t('requests.admin.loadFailed'))
+      setLoadError(loadFailure(err, t('requests.admin.loadFailed')))
     } finally {
       setLoading(false)
     }
@@ -113,7 +114,7 @@ export default function RequestsPage() {
       {notice && <p role="status" className="text-sm text-success-strong">{notice}</p>}
       {/* Centered, with a hint line, so this reads like the Queue, Discover and
           Import empty states instead of a stray left aligned sentence. */}
-      {loadError && <LoadError title={t('loadError.requests', 'Could not load requests')} error={loadError} onRetry={() => void load(0)} />}
+      {loadError && <LoadError title={t('loadError.requests', 'Could not load requests')} error={loadError.message} retryable={loadError.retryable} onRetry={() => void load(0)} />}
       {!loading && !error && !loadError && items.length === 0 && (
         <div className="text-center py-16 text-fg-muted">
           <p>{filter === 'pending' ? t('requests.admin.emptyPending') : t('requests.admin.empty')}</p>

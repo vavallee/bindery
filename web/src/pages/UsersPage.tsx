@@ -4,6 +4,7 @@ import { useConfirmDialog } from '../components/useConfirmDialog'
 import { api, ManagedUser, UserOwnedRows, UserDeletePlan } from '../api/client'
 import { ApiError } from '../api/core'
 import DeleteUserDialog from './DeleteUserDialog'
+import { loadFailure, type LoadFailure } from '../util/loadFailure'
 import LoadError from '../components/LoadError'
 import { useAuth } from '../auth/AuthContext'
 import type { UserRole } from '../auth/AuthContext'
@@ -37,7 +38,7 @@ export default function UsersPage() {
   const [users, setUsers] = useState<ManagedUser[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
-  const [loadError, setLoadError] = useState<string | null>(null)
+  const [loadError, setLoadError] = useState<LoadFailure | null>(null)
   const [newUsername, setNewUsername] = useState('')
   const [newPassword, setNewPassword] = useState('')
   const [newRole, setNewRole] = useState<UserRole>('user')
@@ -63,7 +64,7 @@ export default function UsersPage() {
     setLoadError(null)
     api.listUsers()
       .then(setUsers)
-      .catch(e => setLoadError(e instanceof Error ? e.message : t('users.loadFail')))
+      .catch(e => setLoadError(loadFailure(e, t('users.loadFail'))))
       .finally(() => setLoading(false))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isAdmin, loadAttempt])
@@ -290,7 +291,7 @@ export default function UsersPage() {
       )}
 
       {loading && <p className="text-sm text-fg-muted">{t('common.loading')}</p>}
-      {loadError && <LoadError title={t('loadError.users', 'Could not load users')} error={loadError} onRetry={() => setLoadAttempt(n => n + 1)} />}
+      {loadError && <LoadError title={t('loadError.users', 'Could not load users')} error={loadError.message} retryable={loadError.retryable} onRetry={() => setLoadAttempt(n => n + 1)} />}
       {error && <p className="text-sm text-danger">{error}</p>}
       {/* What Auto-approve does, said as that column's note and only when a
           requester is listed: as a bare paragraph under the heading it read

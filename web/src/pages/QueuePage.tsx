@@ -19,6 +19,7 @@ import { notifyFailedQueueChanged } from '../components/useFailedQueueCount'
 import BulkActionBar from '../components/BulkActionBar'
 import FilterBar from '../components/FilterBar'
 import EmptyState from '../components/EmptyState'
+import { loadFailure, type LoadFailure } from '../util/loadFailure'
 import LoadError from '../components/LoadError'
 import Checkbox from '../components/Checkbox'
 import { SoulseekQueueLine } from '../components/SoulseekRelease'
@@ -39,7 +40,7 @@ export default function QueuePage() {
   const [staleClients, setStaleClients] = useState<string[]>([])
   const [pending, setPending] = useState<PendingRelease[]>([])
   const [loading, setLoading] = useState(true)
-  const [loadError, setLoadError] = useState<string | null>(null)
+  const [loadError, setLoadError] = useState<LoadFailure | null>(null)
   const [grabbingPending, setGrabbingPending] = useState<number | null>(null)
   const [retryingImportIds, setRetryingImportIds] = useState<Set<number>>(() => new Set())
   const [retryImportErrors, setRetryImportErrors] = useState<Record<number, string>>({})
@@ -83,7 +84,10 @@ export default function QueuePage() {
     return () => { mounted.current = false }
   }, [])
 
-  const load = useCallback(() => {
+  // `background` is the 5 s poll: it keeps what is on screen when it fails, so one
+  // dropped poll does not swap "Queue is empty" for an error. Only the first
+  // load and Retry report a failure.
+  const load = useCallback((background = false) => {
     Promise.all([
       api.listQueue(),
       api.listPending(),
@@ -97,7 +101,7 @@ export default function QueuePage() {
       setLoadError(null)
     }).catch(err => {
       console.error(err)
-      if (mounted.current) setLoadError(err instanceof Error ? err.message : String(err))
+      if (mounted.current && !background) setLoadError(loadFailure(err, String(err)))
     }).finally(() => { if (mounted.current) setLoading(false) })
   }, [])
 
@@ -105,7 +109,7 @@ export default function QueuePage() {
 
   // Poll while the tab is visible. usePolling pauses on document.hidden, so a
   // queue left open in a background window stops asking (#2360).
-  usePolling(load, 5000)
+  usePolling(() => load(true), 5000)
 
   useEffect(() => {
     document.title = `${t('nav.queue', 'Queue')} · Bindery`
@@ -512,7 +516,7 @@ export default function QueuePage() {
       {loading ? (
         <div className="text-fg-muted">{t('common.loading')}</div>
       ) : loadError && queue.length === 0 && pending.length === 0 ? (
-        <LoadError title={t('loadError.queue', 'Could not load the queue')} error={loadError} onRetry={() => { setLoading(true); load() }} />
+        <LoadError title={t('loadError.queue', 'Could not load the queue')} error={loadError.message} retryable={loadError.retryable} onRetry={() => { setLoading(true); load() }} />
       ) : queue.length === 0 && pending.length === 0 ? (
         <div className="text-center py-16 text-fg-muted">
           <p>{t('queue.empty')}</p>

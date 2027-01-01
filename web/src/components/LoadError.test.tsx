@@ -12,6 +12,13 @@ describe('LoadError', () => {
     expect(onRetry).toHaveBeenCalledTimes(1)
   })
 
+  it('shows a heading and no Retry for an answer a retry cannot change', () => {
+    render(<LoadError title="Could not load requests" error="forbidden" onRetry={vi.fn()} retryable={false} />)
+    expect(screen.getByRole('heading', { name: 'Could not load requests' })).toBeInTheDocument()
+    expect(screen.getByText('forbidden')).toBeInTheDocument()
+    expect(screen.queryByRole('button')).toBeNull()
+  })
+
   it('says it is not an empty library when there is no reason to show', () => {
     render(<LoadError title="Could not load books" />)
     expect(screen.getByText(/not an empty library/i)).toBeInTheDocument()

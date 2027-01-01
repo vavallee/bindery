@@ -58,6 +58,17 @@ const cases: Case[] = [
   },
 ]
 
+describe('a 403 on a list', () => {
+  it('shows the reason with a heading and no Retry', async () => {
+    server.use(http.get(apiUrl('/requests/queue'), () => HttpResponse.json({ error: 'admin only' }, { status: 403 })))
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    render(<MemoryRouter><RequestsPage /></MemoryRouter>)
+    expect(await screen.findByRole('heading', { name: 'Could not load requests' })).toBeInTheDocument()
+    expect(screen.getByText('admin only')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull()
+  })
+})
+
 describe.each(cases)('$name: a failed load', ({ ui, path, ok, title }) => {
   it('says the load failed, shows the reason, and Retry asks again', async () => {
     let failing = true

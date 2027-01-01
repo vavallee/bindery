@@ -14,6 +14,7 @@ import { selectingCardProps } from '../components/selectingClick'
 import { nextSort, splitSort } from '../components/tableSort'
 import { SkeletonCards, SkeletonRows } from '../components/Skeleton'
 import EmptyState from '../components/EmptyState'
+import { loadFailure, type LoadFailure } from '../util/loadFailure'
 import LoadError from '../components/LoadError'
 import BookStatusLegend from '../components/BookStatusLegend'
 import { useView } from '../components/useView'
@@ -106,7 +107,7 @@ export default function BooksPage() {
   const [books, setBooks] = useState<Book[]>([])
   const [total, setTotal] = useState(0)
   const [loading, setLoading] = useState(true)
-  const [loadError, setLoadError] = useState<string | null>(null)
+  const [loadError, setLoadError] = useState<LoadFailure | null>(null)
   // Page, search, status, media type and sort live in the URL so going back
   // from a book lands on the same page of the same list (#3052). The monitored
   // filter, view and page size stay in localStorage: they are preferences that
@@ -194,7 +195,7 @@ export default function BooksPage() {
       .catch(err => {
         if (request === loadRequestRef.current) {
           setTotalKey(null)
-          setLoadError(err instanceof Error ? err.message : String(err))
+          setLoadError(loadFailure(err, String(err)))
         }
         console.error(err)
       })
@@ -496,7 +497,7 @@ export default function BooksPage() {
       {loading ? (
         view === 'table' ? <SkeletonRows /> : <SkeletonCards />
       ) : loadError ? (
-        <LoadError title={t('loadError.books', 'Could not load books')} error={loadError} onRetry={load} />
+        <LoadError title={t('loadError.books', 'Could not load books')} error={loadError.message} retryable={loadError.retryable} onRetry={load} />
       ) : total === 0 ? (
         !debouncedSearch && !statusFilter && !mediaFilter && !monitoredFilter && !languageFilter ? (
           <EmptyState title={t('books.empty')} hint={t('books.emptyHint')}>

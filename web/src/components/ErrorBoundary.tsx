@@ -30,6 +30,8 @@ function Fallback({ error, errorInfo, showDetails, inline, onReload, onHome, onT
   const { t } = useTranslation()
   // A page whose code failed to download is a connection problem, not a bug.
   const chunk = isChunkLoadError(error)
+  // The friendly text replaces the message below, so keep the detail in the console.
+  if (chunk && error) console.error('page chunk failed to load', error)
   const offline = typeof navigator !== 'undefined' && navigator.onLine === false
   const outerClass = inline
     ? 'flex justify-center py-6'

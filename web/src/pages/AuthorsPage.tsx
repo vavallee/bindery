@@ -15,6 +15,7 @@ import { selectingCardProps } from '../components/selectingClick'
 import { nextSort, splitSort } from '../components/tableSort'
 import { SkeletonCards, SkeletonRows } from '../components/Skeleton'
 import EmptyState from '../components/EmptyState'
+import { loadFailure, type LoadFailure } from '../util/loadFailure'
 import LoadError from '../components/LoadError'
 import MoreMenu from '../components/MoreMenu'
 import Pagination from '../components/Pagination'
@@ -73,7 +74,7 @@ export default function AuthorsPage() {
   // author, not just the current page.
   const [mergeAuthors, setMergeAuthors] = useState<Author[]>([])
   const [loading, setLoading] = useState(true)
-  const [loadError, setLoadError] = useState<string | null>(null)
+  const [loadError, setLoadError] = useState<LoadFailure | null>(null)
   // Both Add buttons open the same search-first dialog (#1227); the mode
   // only seeds the placeholder.
   const [addMode, setAddMode] = useState<'author' | 'book' | null>(null)
@@ -175,7 +176,7 @@ export default function AuthorsPage() {
       .catch(err => {
         if (request === loadRequestRef.current) {
           setTotalKey(null)
-          setLoadError(err instanceof Error ? err.message : String(err))
+          setLoadError(loadFailure(err, String(err)))
         }
         console.error(err)
       })
@@ -622,7 +623,7 @@ export default function AuthorsPage() {
       {loading ? (
         view === 'table' ? <SkeletonRows /> : <SkeletonCards cards={8} />
       ) : loadError ? (
-        <LoadError title={t('loadError.authors', 'Could not load authors')} error={loadError} onRetry={load} />
+        <LoadError title={t('loadError.authors', 'Could not load authors')} error={loadError.message} retryable={loadError.retryable} onRetry={load} />
       ) : total === 0 && !debouncedSearch && !monitoredFilter ? (
         <EmptyState title={t('authors.empty')} hint={t('authors.emptyHint')} />
       ) : total === 0 ? (

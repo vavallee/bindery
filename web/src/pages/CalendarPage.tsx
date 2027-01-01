@@ -4,6 +4,7 @@ import { Link } from 'react-router'
 import { api, Book } from '../api/client'
 import { bucketBooksByDay } from './calendarBuckets'
 import CoverImage from '../components/CoverImage'
+import { loadFailure, type LoadFailure } from '../util/loadFailure'
 import LoadError from '../components/LoadError'
 
 function getDaysInMonth(year: number, month: number) {
@@ -37,7 +38,7 @@ export default function CalendarPage() {
   const lang = i18n.resolvedLanguage ?? i18n.language
   const [books, setBooks] = useState<Book[]>([])
   const [loading, setLoading] = useState(true)
-  const [loadError, setLoadError] = useState<string | null>(null)
+  const [loadError, setLoadError] = useState<LoadFailure | null>(null)
   const [loadAttempt, setLoadAttempt] = useState(0)
   const today = new Date()
   const [viewYear, setViewYear] = useState(today.getFullYear())
@@ -65,7 +66,7 @@ export default function CalendarPage() {
       .then(setBooks)
       .catch(err => {
         console.error(err)
-        setLoadError(err instanceof Error ? err.message : String(err))
+        setLoadError(loadFailure(err, String(err)))
       })
       .finally(() => setLoading(false))
   }, [viewYear, viewMonth, loadAttempt])
@@ -149,7 +150,7 @@ export default function CalendarPage() {
       {loading ? (
         <div className="text-fg-muted">{t('common.loading')}</div>
       ) : loadError ? (
-        <LoadError title={t('loadError.calendar', 'Could not load the calendar')} error={loadError} onRetry={() => setLoadAttempt(n => n + 1)} />
+        <LoadError title={t('loadError.calendar', 'Could not load the calendar')} error={loadError.message} retryable={loadError.retryable} onRetry={() => setLoadAttempt(n => n + 1)} />
       ) : (
         <>
           {/* Grid calendar — hidden on mobile, shown sm+ */}

@@ -18,6 +18,7 @@ import FilterBar from '../components/FilterBar'
 import { FilterGroup } from '../components/FilterPopover'
 import { SkeletonRows } from '../components/Skeleton'
 import EmptyState from '../components/EmptyState'
+import { loadFailure, type LoadFailure } from '../util/loadFailure'
 import LoadError from '../components/LoadError'
 import Checkbox from '../components/Checkbox'
 import { usePolling } from '../components/usePolling'
@@ -76,7 +77,7 @@ export default function WantedPage() {
   const [books, setBooks] = useState<Book[]>([])
   const [total, setTotal] = useState(0)
   const [loading, setLoading] = useState(true)
-  const [loadError, setLoadError] = useState<string | null>(null)
+  const [loadError, setLoadError] = useState<LoadFailure | null>(null)
   const [searchingId, setSearchingId] = useState<number | null>(null)
   const [results, setResults] = useState<SearchResult[]>([])
   // Releases the relevance and language filters dropped (#2334, #3364).
@@ -166,7 +167,7 @@ export default function WantedPage() {
   // keeps the list on screen and the next tick recovers on its own.
   const reportLoadFailure = (err: unknown) => {
     console.error(err)
-    if (mounted.current) setLoadError(err instanceof Error ? err.message : String(err))
+    if (mounted.current) setLoadError(loadFailure(err, String(err)))
   }
 
   const load = () => {
@@ -598,7 +599,7 @@ export default function WantedPage() {
       {loading ? (
         <SkeletonRows />
       ) : loadError ? (
-        <LoadError title={t('loadError.wanted', 'Could not load wanted books')} error={loadError} onRetry={() => { setLoading(true); load() }} />
+        <LoadError title={t('loadError.wanted', 'Could not load wanted books')} error={loadError.message} retryable={loadError.retryable} onRetry={() => { setLoading(true); load() }} />
       ) : total === 0 && !searchQuery && !mediaFilter && !upcomingFilter ? (
         <EmptyState title={t('wanted.empty')}>
           <ImportHints />
