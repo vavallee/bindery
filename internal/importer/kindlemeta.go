@@ -76,8 +76,9 @@ func ReadEbookMetadata(path string) (EpubMetadata, error) {
 
 // ReadKindleMetadata reads a MOBI, AZW or AZW3 file's EXTH metadata into the
 // same struct ReadEpubMetadata fills, so every caller works unchanged: the
-// title from EXTH 503 (else the MOBI full name, else the database name), the
-// first author (EXTH 100), an ISBN (EXTH 104) and the languages (EXTH 524).
+// title from EXTH 503 (else the MOBI full name, else the database name), all
+// authors (EXTH 100, first in Author and every unique entry in Authors), an
+// ISBN (EXTH 104) and the languages (EXTH 524).
 func ReadKindleMetadata(path string) (EpubMetadata, error) {
 	f, err := os.Open(path)
 	if err != nil {
@@ -238,7 +239,10 @@ func parseMobiRecord0(rec []byte) (EpubMetadata, error) {
 		}
 	}
 
-	var isbn10 string
+	var (
+		isbn10      string
+		seenAuthors map[string]struct{}
+	)
 	walkEXTH(rec, func(typ uint32, raw []byte) {
 		val := text(raw)
 		if val == "" {
@@ -248,8 +252,18 @@ func parseMobiRecord0(rec []byte) (EpubMetadata, error) {
 		case exthTitle:
 			meta.Title = val
 		case exthAuthor:
-			if meta.Author == "" {
-				meta.Author = val
+			if len(meta.Authors) < maxEbookMetadataCreators {
+				if seenAuthors == nil {
+					seenAuthors = make(map[string]struct{})
+				}
+				key := creatorDedupKey(val)
+				if _, dup := seenAuthors[key]; !dup {
+					seenAuthors[key] = struct{}{}
+					meta.Authors = append(meta.Authors, val)
+				}
+			} else if _, dup := seenAuthors[creatorDedupKey(val)]; !dup {
+				// A new author past the cap: remember it was left out.
+				meta.AuthorsTruncated = true
 			}
 		case exthISBN:
 			i13, i10 := extractISBN(val)
@@ -265,6 +279,9 @@ func parseMobiRecord0(rec []byte) (EpubMetadata, error) {
 			}
 		}
 	})
+	if len(meta.Authors) > 0 {
+		meta.Author = meta.Authors[0]
+	}
 	if meta.ISBN == "" {
 		meta.ISBN = isbn10
 	}

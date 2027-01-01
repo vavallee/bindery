@@ -75,7 +75,7 @@ To add a scenario: add it to the `Scenario` type in `lib/instance.ts`, to `Seed`
 
 `mocks/torznab.ts` answers `t=caps`, `t=search` and `t=book`. For a book in its `CATALOGUE` it returns three releases whatever the query: the correct one, one by `WRONG_AUTHOR`, and one with `NARRATOR` credited where the author belongs. Every link is a magnet. `instance.torznab.requests` lists what the app asked.
 
-`mocks/qbittorrent.ts` keeps torrents in memory. A torrent added through it sits at 40 percent. `instance.qbittorrent.complete(hash)` writes a small file and marks it seeding, so Bindery can import it. `instance.qbittorrent.torrents` is the map.
+`mocks/qbittorrent.ts` keeps torrents in memory. A torrent added through it sits at 40 percent. `instance.qbittorrent.complete(hash)` writes an 8 KiB file (the importer rejects ebooks under 4096 bytes) and marks it seeding, so Bindery can import it. `instance.qbittorrent.torrents` is the map.
 
 ### Helpers
 

@@ -4,7 +4,7 @@
 // settings writes (which it accepts and ignores).
 //
 // A torrent added through it sits at 40 percent, downloading, until a spec
-// calls complete(hash), which writes a small file under the save path and moves
+// calls complete(hash), which writes an 8 KiB file under the save path and moves
 // the torrent to the seeding state so Bindery can import it.
 import http from 'node:http'
 import fs from 'node:fs'
@@ -109,7 +109,10 @@ export async function startQBittorrent(downloadDir: string): Promise<QBittorrent
       const t = torrents.get(hash.toLowerCase())
       if (!t) throw new Error(`no torrent ${hash}`)
       fs.mkdirSync(t.content_path, { recursive: true })
-      fs.writeFileSync(path.join(t.content_path, 'book.epub'), `PK bindery ux download ${t.name}`)
+      // The importer refuses an ebook under 4096 bytes as too small to be a book, so
+      // pad to 8 KiB. Deterministic: the same name gives the same bytes.
+      const head = `PK bindery ux download ${t.name}\n`
+      fs.writeFileSync(path.join(t.content_path, 'book.epub'), head + '.'.repeat(8192 - head.length))
       t.progress = 1
       t.state = 'stalledUP'
     },

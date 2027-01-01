@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useRef, useState, ReactNode, useCallback } from 'react'
 import { clearAllDrafts, draftEpoch, draftOwnerFor, unlockDrafts } from '../util/draftStorage'
+import { forgetReturnPathForSignOut } from '../util/returnPath'
 import { api, BINDERY_BASE, AuthStatus, initCSRF } from '../api/client'
 
 // The three user roles the backend knows (internal/auth/roles.go).
@@ -78,6 +79,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const logout = useCallback(async () => {
     clearAllDrafts()
+    forgetReturnPathForSignOut()
     try { await api.authLogout() } catch { /* ignore — we're clearing state anyway */ }
     await refresh()
     clearAllDrafts()

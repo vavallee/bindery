@@ -65,7 +65,7 @@ async function waitForHealth(base: string, server: ChildProcess): Promise<void> 
   const deadline = Date.now() + 30_000
   while (Date.now() < deadline) {
     if (server.exitCode !== null) throw new Error(`bindery exited with ${server.exitCode}`)
-    const ok = await fetch(`${base}/api/v1/health`).then(r => r.ok, () => false)
+    const ok = await fetch(`${base}/api/v1/health`, { signal: AbortSignal.timeout(1_000) }).then(r => r.ok, () => false)
     if (ok) return
     await new Promise(r => setTimeout(r, 50))
   }
@@ -92,7 +92,12 @@ function binaryEnv(port: number, dir: string): NodeJS.ProcessEnv {
   }
 }
 
-export async function startInstance(scenario: Scenario): Promise<Instance> {
+export interface StartOptions {
+  /** Chooses the port to try. For a test that forces a collision; the default finds a free one. */
+  pickPort?: () => Promise<number>
+}
+
+export async function startInstance(scenario: Scenario, opts: StartOptions = {}): Promise<Instance> {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bindery-ux-'))
   const downloads = path.join(dir, 'downloads')
   fs.mkdirSync(downloads, { recursive: true })
@@ -123,13 +128,35 @@ export async function startInstance(scenario: Scenario): Promise<Instance> {
       manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8')) as Manifest
     }
 
-    const port = await freePort()
-    const base = `http://127.0.0.1:${port}`
+    // freePort closes its probe before the binary binds, so another worker can
+    // take the port in between. A bind failure is retried on a new port.
+    let port = 0
+    let base = ''
     let output = ''
-    const server = spawn(path.join(binDir, 'bindery'), [], { env: binaryEnv(port, dir), stdio: ['ignore', 'pipe', 'pipe'] })
-    server.stdout?.on('data', d => { output += d })
-    server.stderr?.on('data', d => { output += d })
-    await waitForHealth(base, server).catch(err => { server.kill(); throw new Error(`${err.message}\n${output}`) })
+    let server!: ChildProcess
+    for (let attempt = 1; ; attempt++) {
+      port = await (opts.pickPort ?? freePort)()
+      base = `http://127.0.0.1:${port}`
+      output = ''
+      server = spawn(path.join(binDir, 'bindery'), [], { env: binaryEnv(port, dir), stdio: ['ignore', 'pipe', 'pipe'] })
+      server.stdout?.on('data', d => { output += d })
+      server.stderr?.on('data', d => { output += d })
+      try {
+        await waitForHealth(base, server)
+        // A healthy answer can come from another worker's bindery that holds
+        // the port, with our child failing to bind a moment later. Let a failed
+        // bind exit before trusting the answer.
+        await new Promise(r => setTimeout(r, 300))
+        if (server.exitCode !== null) throw new Error(`bindery exited with ${server.exitCode} during startup`)
+        break
+      } catch (err) {
+        server.kill()
+        // The exit can be seen before the last stderr chunk is read.
+        if (server.exitCode !== null) await new Promise(r => setTimeout(r, 200))
+        const inUse = /address already in use/i.test(output)
+        if (!inUse || attempt >= 3) throw new Error(`${(err as Error).message}\n${output}`)
+      }
+    }
 
     return {
       scenario, baseURL: base, origin: base, dir, now, manifest, admin, requester, torznab, qbittorrent,
