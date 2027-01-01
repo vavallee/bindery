@@ -328,7 +328,8 @@ func TestSQLiteFileURI(t *testing.T) {
 		{"/data/my lib/metadata.db", "mode=ro&immutable=1", "file:/data/my%20lib/metadata.db?mode=ro&immutable=1"},
 		{"/data/a?b#c%d/x.db", "mode=ro", "file:/data/a%3Fb%23c%25d/x.db?mode=ro"},
 		{"/data/lib ?mode=rwc#x/metadata.db", "mode=ro", "file:/data/lib%20%3Fmode=rwc%23x/metadata.db?mode=ro"},
-		{"C:/Calibre Library/metadata.db", "mode=ro", "file:/C:/Calibre%20Library/metadata.db?mode=ro"}, // Windows drive form (backslashes are converted on Windows)
+		{"C:/Calibre Library/metadata.db", "mode=ro", "file:/C:/Calibre%20Library/metadata.db?mode=ro"},        // Windows drive form (backslashes are converted on Windows)
+		{"//nas/Calibre Library/metadata.db", "mode=ro", "file:////nas/Calibre%20Library/metadata.db?mode=ro"}, // Windows network share (UNC)
 	} {
 		if got := SQLiteFileURI(c.path, c.query); got != c.want {
 			t.Errorf("SQLiteFileURI(%q, %q) = %q, want %q", c.path, c.query, got, c.want)
