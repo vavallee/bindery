@@ -7,6 +7,7 @@
 import i18n from 'i18next'
 import { clearAllDrafts } from '../util/draftStorage'
 import { rememberCurrentPage } from '../util/returnPath'
+import { markSessionEnded } from '../util/sessionEnded'
 
 // Path prefix injected by the backend at serve time (empty for root-mounted
 // deploys). Read once at module load so all API calls and redirects use a
@@ -225,11 +226,12 @@ export async function request<T>(path: string, rawOptions?: RequestOptions): Pro
     }
     if (res.status === 401 && !PUBLIC_PATHS.has(window.location.pathname)) {
       // Session expired or missing — punt to login. The router there will
-      // bounce to /setup if no user exists yet. The reason lets the sign in
+      // bounce to /setup if no user exists yet. The mark lets the sign in
       // page say the session ended instead of showing an unexplained form.
       clearAllDrafts()
       rememberCurrentPage(BINDERY_BASE)
-      window.location.href = `${BINDERY_BASE}/login?reason=session-ended`
+      markSessionEnded()
+      window.location.href = `${BINDERY_BASE}/login`
       throw new Error(UNAUTHORIZED_MESSAGE)
     }
     if (!res.ok) {

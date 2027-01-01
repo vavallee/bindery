@@ -3,6 +3,7 @@ import { fireEvent, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import LoginPage from './LoginPage'
+import { markSessionEnded } from '../util/sessionEnded'
 import { apiUrl, server } from '../test/msw'
 import { makeAuthStatus, renderWithRouter } from '../test-utils'
 
@@ -324,10 +325,15 @@ describe('LoginPage', () => {
     expect(screen.getByText('or')).toBeInTheDocument()
   })
 
-  // #4811: a 401 sends the browser here with ?reason=session-ended.
-  it('says the session ended when a 401 sent the person here', async () => {
-    renderWithRouter(<LoginPage />, { initialEntries: ['/login?reason=session-ended'] })
+  // #4811: a 401 marks the session as ended before sending the browser here.
+  it('says the session ended when a 401 sent the person here, once', async () => {
+    markSessionEnded()
+    const first = renderWithRouter(<LoginPage />, { initialEntries: ['/login'] })
     expect(await screen.findByText(/Your session ended/)).toBeInTheDocument()
+    first.unmount()
+    renderWithRouter(<LoginPage />, { initialEntries: ['/login'] })
+    await screen.findByLabelText('Username')
+    expect(screen.queryByText(/Your session ended/)).toBeNull()
   })
 
   it('says nothing about a session on a plain visit to sign in', async () => {

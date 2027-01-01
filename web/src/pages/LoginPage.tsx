@@ -7,6 +7,7 @@ import Alert from '../components/Alert'
 import Logo from '../components/Logo'
 import SkipLink, { MAIN_CONTENT_ID } from '../components/SkipLink'
 import { literalInputAttrs } from '../util/inputAttrs'
+import { clearSessionEnded, sessionEndedPending } from '../util/sessionEnded'
 import { rememberForSso, returnPathFor } from '../util/returnPath'
 
 export default function LoginPage() {
@@ -22,8 +23,10 @@ export default function LoginPage() {
   // reach.
   const [searchParams] = useSearchParams()
   const ssoUnreachable = searchParams.get('sso') === 'unavailable'
-  // request() adds this when a 401 ends a session mid use.
-  const sessionEnded = searchParams.get('reason') === 'session-ended'
+  // request() marks this when a 401 ends a session mid use. Read once, then
+  // cleared, so it is not repeated on the next visit.
+  const [sessionEnded] = useState(sessionEndedPending)
+  useEffect(() => { clearSessionEnded() }, [])
   const { status, refresh } = useAuth()
   const navigate = useNavigate()
   const returnTo = returnPathFor(useLocation().state)

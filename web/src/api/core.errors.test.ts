@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { sessionEndedPending, clearSessionEnded } from '../util/sessionEnded'
 import { NetworkError, RequestTimeoutError, request, uploadFile } from './core'
 
 // A fetch that never answers but honours its AbortSignal, as the browser's does.
@@ -100,14 +101,16 @@ describe('network failures read in plain language (#4812)', () => {
 })
 
 describe('a session that ended (#4811)', () => {
-  it('sends the person to sign in with a reason the page can show', async () => {
+  it('sends the person to plain /login and marks the session as ended for the page to show', async () => {
+    clearSessionEnded()
     const original = window.location
     const loc = { ...original, pathname: '/settings', href: '' }
     Object.defineProperty(window, 'location', { configurable: true, value: loc })
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(null, { status: 401 })))
     try {
       await request('/downloadclient', { method: 'POST', body: '{}' }).catch(() => {})
-      expect(loc.href).toMatch(/\/login\?reason=session-ended$/)
+      expect(loc.href).toMatch(/\/login$/)
+      expect(sessionEndedPending()).toBe(true)
     } finally {
       Object.defineProperty(window, 'location', { configurable: true, value: original })
     }
