@@ -189,3 +189,48 @@ func TestAlias_UserDeleteReassignMovesAliasOwners(t *testing.T) {
 		t.Errorf("Shared Spelling points at author %d (%v), want the receiving account's own, %d", holder, err, b.ID)
 	}
 }
+
+// With tenancy off there is one library. A UI created author carries the
+// session user's id and an imported one has none, and the same alias must not
+// sit on both (review of #4835): the lookup would read it as ambiguous and the
+// Calibre import would create a duplicate author.
+func TestAlias_TenancyOffKeepsOneNamePerInstanceAcrossMixedOwners(t *testing.T) {
+	auth.SetEnforceTenancyForTests(t, false)
+	database, err := OpenMemory()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer database.Close()
+	ctx := context.Background()
+	users := NewUserRepo(database)
+	u, _ := users.Create(ctx, "single-user", "x")
+	authors := NewAuthorRepo(database)
+	aliases := NewAuthorAliasRepo(database)
+	owned := seedOwnedAuthor(t, authors, u.ID, "OL-OWNED", "Owned Murakami")
+	imported := seedOwnedAuthor(t, authors, 0, "OL-IMPORTED", "Imported Murakami")
+
+	if err := aliases.Create(ctx, &models.AuthorAlias{AuthorID: owned.ID, Name: "Haruki Murakami"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := aliases.Create(ctx, &models.AuthorAlias{AuthorID: imported.ID, Name: "Haruki Murakami"}); err == nil {
+		t.Error("the same alias was accepted on a NULL owner author beside a user owned one with tenancy off")
+	}
+	if got, err := aliases.LookupByName(ctx, "Haruki Murakami"); err != nil || got == nil || *got != owned.ID {
+		t.Errorf("LookupByName = %v, %v; want author %d", got, err, owned.ID)
+	}
+
+	// A merge must not record a name another owner's author already holds.
+	target := seedOwnedAuthor(t, authors, 0, "OL-T", "Target")
+	source := seedOwnedAuthor(t, authors, 0, "OL-S", "Haruki Murakami")
+	res, err := aliases.Merge(ctx, source.ID, target.ID, MergeOptions{})
+	if err != nil {
+		t.Fatalf("Merge: %v", err)
+	}
+	if res.AliasesCreated != 0 || len(res.AliasesSkipped) != 1 {
+		t.Errorf("merge created %d aliases and skipped %v, want the held name skipped", res.AliasesCreated, res.AliasesSkipped)
+	}
+	var n int
+	if err := database.QueryRow(`SELECT COUNT(*) FROM author_aliases WHERE name = 'Haruki Murakami'`).Scan(&n); err != nil || n != 1 {
+		t.Errorf("alias rows = %d (%v), want 1", n, err)
+	}
+}

@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/vavallee/bindery/internal/auth"
 	"github.com/vavallee/bindery/internal/models"
 	"github.com/vavallee/bindery/internal/textutil"
 )
@@ -116,7 +117,11 @@ func findAliasesByIdentityFor(ctx context.Context, exec dbExecutor, name string,
 		SELECT id, author_id, name, COALESCE(source_ol_id, ''), created_at
 		FROM author_aliases ORDER BY id`
 	var args []any
-	if authorID != 0 {
+	// With tenancy off there is one library and the owner column says nothing
+	// about who may see an alias: a UI created author carries the session user's
+	// id and an imported one has none, so scoping by it would let the same name
+	// sit on both and make every lookup ambiguous.
+	if authorID != 0 && auth.EnforceTenancy() {
 		query = `
 		SELECT id, author_id, name, COALESCE(source_ol_id, ''), created_at
 		FROM author_aliases
@@ -579,11 +584,16 @@ func (r *AuthorAliasRepo) Merge(ctx context.Context, sourceID, targetID int64, o
 		// target holds it; when another author does, the pen name is not
 		// recorded anywhere, so tell the caller (#3565).
 		var holder int64
+		scoped := 0
+		if auth.EnforceTenancy() {
+			scoped = 1
+		}
 		if err := tx.QueryRowContext(ctx,
 			`SELECT author_id FROM author_aliases
 			 WHERE name = ?
-			   AND COALESCE(owner_user_id, 0) = COALESCE((SELECT owner_user_id FROM authors WHERE id = ?), 0)`,
-			name, targetID).Scan(&holder); err != nil {
+			   AND (? = 0 OR COALESCE(owner_user_id, 0) = COALESCE((SELECT owner_user_id FROM authors WHERE id = ?), 0))
+			 ORDER BY id LIMIT 1`,
+			name, scoped, targetID).Scan(&holder); err != nil {
 			return nil, fmt.Errorf("check alias holder %q: %w", name, err)
 		}
 		if holder != targetID {
@@ -708,10 +718,19 @@ func insertMergeAlias(ctx context.Context, tx *sql.Tx, targetID int64, name, for
 		return false, nil
 	}
 	now := time.Now().UTC()
+	// The index only keeps a name unique within one owner. With tenancy off the
+	// whole instance is one scope, so refuse a name held by any owner here.
+	anyOwner := ""
+	if !auth.EnforceTenancy() {
+		anyOwner = " WHERE NOT EXISTS (SELECT 1 FROM author_aliases WHERE name = ?)"
+	}
+	args := []any{targetID, name, textutil.FoldForSearch(name), foreignID, now, targetID}
+	if anyOwner != "" {
+		args = append(args, name)
+	}
 	res, err := tx.ExecContext(ctx, `
 		INSERT OR IGNORE INTO author_aliases (author_id, name, search_key, source_ol_id, created_at, owner_user_id)
-		VALUES (?, ?, ?, NULLIF(?, ''), ?, (SELECT owner_user_id FROM authors WHERE id = ?))`,
-		targetID, name, textutil.FoldForSearch(name), foreignID, now, targetID)
+		SELECT ?, ?, ?, NULLIF(?, ''), ?, (SELECT owner_user_id FROM authors WHERE id = ?)`+anyOwner, args...)
 	if err != nil {
 		return false, err
 	}

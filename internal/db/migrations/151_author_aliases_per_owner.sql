@@ -80,6 +80,14 @@ CREATE TABLE author_aliases_old (
 INSERT INTO author_aliases_old (id, author_id, name, source_ol_id, created_at, search_key)
 SELECT id, author_id, name, source_ol_id, created_at, search_key FROM author_aliases;
 
+INSERT INTO sqlite_sequence (name, seq)
+SELECT 'author_aliases_old', 0
+WHERE NOT EXISTS (SELECT 1 FROM sqlite_sequence WHERE name = 'author_aliases_old');
+
+UPDATE sqlite_sequence
+SET seq = MAX(seq, COALESCE((SELECT seq FROM sqlite_sequence WHERE name = 'author_aliases'), 0))
+WHERE name = 'author_aliases_old';
+
 DROP TABLE author_aliases;
 ALTER TABLE author_aliases_old RENAME TO author_aliases;
 
