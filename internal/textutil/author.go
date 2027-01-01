@@ -34,7 +34,7 @@ import (
 // ズ. The output is a comparison key, so a change to it changes which authors
 // compare equal.
 //
-// The letters NFKD cannot decompose (ø æ œ ł đ ð þ ß and the rarer ħ ı ŀ) fold
+// The letters NFKD cannot decompose (ø æ œ ł đ ð þ ß and the rarer ħ ı) fold
 // through FoldNonDecomposableLatin, so "Nesbø" and "Nesbo" key alike (#4801).
 // Like the diacritic strip this is a merge, and it is limited to letters whose
 // ASCII spelling is the conventional one (Nesbo, Lukasz, Aelfric, Gudrun,
