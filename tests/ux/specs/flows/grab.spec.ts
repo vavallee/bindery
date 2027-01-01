@@ -129,7 +129,8 @@ test.describe('grab, download, import', () => {
     await searchFromBookPage(appPage, id)
     await releaseRow(appPage, CORRECT).getByRole('button', { name: 'Grab' }).click()
     await expect.poll(() => instance.qbittorrent!.torrents.size).toBe(1)
-    instance.qbittorrent!.complete([...instance.qbittorrent!.torrents.keys()][0])
+    // Explicitly tiny: the mock's default file is big enough to import.
+    finishDownload(instance, [...instance.qbittorrent!.torrents.keys()][0], 64)
 
     await expect(async () => {
       await appPage.goto(`/book/${id}`)
