@@ -176,6 +176,44 @@ func TestEbookUpgrade_AWrongBookLeavesTheOldFileUntouched(t *testing.T) {
 	}
 }
 
+// Upgrades hold the stricter #2420 contract: even an uncertain same-title
+// finding (an imprint credit or an unsure given-name variant) refuses the
+// upgrade in warn mode so a doubtful replacement never touches the owned file.
+func TestEbookUpgrade_UncertainSameTitleRefusesEvenInWarnMode(t *testing.T) {
+	cases := []struct {
+		name    string
+		creator string
+	}{
+		{"publisher imprint creator", "Ace Books"},
+		{"unsure given-name variant with matching surname", "Diego Patterson"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			f := newUpgradeFixture(t, true, true)
+			f.writeEpubTitled(t, "book.epub", "Mary, Mary", c.creator)
+			f.importDownload(t)
+
+			dl, _ := f.reload(t)
+			if dl.Status != models.StateImportBlocked {
+				t.Fatalf("status = %q (%s), want %q", dl.Status, dl.ErrorMessage, models.StateImportBlocked)
+			}
+			if !f.mobiOnDisk(t) || !f.mobiTracked(t) {
+				t.Error("the MOBI was touched by a refused uncertain upgrade")
+			}
+			if f.epubTracked(t) {
+				t.Error("the uncertain upgrade EPUB was imported")
+			}
+			if !f.blocklisted(t) {
+				t.Error("the refused uncertain upgrade release was not blocklisted")
+			}
+			cc, ok := f.eventData(t, models.HistoryEventImportFailed)["contentCheck"].(map[string]any)
+			if !ok || cc["uncertain"] != true {
+				t.Fatalf("contentCheck = %v, want uncertain=true", cc)
+			}
+		})
+	}
+}
+
 // A file the check could not read verifies nothing, so even a remove profile
 // keeps the old file.
 func TestEbookUpgrade_UnverifiedKeepsTheOldFile(t *testing.T) {

@@ -23,15 +23,38 @@ import (
 // metadata is far more reliable than the release filename, which routinely
 // encodes author/title/series in inconsistent orders (issue #1014).
 type EpubMetadata struct {
-	Title    string
-	Author   string
-	ISBN     string // normalised (digits only); ISBN-13 preferred over ISBN-10
-	Language string // ISO 639-2/B code from dc:language, normalised ("en" → "eng")
+	Title  string
+	Author string
+	// Authors is every unique dc:creator (regardless of role) or EXTH 100
+	// author the file declares, in document order with duplicates dropped.
+	// Author still prefers an explicit role="aut" creator for single-author
+	// callers, while the import content check (#4631) compares against every
+	// creator so co-authors, editors, and illustrators are all seen.
+	Authors []string
+	// AuthorsTruncated is true when the file declared more unique creators than
+	// maxEbookMetadataCreators, so Authors is not the whole list and the wanted
+	// author may be among the ones that were not kept. The import content check
+	// reads it to call a mismatch uncertain instead of definite.
+	AuthorsTruncated bool
+	ISBN             string // normalised (digits only); ISBN-13 preferred over ISBN-10
+	Language         string // ISO 639-2/B code from dc:language, normalised ("en" → "eng")
 	// Languages is every dc:language the OPF declares, normalised, in document
 	// order with duplicates dropped. Language is its first entry. A bilingual
 	// edition declares both, and the import language check (#2998) must see
 	// the second one too.
 	Languages []string
+}
+
+// maxEbookMetadataCreators caps the number of unique creators retained from an
+// EPUB OPF or Kindle EXTH block (and the number of split parts from a single
+// delimited creator string) so a malformed or hostile file with thousands of
+// creator entries stays bounded in linear time.
+const maxEbookMetadataCreators = 64
+
+// creatorDedupKey normalises case and internal whitespace for creator
+// deduplication while preserving the first-seen spelling in EpubMetadata.Authors.
+func creatorDedupKey(raw string) string {
+	return strings.ToLower(strings.Join(strings.Fields(raw), " "))
 }
 
 // IsEpubFile reports whether path is an EPUB we can read embedded metadata from.
@@ -162,18 +185,22 @@ func epubOPFPath(zr *zip.Reader) (string, error) {
 }
 
 // parseOPFMetadata walks the OPF XML namespace-agnostically and pulls the first
-// dc:title, the first dc:creator (preferring one marked role="aut"), and the
-// first dc:identifier that looks like an ISBN. Walking tokens rather than
-// binding a fixed struct keeps it resilient to the many real-world OPF
-// namespace-prefix and ordering variations.
+// dc:title, every unique dc:creator (keeping Author preferring role="aut" when
+// present), the first dc:identifier that looks like an ISBN, and every
+// dc:language. Walking tokens rather than binding a fixed struct keeps it
+// resilient to the many real-world OPF namespace-prefix and ordering variations.
 func parseOPFMetadata(r io.Reader) (EpubMetadata, error) {
 	dec := xml.NewDecoder(r)
 	var (
-		meta       EpubMetadata
-		cur        string     // local name of the element we're inside
-		curAttrs   []xml.Attr // its attributes
-		creatorAut string     // a creator explicitly marked role="aut"
-		isbn10     string     // fallback if no ISBN-13 found
+		meta        EpubMetadata
+		cur         string              // local name of the element we're inside
+		curAttrs    []xml.Attr          // its attributes
+		allCreators []string            // unique dc:creator values in document order, capped
+		seenAll     map[string]struct{} // O(1) dedupe for allCreators
+		// creatorsTruncated is set when a unique creator arrived after the cap.
+		creatorsTruncated bool
+		firstAut          string // first dc:creator explicitly marked role="aut"
+		isbn10            string // fallback if no ISBN-13 found
 	)
 	for {
 		tok, err := dec.Token()
@@ -198,11 +225,21 @@ func parseOPFMetadata(r io.Reader) (EpubMetadata, error) {
 					meta.Title = val
 				}
 			case "creator":
-				if meta.Author == "" {
-					meta.Author = val
+				if firstAut == "" && attrRole(curAttrs) == "aut" {
+					firstAut = val
 				}
-				if attrRole(curAttrs) == "aut" && creatorAut == "" {
-					creatorAut = val
+				if len(allCreators) < maxEbookMetadataCreators {
+					if seenAll == nil {
+						seenAll = make(map[string]struct{})
+					}
+					key := creatorDedupKey(val)
+					if _, dup := seenAll[key]; !dup {
+						seenAll[key] = struct{}{}
+						allCreators = append(allCreators, val)
+					}
+				} else if _, dup := seenAll[creatorDedupKey(val)]; !dup {
+					// A new creator past the cap: remember it was left out.
+					creatorsTruncated = true
 				}
 			case "identifier":
 				if i13, i10 := extractISBN(val); i13 != "" {
@@ -228,10 +265,15 @@ func parseOPFMetadata(r io.Reader) (EpubMetadata, error) {
 			curAttrs = nil
 		}
 	}
-	// Prefer an explicit author (role="aut") over the first creator (which may
-	// be an illustrator/editor in multi-creator books).
-	if creatorAut != "" {
-		meta.Author = creatorAut
+	// Keep unique dc:creator values in Authors regardless of role (so editors
+	// and illustrators are checked alongside authors), while Author continues
+	// to prefer an explicit role="aut" creator for single-author callers.
+	meta.Authors = allCreators
+	meta.AuthorsTruncated = creatorsTruncated
+	if firstAut != "" {
+		meta.Author = firstAut
+	} else if len(allCreators) > 0 {
+		meta.Author = allCreators[0]
 	}
 	if meta.ISBN == "" {
 		meta.ISBN = isbn10
