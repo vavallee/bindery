@@ -2,13 +2,15 @@ import { ReactNode, useCallback, useEffect, useState } from 'react'
 import { Navigate, useLocation } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import { useAuth } from './AuthContext'
+import { forgetReturnPath, pathOf, returnState, ssoReturnPath } from '../util/returnPath'
 
 // AuthGuard wraps the main app. Decision tree:
 //
 //   loading → render a quiet placeholder
 //   no status because the check failed → offer a retry, not the login page
 //   setup required → force /setup
-//   not authenticated → force /login
+//   not authenticated → force /login, remembering the page asked for
+//   authenticated, back from OIDC → continue to the remembered page
 //   authenticated → render children
 //
 // /login and /setup render outside of the guard (they're routed above it),
@@ -17,6 +19,13 @@ export default function AuthGuard({ children }: { children: ReactNode }) {
   const { t } = useTranslation()
   const { status, loading, statusError, refresh } = useAuth()
   const location = useLocation()
+
+  const signedIn = !loading && !!status?.authenticated && !status.setupRequired
+  // The OIDC callback always lands on the root.
+  const resume = signedIn && pathOf(location) === '/' ? ssoReturnPath() : null
+  useEffect(() => {
+    if (signedIn && !resume) forgetReturnPath()
+  }, [signedIn, resume])
 
   if (loading) {
     return (
@@ -35,7 +44,10 @@ export default function AuthGuard({ children }: { children: ReactNode }) {
     return <Navigate to="/setup" replace />
   }
   if (!status?.authenticated && !status?.setupRequired && location.pathname !== '/login') {
-    return <Navigate to="/login" replace />
+    return <Navigate to="/login" replace state={returnState(location)} />
+  }
+  if (resume) {
+    return <Navigate to={resume} replace />
   }
 
   return <>{children}</>
