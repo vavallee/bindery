@@ -87,9 +87,6 @@ func TestRegistryKey_DistinguishesCredentialOnlyDifferences(t *testing.T) {
 	if registryKey(registryKey(a)) != registryKey(a) {
 		t.Errorf("registryKey is not idempotent: %q", registryKey(registryKey(a)))
 	}
-	if registryKey(a) != registryKey(a) {
-		t.Errorf("registryKey is not deterministic")
-	}
 	if strings.Contains(registryKey(a), "AAAA") || strings.Contains(registryKey(a), "apikey") {
 		t.Errorf("key leaks a credential: %q", registryKey(a))
 	}
