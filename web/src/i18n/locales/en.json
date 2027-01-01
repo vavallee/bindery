@@ -119,6 +119,7 @@
     "addAuthor": "Add an author",
     "viewAll": "View all",
     "health": {
+      "loading": "Checking health",
       "title": "Health",
       "allPassing_one": "{{count}} check passing",
       "allPassing_other": "All {{count}} checks passing",
@@ -2966,6 +2967,7 @@
       "hardcoverListLoading": "Loading lists…",
       "hardcoverNoLists": "No lists found",
       "hardcoverEmpty": "No Hardcover import lists configured.",
+      "hardcoverNoToken": "Add a Hardcover API token to load your lists.",
       "hardcoverLastSync": "Last sync: {{date}}",
       "hardcoverNeverSynced": "Never synced",
       "hardcoverSyncFailed": "Sync failed",

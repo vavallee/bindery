@@ -649,7 +649,7 @@ export default function WantedPage() {
                         disabled={uploadingId !== null}
                         title={t('wanted.uploadEpubHint')}
                         aria-label={t('wanted.uploadEpubForBook', { title: book.title })}
-                        className="touch-target rounded-sm text-xs text-fg-muted underline underline-offset-2 hover:text-accent-text disabled:opacity-50"
+                        className="touch-target inline-flex min-h-6 items-center rounded-sm text-xs text-fg-muted underline underline-offset-2 hover:text-accent-text disabled:opacity-50"
                         onClick={() => {
                           epubTarget.current = book
                           epubPicker.current?.click()
@@ -670,7 +670,7 @@ export default function WantedPage() {
                       {authorName ? (
                         <Link
                           to={`/author/${book.authorId}`}
-                          className="hover:text-accent-text transition-colors rounded-sm"
+                          className="inline-block max-w-full truncate align-top py-1 hover:text-accent-text transition-colors rounded-sm"
                         >
                           {authorName}
                         </Link>

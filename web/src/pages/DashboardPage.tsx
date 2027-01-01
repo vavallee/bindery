@@ -43,6 +43,10 @@ export default function DashboardPage() {
   const [stats, setStats] = useState<CollectionStats | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [attempt, setAttempt] = useState(0)
+  // The health strip's height is unknown until it answers, so nothing is drawn
+  // under it before then (#4814). A non admin has no strip to wait for.
+  const [healthSettled, setHealthSettled] = useState(false)
+  const healthPending = isAdmin && !healthSettled
 
   useEffect(() => {
     document.title = `${t('dashboard.title')} · Bindery`
@@ -66,9 +70,12 @@ export default function DashboardPage() {
       <div className="flex items-center justify-between gap-3 flex-wrap mb-6">
         <h2 className="text-2xl font-bold">{t('dashboard.title')}</h2>
       </div>
-      {isAdmin && <HealthStrip />}
+      {isAdmin && <HealthStrip onSettled={() => setHealthSettled(true)} />}
     </>
   )
+
+  // Same children shape as every branch below, so the strip is not remounted.
+  if (healthPending) return <div>{header}{null}</div>
 
   if (error) {
     return (

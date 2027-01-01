@@ -328,6 +328,9 @@ function HardcoverListsSection({ onNavigate }: { onNavigate?: (tab: string) => v
   const [lists, setLists] = useState<ImportList[]>([])
   const [hcLists, setHcLists] = useState<HardcoverList[]>([])
   const [hcAccount, setHcAccount] = useState('')
+  // True when no token is saved and no override was typed: the lists request
+  // is skipped (it would answer 400) and a neutral prompt shows instead (#4792).
+  const [hcTokenMissing, setHcTokenMissing] = useState(false)
   const [users, setUsers] = useState<ManagedUser[]>([])
   const [loadingLists, setLoadingLists] = useState(true)
   const [pickerToken, setPickerToken] = useState('')
@@ -351,6 +354,18 @@ function HardcoverListsSection({ onNavigate }: { onNavigate?: (tab: string) => v
       setError(errorText(err, t('settings.import.hardcoverLoadSavedFailed', 'Failed to load saved Hardcover lists')))
     }
     try {
+      if (!token) {
+        // Same check the server makes before it answers 400. A failed status
+        // read falls through to the request so a real error still surfaces.
+        const status = await api.status().catch(() => null)
+        if (status && !status.hardcoverTokenConfigured) {
+          setHcTokenMissing(true)
+          setHcLists([])
+          setHcAccount('')
+          return
+        }
+      }
+      setHcTokenMissing(false)
       const { account, lists: remote } = await api.hardcoverLists(token || undefined)
       setHcLists(remote)
       setHcAccount(account)
@@ -622,7 +637,11 @@ function HardcoverListsSection({ onNavigate }: { onNavigate?: (tab: string) => v
       </div>
 
       {rows.length === 0 && !loadingLists && (
-        <p className="text-sm text-fg-muted">{t('settings.import.hardcoverEmpty')}</p>
+        <p className="text-sm text-fg-muted">
+          {hcTokenMissing
+            ? t('settings.import.hardcoverNoToken', 'Add a Hardcover API token to load your lists.')
+            : t('settings.import.hardcoverEmpty')}
+        </p>
       )}
 
       <div className="space-y-2">

@@ -414,6 +414,14 @@ describe('BookDetailPage — header & metadata', () => {
     const link = await screen.findByRole('link', { name: 'Brandon Sanderson' })
     expect(link).toHaveAttribute('href', '/author/7')
   })
+
+  // #4813: a name with no spaces used to run past the screen edge. jsdom has no
+  // layout, so this checks the class that lets the browser break the token.
+  it('lets a long author name with no spaces wrap', async () => {
+    renderBookDetailPage()
+    const link = await screen.findByRole('link', { name: 'Brandon Sanderson' })
+    expect(link.className).toContain('[overflow-wrap:anywhere]')
+  })
 })
 
 describe('BookDetailPage Open in BookOrbit', () => {
