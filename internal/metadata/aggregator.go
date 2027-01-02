@@ -352,39 +352,217 @@ func authorBookCount(a models.Author) int {
 // rarely answer the second, and dropping OpenLibrary's count with its record
 // left the add dialog with nothing to show beside the author.
 func dedupeAuthorsByName(authors []models.Author, primaryProvider string) []models.Author {
-	best := make(map[string]int)
-	maxCount := make(map[string]int)
+	// groupOf[i] is the group authors[i] collapses into, -1 for a record with an
+	// empty name. Groups are numbered by the lowest index they contain, so the
+	// numbering never depends on anything but the input.
+	groupOf := make([]int, len(authors))
+	byKey := make(map[string][]int)
 	for i := range authors {
-		key := canonicalAuthorKey(authors[i].Name)
-		if key == "" {
-			continue
+		groupOf[i] = -1
+		if key := canonicalAuthorKey(authors[i].Name); key != "" {
+			byKey[key] = append(byKey[key], i)
 		}
-		if n := authorBookCount(authors[i]); n > maxCount[key] {
-			maxCount[key] = n
-		}
-		if j, ok := best[key]; !ok || betterAuthorRecord(authors[i], authors[j], primaryProvider) {
-			best[key] = i
+	}
+	for _, idx := range byKey {
+		assignAuthorGroups(authors, idx, groupOf)
+	}
+
+	members := make(map[int][]int)
+	for i, g := range groupOf {
+		if g >= 0 {
+			members[g] = append(members[g], i)
 		}
 	}
 	out := make([]models.Author, 0, len(authors))
 	for i := range authors {
-		key := canonicalAuthorKey(authors[i].Name)
-		if key == "" || best[key] == i {
-			kept := authors[i]
-			if n := maxCount[key]; n > 0 && authorBookCount(kept) == 0 {
-				// A fresh struct, so the provider's own record is not written
-				// through a shared pointer.
-				stats := models.AuthorStats{}
-				if kept.Statistics != nil {
-					stats = *kept.Statistics
-				}
-				stats.BookCount = n
-				kept.Statistics = &stats
-			}
-			out = append(out, kept)
+		g := groupOf[i]
+		if g < 0 {
+			out = append(out, authors[i])
+			continue
 		}
+		sort.Ints(members[g])
+		best, maxCount := members[g][0], 0
+		for _, j := range members[g] {
+			if n := authorBookCount(authors[j]); n > maxCount {
+				maxCount = n
+			}
+			if betterGroupRecord(authors[j], authors[best], primaryProvider) {
+				best = j
+			}
+		}
+		if best != i {
+			continue
+		}
+		kept := authors[i]
+		if maxCount > 0 && authorBookCount(kept) == 0 {
+			// A fresh struct, so the provider's own record is not written
+			// through a shared pointer.
+			stats := models.AuthorStats{}
+			if kept.Statistics != nil {
+				stats = *kept.Statistics
+			}
+			stats.BookCount = maxCount
+			kept.Statistics = &stats
+		}
+		out = append(out, kept)
 	}
 	return out
+}
+
+// authorityFileProviders are the providers whose author ids name one authority
+// record per person and whose records carry life dates or an occupation in
+// Disambiguation. Two records of the same name from one of them are two people
+// (Pierre Bourdieu the sociologist and a physician of the same name, #4730).
+// OpenLibrary and Hardcover are deliberately absent: they hold duplicate
+// records for one person, so the same name there usually means one author and
+// collapsing is the right answer.
+var authorityFileProviders = map[string]struct{}{"bnf": {}, "bne": {}}
+
+// assignAuthorGroups sets groupOf for the records in idx, which all share one
+// canonical name. The result does not depend on the order of idx.
+//
+//  1. Authority file records are split into people first. A person is one
+//     authority record: one provider and one foreign id. Two ids are two
+//     people even when their Disambiguation is the same ("ecrivain" twice),
+//     since a distinct authority record is a distinct person; the
+//     Disambiguation is only what the add dialog shows. A record whose id has
+//     no Disambiguation anywhere cannot be told apart by what it says, so it
+//     folds into that provider's described person with the lowest foreign
+//     id; with no described person a provider's records stay together, as
+//     before.
+//  2. Every other record (OpenLibrary, Hardcover, Google Books and so on) is
+//     placed by how many people step 1 found. With one it joins that person,
+//     as before; with none the records collapse among themselves, as before.
+//     With two or more there is nothing to say which person the record is, so
+//     the non authority records collapse into one row of their own, which
+//     lends no work count to either person.
+func assignAuthorGroups(authors []models.Author, idx []int, groupOf []int) {
+	type person struct {
+		provider string
+		min      int // lowest index, names the group
+		members  []int
+	}
+	isAuthority := func(a models.Author) bool {
+		_, ok := authorityFileProviders[normalizedProviderName(a.MetadataProvider)]
+		return ok && a.ForeignID != ""
+	}
+	personKey := func(a models.Author) string {
+		return normalizedProviderName(a.MetadataProvider) + "|" + a.ForeignID
+	}
+	// An id is described when any of its records carries a Disambiguation.
+	described := map[string]bool{}
+	for _, i := range idx {
+		if a := authors[i]; isAuthority(a) && strings.TrimSpace(a.Disambiguation) != "" {
+			described[personKey(a)] = true
+		}
+	}
+	people := map[string]*person{}
+	add := func(p *person, i int) {
+		p.members = append(p.members, i)
+		if i < p.min {
+			p.min = i
+		}
+	}
+	var undescribed []int
+	for _, i := range idx {
+		a := authors[i]
+		if !isAuthority(a) {
+			continue
+		}
+		k := personKey(a)
+		if !described[k] {
+			undescribed = append(undescribed, i)
+			continue
+		}
+		if people[k] == nil {
+			people[k] = &person{provider: normalizedProviderName(a.MetadataProvider), min: i}
+		}
+		add(people[k], i)
+	}
+	// Undescribed records join the described person of their provider whose
+	// foreign id is lowest (a string comparison, which only has to be the same
+	// on every run); with none they form one person of their own.
+	for _, i := range undescribed {
+		prov := normalizedProviderName(authors[i].MetadataProvider)
+		var target *person
+		for _, p := range people {
+			if p.provider == prov && (target == nil || lowestForeignID(authors, p.members) < lowestForeignID(authors, target.members)) {
+				target = p
+			}
+		}
+		if target == nil {
+			k := prov + "|"
+			if people[k] == nil {
+				people[k] = &person{provider: prov, min: i}
+			}
+			target = people[k]
+		}
+		add(target, i)
+	}
+	for _, p := range people {
+		for _, i := range p.members {
+			groupOf[i] = p.min
+		}
+	}
+
+	var others []int
+	for _, i := range idx {
+		if !isAuthority(authors[i]) {
+			others = append(others, i)
+		}
+	}
+	if len(others) == 0 {
+		return
+	}
+	target := others[0] // lowest index: a group of their own
+	if len(people) == 1 {
+		for _, p := range people {
+			target = p.min
+		}
+	}
+	for _, i := range others {
+		groupOf[i] = target
+	}
+}
+
+// betterGroupRecord is betterAuthorRecord plus one tie break that does not look
+// at input order, for two records of the same authority file provider only:
+// the one with a Disambiguation shows, then the lowest foreign id (a string
+// comparison, stable across runs, not meaningful), then the name. Every other
+// tie keeps the record that came first, as dedupeAuthorsByName always did, so
+// the representative of a group of OpenLibrary or Hardcover duplicates is still
+// the provider's best ranked hit.
+func betterGroupRecord(a, b models.Author, primaryProvider string) bool {
+	if betterAuthorRecord(a, b, primaryProvider) {
+		return true
+	}
+	if betterAuthorRecord(b, a, primaryProvider) {
+		return false
+	}
+	pa := normalizedProviderName(a.MetadataProvider)
+	_, authority := authorityFileProviders[pa]
+	if !authority || pa != normalizedProviderName(b.MetadataProvider) || a.ForeignID == "" || b.ForeignID == "" {
+		return false
+	}
+	ad, bd := strings.TrimSpace(a.Disambiguation) != "", strings.TrimSpace(b.Disambiguation) != ""
+	if ad != bd {
+		return ad
+	}
+	if a.ForeignID != b.ForeignID {
+		return a.ForeignID < b.ForeignID
+	}
+	return a.Name < b.Name
+}
+
+// lowestForeignID is the smallest foreign id among the records at idx.
+func lowestForeignID(authors []models.Author, idx []int) string {
+	low := authors[idx[0]].ForeignID
+	for _, i := range idx[1:] {
+		if authors[i].ForeignID < low {
+			low = authors[i].ForeignID
+		}
+	}
+	return low
 }
 
 // betterAuthorRecord reports whether record a is a more complete representative
