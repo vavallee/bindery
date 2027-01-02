@@ -1290,6 +1290,7 @@
     "removeDeleteFilesHint": "Deletes the data in the download client. For torrents this also stops seeding. Leave unchecked to keep the files.",
     "removeConfirm": "Remove",
     "removeCancel": "Cancel",
+    "removeFailed": "Remove failed",
     "status": {
       "downloading": "Downloading",
       "completed": "Completed",
