@@ -21,7 +21,7 @@ if [[ $1 == api ]]; then
   for ((i = 1; i <= $#; i++)); do
     if [[ ${!i} == --jq ]]; then j=$((i + 1)); filter=${!j}; fi
   done
-  jq -r "$filter" "$CASE_DIR/jobs.json"
+  jq -r "$filter" "$CASE_DIR/jobs.json" || exit $?
   exit 0
 fi
 if [[ $1 == run && $2 == rerun ]]; then echo "$*" >>"$CASE_DIR/rerun.log"; exit 0; fi
