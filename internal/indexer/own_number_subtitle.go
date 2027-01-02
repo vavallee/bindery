@@ -176,11 +176,7 @@ func (tr *trailingRules) dashTaglineIsNotAuthor(release, title string) bool {
 	}
 	own := tr.titleNum
 	wanted := foldTitleTokens(NormalizeRelease(title))
-	for _, sep := range []string{" - ", " \u2013 ", " \u2014 "} {
-		before, after, ok := strings.Cut(release, sep)
-		if !ok || !dashLeftMatchesTitle(foldTitleTokens(NormalizeRelease(before)), wanted) {
-			continue
-		}
+	if _, after, ok := titleDashSplit(release, wanted); ok {
 		attribution := NormalizeRelease(after)
 		for _, ot := range tr.others {
 			if ot.standalone || distinctCount(ot.siblingNums) < 2 || slices.Max(ot.siblingNums) >= own {
