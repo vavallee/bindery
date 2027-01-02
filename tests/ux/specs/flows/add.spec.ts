@@ -181,7 +181,10 @@ test.describe('add a book', () => {
     await expect(dialog).toHaveCount(0)
 
     await appPage.getByRole('searchbox', { name: 'Search books or authors…' }).fill('Pamphlet')
-    await appPage.getByRole('link', { name: 'Pamphlet of the Tides' }).first().click()
+    // The list refilters after the box settles; a click during the refilter can land on a card
+    // that is replaced a moment later, so wait for the filtered list before clicking.
+    await expect(appPage.getByText(/^\d+ books?$/)).toHaveText('1 book')
+    await appPage.getByRole('link', { name: 'Pamphlet of the Tides' }).click()
     await expect(appPage.getByRole('heading', { name: 'Pamphlet of the Tides', level: 2 })).toBeVisible()
     await expect(appPage.getByRole('link', { name: 'Marit Okonkwo-Haas' })).toBeVisible()
   })
