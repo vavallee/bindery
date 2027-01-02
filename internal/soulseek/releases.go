@@ -18,7 +18,6 @@ import (
 	"unicode"
 
 	"github.com/vavallee/bindery/internal/downloader/slskd"
-	"github.com/vavallee/bindery/internal/importer"
 	"github.com/vavallee/bindery/internal/indexer/newznab"
 	"github.com/vavallee/bindery/internal/models"
 )
@@ -30,7 +29,10 @@ const Protocol = "soulseek"
 const GUIDPrefix = "slskd:"
 
 const (
-	maxReleases   = 150
+	maxReleases = 150
+	// maxPerPeer bounds one peer's candidates, so a peer with a huge library
+	// cannot push the wanted book out of the capped list.
+	maxPerPeer    = 25
 	maxTitleRunes = 240
 	maxUserRunes  = 64
 	// maxFileBytes is the largest single file kept. Peers report sizes and can
@@ -46,8 +48,6 @@ var (
 	audioFormats = map[string]bool{"m4b": true, "m4a": true, "mp3": true, "ogg": true, "opus": true}
 )
 
-type groupKey struct{ user, dir, ext string }
-
 type group struct {
 	resp  slskd.SearchResponse
 	dir   string
@@ -55,15 +55,25 @@ type group struct {
 	files []slskd.SearchFile
 	paths []string
 	size  int64
+	// label names the part of a book this group is, for a disc folder that
+	// could not be merged with its siblings (see splitParts).
+	label string
 }
 
-// Releases groups the files of responses by peer, folder and format and returns
-// one release per group, best placed peers first. mediaType narrows what is
-// kept: "ebook" keeps only ebook formats, "audiobook" only audio, anything else
-// keeps both. name labels every result (IndexerName).
+// Releases groups the files of responses into candidates and returns one
+// release per candidate, best placed peers first. A candidate is one book from
+// one peer in one format (see candidateGroups). mediaType narrows what is kept:
+// "ebook" keeps only ebook formats, "audiobook" only audio, anything else keeps
+// both. name labels every result (IndexerName).
 func Releases(name string, responses []slskd.SearchResponse, mediaType string) []newznab.SearchResult {
-	groups := map[groupKey]*group{}
-	var order []groupKey
+	return ReleasesFor(name, responses, mediaType, Wanted{})
+}
+
+// ReleasesFor is Releases for a search that knows the book it is looking for.
+// The wanted title and author decide which side of "A - B" in a folder name is
+// the author (see parseName).
+func ReleasesFor(name string, responses []slskd.SearchResponse, mediaType string, w Wanted) []newznab.SearchResult {
+	var entries []entry
 	for _, resp := range responses {
 		user := cleanText(resp.Username, maxUserRunes)
 		if user == "" {
@@ -89,26 +99,28 @@ func Releases(name string, responses []slskd.SearchResponse, mediaType string) [
 			if i := strings.LastIndex(p, "/"); i >= 0 {
 				dir = p[:i]
 			}
-			k := groupKey{user: user, dir: dir, ext: ext}
-			g := groups[k]
-			if g == nil {
-				g = &group{resp: resp, dir: dir, ext: ext}
-				groups[k] = g
-				order = append(order, k)
-			}
-			g.files = append(g.files, f)
-			g.paths = append(g.paths, p)
-			g.size += f.Size
+			entries = append(entries, entry{user: user, resp: resp, file: f, path: p, dir: dir, ext: ext})
 		}
 	}
 
-	out := make([]newznab.SearchResult, 0, len(order))
-	for _, k := range order {
-		// A folder past the download caps cannot be grabbed, so it is not offered.
-		if res, ok := groups[k].release(k.user, name); ok {
-			out = append(out, res)
+	var out []newznab.SearchResult
+	for _, c := range candidateGroups(entries, w) {
+		// A folder past the download caps cannot be grabbed, so it is not
+		// offered. A merged multi disc book that cannot be grabbed as one is
+		// offered as its discs instead.
+		if c.whole != nil {
+			if res, ok := c.whole.release(c.user, name, w); ok {
+				out = append(out, res)
+				continue
+			}
+		}
+		for _, g := range c.parts {
+			if res, ok := g.release(c.user, name, w); ok {
+				out = append(out, res)
+			}
 		}
 	}
+	out = capPerPeer(out, w)
 	// Peers who would start now come first, then the shorter queue, then the
 	// faster peer. The ranker is stable, so this is the tiebreak among releases
 	// it scores alike; free slot and queue length stay out of the score itself.
@@ -134,25 +146,20 @@ func Releases(name string, responses []slskd.SearchResponse, mediaType string) [
 	return out
 }
 
-func (g *group) release(user, name string) (newznab.SearchResult, bool) {
+func (g *group) release(user, name string, w Wanted) (newznab.SearchResult, bool) {
 	// Title: the file's own name for a single file, the folder's name for a
 	// folder of parts, because the ranker and relevance filter read only the
 	// title. The format is appended as a token so the format term can see it.
-	var source string
-	if len(g.paths) == 1 {
-		source = path.Base(g.paths[0])
-	} else {
-		source = path.Base(g.dir)
-		if g.dir == "" || source == "." || source == "/" {
-			source = path.Base(g.paths[0])
-		}
-	}
-	parsed := importer.ParseFilename(source)
-	display := strings.TrimSuffix(source, path.Ext(source))
-	if len(g.paths) == 1 {
+	source, isFile := g.nameSource()
+	display := source
+	if isFile {
 		display = trimKnownExt(source, g.ext)
 	}
+	parsed := parseName(display, w)
 	title := cleanText(display, maxTitleRunes)
+	if g.label != "" {
+		title += " (" + cleanText(g.label, maxTitleRunes) + ")"
+	}
 	title = strings.TrimSpace(title + " [" + strings.ToUpper(g.ext) + "]")
 
 	mediaType := models.MediaTypeEbook
@@ -184,8 +191,8 @@ func (g *group) release(user, name string) (newznab.SearchResult, bool) {
 		IndexerName: name,
 		Title:       title,
 		Size:        g.size,
-		Author:      cleanText(parsed.Author, maxTitleRunes),
-		BookTitle:   cleanText(parsed.Title, maxTitleRunes),
+		Author:      cleanText(parsed.author, maxTitleRunes),
+		BookTitle:   cleanText(parsed.title, maxTitleRunes),
 		Protocol:    Protocol,
 		MediaType:   mediaType,
 		Soulseek: &newznab.SoulseekInfo{
@@ -255,4 +262,79 @@ func cleanText(s string, limit int) string {
 		}
 	}
 	return strings.TrimSpace(b.String())
+}
+
+// capPerPeer keeps at most maxPerPeer candidates of each peer: the ones that
+// match the wanted book best (see matchOrder), the rest dropped. The survivors
+// stay in their listing order. Without a wanted book the larger files win, then
+// the name, so which ones stay never depends on the order the peer listed them.
+// Known limit: more than 25 copies of the same title from one peer tie on every
+// key but size, so the smallest ones are cut, and the right one can be among them.
+func capPerPeer(in []newznab.SearchResult, w Wanted) []newznab.SearchResult {
+	byPeer := map[string][]int{}
+	for i, r := range in {
+		byPeer[r.Soulseek.Username] = append(byPeer[r.Soulseek.Username], i)
+	}
+	keep := make([]bool, len(in))
+	for _, idx := range byPeer {
+		if len(idx) > maxPerPeer {
+			sort.SliceStable(idx, func(a, b int) bool { return matchOrder(in[idx[a]], in[idx[b]], w) })
+			idx = idx[:maxPerPeer]
+		}
+		for _, i := range idx {
+			keep[i] = true
+		}
+	}
+	out := make([]newznab.SearchResult, 0, len(in))
+	for i, r := range in {
+		if keep[i] {
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
+// matchOrder ranks a before b when it matches the wanted title and author
+// better: an exact title over one with extra words, then the author present,
+// then fewer words, then the larger file, then the name.
+func matchOrder(a, b newznab.SearchResult, w Wanted) bool {
+	ta, tb := w.titleScoreOf(a.Title), w.titleScoreOf(b.Title)
+	if ta != tb {
+		return ta > tb
+	}
+	aa, ab := w.authorScoreOf(a.Title), w.authorScoreOf(b.Title)
+	if aa != ab {
+		return aa > ab
+	}
+	if w.Title != "" {
+		if wa, wb := len(tokens(a.Title)), len(tokens(b.Title)); wa != wb {
+			return wa < wb
+		}
+	}
+	if a.Size != b.Size {
+		return a.Size > b.Size
+	}
+	return a.Title < b.Title
+}
+
+// titleScoreOf scores a result title, without its trailing "[FORMAT]" token.
+func (w Wanted) titleScoreOf(title string) int {
+	if w.Title == "" {
+		return 0
+	}
+	return titleScore(stripFormatToken(title), w.Title)
+}
+
+func (w Wanted) authorScoreOf(title string) int {
+	if w.Author == "" {
+		return 0
+	}
+	return authorScore(stripFormatToken(title), w.Author)
+}
+
+func stripFormatToken(title string) string {
+	if i := strings.LastIndex(title, " ["); i >= 0 && strings.HasSuffix(title, "]") {
+		return title[:i]
+	}
+	return title
 }

@@ -1,14 +1,15 @@
 // Package slskd provides a client for the slskd (Soulseek daemon) REST API.
 //
 // It covers reachability, version, login state, the API key's role and the
-// downloads folder, and interactive search (search.go). Downloading is built on
-// top of it later.
+// downloads folder, interactive search (search.go), and downloading: enqueueing
+// one batch per grab, reading its transfers and removing them (transfers.go,
+// grab.go, progress.go).
 //
 // Privacy note that belongs next to the code: every searched title leaves as
 // search text to the Soulseek network, and a download exposes the host's IP
-// address to the peer. Soulseek downloads should also run with the content
-// check in block mode, because peers are anonymous; that is a later change and
-// is only recorded here.
+// address to the peer. Because peers are anonymous, a Soulseek download is
+// imported with the content check in block mode whatever the warn default says
+// (internal/importer/soulseek_gate.go).
 package slskd
 
 import (
