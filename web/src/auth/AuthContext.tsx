@@ -1,4 +1,5 @@
 import { createContext, useContext, useEffect, useRef, useState, ReactNode, useCallback } from 'react'
+import { beginSignOut } from '../util/sessionEnded'
 import { clearAllDrafts, draftEpoch, draftOwnerFor, unlockDrafts } from '../util/draftStorage'
 import { forgetReturnPathForSignOut } from '../util/returnPath'
 import { api, BINDERY_BASE, AuthStatus, initCSRF } from '../api/client'
@@ -78,6 +79,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [refresh])
 
   const logout = useCallback(async () => {
+    beginSignOut()
     clearAllDrafts()
     forgetReturnPathForSignOut()
     try { await api.authLogout() } catch { /* ignore — we're clearing state anyway */ }

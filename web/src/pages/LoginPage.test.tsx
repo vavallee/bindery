@@ -3,6 +3,7 @@ import { fireEvent, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import LoginPage from './LoginPage'
+import { markSessionEnded } from '../util/sessionEnded'
 import { apiUrl, server } from '../test/msw'
 import { makeAuthStatus, renderWithRouter } from '../test-utils'
 
@@ -37,6 +38,7 @@ vi.mock('react-i18next', () => ({
       }
       const strings: Record<string, string> = {
         'login.title': 'Sign in',
+        'login.sessionEnded': 'Your session ended, so you were signed out. Sign in again to continue.',
         'nav.skipToContent': 'Skip to content',
         'login.username': 'Username',
         'login.password': 'Password',
@@ -321,6 +323,23 @@ describe('LoginPage', () => {
     expect(screen.getByRole('status')).toHaveTextContent('Single sign on is temporarily unavailable.')
     expect(screen.getByLabelText('Username')).toBeInTheDocument()
     expect(screen.getByText('or')).toBeInTheDocument()
+  })
+
+  // #4811: a 401 marks the session as ended before sending the browser here.
+  it('says the session ended when a 401 sent the person here, once', async () => {
+    markSessionEnded()
+    const first = renderWithRouter(<LoginPage />, { initialEntries: ['/login'] })
+    expect(await screen.findByText(/Your session ended/)).toBeInTheDocument()
+    first.unmount()
+    renderWithRouter(<LoginPage />, { initialEntries: ['/login'] })
+    await screen.findByLabelText('Username')
+    expect(screen.queryByText(/Your session ended/)).toBeNull()
+  })
+
+  it('says nothing about a session on a plain visit to sign in', async () => {
+    renderWithRouter(<LoginPage />, { initialEntries: ['/login'] })
+    await screen.findByLabelText('Username')
+    expect(screen.queryByText(/Your session ended/)).toBeNull()
   })
 
   it('says the provider is still unreachable after the server sends the browser back', async () => {
