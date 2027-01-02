@@ -1,0 +1,3 @@
+<!-- discord-preview -->
+### Fixed
+- **Authors with letters like ø, ł, æ, đ, ð, þ and ß now match their plain spelling** (#4801). "Jo Nesbø" and "Jo Nesbo" were treated as two different people, so a book filed by Calibre under `Jo Nesbo/` was never recognised as the wanted book and its queue row stayed on "handed off". Those letters now compare as o, l, ae, d, d, th and ss, the way accented letters like é already did. Audiobookshelf imports of an author with one of these letters, when Audiobookshelf sent no author id, add a second provenance row on the first import after the upgrade; the existing author is matched by name, so no duplicate author is created in the common case. Thanks @ianstagib for the report.
