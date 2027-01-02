@@ -13,6 +13,7 @@ export default function EmptyState({
   hint,
   action,
   children,
+  headingLevel,
 }: {
   variant?: 'empty' | 'no-match'
   title: string
@@ -21,11 +22,14 @@ export default function EmptyState({
   action?: ReactNode
   /** Extra guidance above the title (setup checklists). */
   children?: ReactNode
+  /** Render the title as a heading of this level instead of a paragraph; the look is the same. */
+  headingLevel?: 2 | 3
 }) {
+  const Title = headingLevel ? (`h${headingLevel}` as 'h2' | 'h3') : 'p'
   return (
     <div className="text-center py-16 text-fg-muted" data-empty-state={variant}>
       {children}
-      <p className={variant === 'empty' ? 'text-lg font-medium text-slate-700 dark:text-zinc-300' : 'font-medium'}>{title}</p>
+      <Title className={variant === 'empty' ? 'text-lg font-medium text-slate-700 dark:text-zinc-300' : 'font-medium'}>{title}</Title>
       {hint && <p className="text-sm mt-1 max-w-md mx-auto">{hint}</p>}
       {action && <div className="mt-4 flex justify-center">{action}</div>}
     </div>

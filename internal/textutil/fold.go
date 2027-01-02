@@ -55,9 +55,10 @@ import (
 //     exists to explain why they do not.
 //
 //  2. AUTHOR IDENTITY — NormalizeAuthorName (author.go).
-//     Diacritics are STRIPPED (ö→o) rather than expanded, because author names
-//     arrive from providers in every romanisation and the goal is one identity
-//     per human. Punctuation collapses to spaces so "J.R.R." and "J. R. R."
+//     Diacritics are STRIPPED (ö→o) rather than expanded, and the letters with
+//     no decomposition are folded (ø→o, ł→l, æ→ae, ß→ss, #4801), because author
+//     names arrive from providers in every romanisation and the goal is one
+//     identity per human. Punctuation collapses to spaces so "J.R.R." and "J. R. R."
 //     agree. NormalizeAuthorNameWithVariants layers initial-compaction,
 //     last-first inversion and umlaut expansion on top, so a name folded either
 //     way still meets its counterpart.
