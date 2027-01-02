@@ -21,6 +21,7 @@ import (
 
 	"github.com/vavallee/bindery/internal/db"
 	"github.com/vavallee/bindery/internal/importer"
+	"github.com/vavallee/bindery/internal/jobs"
 	"github.com/vavallee/bindery/internal/models"
 )
 
@@ -52,6 +53,7 @@ type stubManualImportScanner struct {
 	// as a real import that placed the file does. Without it the stub models an
 	// import that did nothing, which Fix match treats as a refusal and undoes.
 	markImportedIn *db.DownloadRepo
+	markErr        error // first failed status step of markImportedIn, guarded by importMu
 
 	// Fix Match destination preview (#2055).
 	preview        importer.DestinationPreview
@@ -80,7 +82,17 @@ func (s *stubManualImportScanner) LookupBatchLayout(_ context.Context, _ string,
 
 func (s *stubManualImportScanner) ImportFromPath(ctx context.Context, dl *models.Download, path, _ string) {
 	if s.markImportedIn != nil {
-		_ = s.markImportedIn.UpdateStatus(ctx, dl.ID, models.StateImported)
+		// The manual download starts completed, and UpdateStatus only allows
+		// completed to importPending to importing to imported. A direct hop to
+		// imported is refused, which left the download completed (#4851).
+		for _, next := range []models.DownloadState{models.StateImportPending, models.StateImporting, models.StateImported} {
+			if err := s.markImportedIn.UpdateStatus(ctx, dl.ID, next); err != nil {
+				s.importMu.Lock()
+				s.markErr = err
+				s.importMu.Unlock()
+				break
+			}
+		}
 	}
 	s.importMu.Lock()
 	defer s.importMu.Unlock()
@@ -2327,6 +2339,34 @@ func TestManualImportBatch_Empty(t *testing.T) {
 	}
 }
 
+// waitReassignImported blocks until the stubbed import has ended the download
+// imported, which is the last thing the reassign background job needs before
+// restoreSourceIfNotImported leaves the detached source alone. Reading the
+// source book before that point raced the job (#4851).
+func waitReassignImported(t *testing.T, stub *stubManualImportScanner, downloads *db.DownloadRepo) {
+	t.Helper()
+	deadline := time.Now().Add(10 * time.Second)
+	for time.Now().Before(deadline) {
+		stub.importMu.Lock()
+		calls, markErr := stub.importCalls, stub.markErr
+		stub.importMu.Unlock()
+		if markErr != nil {
+			t.Fatalf("stub could not mark the download imported: %v", markErr)
+		}
+		if calls > 0 {
+			all, err := downloads.List(context.Background())
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(all) == 1 && all[0].Status == models.StateImported {
+				return
+			}
+		}
+		time.Sleep(time.Millisecond)
+	}
+	t.Fatal("reassign background import did not finish")
+}
+
 func TestManualImportReassign_DetachesSourceAndImportsTarget(t *testing.T) {
 	t.Parallel()
 	database, err := db.OpenMemory()
@@ -2361,7 +2401,12 @@ func TestManualImportReassign_DetachesSourceAndImportsTarget(t *testing.T) {
 		t.Fatalf("attach file to source: %v", err)
 	}
 
-	h := NewManualImportHandler(&stubManualImportScanner{markImportedIn: downloads}, downloads, books)
+	stub := &stubManualImportScanner{markImportedIn: downloads}
+	group := jobs.NewGroup(context.Background())
+	// Registered after the database cleanup, so it runs first and the job
+	// never sees a closed database.
+	t.Cleanup(func() { group.Shutdown(5 * time.Second) })
+	h := NewManualImportHandler(stub, downloads, books).WithJobs(group)
 	body, _ := json.Marshal(map[string]any{"path": epub, "targetBookId": target.ID, "format": models.MediaTypeEbook})
 	rec := httptest.NewRecorder()
 	h.Reassign(rec, httptest.NewRequest(http.MethodPost, "/api/v1/queue/manual-import/reassign", bytes.NewReader(body)))
@@ -2371,6 +2416,8 @@ func TestManualImportReassign_DetachesSourceAndImportsTarget(t *testing.T) {
 
 	// The stale association is gone from the source book (the actual move to the
 	// target is performed by the stubbed ImportFromPath, exercised live, not here).
+	// Wait for the background job first: it may re-attach the source.
+	waitReassignImported(t, stub, downloads)
 	srcFiles, err := bookFiles.ListByBook(ctx, src.ID)
 	if err != nil {
 		t.Fatal(err)
@@ -2430,7 +2477,10 @@ func TestManualImportReassign_SymlinkedLibrary_DetachesSource(t *testing.T) {
 		t.Fatalf("seed target: %v", err)
 	}
 
-	h := NewManualImportHandler(&stubManualImportScanner{markImportedIn: downloads}, downloads, books).
+	stub := &stubManualImportScanner{markImportedIn: downloads}
+	group := jobs.NewGroup(context.Background())
+	t.Cleanup(func() { group.Shutdown(5 * time.Second) })
+	h := NewManualImportHandler(stub, downloads, books).WithJobs(group).
 		WithRoots(NewLibraryRoots(staticRootLister{paths: []string{link}}))
 	body, _ := json.Marshal(map[string]any{"path": storedPath, "targetBookId": target.ID, "format": models.MediaTypeAudiobook})
 	rec := httptest.NewRecorder()
@@ -2440,6 +2490,7 @@ func TestManualImportReassign_SymlinkedLibrary_DetachesSource(t *testing.T) {
 	}
 
 	// The source must be fully detached despite the symlink path mismatch.
+	waitReassignImported(t, stub, downloads)
 	srcFiles, err := books.ListFiles(ctx, src.ID)
 	if err != nil {
 		t.Fatal(err)
