@@ -54,12 +54,7 @@ const requesterRoutes: Array<[name: string, path: Path]> = [
 // Real defects this suite found on main. The case is skipped, not weakened, and
 // the key is `<route name>: <check>` as the test is titled. Remove an entry when
 // its issue is fixed. Each reason ends with the issue that tracks it.
-const known: Record<string, string> = {
-  'wanted: passes the accessibility scan':
-    'Author links (14px tall) and the "Upload EPUB" buttons (16px tall) sit 4px apart, failing WCAG 2.5.8 target size, #4782',
-  'wanted: controls are big enough to touch':
-    'Author links (14px tall) and the "Upload EPUB" buttons (16px tall) sit 4px apart, failing WCAG 2.5.8 target size, #4782',
-}
+const known: Record<string, string> = {}
 type Body = (fixtures: { appPage: Page; instance: Instance }) => Promise<void>
 
 // Declare one case. A known defect is declared test.fixme, with its reason as an

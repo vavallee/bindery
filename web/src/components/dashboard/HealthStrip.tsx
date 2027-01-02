@@ -48,7 +48,11 @@ function formatWhen(iso: string | undefined, locale: string): string | undefined
   }
 }
 
-export default function HealthStrip() {
+// `onSettled` fires once the list has loaded or failed. The Dashboard holds the
+// content under this strip until then: the strip's height is not known before
+// the answer, and inserting it above content already on screen pushed that
+// content down by a whole alert list (#4814).
+export default function HealthStrip({ onSettled }: { onSettled?: () => void }) {
   const { t, i18n } = useTranslation()
   const [health, setHealth] = useState<SystemHealth | null>(null)
   const [failed, setFailed] = useState(false)
@@ -58,13 +62,23 @@ export default function HealthStrip() {
     api.systemHealth()
       .then(h => { if (live) setHealth(h) })
       .catch(() => { if (live) setFailed(true) })
+      .finally(() => { if (live) onSettled?.() })
     return () => { live = false }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   if (failed) {
     return <p className="text-sm text-fg-muted mb-4" data-testid="health-load-failed">{t('dashboard.health.loadFailed')}</p>
   }
-  if (!health) return null
+  if (!health) {
+    // One line tall, the height of the common "all passing" answer.
+    return (
+      <div role="status" className="mb-4" data-testid="health-loading">
+        <span className="sr-only">{t('dashboard.health.loading', 'Checking health')}</span>
+        <div aria-hidden="true" className="h-5 w-48 rounded bg-slate-200 dark:bg-zinc-800 motion-safe:animate-pulse" />
+      </div>
+    )
+  }
 
   const locale = i18n.language || 'en'
   const text = (c: HealthCheck, part: 'message' | 'fix') => {
