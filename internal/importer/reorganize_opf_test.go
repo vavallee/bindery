@@ -523,18 +523,12 @@ func TestReorganizeOPF_PlannedMovesIntoOneFolderAreShared(t *testing.T) {
 	}
 }
 
-// The folder check must be one query per run, not one per file: a per-file
-// scan of book_files was quadratic (4.5 s at 3,000 books, 16 s at 6,000).
-func TestReorganizeOPF_PreviewScalesLinearly(t *testing.T) {
-	if testing.Short() {
-		t.Skip("seeds thousands of books")
-	}
-	n := 3000
-	if v, err := strconv.Atoi(os.Getenv("BINDERY_OPF_PERF_N")); err == nil && v > 0 {
-		n = v
-	}
-	env, libraryDir, _, ctx := reorgFixture(t)
-	setOPF(t, env, "true")
+// seedPlacedBooks seeds n books by one author, each with an ebook already at
+// its templated path, so every row of the preview is a no-op that gets a
+// metadata.opf action.
+func seedPlacedBooks(t *testing.T, env reorgEnv, libraryDir string, n int) {
+	t.Helper()
+	ctx := t.Context()
 	a := env.seedAuthor(t, ctx, "Jane Doe")
 	for i := 0; i < n; i++ {
 		title := "Book " + strconv.Itoa(i)
@@ -545,24 +539,59 @@ func TestReorganizeOPF_PreviewScalesLinearly(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	// The same preview with the setting off is the baseline: the sidecar
-	// work may cost a constant factor, not a factor that grows with the library.
-	setOPF(t, env, "false")
-	start := time.Now()
-	if _, err := env.s.PreviewReorganizeLibrary(ctx); err != nil {
-		t.Fatal(err)
+}
+
+// bestPreviewCPU runs the library preview several times and returns the
+// smallest CPU time one run used. CPU time does not grow while the process
+// waits for a core, and the minimum of several runs drops a run that lost the
+// cache or a garbage collection to a busy neighbour.
+func bestPreviewCPU(t *testing.T, env reorgEnv, n int) time.Duration {
+	t.Helper()
+	best := time.Duration(-1)
+	for run := 0; run < 3; run++ {
+		start := processCPUTime()
+		moves, err := env.s.PreviewReorganizeLibrary(t.Context())
+		used := processCPUTime() - start
+		if err != nil || len(moves) != n {
+			t.Fatalf("moves = %d, want %d, err %v", len(moves), n, err)
+		}
+		if best < 0 || used < best {
+			best = used
+		}
 	}
-	base := time.Since(start)
-	setOPF(t, env, "true")
-	start = time.Now()
-	moves, err := env.s.PreviewReorganizeLibrary(ctx)
-	elapsed := time.Since(start)
-	if err != nil || len(moves) != n {
-		t.Fatalf("moves = %d, err %v", len(moves), err)
+	return best
+}
+
+// The folder check must be one query per run, not one per file: a per-file
+// scan of book_files was quadratic (4.5 s at 3,000 books, 16 s at 6,000).
+// The guard compares the same preview on a small and a 4 times larger
+// library instead of against a run without sidecars, so a loaded runner
+// (#4850: 3.14 s against 0.71 s) cannot fail it. Linear work gives a ratio
+// near 4, a scan per file well above 6 (a deliberate per-row query measured
+// 7.9 to 8.0); the bound sits between them.
+func TestReorganizeOPF_PreviewScalesLinearly(t *testing.T) {
+	if testing.Short() {
+		t.Skip("seeds thousands of books")
 	}
-	t.Logf("preview of %d books: %v with sidecars, %v without", n, elapsed, base)
-	if elapsed > 3*base+time.Second {
-		t.Fatalf("preview of %d books took %v against %v without sidecars", n, elapsed, base)
+	small, large := 600, 2400
+	if v, err := strconv.Atoi(os.Getenv("BINDERY_OPF_PERF_N")); err == nil && v > 0 {
+		small, large = v, 4*v
+	}
+	envS, dirS, _, _ := reorgFixture(t)
+	setOPF(t, envS, "true")
+	seedPlacedBooks(t, envS, dirS, small)
+	envL, dirL, _, _ := reorgFixture(t)
+	setOPF(t, envL, "true")
+	seedPlacedBooks(t, envL, dirL, large)
+
+	cpuS := bestPreviewCPU(t, envS, small)
+	cpuL := bestPreviewCPU(t, envL, large)
+	ratio := float64(cpuL) / float64(cpuS)
+	t.Logf("preview CPU time: %v for %d books, %v for %d books, ratio %.1f (linear is %d)",
+		cpuS, small, cpuL, large, ratio, large/small)
+	if ratio > 6 {
+		t.Fatalf("preview CPU time grew %.1fx for %dx the books (%v to %v), want about %dx",
+			ratio, large/small, cpuS, cpuL, large/small)
 	}
 }
 
