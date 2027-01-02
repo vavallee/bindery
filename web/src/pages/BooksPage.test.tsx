@@ -254,24 +254,21 @@ describe('BooksPage', () => {
     expect(screen.queryByText('No books match your search.')).not.toBeInTheDocument()
   })
 
-  it('does not crash and leaves the page in a handled empty state when the server errors', async () => {
-    // load()'s catch() swallows the error (console.error) and clears loading,
-    // so a 500 must not throw; the page should settle out of the loading state
-    // with no books rendered.
+  // A 500 must not throw, and must not read as an empty library either: the
+  // page says the load failed and offers Retry (#4807).
+  it('says the books failed to load, with Retry, when the server errors', async () => {
     const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
     server.use(
-      http.get(apiUrl('/book'), () => new HttpResponse(null, { status: 500 })),
+      http.get(apiUrl('/book'), () => HttpResponse.json({ error: 'database is locked' }, { status: 500 })),
     )
 
     renderBooksPage()
 
     // The page header always renders; its presence proves no crash/unmount.
     expect(await screen.findByRole('heading', { name: 'Books' })).toBeInTheDocument()
-    // Once the rejected request settles, the loading indicator is gone and the
-    // empty-state copy is shown (books stays []).
-    expect(
-      await screen.findByText('No books in your library yet'),
-    ).toBeInTheDocument()
+    expect(await screen.findByRole('alert')).toHaveTextContent('database is locked')
+    expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument()
+    expect(screen.queryByText('No books in your library yet')).not.toBeInTheDocument()
     expect(screen.queryByText('Loading...')).not.toBeInTheDocument()
     expect(consoleError).toHaveBeenCalled()
 

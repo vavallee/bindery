@@ -3,9 +3,11 @@ import { Navigate, useLocation, useNavigate, useSearchParams } from 'react-route
 import { useTranslation } from 'react-i18next'
 import { api, BINDERY_BASE, OidcProvider } from '../api/client'
 import { useAuth } from '../auth/AuthContext'
+import Alert from '../components/Alert'
 import Logo from '../components/Logo'
 import SkipLink, { MAIN_CONTENT_ID } from '../components/SkipLink'
 import { literalInputAttrs } from '../util/inputAttrs'
+import { clearSessionEnded, sessionEndedPending } from '../util/sessionEnded'
 import { rememberForSso, returnPathFor } from '../util/returnPath'
 
 export default function LoginPage() {
@@ -21,6 +23,10 @@ export default function LoginPage() {
   // reach.
   const [searchParams] = useSearchParams()
   const ssoUnreachable = searchParams.get('sso') === 'unavailable'
+  // request() marks this when a 401 ends a session mid use. Read once, then
+  // cleared, so it is not repeated on the next visit.
+  const [sessionEnded] = useState(sessionEndedPending)
+  useEffect(() => { clearSessionEnded() }, [])
   const { status, refresh } = useAuth()
   const navigate = useNavigate()
   const returnTo = returnPathFor(useLocation().state)
@@ -95,6 +101,7 @@ export default function LoginPage() {
   return (
     <CardShell title={t('login.title')} subtitle="">
       {status?.hostNotAllowed && <HostNotAllowedNotice mode={status.mode} host={status.refusedHost || window.location.host} />}
+      {sessionEnded && <Alert tier="info" className="mb-4">{t('login.sessionEnded', 'Your session ended, so you were signed out. Sign in again to continue.')}</Alert>}
       {ssoUnreachable && <div className="mb-4"><SsoNotice>{t('login.ssoStillUnavailable')}</SsoNotice></div>}
       {providersFailed && (
         <div className="mb-4 space-y-2">

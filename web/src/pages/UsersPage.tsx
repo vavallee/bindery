@@ -4,6 +4,8 @@ import { useConfirmDialog } from '../components/useConfirmDialog'
 import { api, ManagedUser, UserOwnedRows, UserDeletePlan } from '../api/client'
 import { ApiError } from '../api/core'
 import DeleteUserDialog from './DeleteUserDialog'
+import { loadFailure, type LoadFailure } from '../util/loadFailure'
+import LoadError from '../components/LoadError'
 import { useAuth } from '../auth/AuthContext'
 import type { UserRole } from '../auth/AuthContext'
 import { literalInputAttrs } from '../util/inputAttrs'
@@ -36,6 +38,7 @@ export default function UsersPage() {
   const [users, setUsers] = useState<ManagedUser[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
+  const [loadError, setLoadError] = useState<LoadFailure | null>(null)
   const [newUsername, setNewUsername] = useState('')
   const [newPassword, setNewPassword] = useState('')
   const [newRole, setNewRole] = useState<UserRole>('user')
@@ -52,13 +55,19 @@ export default function UsersPage() {
     return () => { document.title = 'Bindery' }
   }, [t])
 
+  // Bumped by Retry. The effect does not depend on `t`, as before, so a new
+  // translation function does not refetch the list.
+  const [loadAttempt, setLoadAttempt] = useState(0)
   useEffect(() => {
     if (!isAdmin) return
+    setLoading(true)
+    setLoadError(null)
     api.listUsers()
       .then(setUsers)
-      .catch(e => setError(e instanceof Error ? e.message : t('users.loadFail')))
+      .catch(e => setLoadError(loadFailure(e, t('users.loadFail'))))
       .finally(() => setLoading(false))
-  }, [isAdmin])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isAdmin, loadAttempt])
 
   async function handleCreate(e: React.FormEvent) {
     e.preventDefault()
@@ -282,17 +291,18 @@ export default function UsersPage() {
       )}
 
       {loading && <p className="text-sm text-fg-muted">{t('common.loading')}</p>}
+      {loadError && <LoadError title={t('loadError.users', 'Could not load users')} error={loadError.message} retryable={loadError.retryable} onRetry={() => setLoadAttempt(n => n + 1)} />}
       {error && <p className="text-sm text-danger">{error}</p>}
       {/* What Auto-approve does, said as that column's note and only when a
           requester is listed: as a bare paragraph under the heading it read
           as the page's description. */}
-      {!loading && users.some(u => u.role === 'requester') && (
+      {!loading && !loadError && users.some(u => u.role === 'requester') && (
         <p className="text-xs text-fg-muted">
           <span className="font-medium">{t('users.colAutoApprove')}:</span> {t('users.autoApproveHint')}
         </p>
       )}
 
-      {!loading && narrow && (
+      {!loading && !loadError && narrow && (
         // Below sm each user is a card, as on History. The five column table
         // scrolled sideways there with nothing to say so, which left Reset
         // password and Delete out of sight past the right edge.
@@ -319,7 +329,7 @@ export default function UsersPage() {
         </ul>
       )}
 
-      {!loading && !narrow && (
+      {!loading && !loadError && !narrow && (
         <div className="bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-lg overflow-x-auto">
           <table className="w-full text-sm">
             <thead>
