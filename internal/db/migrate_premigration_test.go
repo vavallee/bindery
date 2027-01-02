@@ -25,7 +25,9 @@ func TestPreMigrationHook_SeesSeveralPendingBeforeTheFirst(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer database.Close()
-	if calls != 1 || gotFrom != 142 || versionAtCall != 142 || gotPending < 2 || gotTo != 142+gotPending {
+	// gotTo is at least from+pending rather than exactly it: a version number
+	// claimed by an open pull request can leave a gap below the newest one.
+	if calls != 1 || gotFrom != 142 || versionAtCall != 142 || gotPending < 2 || gotTo < 142+gotPending {
 		t.Fatalf("calls=%d from=%d to=%d pending=%d versionAtCall=%d", calls, gotFrom, gotTo, gotPending, versionAtCall)
 	}
 }

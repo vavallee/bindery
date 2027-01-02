@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/vavallee/bindery/internal/auth"
 	"github.com/vavallee/bindery/internal/models"
 	"github.com/vavallee/bindery/internal/textutil"
 )
@@ -99,13 +100,36 @@ func (r *AuthorAliasRepo) List(ctx context.Context) ([]models.AuthorAlias, error
 // so this is a table scan; the alias table is small (one row per merged-away
 // name) and no hot path reaches it.
 func findAliasesByIdentity(ctx context.Context, exec dbExecutor, name string) ([]models.AuthorAlias, error) {
+	return findAliasesByIdentityFor(ctx, exec, name, 0)
+}
+
+// findAliasesByIdentityFor is findAliasesByIdentity limited to the aliases of
+// the account that owns authorID (#4691). Uniqueness of a name is per owner
+// since migration 151, so a write for one account's author must not see, or be
+// refused by, another account's alias for the same name. An authorID of 0
+// reads every owner, which is what a lookup with no account behind it does.
+func findAliasesByIdentityFor(ctx context.Context, exec dbExecutor, name string, authorID int64) ([]models.AuthorAlias, error) {
 	key := textutil.NormalizeAuthorName(name)
 	if key == "" {
 		return nil, nil
 	}
-	rows, err := exec.QueryContext(ctx, `
+	query := `
 		SELECT id, author_id, name, COALESCE(source_ol_id, ''), created_at
-		FROM author_aliases ORDER BY id`)
+		FROM author_aliases ORDER BY id`
+	var args []any
+	// With tenancy off there is one library and the owner column says nothing
+	// about who may see an alias: a UI created author carries the session user's
+	// id and an imported one has none, so scoping by it would let the same name
+	// sit on both and make every lookup ambiguous.
+	if authorID != 0 && auth.EnforceTenancy() {
+		query = `
+		SELECT id, author_id, name, COALESCE(source_ol_id, ''), created_at
+		FROM author_aliases
+		WHERE COALESCE(owner_user_id, 0) = COALESCE((SELECT owner_user_id FROM authors WHERE id = ?), 0)
+		ORDER BY id`
+		args = append(args, authorID)
+	}
+	rows, err := exec.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, fmt.Errorf("scan aliases for %q: %w", name, err)
 	}
@@ -190,9 +214,11 @@ func (r *AuthorAliasRepo) GetByName(ctx context.Context, name string) (*models.A
 }
 
 // Create inserts an alias row. Idempotent on `name` — a duplicate name for
-// the *same* author is a no-op; a duplicate name for a *different* author
-// returns an error (the caller is trying to point one alias at two authors,
-// which would make LookupByName ambiguous).
+// the *same* author is a no-op; a duplicate name for a *different* author of
+// the same owner returns an error (the caller is trying to point one alias at
+// two authors, which would make LookupByName ambiguous). Another owner's alias
+// of the same name does not count (#4691): each account's copy of an author
+// keeps its own aliases.
 func (r *AuthorAliasRepo) Create(ctx context.Context, a *models.AuthorAlias) error {
 	return r.createTx(ctx, r.db, a)
 }
@@ -211,7 +237,7 @@ func (r *AuthorAliasRepo) createTx(ctx context.Context, exec dbExecutor, a *mode
 	// rows and could point at two different authors, which is precisely the
 	// ambiguity the refusal below exists to prevent. Folding the check
 	// through the identity alphabet closes that (#1660).
-	existing, err := findAliasesByIdentity(ctx, exec, name)
+	existing, err := findAliasesByIdentityFor(ctx, exec, name, a.AuthorID)
 	if err != nil {
 		return fmt.Errorf("create alias %q: %w", name, err)
 	}
@@ -220,9 +246,9 @@ func (r *AuthorAliasRepo) createTx(ctx context.Context, exec dbExecutor, a *mode
 	}
 
 	result, err := exec.ExecContext(ctx, `
-		INSERT OR IGNORE INTO author_aliases (author_id, name, search_key, source_ol_id, created_at)
-		VALUES (?, ?, ?, NULLIF(?, ''), ?)`,
-		a.AuthorID, name, textutil.FoldForSearch(name), a.SourceOLID, now)
+		INSERT OR IGNORE INTO author_aliases (author_id, name, search_key, source_ol_id, created_at, owner_user_id)
+		VALUES (?, ?, ?, NULLIF(?, ''), ?, (SELECT owner_user_id FROM authors WHERE id = ?))`,
+		a.AuthorID, name, textutil.FoldForSearch(name), a.SourceOLID, now, a.AuthorID)
 	if err != nil {
 		return fmt.Errorf("create alias %q: %w", name, err)
 	}
@@ -242,7 +268,7 @@ func (r *AuthorAliasRepo) createTx(ctx context.Context, exec dbExecutor, a *mode
 	}
 	// Ignored despite the check above: another writer inserted the same name
 	// between the two statements. Re-read and apply the same rules.
-	existing, err = findAliasesByIdentity(ctx, exec, name)
+	existing, err = findAliasesByIdentityFor(ctx, exec, name, a.AuthorID)
 	if err != nil {
 		return fmt.Errorf("read existing alias %q: %w", name, err)
 	}
@@ -292,7 +318,7 @@ func saveReviewChoice(ctx context.Context, exec dbExecutor, authorID int64, name
 	if authorID == 0 || name == "" {
 		return result, nil
 	}
-	existing, err := findAliasesByIdentity(ctx, exec, name)
+	existing, err := findAliasesByIdentityFor(ctx, exec, name, authorID)
 	if err != nil {
 		return result, fmt.Errorf("save review choice %q: %w", name, err)
 	}
@@ -335,10 +361,10 @@ func saveReviewChoice(ctx context.Context, exec dbExecutor, authorID int64, name
 	// is nothing left to update: the row is this author's under a provider id,
 	// which stays.
 	if _, err := exec.ExecContext(ctx, `
-		INSERT INTO author_aliases (author_id, name, search_key, source_ol_id, created_at)
-		VALUES (?, ?, ?, ?, ?)
-		ON CONFLICT(name) DO NOTHING`,
-		authorID, name, textutil.FoldForSearch(name), models.AuthorAliasSourceReview, time.Now().UTC()); err != nil {
+		INSERT INTO author_aliases (author_id, name, search_key, source_ol_id, created_at, owner_user_id)
+		VALUES (?, ?, ?, ?, ?, (SELECT owner_user_id FROM authors WHERE id = ?))
+		ON CONFLICT(COALESCE(owner_user_id, 0), name) DO NOTHING`,
+		authorID, name, textutil.FoldForSearch(name), models.AuthorAliasSourceReview, time.Now().UTC(), authorID); err != nil {
 		return result, fmt.Errorf("save review choice %q: %w", name, err)
 	}
 	result.Saved = true
@@ -524,7 +550,7 @@ func (r *AuthorAliasRepo) Merge(ctx context.Context, sourceID, targetID int64, o
 	}
 
 	// Migrate existing aliases on source to target, skipping any name target
-	// already carries. Because `name` is UNIQUE, a collision with a
+	// already carries. Because (owner, name) is UNIQUE, a collision with a
 	// pre-existing alias on target would 2067 us; and a name target already
 	// holds is already represented, so moving it would leave two rows saying
 	// the same thing.
@@ -558,8 +584,16 @@ func (r *AuthorAliasRepo) Merge(ctx context.Context, sourceID, targetID int64, o
 		// target holds it; when another author does, the pen name is not
 		// recorded anywhere, so tell the caller (#3565).
 		var holder int64
+		scoped := 0
+		if auth.EnforceTenancy() {
+			scoped = 1
+		}
 		if err := tx.QueryRowContext(ctx,
-			"SELECT author_id FROM author_aliases WHERE name = ?", name).Scan(&holder); err != nil {
+			`SELECT author_id FROM author_aliases
+			 WHERE name = ?
+			   AND (? = 0 OR COALESCE(owner_user_id, 0) = COALESCE((SELECT owner_user_id FROM authors WHERE id = ?), 0))
+			 ORDER BY id LIMIT 1`,
+			name, scoped, targetID).Scan(&holder); err != nil {
 			return nil, fmt.Errorf("check alias holder %q: %w", name, err)
 		}
 		if holder != targetID {
@@ -638,7 +672,9 @@ func migrateAliases(ctx context.Context, tx *sql.Tx, sourceID, targetID int64) (
 			continue
 		}
 		if _, err := tx.ExecContext(ctx,
-			"UPDATE author_aliases SET author_id = ? WHERE id = ?", targetID, c.id); err != nil {
+			`UPDATE author_aliases
+			 SET author_id = ?, owner_user_id = (SELECT owner_user_id FROM authors WHERE id = ?)
+			 WHERE id = ?`, targetID, targetID, c.id); err != nil {
 			return 0, fmt.Errorf("migrate aliases: %w", err)
 		}
 		held[c.key] = struct{}{}
@@ -682,10 +718,19 @@ func insertMergeAlias(ctx context.Context, tx *sql.Tx, targetID int64, name, for
 		return false, nil
 	}
 	now := time.Now().UTC()
+	// The index only keeps a name unique within one owner. With tenancy off the
+	// whole instance is one scope, so refuse a name held by any owner here.
+	anyOwner := ""
+	if !auth.EnforceTenancy() {
+		anyOwner = " WHERE NOT EXISTS (SELECT 1 FROM author_aliases WHERE name = ?)"
+	}
+	args := []any{targetID, name, textutil.FoldForSearch(name), foreignID, now, targetID}
+	if anyOwner != "" {
+		args = append(args, name)
+	}
 	res, err := tx.ExecContext(ctx, `
-		INSERT OR IGNORE INTO author_aliases (author_id, name, search_key, source_ol_id, created_at)
-		VALUES (?, ?, ?, NULLIF(?, ''), ?)`,
-		targetID, name, textutil.FoldForSearch(name), foreignID, now)
+		INSERT OR IGNORE INTO author_aliases (author_id, name, search_key, source_ol_id, created_at, owner_user_id)
+		SELECT ?, ?, ?, NULLIF(?, ''), ?, (SELECT owner_user_id FROM authors WHERE id = ?)`+anyOwner, args...)
 	if err != nil {
 		return false, err
 	}
@@ -767,4 +812,39 @@ func loadAuthorForMerge(ctx context.Context, tx *sql.Tx, id int64) (*mergeAuthor
 	}
 	a.Monitored = monitored == 1
 	return &a, nil
+}
+
+// resyncAliasOwnersSQL brings author_aliases.owner_user_id back in line with
+// the author each alias points at, after a statement that moved authors between
+// owners (a user delete that reassigns or rehomes their authors, #4691).
+//
+// A moving alias whose name the new owner already holds is dropped, the way
+// Merge drops a name the target already carries: first against an alias that
+// already sits under the new owner, so the receiving account keeps its own, and
+// then among the moving ones, keeping the oldest. The last statement copies the
+// owner across. "Moving" is an alias whose stored owner differs from its
+// author's.
+var resyncAliasOwnersSQL = []string{`
+	DELETE FROM author_aliases WHERE id IN (
+		SELECT al.id
+		FROM author_aliases al
+		JOIN authors a ON a.id = al.author_id
+		WHERE COALESCE(al.owner_user_id, 0) <> COALESCE(a.owner_user_id, 0)
+		  AND EXISTS (
+			SELECT 1 FROM author_aliases settled
+			WHERE settled.name = al.name AND settled.id <> al.id
+			  AND COALESCE(settled.owner_user_id, 0) = COALESCE(a.owner_user_id, 0)))`, `
+	DELETE FROM author_aliases WHERE id IN (
+		SELECT al.id
+		FROM author_aliases al
+		JOIN authors a ON a.id = al.author_id
+		JOIN author_aliases older ON older.name = al.name AND older.id < al.id
+		JOIN authors oa ON oa.id = older.author_id
+		WHERE COALESCE(al.owner_user_id, 0) <> COALESCE(a.owner_user_id, 0)
+		  AND COALESCE(older.owner_user_id, 0) <> COALESCE(oa.owner_user_id, 0)
+		  AND COALESCE(a.owner_user_id, 0) = COALESCE(oa.owner_user_id, 0))`, `
+	UPDATE author_aliases
+	SET owner_user_id = (SELECT a.owner_user_id FROM authors a WHERE a.id = author_aliases.author_id)
+	WHERE COALESCE(owner_user_id, 0) <>
+	      COALESCE((SELECT a.owner_user_id FROM authors a WHERE a.id = author_aliases.author_id), 0)`,
 }
