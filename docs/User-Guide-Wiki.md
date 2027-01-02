@@ -840,6 +840,32 @@ joined name whose first or last part is a language word (for example
 only profile drops those as well. A name whose accented letters arrived garbled
 (`UngekÃ¼rzt` for `Ungekürzt`) is read as the word it was.
 
+**A name with no tag is also read for a few unmistakable words.** Most indexers
+send no language, and a German release such as `Kinder des Nebels (Mistborn 1)
+MP3` carries no tag word at all. When the name has no language tag, a lower
+case German, French, Spanish or Italian article or conjunction (`der`, `des`,
+`und`, `les`, `une`, `los`, `las`, `della`, `degli`), or the German `Teil` or
+`Folge` next to a number (`Teil 2`, `Folge 101`), drops it from a profile that
+does not allow that language. Articles count only in lower case inside a name
+written with capitals, so names and English titles (`Des Hunt`, `Les
+Miserables`) are not read, and a name written entirely in lower case
+(`los.alamos.noir.2019.epub`) is not read at all. A lower case `the`, `of`,
+`and`, `with` or `from` anywhere in the name marks it as English. `der` after
+`van` or `von` is part of a name (`Bessel van der Kolk`). A release that
+carries the wanted book's whole title or author name does not count their
+words, so wanting an English book called "Los Alamos: las Cruces" keeps its
+release, while wanting "The Count of Des Moines" does not let `des` through in
+another book's name. Words that are also English or
+common in names (`die`, `das`, `de`, `du`, `le`, `la`, `del`, `en`) are never
+read. `des` counts as German or French, so a profile allowing French keeps it.
+A tag for an allowed language in the name (`[ENG]`, `English`) wins, and a
+profile that allows any language reads nothing. A dropped release is listed
+under **Filtered** in interactive search, so it can still be grabbed by hand.
+This only catches names written in mixed case. A name written entirely in
+lower case or entirely in capitals, a name with a lower case `the`, `of`,
+`and`, `with` or `from`, and a part number spelled out (`Teil Zwei`) are not
+read, and such a release passes as before.
+
 **The indexer's language attribute is read when the name says nothing.** Some
 indexers send a `language` attribute with each result. When the release name
 carries no language tag, no word or code for an allowed language (`[GER]`,
@@ -853,7 +879,8 @@ not change ranking.
 
 **A profile that restricts languages also prefers them.** The filter above can
 only reject a release that is tagged with a language the profile does not
-allow; an untagged release always passes. So that the untagged English file
+allow, or whose name carries one of the words above; any other untagged release
+passes. So that the untagged English file
 does not beat the tagged German ones for a German library, a release whose name
 is tagged with an allowed language is ranked well above an untagged one, enough
 to outweigh a better format and a RETAIL tag. A release with no detectable

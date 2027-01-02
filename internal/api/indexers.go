@@ -936,10 +936,10 @@ func (h *IndexerHandler) SearchBook(w http.ResponseWriter, r *http.Request) {
 	filterDesc := ""
 	var langDropped []newznab.SearchResult
 	if len(allowedLangs) > 0 {
-		results, langDropped = indexer.SplitByAllowedLanguages(results, allowedLangs)
+		results, langDropped = indexer.SplitByAllowedLanguagesFor(results, allowedLangs, book.Title, authorName)
 		filterDesc = "allowed=" + strings.Join(allowedLangs, ",")
 	} else if s, _ := h.settings.Get(r.Context(), "search.preferredLanguage"); s != nil && s.Value == "en" {
-		results, langDropped = indexer.SplitByAllowedLanguages(results, book.WithLockedLanguage([]string{"eng"}))
+		results, langDropped = indexer.SplitByAllowedLanguagesFor(results, book.WithLockedLanguage([]string{"eng"}), book.Title, authorName)
 		filterDesc = "filter=" + s.Value
 	}
 	indexer.ObserveLanguageDrops(langDropped)
