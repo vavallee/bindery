@@ -493,6 +493,26 @@ describe('QueuePage', () => {
     expect(await screen.findByText('Queue is empty')).toBeInTheDocument()
   })
 
+  it('keeps the remove dialog open and shows why the removal failed', async () => {
+    vi.mocked(api.listQueue).mockResolvedValue({ items: [makeQueueItem({ id: 7, title: 'Remove Me' })] })
+    vi.mocked(api.deleteFromQueue).mockRejectedValueOnce(new Error('download client unreachable'))
+
+    renderQueuePage()
+
+    const item = await screen.findByText('Remove Me')
+    const card = item.closest('div')!.parentElement!
+    fireEvent.click(within(card).getByRole('button', { name: 'Remove' }))
+    const dialog = await screen.findByRole('dialog')
+    fireEvent.click(within(dialog).getByRole('button', { name: 'queue.removeConfirm' }))
+
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('download client unreachable')
+    expect(screen.getByText('Remove Me')).toBeInTheDocument()
+
+    // Trying again succeeds and closes the dialog.
+    fireEvent.click(within(dialog).getByRole('button', { name: 'queue.removeConfirm' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+  })
+
   it('passes deleteFiles=true when the modal "delete files" checkbox is ticked', async () => {
     vi.mocked(api.listQueue)
       .mockResolvedValueOnce({ items: [makeQueueItem({ id: 7, title: 'Remove Me' })] })
