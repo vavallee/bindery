@@ -34,7 +34,6 @@ const TABS: Array<[string, string, string]> = [
 const TAB_NOISE: Record<string, { reason: string; status: number; url: string }> = {
   quality: { reason: 'quality tab reads a default that is not set on a fresh install', status: 404, url: '/api/v1/setting/author.default_quality_profile_id' },
   storage: { reason: 'storage tab asks for a library scan that has never run', status: 404, url: '/api/v1/library/scan/status' },
-  import: { reason: 'import tab asks for Hardcover lists before a Hardcover key is set, #4792', status: 400, url: '/api/v1/importlist/hardcover/lists' },
 }
 
 test.describe('every tab opens', () => {
@@ -205,7 +204,7 @@ test.describe('download clients', () => {
 
   // Reproduced 3 times, evidence in /home/ubuntu/ux-evidence/client-type-overwrites-name.
   // The add form (ClientsTab.tsx, the type handler near line 706) sets the Name to the type's default on every type change.
-  test.fixme('a name typed before choosing the client type is still there afterwards, #4791', async ({ appPage }) => {
+  test('a name typed before choosing the client type is still there afterwards, #4791', async ({ appPage }) => {
     await gotoApp(appPage, '/settings?tab=clients')
     await appPage.getByRole('button', { name: '+ Add Client' }).click()
     await appPage.getByRole('textbox', { name: 'Name', exact: true }).fill('My seedbox')

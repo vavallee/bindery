@@ -219,7 +219,7 @@ function BookDetailPageInner() {
               {book.author?.authorName && (
                 <Link
                   to={`/author/${book.authorId}`}
-                  className="text-sm text-accent-text hover:underline"
+                  className="text-sm text-accent-text hover:underline [overflow-wrap:anywhere]"
                 >
                   {book.author.authorName}
                 </Link>

@@ -198,6 +198,64 @@ describe('DashboardPage', () => {
     expect(healthCalls).toBe(1)
   })
 
+  // #4814: the health list is as tall as its alerts, so content already drawn
+  // under it jumped down by that much when it arrived late.
+  it('draws nothing under the health strip until the health list has answered', async () => {
+    let release!: () => void
+    const gate = new Promise<void>(r => { release = r })
+    server.use(
+      http.get(apiUrl('/stats/collection'), () => HttpResponse.json(populated)),
+      http.get(apiUrl('/system/health'), async () => {
+        await gate
+        return HttpResponse.json({ checks: [], passing: 4, total: 4 })
+      }),
+    )
+    renderPage()
+
+    expect(await screen.findByTestId('health-loading')).toBeInTheDocument()
+    // The stats have had time to land; the tiles and the skeleton stay away.
+    await new Promise(r => setTimeout(r, 100))
+    expect(screen.queryByText('In library')).not.toBeInTheDocument()
+    expect(screen.queryByText('Loading the dashboard')).not.toBeInTheDocument()
+
+    release()
+    expect(await screen.findByText('In library')).toBeInTheDocument()
+    expect(screen.queryByTestId('health-loading')).not.toBeInTheDocument()
+  })
+
+  it('does not wait for the health list forever when it fails', async () => {
+    server.use(
+      http.get(apiUrl('/stats/collection'), () => HttpResponse.json(populated)),
+      http.get(apiUrl('/system/health'), () => HttpResponse.json({ error: 'boom' }, { status: 500 })),
+    )
+    renderPage()
+
+    expect(await screen.findByText('In library')).toBeInTheDocument()
+    expect(screen.getByTestId('health-load-failed')).toBeInTheDocument()
+  })
+
+  it('draws the stats after a short wait when the health list never answers', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      server.use(
+        http.get(apiUrl('/stats/collection'), () => HttpResponse.json(populated)),
+        http.get(apiUrl('/system/health'), () => {
+          healthCalls++
+          return new Promise<Response>(() => {})
+        }),
+      )
+      renderPage()
+      expect(await screen.findByTestId('health-loading')).toBeInTheDocument()
+      expect(screen.queryByText('In library')).not.toBeInTheDocument()
+
+      await act(async () => { await vi.advanceTimersByTimeAsync(3100) })
+      expect(await screen.findByText('In library')).toBeInTheDocument()
+      expect(healthCalls).toBe(1)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('neither renders nor requests the health list for a non admin', async () => {
     role.admin = false
     server.use(http.get(apiUrl('/stats/collection'), () => HttpResponse.json(populated)))

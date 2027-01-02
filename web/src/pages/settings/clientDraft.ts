@@ -50,7 +50,7 @@ export const DEFAULT_DRAFT: ClientDraft = {
 const STRING_KEYS = ['name', 'host', 'port', 'urlBase', 'category', 'categoryAudiobook', 'priority', 'pathRemap'] as const
 const BOOL_KEYS = ['useSSL', 'enabledForBooks', 'enabledForAudiobooks', 'removeOnImport'] as const
 
-const TYPE_DEFAULTS: Record<ClientType, { name: string; port: string }> = {
+export const TYPE_DEFAULTS: Record<ClientType, { name: string; port: string }> = {
   sabnzbd: { name: 'SABnzbd', port: '8080' },
   nzbget: { name: 'NZBGet', port: '6789' },
   qbittorrent: { name: 'qBittorrent', port: '8080' },

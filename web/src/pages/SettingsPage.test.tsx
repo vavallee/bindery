@@ -660,6 +660,7 @@ describe('SettingsPage', () => {
     ],
     hardcoverLists: [makeHardcoverList({ name: 'Want to Read', slug: 'want-to-read', booksCount: 4 })],
     hardcoverAccount: 'bob',
+    status: { ...defaultStatus, hardcoverTokenConfigured: true },
     })
 
     await openImportTab()
@@ -683,6 +684,7 @@ describe('SettingsPage', () => {
   it('can load Hardcover list picker results from a per-list override token', async () => {
     renderSettings({
     hardcoverLists: [makeHardcoverList({ id: 51, name: 'Other Account', slug: 'other-account', booksCount: 3 })],
+    status: { ...defaultStatus, hardcoverTokenConfigured: true },
     })
 
     await openImportTab()

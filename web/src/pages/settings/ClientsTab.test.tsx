@@ -230,6 +230,40 @@ describe('download client add form', () => {
   })
 })
 
+// #4791: choosing a Client Type used to replace whatever Name was typed.
+describe('download client add form name', () => {
+  const nameInput = () => screen.getByLabelText('Name') as HTMLInputElement
+  const pickType = (type: string) => fireEvent.change(screen.getByLabelText('Client Type'), { target: { value: type } })
+  const openForm = () => {
+    renderTab([])
+    fireEvent.click(screen.getByRole('button', { name: 'settings.clients.addButton' }))
+  }
+
+  it('keeps a name the person typed when the type changes', () => {
+    openForm()
+    fireEvent.change(nameInput(), { target: { value: 'Seedbox' } })
+    pickType('qbittorrent')
+    expect(nameInput().value).toBe('Seedbox')
+    expect((screen.getByPlaceholderText('Port') as HTMLInputElement).value).toBe('8080')
+  })
+
+  it('follows the type while the name is still the default of the previous type', () => {
+    openForm()
+    expect(nameInput().value).toBe('SABnzbd')
+    pickType('qbittorrent')
+    expect(nameInput().value).toBe('qBittorrent')
+    pickType('slskd')
+    expect(nameInput().value).toBe('slskd')
+  })
+
+  it('fills the default when the name was cleared', () => {
+    openForm()
+    fireEvent.change(nameInput(), { target: { value: '' } })
+    pickType('deluge')
+    expect(nameInput().value).toBe('Deluge')
+  })
+})
+
 function makeDiagnosis(overrides: Partial<DiagnoseResult> = {}): DiagnoseResult {
   return {
     clientType: 'qbittorrent',

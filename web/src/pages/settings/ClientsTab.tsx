@@ -13,7 +13,7 @@ import RemapAssistant from './RemapAssistant'
 import { literalInputAttrs, portInputAttrs, secretInputAttrs, urlInputAttrs } from '../../util/inputAttrs'
 import { errorText } from '../../util/errorText'
 import { draftOwner, useDraftOwner } from '../../util/draftStorage'
-import { DEFAULT_DRAFT, clearClientDraft, isPristine, loadClientDraft, saveClientDraft, type ClientDraft, type ClientType } from './clientDraft'
+import { DEFAULT_DRAFT, TYPE_DEFAULTS, clearClientDraft, isPristine, loadClientDraft, saveClientDraft, type ClientDraft, type ClientType } from './clientDraft'
 
 // clients is owned by SettingsPage so it can be fetched eagerly on page mount
 // (matching the pre-refactor monolith), not on tab open.
@@ -696,44 +696,18 @@ function AddClientForm({ onClose, onAdded }: { onClose: () => void; onAdded: (c:
   // is made rather than dropping the fields silently on save.
   const scgiIgnored = rtorrentScgiIgnoredFields(type, urlBase, useSSL, username, credential)
 
-  const handleTypeChange = (newType: 'sabnzbd' | 'nzbget' | 'qbittorrent' | 'transmission' | 'deluge' | 'rtorrent' | 'slskd') => {
+  const handleTypeChange = (newType: ClientType) => {
     setType(newType)
     setCredential('')
     setUsername('')
     setProxyUsername('')
     setProxyPassword('')
-    if (newType === 'nzbget') {
-      setName('NZBGet')
-      setPort('6789')
-      return
+    // The Name follows the type only while it is empty or still the previous
+    // type's default. A name the person typed stays (#4791).
+    if (!name.trim() || name === TYPE_DEFAULTS[type].name) {
+      setName(TYPE_DEFAULTS[newType].name)
     }
-    if (newType === 'qbittorrent') {
-      setName('qBittorrent')
-      setPort('8080')
-      return
-    }
-    if (newType === 'transmission') {
-      setName('Transmission')
-      setPort('9091')
-      return
-    }
-    if (newType === 'deluge') {
-      setName('Deluge')
-      setPort('8112')
-      return
-    }
-    if (newType === 'rtorrent') {
-      setName('rTorrent')
-      setPort('8080')
-      return
-    }
-    if (newType === 'slskd') {
-      setName('slskd')
-      setPort('5030')
-      return
-    }
-    setName('SABnzbd')
-    setPort('8080')
+    setPort(TYPE_DEFAULTS[newType].port)
   }
 
   // removeOnImport is only sent for a torrent client: a usenet client has no
@@ -804,7 +778,7 @@ function AddClientForm({ onClose, onAdded }: { onClose: () => void; onAdded: (c:
         </div>
         <div className="w-40">
           <label htmlFor={`${fid}-2`} className={labelCls}>{t('settings.clients.clientType', 'Client Type')}</label>
-          <select id={`${fid}-2`} value={type} onChange={e => handleTypeChange(e.target.value as 'sabnzbd' | 'nzbget' | 'qbittorrent' | 'transmission' | 'deluge' | 'rtorrent' | 'slskd')} className="w-full bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded px-3 py-2 text-sm pointer-coarse:min-h-11">
+          <select id={`${fid}-2`} value={type} onChange={e => handleTypeChange(e.target.value as ClientType)} className="w-full bg-slate-200 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 rounded px-3 py-2 text-sm pointer-coarse:min-h-11">
             <option value="sabnzbd">SABnzbd</option>
             <option value="nzbget">NZBGet</option>
             <option value="qbittorrent">qBittorrent</option>

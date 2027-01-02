@@ -20,6 +20,7 @@ vi.mock('../../api/client', () => ({
     manualImport: vi.fn(),
     listImportLists: vi.fn(),
     hardcoverLists: vi.fn(),
+    status: vi.fn(),
     listUsers: vi.fn(),
     deleteImportList: vi.fn(),
     updateImportList: vi.fn(),
@@ -86,6 +87,7 @@ describe('ImportTab coverage', () => {
     vi.clearAllMocks()
     mocked.listImportLists.mockResolvedValue([])
     mocked.hardcoverLists.mockResolvedValue({ account: 'reader', lists: [] })
+    mocked.status.mockResolvedValue({ version: 'dev', commit: 'x', buildDate: '', enhancedHardcoverApi: false, hardcoverTokenConfigured: true })
     mocked.listUsers.mockResolvedValue([{ id: 2, username: 'alice', role: 'user' }])
     mocked.importListSyncStatus.mockResolvedValue(progress())
     mocked.readarrImportStatus.mockResolvedValue({ running: false })
@@ -322,6 +324,29 @@ describe('ImportTab coverage', () => {
     render(<ImportTab />)
     expect(await screen.findByText('settings.import.hardcoverEmpty')).toBeInTheDocument()
     expect(mocked.hardcoverLists).toHaveBeenCalledWith(undefined)
+  })
+
+  // #4792: a fresh install has no saved token, so asking for the lists answers
+  // 400 and the tab used to open on a red error nobody had earned.
+  it('does not request Hardcover lists or show an error when no token is saved', async () => {
+    mocked.status.mockResolvedValue({ version: 'dev', commit: 'x', buildDate: '', enhancedHardcoverApi: false, hardcoverTokenConfigured: false })
+    mocked.hardcoverLists.mockRejectedValue(new Error('Hardcover API token is not configured'))
+    render(<ImportTab />)
+    expect(await screen.findByText('settings.import.hardcoverNoToken')).toBeInTheDocument()
+    expect(mocked.hardcoverLists).not.toHaveBeenCalled()
+    expect(screen.queryByText('Hardcover API token is not configured')).not.toBeInTheDocument()
+    expect(screen.queryByText('settings.import.hardcoverEmpty')).not.toBeInTheDocument()
+  })
+
+  it('still loads lists for a typed token when none is saved', async () => {
+    mocked.status.mockResolvedValue({ version: 'dev', commit: 'x', buildDate: '', enhancedHardcoverApi: false, hardcoverTokenConfigured: false })
+    mocked.hardcoverLists.mockImplementation((token?: string) => Promise.resolve(token ? { account: 'reader', lists: [] } : { account: '', lists: [] }))
+    render(<ImportTab />)
+    await screen.findByText(/hardcoverNoToken/)
+    fireEvent.change(screen.getByPlaceholderText('settings.import.hardcoverTokenPlaceholder'), { target: { value: 'tok' } })
+    fireEvent.click(screen.getByRole('button', { name: 'settings.import.hardcoverLoadOverride' }))
+    await waitFor(() => expect(mocked.hardcoverLists).toHaveBeenCalledWith('tok'))
+    expect(await screen.findByText('settings.import.hardcoverEmpty')).toBeInTheDocument()
   })
 
   // #4400: an OIDC username can be a bare subject ID.

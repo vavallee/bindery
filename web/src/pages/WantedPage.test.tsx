@@ -297,6 +297,18 @@ describe('WantedPage', () => {
     expect(screen.queryByRole('button', { name: 'Upload EPUB for Audio title' })).not.toBeInTheDocument()
   })
 
+  // #4782: WCAG 2.5.8 wants 24 px targets. jsdom has no layout, so this checks the
+  // classes that carry the size; the rendered height was checked in a browser.
+  it('gives the Upload EPUB button and the author link a 24 px minimum target', async () => {
+    vi.mocked(api.listWantedPage).mockResolvedValue(pageOf([makeBook({ id: 1, title: 'Ebook title' })]))
+    renderWantedPage()
+
+    const upload = await screen.findByRole('button', { name: 'Upload EPUB for Ebook title' })
+    expect(upload).toHaveClass('inline-flex', 'min-h-6', 'items-center')
+    expect(screen.getByRole('link', { name: 'Frank Herbert' })).toHaveClass('inline-block', 'py-1')
+    expect(screen.getByRole('link', { name: 'Frank Herbert' })).toHaveAttribute('title', 'Frank Herbert')
+  })
+
   it('says the file was handed to the drop folder when the server hands it off', async () => {
     vi.mocked(api.listWantedPage).mockResolvedValue(pageOf([makeBook({ id: 3, title: 'Dune' })]))
     vi.mocked(api.uploadEpub).mockResolvedValue({ status: 'handed-off' })
