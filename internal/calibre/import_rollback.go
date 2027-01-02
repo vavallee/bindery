@@ -371,9 +371,9 @@ func (i *Importer) rollback(ctx context.Context, runID int64, preview bool) (*Ro
 					rollbackErr = fmt.Errorf("unlink edition %d provenance: %w", entity.LocalID, err)
 					continue
 				}
-				result.Stats.EntitiesDeleted++
 				result.Stats.ProvenanceUnlinked += int(unlinked)
 			}
+			result.Stats.EntitiesDeleted++
 
 		case entity.EntityType == entityTypeBook && entity.Outcome == outcomeCreated:
 			if !ownedByRun {
@@ -440,9 +440,9 @@ func (i *Importer) rollback(ctx context.Context, runID int64, preview bool) (*Ro
 					rollbackErr = fmt.Errorf("unlink book %d provenance: %w", entity.LocalID, err)
 					continue
 				}
-				result.Stats.EntitiesDeleted++
 				result.Stats.ProvenanceUnlinked += int(unlinked)
 			}
+			result.Stats.EntitiesDeleted++
 
 		case entity.EntityType == entityTypeBook:
 			// Updated-in-place book: field-level restore (safe even if the
@@ -567,9 +567,9 @@ func (i *Importer) rollback(ctx context.Context, runID int64, preview bool) (*Ro
 					rollbackErr = fmt.Errorf("unlink author %d provenance: %w", entity.LocalID, err)
 					continue
 				}
-				result.Stats.EntitiesDeleted++
 				result.Stats.ProvenanceUnlinked += int(unlinked)
 			}
+			result.Stats.EntitiesDeleted++
 
 		case entity.EntityType == entityTypeAuthor:
 			before, after, ok := authorRollbackSnapshotFromMetadata(entity.MetadataJSON)

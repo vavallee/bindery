@@ -321,6 +321,25 @@
     "authorLoadFailed": "Could not load this author",
     "bookLoadFailed": "Could not load this book"
   },
+  "errors": {
+    "offline": "You appear to be offline. Check your connection and try again.",
+    "unreachable": "Could not reach Bindery. Check that the server is running and your connection is working, then try again.",
+    "timeout": "Bindery did not answer in time. The server may be busy or unreachable. Try again in a moment.",
+    "timeoutWrite": "The request did not answer in time. It may still have finished, check before trying again.",
+    "offlineBanner": "You appear to be offline. Bindery will keep what is on screen, but changes cannot be saved until the connection is back."
+  },
+  "loadError": {
+    "authors": "Could not load authors",
+    "books": "Could not load books",
+    "wanted": "Could not load wanted books",
+    "queue": "Could not load the queue",
+    "calendar": "Could not load the calendar",
+    "discover": "Could not load recommendations",
+    "users": "Could not load users",
+    "requests": "Could not load requests",
+    "duplicates": "Could not load duplicates",
+    "hint": "This is a problem loading the page, not an empty library. Nothing has been removed."
+  },
   "manualImport": {
     "title": "Manual Import",
     "description": "Scan a folder of files anywhere on disk, match each book to one already in your catalogue, and import it into your library. Matching is against your catalogue, so add the author first if they are not in Bindery yet. A file with no match can be added from a metadata search.",
@@ -662,6 +681,7 @@
   },
   "login": {
     "title": "Sign in",
+    "sessionEnded": "Your session ended, so you were signed out. Sign in again to continue.",
     "username": "Username",
     "password": "Password",
     "rememberMe": "Remember me on this device for 30 days",
@@ -4157,7 +4177,10 @@
     "reload": "Reload",
     "home": "Go home",
     "hideDetails": "Hide details",
-    "showDetails": "Show details"
+    "showDetails": "Show details",
+    "chunkTitle": "This page could not be loaded",
+    "chunkBody": "Part of the app failed to download. Check your connection and reload.",
+    "chunkOfflineBody": "You appear to be offline, so this page could not be downloaded. Reconnect and reload."
   },
   "mediaBadge": {
     "both": "Ebook + Audiobook"
