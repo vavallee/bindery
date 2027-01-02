@@ -1,0 +1,2 @@
+### Fixed
+- **Flaky reassign tests no longer fail CI at random.** The two Fix match reassign tests read the source book while the background import job could still re-attach its file, because their stub scanner never managed to mark the download imported. The stub now takes the allowed status steps and the tests wait for the job. The reassign code itself was correct and no user facing behaviour changed. (#4851)
