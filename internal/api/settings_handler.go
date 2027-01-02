@@ -1556,7 +1556,7 @@ func validateSettingValue(key, value string) error {
 			return fmt.Errorf("authors.discovery.interval %q exceeds the maximum of 720h (30 days)", value)
 		}
 	}
-	return nil
+	return validateImportTagSetting(key, value)
 }
 
 func (h *SettingsHandler) Delete(w http.ResponseWriter, r *http.Request) {

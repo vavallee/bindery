@@ -1,6 +1,7 @@
 package api
 
 import (
+	"fmt"
 	"sort"
 	"strconv"
 
@@ -355,6 +356,11 @@ var settingDescriptors = []SettingDescriptor{
 	{
 		Key: SettingImportDropFolder, Type: SettingTypeString, Default: "",
 		Description: "Directory an external mode import hands finished downloads to. Must exist inside the container. Empty disables the handoff.",
+		State:       SettingStateActive,
+	},
+	{
+		Key: importer.SettingImportTag, Type: SettingTypeString, Default: "",
+		Description: "Add one tag to the matching download after a library scan confirms an external import. Requires a client that supports tagging and has removal after import off. Leave blank to disable.",
 		State:       SettingStateActive,
 	},
 	{
@@ -763,6 +769,15 @@ var settingDescriptorsByKey = func() map[string]SettingDescriptor {
 	}
 	return m
 }()
+
+// validateImportTagSetting checks only import.tag. Empty disables tagging.
+func validateImportTagSetting(key, value string) error {
+	invalidTag := key == importer.SettingImportTag && value != "" && !importer.ValidImportTag(value)
+	if invalidTag {
+		return fmt.Errorf("enter one tag without commas or control characters")
+	}
+	return nil
+}
 
 // LookupSettingDescriptor returns the descriptor for key, with the secrecy and
 // writability flags filled in.

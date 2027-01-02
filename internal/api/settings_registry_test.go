@@ -334,6 +334,11 @@ func TestValidateSettingValue_KnownKeysUnchanged(t *testing.T) {
 		{"import mode accepts empty", SettingImportMode, "", false},
 		{"import mode rejects symlink", SettingImportMode, "symlink", true},
 
+		{"import tag accepts empty to disable tagging", "import.tag", "", false},
+		{"import tag accepts one tag", "import.tag", "library-imported", false},
+		{"import tag rejects multiple tags", "import.tag", "done,other", true},
+		{"import tag rejects control characters", "import.tag", "done\nother", true},
+
 		{"audiobook import mode accepts empty (same as import.mode)", SettingImportAudiobookMode, "", false},
 		{"audiobook import mode accepts auto", SettingImportAudiobookMode, "auto", false},
 		{"audiobook import mode accepts copy", SettingImportAudiobookMode, "copy", false},

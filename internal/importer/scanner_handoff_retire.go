@@ -3,11 +3,25 @@ package importer
 import (
 	"context"
 	"log/slog"
+	"os"
+	"path/filepath"
 	"slices"
+	"strings"
 	"time"
+	"unicode"
 
+	"github.com/vavallee/bindery/internal/downloader"
 	"github.com/vavallee/bindery/internal/models"
 )
+
+// SettingImportTag names the optional tag for confirmed external imports.
+const SettingImportTag = "import.tag"
+
+// ValidImportTag reports whether a name specifies one nonblank tag.
+// Commas separate multiple tags and control characters are invalid.
+func ValidImportTag(name string) bool {
+	return strings.TrimSpace(name) != "" && !strings.Contains(name, ",") && strings.IndexFunc(name, unicode.IsControl) < 0
+}
 
 // A handed off download (StateImportExternal) has no timeout on purpose: calling
 // it imported without proof made the wanted sweep re-grab it forever (#706). The
@@ -103,13 +117,21 @@ func (s *Scanner) retireHandOffs(ctx context.Context, arrived arrivedFiles) {
 	}
 	var order []slot
 	retired := make(map[slot]*retirement)
+	pending := make(map[bookFormatClaim]int)
 	for i := range rows {
 		dl := &rows[i]
-		if dl.BookID == nil || dl.HandedOffAt == nil ||
-			(dl.MediaType != models.MediaTypeEbook && dl.MediaType != models.MediaTypeAudiobook) {
+		if dl.BookID == nil {
 			continue
 		}
+
+		// Count every possible source, including rows that cannot be retired.
+		// A failed status write must not make another release look unique.
 		claim := bookFormatClaim{*dl.BookID, dl.MediaType}
+		pending[claim]++
+		knownFormat := dl.MediaType == models.MediaTypeEbook || dl.MediaType == models.MediaTypeAudiobook
+		if dl.HandedOffAt == nil || !knownFormat {
+			continue
+		}
 		paths := arrivedSince(arrived[claim], dl, dropFolders)
 		if len(paths) == 0 {
 			continue
@@ -141,9 +163,104 @@ func (s *Scanner) retireHandOffs(ctx context.Context, arrived arrivedFiles) {
 		data := map[string]any{"mode": "external", "format": key.format, "path": r.paths[0], "paths": r.paths}
 		if len(r.rows) == 1 {
 			data = importHistoryProvenance(dl, data)
+			// One arrival can retire several releases. Only tag a unique match.
+			matches := arrived[key.bookFormatClaim]
+			uniqueMatch := pending[key.bookFormatClaim] == 1 && len(matches) == 1
+			if uniqueMatch {
+				s.tagImportedTorrent(ctx, dl, matches[0].path)
+			}
 		}
 		s.createHistoryEventData(ctx, models.HistoryEventBookImported, dl.Title, dl.BookID, dl.OwnerUserID, data)
 	}
+}
+
+// tagImportedTorrent tags the download after Bindery saves its external import.
+// libraryPath is the file matched by the scan, even for an audiobook folder.
+// Missing evidence, errors and cancellation leave the import intact without retry.
+func (s *Scanner) tagImportedTorrent(ctx context.Context, dl *models.Download, libraryPath string) {
+	// A cleanup rule may delete the whole torrent. Require one source and one real file.
+	sources := dl.HandedOffSources()
+	hasTorrent := dl.DownloadClientID != nil && dl.TorrentID != nil
+	canVerify := hasTorrent && len(sources) == 1 && s.settings != nil && s.clients != nil
+	if !canVerify {
+		return
+	}
+	setting, err := s.settings.Get(ctx, SettingImportTag)
+	tagConfigured := err == nil && setting != nil && ValidImportTag(setting.Value)
+	if !tagConfigured {
+		return
+	}
+	info, err := os.Stat(libraryPath)
+	present := err == nil && info.Mode().IsRegular() && info.Size() > 0
+	if !present {
+		return
+	}
+
+	// Never authorize cleanup of a job another download still needs.
+	client, err := s.clients.GetByID(ctx, *dl.DownloadClientID)
+	eligible := err == nil && client != nil && client.Enabled && !client.RemoveOnImport
+	if !eligible {
+		return
+	}
+	if downloader.ClientJobShared(ctx, s.downloads, client, dl, "tag after import") {
+		return
+	}
+
+	// Two EPUBs can share one drop path. Check the original torrent too.
+	if err := tagSingleBookTorrent(ctx, client, *dl.TorrentID, sources[0], setting.Value); err != nil {
+		slog.Warn("could not tag imported torrent", "download_id", dl.ID, "error", err)
+	}
+}
+
+// tagSingleBookTorrent adds a tag to the torrent identified by its hash when
+// the source path matches its only selected book. Unsupported clients are skipped.
+// File lookup, cancellation and tagging errors propagate to the scanner.
+func tagSingleBookTorrent(ctx context.Context, client *models.DownloadClient, torrentHash, sourcePath, tag string) error {
+	// Only clients that can append a tag without changing the category qualify.
+	switch client.Type {
+	case "qbittorrent":
+		qbitClient := downloader.QbittorrentFor(client)
+		files, err := qbitClient.Files(ctx, torrentHash)
+		if err != nil {
+			return err
+		}
+		torrentFiles := make([]torrentFile, len(files))
+		for i, file := range files {
+			torrentFiles[i] = torrentFile(file)
+		}
+		if isSourceTheOnlySelectedBook(sourcePath, torrentFiles) {
+			return qbitClient.AddTag(ctx, torrentHash, tag)
+		}
+	}
+	return nil
+}
+
+// isSourceTheOnlySelectedBook reports whether the torrent contains just one
+// selected book whose filename matches the source path. It ignores skipped
+// files and undersized ebooks. Missing files or unknown book sizes return false.
+func isSourceTheOnlySelectedBook(sourcePath string, torrentFiles []torrentFile) bool {
+	matched := false
+	for _, file := range torrentFiles {
+		// Count Calibre-only formats and audio tracks alongside scanned books.
+		isBook := models.IsCalibreBookFilePath(file.Name) || IsAudioFile(file.Name)
+		if file.Skipped || !isBook {
+			continue
+		}
+		if file.Size <= 0 {
+			return false
+		}
+		if TooSmallToBeABook(file.Name, file.Size) {
+			continue
+		}
+
+		// The daemon reports paths relative to its own download folder.
+		sameName := filepath.Base(file.Name) == filepath.Base(sourcePath)
+		if matched || !sameName {
+			return false
+		}
+		matched = true
+	}
+	return matched
 }
 
 // arrivedSince returns the registered paths of the files that can be dl's hand

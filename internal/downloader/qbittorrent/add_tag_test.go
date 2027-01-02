@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -349,5 +350,59 @@ func TestAddTorrent_Magnet_NotTagged(t *testing.T) {
 	defer f.mu.Unlock()
 	if f.addTags != "" || len(f.deletedTags) != 0 {
 		t.Errorf("magnet with btih was tagged: %q %v", f.addTags, f.deletedTags)
+	}
+}
+
+// TestAddTag_OnlyPostsToConfiguredEndpoint checks that only the configured
+// endpoint receives a tag request and that it targets a single torrent.
+func TestAddTag_OnlyPostsToConfiguredEndpoint(t *testing.T) {
+	for _, tc := range []struct {
+		name, hash, suffix   string
+		canceled, needsLogin bool
+		redirect, wantError  bool
+		wantRequests         int32
+	}{
+		{name: "proxy prefix", hash: ourHash, wantRequests: 1},
+		{name: "query", hash: ourHash, suffix: "?x", wantError: true},
+		{name: "fragment", hash: ourHash, suffix: "#test", wantError: true},
+		{name: "malformed URL", hash: ourHash, suffix: "%zz", wantError: true},
+		{name: "canceled before login", hash: ourHash, canceled: true, needsLogin: true, wantError: true},
+		{name: "canceled before tagging", hash: ourHash, canceled: true, wantError: true},
+		{name: "all torrents", hash: "all", wantError: true},
+		{name: "redirect", hash: ourHash, redirect: true, wantError: true, wantRequests: 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			// A redirect must never receive a second copy of the tag.
+			var requests atomic.Int32
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				requests.Add(1)
+				tagPost := r.Method == http.MethodPost && r.RequestURI == "/qbit/api/v2/torrents/addTags"
+				if !tagPost {
+					t.Errorf("expected a POST to the proxy's addTags endpoint, got %s %s", r.Method, r.URL)
+					return
+				}
+				if tc.redirect {
+					http.Redirect(w, r, "/unexpected", http.StatusTemporaryRedirect)
+				}
+			}))
+			defer server.Close()
+
+			// A canceled request must reach neither login nor the tag endpoint.
+			client := newTestClient(server.URL+"/qbit/"+tc.suffix, "", "")
+			client.loggedIn = !tc.needsLogin
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			if tc.canceled {
+				cancel()
+			}
+
+			err := client.AddTag(ctx, tc.hash, "imported")
+			if failed := err != nil; failed != tc.wantError {
+				t.Errorf("AddTag returned %v, want error = %t", err, tc.wantError)
+			}
+			if got := requests.Load(); got != tc.wantRequests {
+				t.Errorf("received %d requests, want %d", got, tc.wantRequests)
+			}
+		})
 	}
 }
