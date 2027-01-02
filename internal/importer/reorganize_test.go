@@ -13,9 +13,10 @@ import (
 )
 
 type reorgEnv struct {
-	s       *Scanner
-	books   *db.BookRepo
-	authors *db.AuthorRepo
+	s        *Scanner
+	books    *db.BookRepo
+	authors  *db.AuthorRepo
+	editions *db.EditionRepo
 }
 
 func reorgFixture(t *testing.T) (env reorgEnv, libraryDir, audiobookDir string, ctx context.Context) {
@@ -37,7 +38,7 @@ func reorgFixture(t *testing.T) (env reorgEnv, libraryDir, audiobookDir string, 
 	s.WithSettings(db.NewSettingsRepo(database))
 	s.WithRootFolders(db.NewRootFolderRepo(database))
 	s.WithSeriesRepo(db.NewSeriesRepo(database))
-	return reorgEnv{s: s, books: books, authors: authors}, libraryDir, audiobookDir, ctx
+	return reorgEnv{s: s, books: books, authors: authors, editions: db.NewEditionRepo(database)}, libraryDir, audiobookDir, ctx
 }
 
 func (env reorgEnv) seedAuthor(t *testing.T, ctx context.Context, authorName string) *models.Author {
