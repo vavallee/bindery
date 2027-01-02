@@ -29,11 +29,13 @@ lost=0
 real=0
 
 # id, name, conclusion, seconds from start to finish, tab separated.
-jobs=$(gh api "repos/$repo/actions/runs/$run_id/jobs?per_page=100" --jq '
+# A job cancelled before it got a runner has no started_at, hence the fallback.
+jobs=$(gh api --paginate "repos/$repo/actions/runs/$run_id/jobs?per_page=100" --jq '
   .jobs[]
   | select(.conclusion == "failure" or .conclusion == "cancelled")
   | [.id, .name, .conclusion,
-     (((.completed_at | fromdateiso8601) - (.started_at | fromdateiso8601)) | floor)]
+     (((.completed_at // .created_at | fromdateiso8601)
+       - (.started_at // .completed_at // .created_at | fromdateiso8601)) | floor)]
   | @tsv')
 
 while IFS=$'\t' read -r id name conclusion seconds; do
@@ -48,9 +50,12 @@ while IFS=$'\t' read -r id name conclusion seconds; do
     fi
     continue
   fi
-  log=$(curl -sSL -H "Authorization: Bearer $token" \
+  # The header comes from a file descriptor so the token is not in the process list.
+  log=$(curl -sSL -H @<(printf 'Authorization: Bearer %s\n' "$token") \
     "https://api.github.com/repos/$repo/actions/jobs/$id/logs" || true)
-  if grep -q 'The runner has received a shutdown signal' <<<"$log"; then
+  # The runner writes this as an error annotation at the start of a log line,
+  # after its timestamp. A log that cannot be fetched counts as a real failure.
+  if grep -Eq '(^|Z )##\[error\]The runner has received a shutdown signal' <<<"$log"; then
     echo "lost runner: $name ($id) received a shutdown signal"
     lost=$((lost + 1))
   else
