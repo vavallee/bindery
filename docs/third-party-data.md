@@ -77,6 +77,12 @@ Public domain catalogue data (CC0). Cover images come from
 `covers.openlibrary.org` and are subject to their rate limits; Bindery serves
 them through the same `/api/v1/images` cache.
 
+For works with more than 1000 editions, Bindery can also query OpenLibrary's
+`/search/editions.json` for one language of one work. The endpoint is
+undocumented, so it is only a fallback: any failure leaves the normal edition
+list in place. It sends the same generic User-Agent as every other
+OpenLibrary request and no user data.
+
 ## Nasjonalbiblioteket
 
 Sources: <https://api.nb.no/catalog/v1/items/api-docs> (the catalogue search
