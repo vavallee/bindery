@@ -1,3 +1,0 @@
-<!-- discord-preview -->
-### Fixed
-- **Grabbing a search result now downloads the release you picked on Torznab indexers whose GUIDs differ only by a `token` parameter** (#4827). Bindery strips `token` from every GUID it shows, so all of an indexer's results could show the same GUID and a grab fetched whichever release Bindery had remembered for it, such as a large MP3 when you picked an EPUB. A GUID that has a credential removed now carries a short digest of the original, so each result stays distinct, and the response still carries no token or key. Blocklist and history entries are unaffected: they store the original GUID, as before. Thanks @Eldoc62 for the report.
