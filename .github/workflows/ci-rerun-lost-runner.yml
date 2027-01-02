@@ -1,0 +1,59 @@
+name: CI re-run after a lost runner
+
+# GitHub's hosted runners sometimes vanish under a lint job: the log ends with
+# "The runner has received a shutdown signal" after a few minutes, or the job
+# stops reporting and is cancelled at 55 minutes. The job's own timeouts cannot
+# fire because the runner that would enforce them is gone. Either way the PR
+# stays blocked until someone re-runs the job by hand, and during release work
+# that was most of the merge queue's time.
+#
+# When a CI run finishes failed and every failed job lost its runner, this
+# re-runs the failed jobs once. A run with any real failure is left alone, and a
+# second attempt is never retried, so a genuine lint error is not looped into a
+# green check. It only acts on pull request runs: a release tag run (goreleaser,
+# image, predeploy-smoke) is never retried on its own, so nothing reaches
+# deploy-prod without someone looking. The decision lives in
+# scripts/ci/rerun-lost-runner.sh.
+#
+# This workflow runs from the default branch and never checks out or runs pull
+# request code; it only reads job logs and asks for a re-run.
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+
+permissions:
+  actions: write
+  contents: read
+
+jobs:
+  rerun:
+    name: Re-run jobs that lost their runner
+    if: >-
+      github.repository == 'vavallee/bindery' &&
+      github.event.workflow_run.event == 'pull_request' &&
+      (github.event.workflow_run.conclusion == 'failure' ||
+       github.event.workflow_run.conclusion == 'cancelled') &&
+      github.event.workflow_run.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Harden the runner
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        with:
+          # audit, not block: the job log is served from a storage host whose
+          # name changes, so an allowlist would fail the first time it moves.
+          # This job holds no secrets beyond its own short lived token.
+          egress-policy: audit
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Re-run the run if only lost runners failed it
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+        run: bash scripts/ci/rerun-lost-runner.sh "$RUN_ID"

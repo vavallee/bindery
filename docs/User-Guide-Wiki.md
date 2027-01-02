@@ -1750,6 +1750,8 @@ like everything else on that tab that names server paths.
   BnF did not list it. BnF publishes no rate limit, so Bindery sends it at most
   one request a second; refreshing an author with a long catalogue can take
   around fifteen seconds.
+  Two people who share a name in the BnF or BNE authority file both appear in
+  Add Author, each with their life dates or occupation beside the name.
 - **BNE** suits a library of Spanish editions. Its catalogue records are CC0
   1.0 and are credited as "Origen de los datos: Biblioteca Nacional de España",
   with the retrieval date, on each BNE book and author page. Bindery fetches no

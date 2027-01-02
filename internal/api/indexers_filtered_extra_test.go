@@ -43,15 +43,18 @@ func TestSearchBook_StoredDebugDoesNotKeepDroppedReleases(t *testing.T) {
 // the registry and the UI use, whatever credentials each carries.
 func TestCollectFiltered_DedupesOnTheRegistryKey(t *testing.T) {
 	kept := []newznab.SearchResult{{GUID: "https://tr.example/dl/1?apikey=AAA"}}
+	// A release is the same release when its raw GUID is the same; a GUID that
+	// differs in a credential is a different release (#4827), so the repeats
+	// below carry the same raw GUID.
 	mk := func(guid string) indexer.DroppedRelease {
 		return indexer.DroppedRelease{Result: newznab.SearchResult{GUID: guid}, Stage: indexer.StageRelevance}
 	}
 	got, total := collectFiltered(kept, nil, "", []indexer.DroppedRelease{
-		mk("https://tr.example/dl/1?apikey=BBB"), // same as a kept release
+		mk("https://tr.example/dl/1?apikey=AAA"), // same as a kept release
 		mk("https://tr.example/dl/2?apikey=CCC"),
-		mk("https://tr.example/dl/2?apikey=DDD"), // same as the line above
+		mk("https://tr.example/dl/2?apikey=CCC"), // same as the line above
 	})
-	if total != 1 || len(got) != 1 || registryKey(got[0].Result.GUID) != registryKey("https://tr.example/dl/2") {
+	if total != 1 || len(got) != 1 || got[0].Result.GUID != "https://tr.example/dl/2?apikey=CCC" {
 		t.Errorf("got %d (total %d): %+v, want the one distinct release", len(got), total, got)
 	}
 }

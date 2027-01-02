@@ -65,6 +65,7 @@ jobs:
           bash scripts/ci/deploy-prod-guard_test.sh
           bash scripts/ci/chart-probes-vs-image_test.sh
           bash scripts/ci/commit-identity-guard_test.sh
+          bash scripts/ci/rerun-lost-runner_test.sh
       # The shipped image must be built with the Go that CI tests and
       # govulncheck scans. Dependabot bumps the Dockerfile golang tag on its
       # own, which once left the image on 1.27.1 while everything else was

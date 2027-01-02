@@ -4,8 +4,10 @@
 // pieces of this module (ApiError, BINDERY_BASE, isNoDownloadClientError,
 // initCSRF) so the historical import surface is unchanged.
 
+import i18n from 'i18next'
 import { clearAllDrafts } from '../util/draftStorage'
 import { rememberCurrentPage } from '../util/returnPath'
+import { markSessionEnded } from '../util/sessionEnded'
 
 // Path prefix injected by the backend at serve time (empty for root-mounted
 // deploys). Read once at module load so all API calls and redirects use a
@@ -124,7 +126,68 @@ export function isNoEligibleClientError(err: unknown): boolean {
   return msg.includes('no enabled download client is eligible for')
 }
 
-export async function request<T>(path: string, options?: RequestInit): Promise<T> {
+// Words for errors that never reach the server's own wording. i18next is used
+// directly (not the hook) because this module is not a component; before it
+// has initialised, the English default is returned.
+function say(key: string, fallback: string): string {
+  return i18n.isInitialized ? i18n.t(key, fallback) : fallback
+}
+
+// The browser could not complete the request at all: offline, server down, DNS
+// or TLS failure. fetch() reports every one of those as a bare TypeError whose
+// text ("Failed to fetch", "NetworkError when attempting to fetch resource",
+// "Load failed") means nothing to the person looking at it, so request()
+// replaces it with this. It stays a TypeError, as fetch's own failure is, so
+// callers that branch on `instanceof TypeError` to spot a network failure
+// (util/forceGrab.ts) keep working.
+export class NetworkError extends TypeError {
+  readonly offline: boolean
+  constructor(offline: boolean) {
+    super(offline
+      ? say('errors.offline', 'You appear to be offline. Check your connection and try again.')
+      : say('errors.unreachable', 'Could not reach Bindery. Check that the server is running and your connection is working, then try again.'))
+    this.name = 'NetworkError'
+    this.offline = offline
+  }
+}
+
+// request() gave up waiting: the server accepted the connection and never
+// answered within the budget.
+export class RequestTimeoutError extends Error {
+  constructor(write = false) {
+    super(write
+      ? say('errors.timeoutWrite', 'The request did not answer in time. It may still have finished, check before trying again.')
+      : say('errors.timeout', 'Bindery did not answer in time. The server may be busy or unreachable. Try again in a moment.'))
+    this.name = 'RequestTimeoutError'
+  }
+}
+
+// How long a request may wait for its answer. Reads are quick by design. A
+// write, and the few calls that legitimately do slow work before answering
+// (an indexer search asks every indexer, a folder scan walks the disk, a
+// backup copies the database), get longer; pass `timeoutMs` to override, 0 for
+// no limit.
+export const DEFAULT_TIMEOUT_MS = 30_000
+export const WRITE_TIMEOUT_MS = 120_000
+export const SLOW_TIMEOUT_MS = 600_000
+
+// Paths whose handler does slow work before it answers, so a 30 or 120 second
+// budget would cut off a call that is still working: searches ask every
+// indexer or provider, folder scans and imports walk the disk, reorganise
+// moves files, backup and the integrity check read the whole database, and the
+// bulk endpoints run a search per id.
+const SLOW_PATHS = /^\/(indexer\/search|book\/\d+\/search|search\/|queue\/manual-import\/|reorganize\/(apply|preview)|series\/\d+\/fill|backup|system\/db-integrity|(author|book|wanted)\/bulk)/
+
+export type RequestOptions = RequestInit & { timeoutMs?: number }
+
+function toNetworkError(err: unknown): unknown {
+  // An aborted request (the caller's own signal) is not a network failure.
+  if (err instanceof TypeError) return new NetworkError(typeof navigator !== 'undefined' && navigator.onLine === false)
+  return err
+}
+
+export async function request<T>(path: string, rawOptions?: RequestOptions): Promise<T> {
+  const { timeoutMs: timeoutOverride, ...options } = rawOptions ?? {}
   // Merge caller-supplied headers on top of the defaults so we can't lose
   // the CSRF header if a caller passes their own `headers`.
   const headers = new Headers({
@@ -138,25 +201,56 @@ export async function request<T>(path: string, options?: RequestInit): Promise<T
   if (options?.headers) {
     new Headers(options.headers).forEach((v, k) => headers.set(k, v))
   }
-  const res = await fetch(`${BASE}${path}`, {
-    credentials: 'include', // send + accept the session cookie
-    ...options,
-    headers,
-  })
-  if (res.status === 401 && !PUBLIC_PATHS.has(window.location.pathname)) {
-    // Session expired or missing — punt to login. The router there will
-    // bounce to /setup if no user exists yet.
-    clearAllDrafts()
-    rememberCurrentPage(BINDERY_BASE)
-    window.location.href = `${BINDERY_BASE}/login`
-    throw new Error(UNAUTHORIZED_MESSAGE)
+  const timeoutMs = timeoutOverride ?? (SLOW_PATHS.test(path) ? SLOW_TIMEOUT_MS : SAFE_METHODS.has(method) ? DEFAULT_TIMEOUT_MS : WRITE_TIMEOUT_MS)
+  // Our own controller carries the timeout; the caller's signal, if any, is
+  // forwarded into it so either one ends the request.
+  const controller = new AbortController()
+  let timedOut = false
+  const timer = timeoutMs > 0 ? setTimeout(() => { timedOut = true; controller.abort() }, timeoutMs) : undefined
+  const callerSignal = options.signal
+  const forwardAbort = () => controller.abort()
+  if (callerSignal) {
+    if (callerSignal.aborted) controller.abort()
+    else callerSignal.addEventListener('abort', forwardAbort, { once: true })
   }
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({ error: res.statusText }))
-    throw new ApiError(res.status, err, res.statusText)
+  try {
+    let res: Response
+    try {
+      res = await fetch(`${BASE}${path}`, {
+        credentials: 'include', // send + accept the session cookie
+        ...options,
+        headers,
+        signal: controller.signal,
+      })
+    } catch (err) {
+      if (timedOut) throw new RequestTimeoutError(!SAFE_METHODS.has(method))
+      throw toNetworkError(err)
+    }
+    if (res.status === 401 && !PUBLIC_PATHS.has(window.location.pathname)) {
+      // Session expired or missing — punt to login. The router there will
+      // bounce to /setup if no user exists yet. The mark lets the sign in
+      // page say the session ended instead of showing an unexplained form.
+      clearAllDrafts()
+      rememberCurrentPage(BINDERY_BASE)
+      markSessionEnded()
+      window.location.href = `${BINDERY_BASE}/login`
+      throw new Error(UNAUTHORIZED_MESSAGE)
+    }
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({ error: res.statusText }))
+      throw new ApiError(res.status, err, res.statusText)
+    }
+    if (res.status === 204) return undefined as unknown as T
+    try {
+      return await res.json()
+    } catch (err) {
+      if (timedOut) throw new RequestTimeoutError(!SAFE_METHODS.has(method))
+      throw err
+    }
+  } finally {
+    if (timer) clearTimeout(timer)
+    callerSignal?.removeEventListener('abort', forwardAbort)
   }
-  if (res.status === 204) return undefined as unknown as T
-  return res.json()
 }
 
 // Upload a file (multipart/form-data). Omits Content-Type so the browser
@@ -168,15 +262,21 @@ export async function uploadFile<T>(path: string, body: FormData): Promise<T> {
   if (csrfToken) {
     headers.set('X-CSRF-Token', csrfToken)
   }
-  const res = await fetch(`${BASE}${path}`, {
-    method: 'POST',
-    credentials: 'include',
-    headers,
-    body,
-  })
+  let res: Response
+  try {
+    res = await fetch(`${BASE}${path}`, {
+      method: 'POST',
+      credentials: 'include',
+      headers,
+      body,
+    })
+  } catch (err) {
+    throw toNetworkError(err)
+  }
   if (res.status === 401 && !PUBLIC_PATHS.has(window.location.pathname)) {
     clearAllDrafts()
     rememberCurrentPage(BINDERY_BASE)
+    markSessionEnded()
     window.location.href = `${BINDERY_BASE}/login`
     return Promise.reject(new Error('unauthenticated'))
   }

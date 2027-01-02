@@ -78,14 +78,18 @@ func TestSearchAndGrab_JackettCredentialsNeverLeaveTheServer(t *testing.T) {
 	}
 }
 
-// The registry is keyed by the GUID as responses show it, so a grab posting
-// the redacted GUID and one posting the raw GUID (an API client that read it
-// from the indexer) find the same entry, and either gets the raw GUID back.
+// The registry is keyed by the GUID as responses show it (redacted plus a
+// digest of the raw GUID, #4827), so a grab posting the shown GUID and one
+// posting the raw GUID (an API client that read it from the indexer) find the
+// same entry, and either gets the raw GUID back.
 func TestSearchResultRegistry_FindsRedactedAndRawGUID(t *testing.T) {
 	raw := "https://tracker.example/details.php?id=9&passkey=REALSECRET"
 	reg := NewSearchResultRegistry()
 	reg.remember(0, []newznab.SearchResult{{GUID: raw, NZBURL: raw, Title: "t"}})
-	for _, posted := range []string{raw, newznab.RedactDownloadURL(raw)} {
+	var shown newznab.SearchResult
+	shown.GUID = raw
+	redactSearchResult(&shown)
+	for _, posted := range []string{raw, shown.GUID} {
 		e, ok := reg.lookup(posted)
 		if !ok {
 			t.Fatalf("lookup(%q) missed", posted)
