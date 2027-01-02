@@ -71,7 +71,10 @@ export function lazyWithReload<T extends ComponentType<any>>(
       // Reload only when the record can be both read and written; without
       // storage there is no loop guard, so the error page is the safer end.
       const record = readReloaded()
-      if (isChunkLoadError(err) && record && !(key in record) && writeReloaded({ ...record, [key]: Date.now() })) {
+      // Offline, the reload would fetch index.html from nowhere and leave the
+      // browser's own error page; the error boundary says what happened instead.
+      const offline = typeof navigator !== 'undefined' && navigator.onLine === false
+      if (!offline && isChunkLoadError(err) && record && !(key in record) && writeReloaded({ ...record, [key]: Date.now() })) {
         window.location.reload()
         // Stay suspended until the reload replaces the page.
         return new Promise<never>(() => {})

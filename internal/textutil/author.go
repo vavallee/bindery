@@ -31,14 +31,31 @@ import (
 // The NFC after the NFKD is what makes that judgement possible. NFKD leaves a
 // kana voicing mark standing on its own, where it has no script of its own to
 // be judged by; recomposing puts it back on its base so it is seen as part of
-// ズ. The output is not persisted anywhere, so nothing needs migrating, but it
-// does change which authors compare equal.
+// ズ. The output is a comparison key, so a change to it changes which authors
+// compare equal.
+//
+// The letters NFKD cannot decompose (ø æ œ ł đ ð þ ß and the rarer ħ ı) fold
+// through FoldNonDecomposableLatin, so "Nesbø" and "Nesbo" key alike (#4801).
+// Like the diacritic strip this is a merge, and it is limited to letters whose
+// ASCII spelling is the conventional one (Nesbo, Lukasz, Aelfric, Gudrun,
+// Thorarinn, Weiss). ø maps to o, not oe: "Soeren" stays a separate key here,
+// and NormalizeAuthorNameWithVariants does not add it either.
+//
+// The one persisted value built from this key is the "name:" external id that
+// the Audiobookshelf import gives an author ABS sent without an id
+// (abs.authorExternalID), stored in abs_provenance.external_id and in
+// authors.foreign_id. Such an id for a name containing one of these letters
+// changes.
 func NormalizeAuthorName(name string) string {
 	name = norm.NFC.String(norm.NFKD.String(strings.TrimSpace(name)))
 	if name == "" {
 		return ""
 	}
-	name = stripLatinGreekMarks(strings.ToLower(name))
+	// Marks first, table second, as in FoldForSearch: a precomposed ǿ only
+	// becomes ø once its accent is gone. The table is the letters that have no
+	// decomposition and that people type as plain ASCII when their keyboard or
+	// a file system lacks them (#4801).
+	name = FoldNonDecomposableLatin(stripLatinGreekMarks(strings.ToLower(name)))
 
 	var b strings.Builder
 	b.Grow(len(name))
