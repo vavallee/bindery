@@ -5,6 +5,8 @@ import { api, LibraryDuplicateCandidates } from '../api/client'
 import { btn, btnSize } from '../components/buttons'
 import DuplicateGroupCard from '../components/DuplicateGroupCard'
 import Pagination from '../components/Pagination'
+import { loadFailure, type LoadFailure } from '../util/loadFailure'
+import LoadError from '../components/LoadError'
 import { useDuplicateReviewActions } from '../components/useDuplicateReviewActions'
 
 // Library-wide duplicate review (#2999): every author's duplicate groups, the
@@ -16,7 +18,7 @@ export default function DuplicatesPage() {
   const [pageSize, setPageSize] = useState(25)
   const [result, setResult] = useState<LibraryDuplicateCandidates | null>(null)
   const [loading, setLoading] = useState(true)
-  const [loadError, setLoadError] = useState<string | null>(null)
+  const [loadError, setLoadError] = useState<LoadFailure | null>(null)
 
   const load = useCallback(() => {
     setLoading(true)
@@ -32,7 +34,7 @@ export default function DuplicatesPage() {
         setResult(res)
       })
       .catch(err => {
-        setLoadError(err instanceof Error ? err.message : t('duplicateCandidates.loadFailed', 'Loading duplicates failed'))
+        setLoadError(loadFailure(err, t('duplicateCandidates.loadFailed', 'Loading duplicates failed')))
       })
       .finally(() => { setLoading(false) })
   }, [page, pageSize, t])
@@ -44,7 +46,7 @@ export default function DuplicatesPage() {
   }, [t])
 
   const { busyBooks, error: actionError, toggleExclusion, excludeEmptyRows, confirmDialog } = useDuplicateReviewActions(load)
-  const error = actionError ?? loadError
+  const error = actionError ?? loadError?.message
   const total = result?.total ?? 0
 
   return (
@@ -74,6 +76,8 @@ export default function DuplicatesPage() {
 
       {loading && !result ? (
         <p className="text-sm text-fg-muted">{t('duplicateCandidates.loading', 'Scanning the catalogue…')}</p>
+      ) : loadError && !result ? (
+        <LoadError title={t('loadError.duplicates', 'Could not load duplicates')} error={loadError.message} retryable={loadError.retryable} onRetry={load} />
       ) : error && !result ? (
         <p className="text-sm text-danger">{error}</p>
       ) : result && result.total === 0 ? (

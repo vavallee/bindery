@@ -57,6 +57,24 @@ describe('lazyWithReload', () => {
     expect(reload).not.toHaveBeenCalled()
   })
 
+  // Offline, a reload fetches index.html from nowhere and leaves the browser's
+  // own error page, which is the blank screen of #4812.
+  it('does not reload while offline, and says the page could not be downloaded', async () => {
+    Object.defineProperty(navigator, 'onLine', { configurable: true, get: () => false })
+    try {
+      mount(() => Promise.reject(chunkError()))
+      expect(await screen.findByRole('alert')).toHaveTextContent(/could not be loaded/i)
+      expect(screen.getByRole('alert')).toHaveTextContent(/appear to be offline/i)
+      expect(screen.getByRole('button', { name: 'Reload' })).toBeInTheDocument()
+      expect(reload).not.toHaveBeenCalled()
+      expect(sessionStorage.getItem(CHUNK_RELOAD_KEY)).toBeNull()
+      // The friendly text hides the message, so the detail goes to the console.
+      expect(console.error).toHaveBeenCalledWith('page chunk failed to load', expect.any(Error))
+    } finally {
+      Object.defineProperty(navigator, 'onLine', { configurable: true, get: () => true })
+    }
+  })
+
   it('does not reload for an error that is not a failed chunk load', async () => {
     mount(() => Promise.reject(new Error('kaboom')))
     expect(await screen.findByRole('alert')).toBeInTheDocument()

@@ -95,6 +95,9 @@ function isIdentifierQuery(q: string): boolean {
   return isbnFromQuery(q) !== null || isAsinQuery(q) || hardcoverSlugFromQuery(q) !== null
 }
 
+// Providers whose author Disambiguation is life dates and occupation.
+const authorityFileProviders = new Set(['bnf', 'bne'])
+
 export default function AddToLibraryModal({ onClose, onAdded, initialQuery, mode, onRequested, standalone = false }: Props) {
   const { t } = useTranslation()
   // A requester cannot read profiles, root folders or settings, and never
@@ -279,7 +282,13 @@ export default function AddToLibraryModal({ onClose, onAdded, initialQuery, mode
         <div className="min-w-0">
           <div className="font-medium text-sm">{author.authorName}</div>
           <div className="text-xs text-fg-muted flex flex-wrap gap-x-3">
-            {author.disambiguation && <span>{t('addToLibrary.topWork')} {author.disambiguation}</span>}
+            {author.disambiguation && (
+              // An authority file (BnF, BNE) gives life dates and an occupation
+              // here, not the author's top work (#4730).
+              authorityFileProviders.has(author.metadataProvider ?? '')
+                ? <span>{author.disambiguation}</span>
+                : <span>{t('addToLibrary.topWork')} {author.disambiguation}</span>
+            )}
             {author.statistics?.bookCount ? <span title={t('addToLibrary.booksTooltip')}>{t('addToLibrary.books', { count: author.statistics.bookCount })}</span> : null}
             {author.ratingsCount ? <span>{t('addToLibrary.ratings', { count: author.ratingsCount })}</span> : null}
             {mismatch && <span className="text-warning">{t('addToLibrary.resultProvider', { provider: providerDisplayName(mismatch) })}</span>}

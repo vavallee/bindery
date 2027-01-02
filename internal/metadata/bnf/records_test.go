@@ -339,3 +339,39 @@ func TestCQLTerm(t *testing.T) {
 		}
 	}
 }
+
+// #4730: the heading carries life dates ($f) and a qualifier ($c), which are
+// all that tells two people of one name apart in the add dialog.
+func TestParseAuthority_DisambiguationFromDatesAndQualifier(t *testing.T) {
+	for _, tc := range []struct {
+		name, dates, qualifier, want string
+	}{
+		{"dates only", "1930-2002", "", "1930-2002"},
+		{"qualifier only", "", "sociologue", "sociologue"},
+		{"both", "19..-....", "médecin", "19..-...., médecin"},
+		{"neither", "", "", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			fields := df("200", "a", "Bourdieu", "b", "Pierre")
+			if tc.dates != "" {
+				fields = df("200", "a", "Bourdieu", "b", "Pierre", "f", tc.dates)
+			}
+			if tc.qualifier != "" {
+				fields = df("200", "a", "Bourdieu", "b", "Pierre", "c", tc.qualifier)
+			}
+			if tc.dates != "" && tc.qualifier != "" {
+				fields = df("200", "a", "Bourdieu", "b", "Pierre", "c", tc.qualifier, "f", tc.dates)
+			}
+			r := record(t, "     cx  a22        45  ", fields)
+			r.Type = "Authority"
+			r.ID = "ark:/12148/cb118934022"
+			a, ok := parseAuthority(r)
+			if !ok {
+				t.Fatal("authority not parsed")
+			}
+			if got := a.heading.toAuthor().Disambiguation; got != tc.want {
+				t.Errorf("Disambiguation = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}

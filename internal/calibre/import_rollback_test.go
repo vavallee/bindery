@@ -159,6 +159,15 @@ func TestImporter_PreviewRollback_ReturnsExpectedActions(t *testing.T) {
 			t.Errorf("missing edition display name %q; got %v", want, editionNames)
 		}
 	}
+
+	// The preview must announce as many deletions as the rollback then makes.
+	applied, err := imp.Rollback(context.Background(), run.ID)
+	if err != nil {
+		t.Fatalf("Rollback: %v", err)
+	}
+	if applied.Stats.EntitiesDeleted == 0 || preview.Stats.EntitiesDeleted != applied.Stats.EntitiesDeleted {
+		t.Errorf("EntitiesDeleted: preview = %d, rollback = %d, want equal and above 0", preview.Stats.EntitiesDeleted, applied.Stats.EntitiesDeleted)
+	}
 }
 
 func TestImporter_ExecuteRollback_DeletesEntitiesAndMarksRun(t *testing.T) {

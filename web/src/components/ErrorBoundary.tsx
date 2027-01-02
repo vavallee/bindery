@@ -1,6 +1,7 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { primaryFill } from './buttons'
+import { isChunkLoadError } from '../util/lazyWithReload'
 
 type Props = {
   children: ReactNode
@@ -27,17 +28,28 @@ function Fallback({ error, errorInfo, showDetails, inline, onReload, onHome, onT
   onToggleDetails: () => void
 }) {
   const { t } = useTranslation()
+  // A page whose code failed to download is a connection problem, not a bug.
+  const chunk = isChunkLoadError(error)
+  // The friendly text replaces the message below, so keep the detail in the console.
+  if (chunk && error) console.error('page chunk failed to load', error)
+  const offline = typeof navigator !== 'undefined' && navigator.onLine === false
   const outerClass = inline
     ? 'flex justify-center py-6'
     : 'min-h-screen bg-slate-50 dark:bg-zinc-950 text-slate-900 dark:text-zinc-100 flex items-center justify-center p-4'
   return (
     <div className={outerClass}>
       <div role="alert" className="max-w-xl w-full p-6 border border-slate-200 dark:border-zinc-800 rounded-lg bg-slate-100 dark:bg-zinc-900 space-y-4">
-        <h1 className="text-lg font-bold tracking-tight">{t('errorBoundary.title', 'Something went wrong')}</h1>
+        <h1 className="text-lg font-bold tracking-tight">
+          {chunk ? t('errorBoundary.chunkTitle', 'This page could not be loaded') : t('errorBoundary.title', 'Something went wrong')}
+        </h1>
         <p className="text-sm text-fg-muted">
-          {t('errorBoundary.body', 'The page hit an unexpected error and couldn\'t render. You can try reloading or returning to the home page.')}
+          {chunk
+            ? (offline
+              ? t('errorBoundary.chunkOfflineBody', 'You appear to be offline, so this page could not be downloaded. Reconnect and reload.')
+              : t('errorBoundary.chunkBody', 'Part of the app failed to download. Check your connection and reload.'))
+            : t('errorBoundary.body', 'The page hit an unexpected error and couldn\'t render. You can try reloading or returning to the home page.')}
         </p>
-        {error?.message && (
+        {!chunk && error?.message && (
           <pre className="text-xs font-mono p-3 rounded bg-slate-50 dark:bg-black border border-slate-200 dark:border-zinc-900 overflow-auto whitespace-pre-wrap break-words">
             {error.message}
           </pre>

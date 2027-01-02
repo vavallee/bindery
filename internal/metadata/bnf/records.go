@@ -50,6 +50,10 @@ type credit struct {
 	surname     string
 	forename    string
 	author      bool
+	// qualifier and dates are the heading's $c and $f, present on authority
+	// headings only. They are what tells two people of one name apart (#4730).
+	qualifier string
+	dates     string
 }
 
 // sortName is the catalogue form, "Carroll, Lewis".
@@ -77,8 +81,22 @@ func (c credit) toAuthor() models.Author {
 		ForeignID:        authorPrefix + c.authorityID,
 		Name:             c.displayName(),
 		SortName:         c.sortName(),
+		Disambiguation:   c.disambiguation(),
 		MetadataProvider: providerName,
 	}
+}
+
+// disambiguation joins the heading's life dates and qualifier, "1930-2002" or
+// "19..-...., médecin", for the add dialog to show beside a name that more
+// than one person carries.
+func (c credit) disambiguation() string {
+	var parts []string
+	for _, p := range []string{c.dates, c.qualifier} {
+		if p != "" {
+			parts = append(parts, p)
+		}
+	}
+	return strings.Join(parts, ", ")
 }
 
 // parseRecord turns a bibliographic record into an edition. ok is false for
@@ -637,7 +655,8 @@ func parseAuthority(r marcRecord) (authority, bool) {
 	if len(h) == 0 {
 		return authority{}, false
 	}
-	heading := credit{authorityID: id, surname: cleanName(h[0].first("a")), forename: cleanName(h[0].first("b")), author: true}
+	heading := credit{authorityID: id, surname: cleanName(h[0].first("a")), forename: cleanName(h[0].first("b")), author: true,
+		qualifier: cleanName(h[0].first("c")), dates: cleanName(h[0].first("f"))}
 	if heading.surname == "" {
 		return authority{}, false
 	}

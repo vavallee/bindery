@@ -203,9 +203,25 @@ func filterRelevantKeepDropped(results []newznab.SearchResult, title, author str
 	conflicts := func(r newznab.SearchResult, t string) bool {
 		return conflictingTitleAuthor(r.Title, t, authorTokenSets) && !rules.dashTaglineIsNotAuthor(r.Title, t)
 	}
+	fullTitle := foldTitleTokens(NormalizeRelease(title))
+	mainTitle := primaryTitle(title)
+	normalizedMainTitle := foldTitleTokens(NormalizeRelease(mainTitle))
 	authorConflict := func(r newznab.SearchResult) bool {
-		return conflicts(r, title) ||
-			conflicts(r, primaryTitle(title)) ||
+		if conflicts(r, title) {
+			return true
+		}
+		// When the release names the complete "Main: Subtitle" title, read its
+		// attribution against that title. The main-title reading is only for
+		// releases that omit the subtitle; otherwise the subtitle can turn a
+		// format-only narrator credit into a conflicting author (#4775).
+		checkMain := true
+		if mainTitle != title && fullTitle != "" && normalizedMainTitle != "" {
+			n := " " + foldTitleTokens(NormalizeRelease(r.Title)) + " "
+			fullAt := strings.Index(n, " "+fullTitle+" ")
+			mainAt := strings.Index(n, " "+normalizedMainTitle+" ")
+			checkMain = fullAt < 0 || fullAt != mainAt
+		}
+		return (checkMain && conflicts(r, mainTitle)) ||
 			(seriesTitle != "" && conflictingTitleAuthor(r.Title, seriesTitle, authorTokenSets))
 	}
 
