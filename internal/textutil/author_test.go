@@ -240,3 +240,44 @@ func TestNormalizeAuthorName_AttachedMarkStillCounts(t *testing.T) {
 		t.Errorf("NormalizeAuthorName(ハード) = %q, want %q", got, want)
 	}
 }
+
+// #4801: letters with no Unicode decomposition kept their own code point, so
+// "Jo Nesbø" and the "Jo Nesbo" that a Calibre folder or a keyboard without the
+// letter carries keyed as two people. Each pair is a letter and the ASCII
+// spelling users actually type for it.
+func TestNormalizeAuthorName_FoldsLettersWithoutDecomposition(t *testing.T) {
+	pairs := []struct{ accented, plain string }{
+		{"Jo Nesbø", "Jo Nesbo"},
+		{"Stanisław Lem", "Stanislaw Lem"},
+		{"Ælfric of Eynsham", "Aelfric of Eynsham"},
+		{"Œuvres Anonyme", "Oeuvres Anonyme"},
+		{"Đorđe Balašević", "Dorde Balasevic"},
+		{"Guðrún Eva Mínervudóttir", "Gudrun Eva Minervudottir"},
+		{"Þórarinn Eldjárn", "Thorarinn Eldjarn"},
+		{"Hans Weiß", "Hans Weiss"},
+		{"Nesbǿ", "Nesbo"},
+	}
+	for _, p := range pairs {
+		if a, b := NormalizeAuthorName(p.accented), NormalizeAuthorName(p.plain); a != b {
+			t.Errorf("NormalizeAuthorName(%q) = %q, NormalizeAuthorName(%q) = %q, want equal", p.accented, a, p.plain, b)
+		}
+	}
+	if got := NormalizeAuthorName("Jo Nesbø"); got != "jo nesbo" {
+		t.Errorf("NormalizeAuthorName(\"Jo Nesbø\") = %q, want %q", got, "jo nesbo")
+	}
+}
+
+func TestNormalizeAuthorName_FoldIsIdempotent(t *testing.T) {
+	for _, in := range []string{"Jo Nesbø", "Ælfric", "Guðrún", "Weiß", "Łukasz", "Ǿ"} {
+		once := NormalizeAuthorName(in)
+		if twice := NormalizeAuthorName(once); twice != once {
+			t.Errorf("NormalizeAuthorName not idempotent on %q: %q then %q", in, once, twice)
+		}
+	}
+}
+
+func TestMatchAuthorName_ScandinavianSpellingIsExact(t *testing.T) {
+	if got := MatchAuthorName("Jo Nesbø", "Jo Nesbo"); got.Kind != AuthorMatchExact {
+		t.Errorf("Kind = %v, want AuthorMatchExact", got.Kind)
+	}
+}

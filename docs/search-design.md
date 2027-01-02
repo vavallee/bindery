@@ -22,7 +22,7 @@ the difference was accidental and undocumented.
 |---|----------|------|-------|-----------------------------------|----------------------|-----------|-----|---------|
 | 1 | `textutil.FoldForTitleMatch` | lower | stripped for Latin only | folded | no | deleted | separator | no |
 | 1a | `indexer.CanonicalDedupKey` / `NormalizeTitleForDedup` | lower | kept | kept | no | deleted | `" and "` | `books.dedup_key` |
-| 2 | `textutil.NormalizeAuthorName` | lower | stripped | kept | no | separator | separator | no |
+| 2 | `textutil.NormalizeAuthorName` | lower | stripped | folded | no | separator | separator | no |
 | 3 | `db.authorSortKey` / `db.bookSortKey` | lower | stripped | folded | no | separator | separator | `authors.sort_key`, `authors.name_sort_key`, `books.sort_key` |
 | 4 | `textutil.FoldForSlug` | lower | stripped for Latin/Greek only | folded | no | kept | kept | foreign IDs |
 | 5 | `newznab.TransliterateQuery` | as-is | kept | kept | no | kept | kept | no (outgoing query) |
