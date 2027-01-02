@@ -87,13 +87,16 @@ func PendingRestorePath(dbPath string) string { return dbPath + RestorePendingSu
 // path is read back literally. Concatenating it let a directory named
 // "lib ?mode=rwc#x" cut the path at the "?" and supply its own parameters,
 // opening (and creating) a different file read-write. A Windows drive path
-// (C:\lib) becomes "/C:/lib", which is how SQLite spells it in a URI.
+// (C:\lib) becomes "/C:/lib", which is how SQLite spells it in a URI. A network
+// share (\\nas\books) keeps its two slashes behind an empty authority
+// ("file:////nas/books"): in "file://nas/books" SQLite reads "nas" as the URI
+// authority and refuses it, since only an empty one or "localhost" is valid.
 func SQLiteFileURI(path, query string) string {
 	p := filepath.ToSlash(path)
 	if len(p) >= 2 && p[1] == ':' && (p[0]|0x20 >= 'a' && p[0]|0x20 <= 'z') {
 		p = "/" + p
 	}
-	u := url.URL{Scheme: "file", Path: p, RawQuery: query, OmitHost: true}
+	u := url.URL{Scheme: "file", Path: p, RawQuery: query, OmitHost: !strings.HasPrefix(p, "//")}
 	return u.String()
 }
 
